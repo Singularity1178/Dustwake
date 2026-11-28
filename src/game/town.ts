@@ -21,7 +21,7 @@
 // front, and `spots` names those standing places (map.ts: Spot).
 import { TOWN_FOLK_SPOTS } from "./content/town";
 import { mulberry } from "./core/rng";
-import { TS, T, FS, WS } from "./content/tiles";
+import { TS, T, FS, WS, TV } from "./content/tiles";
 import { propDef } from "./content/props";
 import { BUILDINGS, DOOR, FRONT_H, SIGNS, STREETS, TOWN_H, TOWN_ID, TOWN_NAME, TOWN_W, UPWIN, WIN, chimneyPx, doorPx, dormerPx, type Building } from "./content/town";
 import { vnoise } from "./surface";
@@ -74,7 +74,7 @@ const STREET_OF: Record<string, string> = {
 
 export function buildTown(): AreaData {
   const W = TOWN_W, H = TOWN_H, k = areaKit(W, H);
-  const { grid, style, props, P, Pt, D, spot } = k;
+  const { grid, style, tvar, props, P, Pt, D, spot } = k;
   const rng = mulberry(TOWN_SEED);
   const I = (x: number, y: number) => y * W + x;
   const S = STREETS, hs = S.high, sq = S.square, Wl = S.wall;
@@ -158,6 +158,8 @@ export function buildTown(): AreaData {
     }
   };
   BUILDINGS.forEach(stamp);
+  // all the open ground is baked as one blended surface: turf into earth, pavings frayed into their verges
+  for (let i = 0; i < k.n; i++) if (grid[i] === T.FLOOR) tvar[i] = TV.TOWN_GROUND;
 
   // ---- street light. Light runes along the paved streets and round the square...
   for (const [x, y] of [
@@ -239,7 +241,7 @@ export function buildTown(): AreaData {
   Pt("barrel", 36.6, 44.42); Pt("barrel", 37.5, 44.44, { v: 1 }); Pt("bench", 43.4, 44.3); Pt("crate", 45.4, 44.5);
   D("shadowband", 58 * TS, 39 * TS, 0, 5 * TS, 22);
   Pt("woodpile", 59.2, 40.4); Pt("coalbin", 61.4, 40.3); Pt("townanvil", 60, 42.6); Pt("quench", 61.6, 43.4); Pt("grindstone", 58.6, 43.6); Pt("ingots", 58.6, 41.6);
-  D("stain", 60 * TS, 41.6 * TS, 0, 56, 40); D("scorch", 60 * TS, 42 * TS, 0);
+  D("stain", 60 * TS, 41.6 * TS, 2, 56, 40); D("scorch", 60 * TS, 42 * TS, 0);
   spot("work.smithyard", "work", 60 * TS + 8, 44.3 * TS, "up");
   Pt("wagon", 75.2, 47.3, { v: 1 }); Pt("barrel", 78.3, 44.42); Pt("barrel", 83.2, 44.44, { v: 1 });
   // the stone yard: cut stone and timber waiting on things that can lift them, a hoist, the stands
@@ -254,9 +256,9 @@ export function buildTown(): AreaData {
   Pt("scaffold", 40.5, 57.9); Pt("woodpile", 44.6, 56.6); Pt("stonestack", 44.7, 53.4, { v: 1 }); D("straw", 44.5 * TS, 58.6 * TS, 0, 30);
   Pt("crate", 51.2, 57.5); Pt("crate", 52.2, 57.5, { v: 1 }); Pt("barrel", 58.6, 57.44); Pt("sack", 57.6, 57.5); Pt("wagon", 57, 61.4, { v: 0 });
   // tracks: cart ruts on the through road, and the broad flat prints of the things that do the hauling
-  D("ruts", 58 * TS, 31 * TS + 8, 0, 36 * TS); D("ruts", 85 * TS + 8, 33 * TS, 1, 25 * TS); D("ruts", 24 * TS, 59 * TS + 8, 0, 60 * TS);
-  D("golemtrack", 86 * TS, 31 * TS + 12, 0, 8 * TS); D("golemtrack", 85 * TS + 2, 33 * TS, 1, 25 * TS); D("golemtrack", 56 * TS, 59 * TS + 2, 0, 29 * TS);
-  D("golemtrack", 67 * TS + 8, 45 * TS, 1, 9 * TS); D("golemtrack", 55 * TS, 58 * TS, 1, 20); D("golemtrack", 68 * TS, 55 * TS + 6, 0, 12 * TS); D("golemtrack", 41 * TS, 59 * TS + 4, 0, 14 * TS);
+  D("ruts", 58 * TS, 31 * TS + 8, 2, 36 * TS); D("ruts", 85 * TS + 8, 33 * TS, 1, 25 * TS); D("ruts", 24 * TS, 59 * TS + 8, 0, 60 * TS);
+  D("golemtrack", 86 * TS, 31 * TS + 12, 2, 8 * TS); D("golemtrack", 85 * TS + 2, 33 * TS, 1, 25 * TS); D("golemtrack", 56 * TS, 59 * TS + 2, 0, 29 * TS);
+  D("golemtrack", 67 * TS + 8, 45 * TS, 3, 3 * TS); D("golemtrack", 67 * TS + 8, 48 * TS, 1, 6 * TS); D("golemtrack", 55 * TS, 58 * TS, 1, 20); D("golemtrack", 68 * TS, 55 * TS + 6, 0, 12 * TS); D("golemtrack", 41 * TS, 59 * TS + 4, 0, 14 * TS);
   for (const [x, y] of [[59, 31], [70, 31], [80, 31], [36, 31], [24, 31], [47, 39], [47, 46]]) D("wear", x * TS + rng() * 16, y * TS + 8, 0, 50 + rng() * 30, 18);
   for (const [x, y] of [[65, 30], [75, 32], [28, 30], [44, 37]]) D("drain", x * TS + 8, y * TS + 8);
   for (const [x, y, w] of [[11, 46, 30], [17, 45, 24], [32, 59, 34], [73, 60, 30], [84, 52, 22], [47, 55, 20], [11, 59, 40]]) D("puddle", x * TS, y * TS + 4, (rng() * 2) | 0, w, 8 + rng() * 6);

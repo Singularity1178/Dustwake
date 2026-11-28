@@ -48,6 +48,12 @@ export const FS = {
   ROAD: 17,
 } as const;
 
+/** Tile variants (`tvar`). A pillar tile uses 1 for a broken one. */
+export const TV = {
+  /** Open ground of the market town: baked as one blended surface of turf, soil and paving (art/townGround.ts). */
+  TOWN_GROUND: 2,
+} as const;
+
 /**
  * Wall styles: the `style` of a WALL tile picks what its face (and, for the
  * rampart, its top) is built of. Anything below 20 is the dungeon's masonry.

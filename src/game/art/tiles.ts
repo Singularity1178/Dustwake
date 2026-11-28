@@ -3,17 +3,18 @@
 // props (rubble, the cracked wall, pillars, the locked door, gaol bars).
 // Presentation only.
 import type { MapData } from "../map";
-import { TS, T, FS, WS, isWallMassT, isGroundFS } from "../content/tiles";
+import { TS, T, FS, WS, TV, isWallMassT, isGroundFS } from "../content/tiles";
 import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
 import { decalsNear, drawDecal } from "./decals";
 import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
+import { townGroundPix, resetTownGround } from "./townGround";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals">;
+export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<MapData, "tvar">>;
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
@@ -96,7 +97,10 @@ let patchTx = -1, patchTy = -1, patchV = 0;
 function groundPix(style: number, tx: number, ty: number, wx: number, wy: number, n: number): C3 {
   // per-tile brightness patch (memoised: the bake visits a tile's pixels together)
   if (tx !== patchTx || ty !== patchTy) { patchTx = tx; patchTy = ty; patchV = hash2(tx >> 1, ty >> 1, 41) * 0.5 + hash2(tx, ty, 42) * 0.5; }
-  const patch = patchV;
+  return groundTexture(style, wx, wy, n, patchV);
+}
+/** One natural ground style at a pixel, at a given patch brightness (0..1). */
+function groundTexture(style: number, wx: number, wy: number, n: number, patch: number): C3 {
   switch (style) {
     case FS.DIRT: {
       const peb = hash2(wx, wy, 43) < 0.04 ? 14 : 0;
@@ -268,6 +272,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   const w = (x1 - x0 + 1) * TS, h = (y1 - y0 + 1) * TS;
   const img = ctx.createImageData(w, h);
   const d = img.data;
+  resetTownGround();
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
       const t = m.grid[ty * MW + tx];
@@ -280,14 +285,16 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
       const aoR = !wall && tx < MW - 1 && isWall(m, tx + 1, ty);
       const dirty = t === T.RUBBLE || t === T.CRACKED;
-      const ground = t === T.FLOOR && isGroundFS(st) && groundBorder(m, st, tx, ty);
+      // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
+      const town = !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
+      const ground = !town && t === T.FLOOR && isGroundFS(st) && groundBorder(m, st, tx, ty);
       for (let ly = 0; ly < TS; ly++)
         for (let lx = 0; lx < TS; lx++) {
           let c: C3;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
           else if (wall) c = face ? (st >= WS.PLASTER ? townWallFacePix(st, tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
-            c = st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
+            c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
             let f = 1;
             if (aoU && ly < 4) f *= [0.45, 0.6, 0.75, 0.88][ly];
             if (aoL && lx < 2) f *= lx === 0 ? 0.7 : 0.85;

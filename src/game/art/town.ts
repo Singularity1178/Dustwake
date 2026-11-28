@@ -406,6 +406,14 @@ export function drawTownDecal(p: Pen, dc: DecalDef, r: Rng): boolean {
       const vert = (dc.v & 1) === 1, len = w || 48;
       const px = (a: number, o: number, ww: number, hh: number, c: string) => vert ? p.r(x + o, y + a, hh, ww, c) : p.r(x + a, y + o, ww, hh, c);
       if (dc.kind === "ruts") {
+        // (v & 2: ruts worn into dressed paving, fainter than those cut in earth, broken, with no pale lip)
+        if (dc.v & 2) {
+          for (let a = 0; a < len; a++) {
+            const wob = Math.round(Math.sin(a * 0.11 + dc.x * 0.3) * 1.2), k = Math.sin(a * 0.043 + 1.7) + Math.sin(a * 0.017);
+            for (const o of [-4, 3]) if (hash2(a, o + y, 92) < 0.35 + k * 0.2) px(a, o + wob, 1, 2, "rgba(38,28,16,0.2)");
+          }
+          return true;
+        }
         for (let a = 0; a < len; a++) {
           const wob = Math.round(Math.sin(a * 0.11 + dc.x * 0.3) * 1.2);
           if (hash2(a, y + x, 92) < 0.88) { px(a, -4 + wob, 1, 2, "rgba(20,14,8,0.34)"); px(a, 3 + wob, 1, 2, "rgba(20,14,8,0.34)"); }
@@ -413,18 +421,27 @@ export function drawTownDecal(p: Pen, dc: DecalDef, r: Rng): boolean {
         }
       } else {
         // broad, square, flat prints in pairs, deeper than any boot leaves: something heavy walks this line every day
+        // (v & 2: where they cross stone they leave only a scuff of carried earth, no depth)
+        const stone = (dc.v & 2) !== 0;
         for (let a = 2, k = 0; a < len - 5; a += 9, k++) {
           const o = k & 1 ? 2 : -6;
           if (r() < 0.12) continue;
+          if (stone) { px(a + 1, o, 4, 5, "rgba(52,38,22,0.15)"); px(a, o + 1, 6, 3, "rgba(52,38,22,0.12)"); continue; }
           px(a, o, 6, 5, "rgba(16,12,8,0.3)"); px(a + 1, o + 1, 4, 3, "rgba(16,12,8,0.22)"); px(a, o + 5, 6, 1, "rgba(210,190,150,0.12)");
         }
       }
       return true;
     }
     case "plot": {
-      p.r(x, y, w, h, "#46321f");
+      // dug earth with no ruled edge: solid in the middle, crumbling into the grass over its last few px
+      const inset = (i: number, j: number) => Math.min(i, w - 1 - i, j, h - 1 - j) + (hash2((x + i) >> 1, (y + j) >> 1, 98) - 0.5) * 3.2 + (hash2(x + i, y + j, 99) - 0.5) * 1.4;
+      const strip = (j: number, c: string) => { for (let i = 0; i < w; i++) if (inset(i, j) > 0.9) p.p(x + i, y + j, c); };
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const e = inset(i, j);
+        if (e > 2.2) p.p(x + i, y + j, "#46321f"); else if (e > 1) p.p(x + i, y + j, "rgba(70,50,31,0.78)"); else if (e > -0.2) p.p(x + i, y + j, "rgba(74,55,36,0.42)");
+      }
       for (let j = 1; j < h - 1; j += 4) {
-        p.r(x, y + j, w, 1, "#5e4630"); p.r(x, y + j + 2, w, 1, "#32240f");
+        strip(j, "#5e4630"); strip(j + 2, "#32240f");
         for (let i = 1 + ((j >> 2) & 1); i < w - 2; i += 4 + (dc.v % 3)) {
           if (r() < 0.14) continue;
           if (dc.v % 3 === 0) { p.r(x + i, y + j - 1, 2, 2, "#4e8a3a"); p.p(x + i, y + j - 1, "#7ab050"); }
@@ -444,7 +461,15 @@ export function drawTownDecal(p: Pen, dc: DecalDef, r: Rng): boolean {
       }
       return true;
     }
-    case "shadowband": p.r(x, y, w, h, "rgba(0,0,0,0.26)"); return true;
+    case "shadowband": {
+      // shade under an eave: deepest against the wall, ragged and thinning at its foot and ends
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const foot = Math.min(1, (h - j) / (h * 0.55)), ends = Math.min(1, (Math.min(i, w - 1 - i) + 2) / 12);
+        const a = Math.floor(foot * ends * 5 + hash2(x + i, y + j, 96) * 0.8);
+        if (a > 0) p.p(x + i, y + j, `rgba(0,0,0,${(Math.min(5, a) * 0.052).toFixed(3)})`);
+      }
+      return true;
+    }
     case "straw": {
       const rad = (w || 20) / 2;
       for (let i = 0; i < rad * 2.2; i++) {
@@ -453,9 +478,32 @@ export function drawTownDecal(p: Pen, dc: DecalDef, r: Rng): boolean {
       }
       return true;
     }
-    case "wear": case "stain": {
+    case "wear": {
+      // ground polished and dusted pale by feet: a soft, uneven bloom with no outline of its own
       const rx = Math.max(2, (w || 20) / 2), ry = Math.max(2, (h || w || 20) / 2);
-      const c = dc.kind === "wear" ? "rgba(214,196,160,0.16)" : dc.v === 1 ? "rgba(40,60,90,0.3)" : "rgba(8,6,6,0.34)";
+      for (let j = -Math.ceil(ry); j <= ry; j++) for (let i = -Math.ceil(rx); i <= rx; i++) {
+        const v = (i * i) / (rx * rx) + (j * j) / (ry * ry);
+        if (v >= 1) continue;
+        const mottle = (hash2((x + i) >> 2, (y + j) >> 1, 95) - 0.5) * 1.1 + (hash2(x + i, y + j, 97) - 0.5) * 0.7;
+        const a = Math.round((1 - v) * 3.4 + mottle);
+        if (a > 0) p.p(x + i, y + j, `rgba(214,190,150,${(Math.min(3, a) * 0.04).toFixed(2)})`);
+      }
+      return true;
+    }
+    case "stain": {
+      if (dc.v === 2) {
+        // soot and slop trodden into open ground: darkest at the heart, mottled away to nothing
+        const rx = Math.max(2, (w || 20) / 2), ry = Math.max(2, (h || w || 20) / 2);
+        for (let j = -Math.ceil(ry); j <= ry; j++) for (let i = -Math.ceil(rx); i <= rx; i++) {
+          const v = (i * i) / (rx * rx) + (j * j) / (ry * ry);
+          if (v >= 1) continue;
+          const a = Math.round((1 - v) * 4.6 + (hash2((x + i) >> 2, (y + j) >> 1, 95) - 0.5) * 1.6 + (hash2(x + i, y + j, 97) - 0.5));
+          if (a > 0) p.p(x + i, y + j, `rgba(10,8,6,${(Math.min(4, a) * 0.08).toFixed(2)})`);
+        }
+        return true;
+      }
+      const rx = Math.max(2, (w || 20) / 2), ry = Math.max(2, (h || w || 20) / 2);
+      const c = dc.v === 1 ? "rgba(40,60,90,0.3)" : "rgba(8,6,6,0.34)";
       for (let j = -Math.ceil(ry); j <= ry; j++) for (let i = -Math.ceil(rx); i <= rx; i++) {
         const v = (i * i) / (rx * rx) + (j * j) / (ry * ry);
         if (v > 1 || (v > 0.55 && ((i + j) & 1)) || (v > 0.85 && hash2(i, j, 95) < 0.5)) continue;
