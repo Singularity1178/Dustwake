@@ -554,9 +554,9 @@ export class Game {
   sparkBurst(n: number) {
     const pl = this.pl;
     const right = pl.facing === "down" || pl.facing === "left";
-    const sx = pl.x + (pl.facing === "up" ? -8 : pl.facing === "down" ? 8 : right ? -1 : 1), sy = pl.y - 9 + Math.round(this.look.dormant * 4);
+    const sx = pl.x + (pl.facing === "up" ? -6 : pl.facing === "down" ? 6 : right ? -1 : 1), sy = pl.y - 9 + Math.round(this.look.dormant * 4);
     for (let i = 0; i < n; i++)
-      this.spawn({ x: sx, y: sy + 9, z: 9, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
+      this.spawn({ x: sx, y: sy + 9, z: 13, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
   }
 
   // ---------------------------------------------------------------- screens

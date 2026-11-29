@@ -54,7 +54,9 @@ import type { ItemId } from "../src/game/content/items";
 // `barrel`, `crate` and `sack` (in this list), and the town's `rune_lamp`, `rune_sconce`, `marketcross`, `stall`,
 // `wagon`, `noticeboard`, `bannerpole` and `planter` (not in it). No kind was added or removed. surface: unmoved
 // (this bake leaves the west road and the town out).
-const GOLDEN = { props: "4daca0f7", items: "94b2678e", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
+// The golem retexture: items were updated deliberately for the iron arm's icon, redrawn to match the arm as worn.
+// With the old `arm` function swapped back in, the list still hashes to the previous "94b2678e".
+const GOLDEN = { props: "4daca0f7", items: "4d421c0a", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

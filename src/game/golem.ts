@@ -1,6 +1,10 @@
 import { Pen } from "./util";
-import { IR, WD } from "./art/palette";
+import { WD } from "./art/palette";
 import { SLAM_HIT } from "./content/tasks";
+
+// The player golem (the maintainer): bare carved stone around a core, one arm
+// broken off until the iron arm is bolted on. Nothing here is clothing: what the
+// golem wears comes from its gear (GolemPose.back, GolemPose.runes).
 
 export type Facing = "down" | "up" | "left" | "right";
 export interface GolemPose {
@@ -27,15 +31,13 @@ export interface GolemPose {
   /**
    * The two-arm ground slam (the attack), -1..1 for both arms at once: 1 both
    * overhead, 0 at rest, -1 both fists driven into the ground in front. Absent:
-   * the arms follow raise / reach as before. Without the iron arm the broken
-   * stub swings through the same arc.
+   * the arms follow raise / reach as before. Without the iron arm only the
+   * sound arm swings: the broken shoulder grows no limb.
    */
   slam?: number;
   /** Body offset during the slam, px: -1 straining up at the top, 2 sinking with the blow. */
   dip?: number;
 }
-
-const C = { o: "#1c1a18", d: "#3a3733", m: "#5a5650", l: "#7a756c", h: "#958f84", moss: "#4a5a32", moss2: "#5e7040" };
 
 // ---- gear on the back (GolemPose.back). The foraging basket, strapped on. Facing
 // down it sits behind the body: its rim rises over the shoulders round the
@@ -45,23 +47,23 @@ const C = { o: "#1c1a18", d: "#3a3733", m: "#5a5650", l: "#7a756c", h: "#958f84"
 const BK = { o: WD.o, rim: "#c8a466", hi: "#e0c286", body: "#a8844a", shade: "#86663a", weave: "#7a5a30", strap: "#3d2817", buckle: "#9aa4ae" };
 
 /** Wicker texture: a diagonal over-under weave in the basket's own frame, so it moves with the basket. */
-function weave(p: Pen, x: number, y: number, w: number, h: number) {
+function weave(p: Layer, x: number, y: number, w: number, h: number) {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (((i + j * 2) & 3) === 0) p.p(x + i, y + j, BK.weave);
 }
 /** Facing down: behind the whole body (drawn first); only the rim and upper weave show round the head. */
-function basketFront(p: Pen, by: number) {
+function basketFront(p: Layer, by: number) {
   p.o(-6, -22 + by, 12, 11, BK.body, BK.o);
   weave(p, -5, -21 + by, 10, 9);
   p.o(-7, -24 + by, 14, 3, BK.rim, BK.o);
   p.r(-6, -23 + by, 4, 1, BK.hi);
 }
 /** Facing down: the straps over the pauldrons and down the chest, with buckles. */
-function strapsFront(p: Pen, by: number) {
+function strapsFront(p: Layer, by: number) {
   p.r(-6, -17 + by, 1, 8, BK.strap); p.r(5, -17 + by, 1, 8, BK.strap);
   p.p(-6, -12 + by, BK.buckle); p.p(5, -12 + by, BK.buckle);
 }
 /** Facing up: over the back and the inner pauldrons, below the head's crown (drawn after the head, before the near arm). */
-function basketBack(p: Pen, by: number) {
+function basketBack(p: Layer, by: number) {
   p.o(-6, -17 + by, 12, 11, BK.body, BK.o);
   weave(p, -5, -16 + by, 10, 9);
   p.r(3, -16 + by, 2, 9, BK.shade);
@@ -70,7 +72,7 @@ function basketBack(p: Pen, by: number) {
   p.r(-5, -20 + by, 2, 1, BK.strap); p.r(3, -20 + by, 2, 1, BK.strap);
 }
 /** Sideways: hangs off the back (left of the unflipped, right-facing sprite), drawn before the torso so the torso overlaps it. */
-function basketSide(p: Pen, by: number) {
+function basketSide(p: Layer, by: number) {
   p.o(-10, -19 + by, 6, 12, BK.body, BK.o);
   weave(p, -9, -18 + by, 4, 10);
   p.r(-9, -18 + by, 1, 10, BK.shade);
@@ -78,7 +80,7 @@ function basketSide(p: Pen, by: number) {
   p.r(-10, -20 + by, 3, 1, BK.hi);
 }
 /** Sideways: the strap over the shoulder and down the front of the chest. */
-function strapSide(p: Pen, by: number) {
+function strapSide(p: Layer, by: number) {
   p.r(-4, -17 + by, 1, 2, BK.strap);
   p.r(3, -15 + by, 1, 7, BK.strap); p.p(3, -11 + by, BK.buckle);
 }
@@ -87,18 +89,18 @@ function strapSide(p: Pen, by: number) {
 // place on the body, by rune slot: both pauldrons and the lower torso facing
 // front or back; on the pauldron, the arm and the torso from the side. They are
 // painted last (over straps, arms and cracks) and offset by the body bob.
-const RUNE_AT_FB: [number, number][] = [[-8, -16], [4, -16], [-6, -9], [3, -9]];
+const RUNE_AT_FB: [number, number][] = [[-8, -16], [5, -16], [-6, -9], [3, -9]];
 const RUNE_AT_SIDE: [number, number][] = [[-3, -16], [-1, -11], [-4, -8], [1, -8]];
-function drawRuneMarks(p: Pen, g: GolemPose, by: number, at: [number, number][]) {
+function drawRuneMarks(p: Layer, g: GolemPose, at: [number, number][]) {
   g.runes?.forEach((m, i) => {
     if (!m || !at[i]) return;
-    for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (m.pat[j]?.[k] === "#") p.gp(at[i][0] + k, at[i][1] + j + by, m.col);
+    for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (m.pat[j]?.[k] === "#") p.gp(at[i][0] + k, at[i][1] + j, m.col);
   });
 }
 
 // ---- the two-arm ground slam (GolemPose.slam). Both arms rise overhead
-// together, then both fists drive into the ground in front. Arms are drawn as
-// outlined 4 px segments from shoulder to fist, so they can point anywhere.
+// together, then both fists drive into the ground in front. Arms are jointed
+// (shoulder, elbow, fist), so they can point anywhere.
 
 /**
  * The slam's pose at k = t/dur of its task: both arms rise (wind-up), gather
@@ -118,43 +120,187 @@ export function slamPose(k: number): { lift: number; dip: number } {
   return { lift: -1 + ease(r), dip: Math.round(2 * (1 - r)) };
 }
 
+
+// ---------------------------------------------------------------- palettes
+/** Weathered carved stone: warm where the light lands (top left), cooling into shadow. */
+const ST = { o: "#17141a", x: "#2a262a", d: "#403a3b", m: "#5d554f", l: "#827769", h: "#aa9d89" };
+/** The inside of the stone, where it has broken: paler than the weathered skin. */
+const FR = { F: "#b3a898", f: "#837a70" };
+const MOSS = { M: "#47602e", N: "#6f8d3c" };
+/** The iron arm: blued iron, cool against the stone, bound in brass. */
+const FE = { O: "#101217", D: "#2b333f", M: "#485668", L: "#71869a", H: "#adc2d0" };
+const BR = { b: "#6f4f20", B: "#b0833a", Y: "#ebc872" };
+const SOCKET = "#140d0b";
+
+/** Letters used by the pixel maps below ("." is transparent). */
+const KEY: Record<string, string> = { ...ST, ...FR, ...MOSS, ...FE, ...BR, c: SOCKET };
+/** The same letters one step into shadow, for the far side of the body. */
+const FAR: Record<string, string> = { ...KEY, h: ST.l, l: ST.m, m: ST.d, d: ST.x, F: FR.f, H: FE.L, L: FE.M, M: FE.D, Y: BR.B, B: BR.b };
+
+type Tone = { o: string; d: string; m: string; l: string; h: string };
+const STONE_NEAR: Tone = ST;
+const STONE_FAR: Tone = { o: ST.o, d: ST.x, m: ST.d, l: ST.m, h: ST.l };
+const IRON_NEAR: Tone = { o: FE.O, d: FE.D, m: FE.M, l: FE.L, h: FE.H };
+const IRON_FAR: Tone = { o: FE.O, d: FE.O, m: FE.D, l: FE.M, h: FE.L };
+
+// ---------------------------------------------------------------- the canvas
+// The golem is composed into a small pixel buffer and then written through the
+// Pen in horizontal runs. Parts can therefore be offset together (bob, sway,
+// lean) and limbs can be outlined and lit as whole shapes at any angle.
+const BW = 64, BH = 56, BX = 32, BY = 44;
+
+class Layer {
+  /** Offset applied to everything drawn, px (the part of the body being painted). */
+  dx = 0;
+  dy = 0;
+  private col: (string | null)[] = new Array(BW * BH).fill(null);
+  private lit: boolean[] = new Array(BW * BH).fill(false);
+  clear() { this.col.fill(null); this.dx = this.dy = 0; }
+  at(x: number, y: number) { this.dx = x; this.dy = y; }
+  private put(x: number, y: number, c: string, glow: boolean) {
+    const i = x + this.dx + BX, j = y + this.dy + BY;
+    if (i < 0 || j < 0 || i >= BW || j >= BH) return;
+    this.col[j * BW + i] = c; this.lit[j * BW + i] = glow;
+  }
+  r(x: number, y: number, w: number, h: number, c: string) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, c, false); }
+  g(x: number, y: number, w: number, h: number, c: string) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.put(x + i, y + j, c, true); }
+  p(x: number, y: number, c: string) { this.put(x, y, c, false); }
+  gp(x: number, y: number, c: string) { this.put(x, y, c, true); }
+  o(x: number, y: number, w: number, h: number, fill: string, line: string) { this.r(x, y, w, h, line); this.r(x + 1, y + 1, w - 2, h - 2, fill); }
+  /** A pixel map with its top-left at (x, y). */
+  map(rows: readonly string[], x: number, y: number, pal = KEY, mirror = false) {
+    rows.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        const ch = row[mirror ? row.length - 1 - i : i];
+        if (ch !== ".") this.put(x + i, y + j, pal[ch], false);
+      }
+    });
+  }
+  /** A square-brushed bar from `a` to `b`, `th` px thick: outlined, lit from the top left. */
+  bar(a: Pt, b: Pt, th: number, c: Tone) {
+    const x0 = Math.round(a.x), y0 = Math.round(a.y), x1 = Math.round(b.x), y1 = Math.round(b.y);
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1), half = th >> 1;
+    const set = new Set<number>();
+    const id = (x: number, y: number) => (y + 100) * 256 + x + 100;
+    for (let s = 0; s <= n; s++) {
+      const x = Math.round(x0 + ((x1 - x0) * s) / n) - half, y = Math.round(y0 + ((y1 - y0) * s) / n);
+      for (let k = 0; k < th; k++) { set.add(id(x + k, y)); if (Math.abs(x1 - x0) > Math.abs(y1 - y0)) set.add(id(x + k, y - 1)); }
+    }
+    const cells = [...set].map((v) => ({ x: (v % 256) - 100, y: Math.floor(v / 256) - 100 }));
+    const has = (x: number, y: number) => set.has(id(x, y));
+    for (const { x, y } of cells) for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!has(x + ox, y + oy)) this.put(x + ox, y + oy, c.o, false);
+    for (const { x, y } of cells) this.put(x, y, !has(x - 1, y) ? c.l : !has(x + 1, y) || !has(x, y + 1) ? c.d : c.m, false);
+  }
+  /** Write the buffer out through the pen. */
+  flush(p: Pen) {
+    for (let j = 0; j < BH; j++) {
+      for (let i = 0; i < BW;) {
+        const c = this.col[j * BW + i];
+        if (c === null) { i++; continue; }
+        const glow = this.lit[j * BW + i];
+        let w = 1;
+        while (i + w < BW && this.col[j * BW + i + w] === c && this.lit[j * BW + i + w] === glow) w++;
+        if (glow) p.g(i - BX, j - BY, w, 1, c); else p.r(i - BX, j - BY, w, 1, c);
+        i += w;
+      }
+    }
+  }
+}
+const L = new Layer();
+
+// ---------------------------------------------------------------- pixel maps
+// Front and back views are 14 px of torso centred between x -1 and 0; the side
+// view faces right (the pen mirrors it for left). y 0 is the ground.
+const TORSO_FRONT = [ // x -7, y -16
+  "..oooooooooo..",
+  ".ohhhhllllllo.",
+  "ohhllllmmmmmdo",
+  "ohoomxxxxmmmdo",
+  "ollmxccccxmmdo",
+  "ollmxccccxmddo",
+  "olmmxccccxmddo",
+  "olMmxccccxoddo",
+  "oNmmmhllhmmodo",
+  ".oxxxxxxxxxxo.",
+  ".olmmmmmmmddo.",
+  "..oooooooooo..",
+];
+const TORSO_BACK = [ // x -7, y -16
+  "..oooooooooo..",
+  ".ohhhhllllllo.",
+  "ohlMNNmxlmmmdo",
+  "ohlMMmxlmmmmdo",
+  "olllmmxlmmMNdo",
+  "ollmmmmxlmmMdo",
+  "olmmmmxxlmmddo",
+  "olmmmxlmmmmddo",
+  "ommmmxmmmmdddo",
+  ".oxxxxxxxxxxo.",
+  ".olmmmmmmmddo.",
+  "..oooooooooo..",
+];
+const TORSO_SIDE = [ // x -5, y -16
+  "..ooooo...",
+  ".ohhhhloo.",
+  "ohhhllllmo",
+  "ohhllmmmmo",
+  "ohllmmmmxc",
+  "ollMmmmdxc",
+  "olMNmmddxc",
+  "olmmmmddho",
+  "ommmddddxo",
+  ".oxxxxxxo.",
+  ".olmmmmdo.",
+  "..oooooo..",
+];
+const HEAD_FRONT = ["..oooo..", ".ohhhlo.", "ohhlllmo", "oxxxxxxo", "oxccccxo", "olmxxmdo", ".oooooo."]; // x -4, y -22
+const HEAD_BACK = ["..oooo..", ".ohhhlo.", "ohlllmmo", "olmddmdo", "olmmmmdo", "oMNmmddo", ".oooooo."];
+const HEAD_SIDE = ["..ooo..", ".ohhlo.", "ohhlllo", "olmxxxo", "olmxccc", "odmmldo", ".ooooo."]; // x -3, y -22
+
+// Shoulders, 8 wide at x -10 (screen left) and x 2 (screen right), y -17.
+const PAULDRON_L = ["..oooo..", ".ohhhho.", "ohhlllmo", "olmmmddo", ".oooooo."];
+const PAULDRON_R = ["..oooo..", ".ohhllo.", "ohlllmmo", "ommmdddo", ".oooooo."];
+/** The iron arm's shoulder cap: it bolts over the broken stone. Screen-right orientation. */
+const PAULDRON_IRON = ["..OOOO..", ".OHHLLO.", "OHLYbMDO", "OBBBBbbO", ".OOOOOO."];
+/** Without the arm: the shoulder sheared off, clean broken stone. Screen-right orientation. */
+const PAULDRON_BROKEN = ["..oo....", ".ohlo...", "ohlmfo..", "olmxFfo.", ".omfxo..", "..oo...."];
+const SIDE_STONE = ["..ooo..", ".ohhho.", "ohhllmo", "olmmmdo", ".ooooo."]; // x -4, y -17
+const SIDE_IRON = ["..OOO..", ".OHHLO.", "OHLYbDO", "OBBBbbO", ".OOOOO."];
+const SIDE_BROKEN = ["..oo...", ".ohlo..", "ohlmfo.", "olmxFfo", ".omfxo.", "..ooo.."];
+
+const FIST_STONE = [".ooo.", "ohhlo", "olxdo", ".ooo."];
+const FIST_IRON = [".OOO.", "OHHLO", "OYMbO", ".OOO."];
+const ELBOW_IRON = ["YB", "Bb"];
+const FOOT = ["ohllo", "ommdo", "ooooo"];
+
 type Pt = { x: number; y: number };
 const lerpPt = (a: Pt, b: Pt, k: number): Pt => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
 /** The fist along the slam arc: rest (0) to overhead (1), rest to the ground in front (-1). */
 const slamFist = (rest: Pt, up: Pt, down: Pt, lift: number) => (lift >= 0 ? lerpPt(rest, up, lift) : lerpPt(rest, down, -lift));
 
-/** An outlined 4 px limb from `a` to `b`, ending in a fist, or (fist null) in a broken stub's trailing wires. */
-function limb(p: Pen, a: Pt, b: Pt, fill: string, line: string, fist: string | null, hi: string | null) {
-  const x0 = Math.round(a.x), y0 = Math.round(a.y), x1 = Math.round(b.x), y1 = Math.round(b.y);
-  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
-  const at = (i: number) => [Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n)];
-  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x - 2, y - 2, 4, 4, line); }
-  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x - 1, y - 1, 2, 2, fill); if (hi) p.p(x - 1, y - 1, hi); }
-  if (fist) p.o(x1 - 2, y1 - 2, 5, 4, fist, line);
-  else { p.r(x1 - 1, y1 + 1, 1, 3, "#8a4a20"); p.r(x1, y1 + 1, 1, 2, "#5a6a7a"); p.p(x1 - 1, y1 + 3, "#c06a30"); }
-}
-/** One slamming limb: the intact arm, the iron arm, or (without it) the broken stub, a third as long on the same arc. */
-function slamLimb(p: Pen, g: GolemPose, intact: boolean, near: boolean, sh: Pt, f: Pt) {
-  if (intact) limb(p, sh, f, near ? C.m : C.d, C.o, near ? C.l : C.m, near ? C.l : null);
-  else if (g.hasArm) limb(p, sh, f, near ? IR.m : IR.d, "#14161a", near ? IR.l : IR.m, near ? IR.h : null);
-  else limb(p, sh, lerpPt(sh, f, 0.32), C.d, C.o, null, null);
-}
+// ---------------------------------------------------------------- limbs
+type ArmKind = "stone" | "iron";
 /**
- * Facing down / up: both arms through the arc together. Facing down the fists
- * land in front of the feet. Facing up they land in front of the golem, behind
- * its body from here, so the arms come down along its sides and stay readable.
+ * One arm from the shoulder `s` to the fist `f`, bent at an elbow pushed `bend`
+ * off the straight line. The shoulder end is always hidden under the pauldron
+ * or inside the torso, so the arm cannot come away from the body. Returns the elbow.
  */
-function slamArmsFB(p: Pen, g: GolemPose, by: number, back: boolean) {
-  for (const intact of [true, false]) {
-    const side = (intact ? -1 : 1) * (back ? -1 : 1);
-    const down = back ? { x: side * 7, y: -2 } : { x: side * 4, y: 1 };
-    slamLimb(p, g, intact, true, { x: side * 8, y: -14 + by }, slamFist({ x: side * 8, y: -3 + by }, { x: side * 6, y: -27 + by }, down, g.slam ?? 0));
-  }
+function arm(kind: ArmKind, s: Pt, f: Pt, bend: Pt, near: boolean): Pt {
+  const hand = { x: Math.round(f.x), y: Math.min(-2, Math.round(f.y)) };
+  const elbow = { x: Math.round((s.x + hand.x) / 2 + bend.x), y: Math.min(-3, Math.round((s.y + hand.y) / 2 + bend.y)) };
+  const pal = near ? KEY : FAR;
+  const iron = kind === "iron";
+  const tone = iron ? (near ? IRON_NEAR : IRON_FAR) : near ? STONE_NEAR : STONE_FAR;
+  L.bar(s, elbow, 2, tone);
+  L.bar(elbow, { x: hand.x, y: hand.y - 1 }, 3, tone);
+  if (iron) L.map(ELBOW_IRON, elbow.x - 1, elbow.y - 1, pal);
+  L.map(iron ? FIST_IRON : FIST_STONE, hand.x - 2, hand.y - 2, pal);
+  return elbow;
 }
-/** Sideways: one arm (far: behind the torso, darker; near: in front), swinging overhead and down to the ground ahead. */
-function slamArmSide(p: Pen, g: GolemPose, by: number, intact: boolean, near: boolean) {
-  const sx = near ? 0 : 2;
-  slamLimb(p, g, intact, near, { x: sx, y: -14 + by }, slamFist({ x: sx, y: -3 + by }, { x: sx - 1, y: -27 + by }, { x: sx + 7, y: 0 }, g.slam ?? 0));
+/** A leg from the hip to a foot whose sole is `lift` px off the ground. */
+function leg(hip: Pt, footX: number, lift: number, near: boolean) {
+  L.bar(hip, { x: footX, y: -3 - lift }, 3, near ? STONE_NEAR : STONE_FAR);
+  L.map(FOOT, footX - 2, -3 - lift, near ? KEY : FAR);
 }
 
 function eyeCol(v: number) {
@@ -167,152 +313,215 @@ function coreCol(v: number, hot = false) {
   return hot ? `rgb(${255 * v | 0},${224 * v | 0},${160 * v | 0})` : `rgb(${255 * v | 0},${150 * v | 0},${60 * v | 0})`;
 }
 
+// ---------------------------------------------------------------- posture
+/** The body's rise and fall in the walk, px (+down): it sinks hard onto the damaged leg and lifts off the sound one. */
+function gait(phase: number) {
+  const s = Math.sin(phase);
+  return s < -0.35 ? 1 : s > 0.6 ? -1 : 0;
+}
+
+/** Everything both views share about how the body is carried this frame. */
+function posture(g: GolemPose) {
+  const s = Math.sin(g.phase), c = Math.cos(g.phase);
+  const walk = g.moving;
+  const slam = g.slam;
+  const raise = g.hasArm ? g.raise : 0;
+  let by = walk ? gait(g.phase) : 0;
+  by += Math.round(g.dormant * 4) + (g.dip ?? 0);
+  if (slam === undefined) by += raise > 0.6 ? -1 : raise < -0.6 ? 1 : 0;
+  // the head follows the body a beat late; it only ever settles into the shoulders, so no gap opens under it
+  const lag = walk ? Math.max(0, Math.min(1, gait(g.phase - 0.6) - gait(g.phase))) : 0;
+  // standing idle, the shoulders and head settle with a slow breath of the core
+  const still = !walk && slam === undefined && g.dormant < 0.05 && !g.raise && !g.reach;
+  const breath = still && Math.sin(g.t * 2.1) < -0.45 ? 1 : 0;
+  return {
+    s, c, walk, slam, raise, by, lag, breath,
+    liftA: walk ? Math.round(Math.max(0, s) * 2) : 0,
+    liftB: walk ? Math.round(Math.max(0, -s) * 2) : 0,
+    head: Math.round(g.dormant * 3),
+  };
+}
+type Posture = ReturnType<typeof posture>;
+
+/** Facing down or up. The sound arm is screen-left facing down, screen-right facing up. */
+function drawFrontBack(g: GolemPose, m: Posture) {
+  const back = g.facing === "up";
+  const { by, walk, s, c, slam, breath } = m;
+  const sway = walk ? (s > 0.55 ? 1 : s < -0.55 ? -1 : 0) : 0;
+  const basket = g.back === "basket";
+  const upper = (extra = 0) => L.at(sway, by + extra);
+  if (basket && !back) { upper(); basketFront(L, 0); }
+
+  const spread = slam !== undefined && Math.abs(slam) > 0.5 ? 1 : 0;
+  const legs = () => {
+    L.at(0, 0);
+    const slump = g.dormant > 0.6 ? 1 : 0;
+    leg({ x: -4 + sway, y: -6 + Math.min(by, 2) }, -4 - spread - slump, m.liftA, !back);
+    leg({ x: 3 + sway, y: -6 + Math.min(by, 2) }, 3 + spread + slump, m.liftB, back);
+  };
+  if (by < 3) legs();
+
+  const arms = () => {
+    L.at(0, 0);
+    for (const sound of [true, false]) {
+      const side = (sound ? -1 : 1) * (back ? -1 : 1); // -1 screen-left, 1 screen-right
+      const mx = (x: number) => (side < 0 ? -x - 1 : x);
+      if (!sound && !g.hasArm) continue; // a broken shoulder has no arm to move
+      const kind: ArmKind = sound ? "stone" : "iron";
+      const shoulder = { x: mx(7) + sway, y: -14 + by + breath };
+      const rest = { x: mx(8) + sway, y: -3 + by + breath };
+      let hand: Pt = rest;
+      let bend: Pt = { x: side * 0.4, y: 0 }; // hanging all but straight
+      // walking: each arm swings against the leg on its own side
+      if (walk) {
+        const fwd = side < 0 ? c : -c;
+        hand = { x: rest.x + (fwd < -0.5 ? side : 0), y: rest.y + Math.round(fwd * 1.7) * (back ? -1 : 1) };
+        bend = { x: side * (fwd < -0.5 ? 1.4 : 0.4), y: 0 };
+      }
+      if (g.dormant > 0) bend = { x: side * (0.4 + g.dormant), y: 0 };
+      if (slam !== undefined) {
+        const down = back ? { x: mx(7), y: -4 } : { x: mx(3), y: -2 };
+        hand = slamFist(rest, { x: mx(6), y: -26 + by }, down, slam);
+        const out = Math.sin(Math.PI * Math.abs(slam));
+        hand = { x: hand.x + side * out * 2, y: hand.y };
+        bend = { x: side * (1 + out * 2), y: 0 };
+      } else if (sound && g.reach > 0) {
+        hand = lerpPt(hand, back ? { x: mx(7), y: -9 + by } : { x: mx(4), y: -2 }, g.reach);
+        bend = { x: side * (1 + g.reach * 2), y: 0 };
+      } else if (!sound && m.raise) {
+        const to = m.raise > 0 ? { x: mx(7), y: -25 + by } : back ? { x: mx(6), y: -10 + by } : { x: mx(4), y: -2 };
+        hand = lerpPt(hand, to, Math.abs(m.raise));
+        if (m.raise > 0) hand = { x: hand.x + side * Math.sin(Math.PI * m.raise) * 4, y: hand.y };
+        bend = { x: side * (0.4 + Math.abs(m.raise) * 1.6), y: m.raise > 0 ? Math.sin(Math.PI * m.raise) * 3 : 0 };
+      }
+      arm(kind, shoulder, hand, bend, true);
+    }
+  };
+  // facing up, anything driven forward is on the far side of the body
+  const armsBehind = back && (slam ?? m.raise) < 0;
+  if (armsBehind) arms();
+
+  upper();
+  L.map(back ? TORSO_BACK : TORSO_FRONT, -7, -16);
+  const core = coreCol(g.core), hot = coreCol(g.core, true);
+  if (!back && core) {
+    L.g(-1, -12, 2, 4, core); L.g(-2, -11, 4, 2, core); L.g(-1, -11, 2, 2, hot!);
+    // its light on the lip of the socket
+    if (g.core > 0.4) { L.p(-1, -8, "#b07c52"); L.p(0, -8, "#b07c52"); }
+  }
+  if (by >= 3) legs();
+  if (!armsBehind) arms();
+
+  L.at(sway, by + breath);
+  for (const sound of [true, false]) {
+    const right = sound === back; // which side of the screen
+    const x = right ? 2 : -10;
+    if (sound) L.map(right ? PAULDRON_R : PAULDRON_L, x, -17);
+    else L.map(g.hasArm ? PAULDRON_IRON : PAULDRON_BROKEN, x, -17, KEY, !right);
+  }
+  if (basket && !back) { upper(); strapsFront(L, 0); }
+
+  L.at(sway, by + m.head + (m.lag || breath));
+  L.map(back ? HEAD_BACK : HEAD_FRONT, -4, -22);
+  if (back) { L.p(-3, -17, MOSS.M); L.p(-2, -17, MOSS.N); }
+  else {
+    const eye = eyeCol(g.eye);
+    if (eye) {
+      L.g(-2, -18, 2, 1, eye);
+      const flick = g.eyeFixed || Math.sin(g.t * 23) + Math.sin(g.t * 7.3) > -0.6;
+      if (flick) L.g(0, -18, 2, 1, eye);
+    }
+  }
+  if (basket && back) { upper(); basketBack(L, 0); }
+  upper(breath);
+  drawRuneMarks(L, g, RUNE_AT_FB);
+}
+
+/** Facing right (the pen mirrors it for left, which puts the damaged arm nearest). */
+function drawSide(g: GolemPose, m: Posture) {
+  const right = g.facing === "right";
+  const { by, walk, c, slam, breath } = m;
+  // the upper body leans into a blow and back from a wind-up
+  const lean = slam !== undefined ? Math.round(-slam) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
+  const soundNear = right;
+  // leg A is the sound side's: it swings forward while lifted, as the other pushes back
+  const footA = walk ? Math.round(-c * 2.6) : 0, footB = walk ? Math.round(c * 2.6) : 0;
+  let nearElbow: Pt = { x: -1, y: -9 };
+
+  const drawArm = (sound: boolean, near: boolean) => {
+    L.at(0, 0);
+    if (!sound && !g.hasArm) return;
+    const kind: ArmKind = sound ? "stone" : "iron";
+    const sx = (near ? -1 : 1) + lean;
+    const shoulder = { x: sx, y: -14 + by + breath };
+    const rest = { x: sx + 1, y: -3 + by + breath };
+    let hand: Pt = rest;
+    let bend: Pt = { x: -1, y: 0 };
+    if (walk) {
+      const fwd = sound ? c : -c;
+      // the far arm swings shorter and higher, so its fist stays clear of the feet
+      hand = { x: rest.x + Math.round(fwd * (near ? 4 : 3)), y: rest.y - Math.round(Math.abs(fwd) * (near ? 1.4 : 2.6)) };
+      bend = { x: fwd > 0.3 ? -1.5 : -0.5, y: 0 };
+    }
+    if (g.dormant > 0) hand = { x: hand.x + Math.round(g.dormant * 3), y: hand.y };
+    // reaching is the near arm's work; with only a stump on this side, the far arm comes through
+    const reaches = near ? sound || g.hasArm : sound && !g.hasArm;
+    if (slam !== undefined) {
+      // overhead the fists pass behind the face, so the eye stays in sight
+      hand = slamFist(rest, { x: sx - 5, y: -25 + by }, { x: sx + 8, y: -2 }, slam);
+      const out = Math.sin(Math.PI * Math.abs(slam));
+      hand = { x: hand.x + out * 5, y: hand.y };
+      // the elbow hinges one way only: forward with the fists overhead, below on the way
+      // through, and back behind them as they strike the ground
+      bend = slam > 0 ? { x: slam * 2, y: out * 2 } : { x: slam * 2, y: out - slam };
+    } else if (reaches && g.reach > 0) {
+      hand = lerpPt(hand, { x: sx + (near ? 7 : 8), y: -8 + by }, g.reach);
+      bend = { x: -1, y: g.reach * 3 };
+    } else if (!sound && m.raise) {
+      const to = m.raise > 0 ? { x: sx - 4, y: -25 + by } : { x: sx + 9, y: -9 + by };
+      hand = lerpPt(hand, to, Math.abs(m.raise));
+      if (m.raise > 0) hand = { x: hand.x + Math.sin(Math.PI * m.raise) * 6, y: hand.y };
+      bend = m.raise > 0 ? { x: m.raise * 3 - 1, y: Math.sin(Math.PI * m.raise) * 2 } : { x: -1, y: 2 };
+    }
+    const elbow = arm(kind, shoulder, hand, bend, near);
+    if (near) nearElbow = elbow;
+  };
+
+  drawArm(!soundNear, false);
+  L.at(0, 0);
+  const brace = slam !== undefined && Math.abs(slam) > 0.5 ? 2 : 0;
+  const hip = { x: lean, y: -7 + Math.min(by, 2) };
+  const slump = Math.round(g.dormant * 2);
+  leg(hip, (soundNear ? footB : footA) - 1 - brace + slump, soundNear ? m.liftB : m.liftA, false);
+  leg(hip, (soundNear ? footA : footB) + brace + slump, soundNear ? m.liftA : m.liftB, true);
+
+  L.at(lean, by);
+  if (g.back === "basket") basketSide(L, 0);
+  L.map(TORSO_SIDE, -5, -16);
+  const core = coreCol(g.core);
+  if (core) { L.g(4, -12, 1, 3, core); L.gp(4, -11, coreCol(g.core, true)!); }
+  if (g.back === "basket") strapSide(L, 0);
+
+  const forward = walk && Math.abs(m.s) > 0.75 ? 1 : 0;
+  L.at(lean + forward + Math.round(g.dormant), by + m.head + (m.lag || breath));
+  L.map(HEAD_SIDE, -3, -22);
+  const eye = eyeCol(g.eye);
+  if (eye) L.g(2, -18, 2, 1, eye);
+
+  drawArm(soundNear, true);
+  L.at(lean, by + breath);
+  L.map(soundNear ? SIDE_STONE : g.hasArm ? SIDE_IRON : SIDE_BROKEN, -4, -17);
+  // the second mark rides the near arm, so it swings with it
+  const [shoulderMark, , ...body] = RUNE_AT_SIDE;
+  drawRuneMarks(L, g, [shoulderMark, [nearElbow.x - 1 - lean, nearElbow.y - 3 - by - breath], ...body]);
+}
+
 export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
   p.ox = Math.round(x);
   p.oy = Math.round(y);
-  p.flip = false;
-  const s = Math.sin(g.phase);
-  const liftA = g.moving ? Math.round(Math.max(0, s) * 2) : 0;
-  const liftB = g.moving ? Math.round(Math.max(0, -s) * 2) : 0;
-  // limp: dips harder when the damaged leg bears weight
-  let by = g.moving ? (s < -0.3 ? 1 : s > 0.6 ? -1 : 0) : 0;
-  by += Math.round(g.dormant * 4);
-  if (g.dip) by += g.dip;
-  const hd = Math.round(g.dormant * 3);
-  const swing = g.moving ? Math.round(s * 1.5) : 0;
-  const eye = eyeCol(g.eye);
-  const core = coreCol(g.core);
-  const coreHot = coreCol(g.core, true);
-
-  if (g.facing === "down" || g.facing === "up") {
-    const back = g.facing === "up";
-    const basket = g.back === "basket";
-    if (basket && !back) basketFront(p, by);
-    // legs
-    p.o(-6, -5 - liftA + Math.min(by, 2), 5, 5 + liftA - Math.min(by, 2) + 0, C.m, C.o);
-    p.r(-5, -4 - liftA + Math.min(by, 2), 3, 1, C.l);
-    p.o(1, -5 - liftB + Math.min(by, 2), 5, 5 + liftB - Math.min(by, 2), C.d, C.o);
-    p.r(2, -4 - liftB + Math.min(by, 2), 3, 1, C.m);
-    // arms: intact side is screen-left when facing down, screen-right when up
-    const intactX = back ? 6 : -10;
-    const damX = back ? -10 : 6;
-    const reachY = Math.round(g.reach * (back ? -3 : 3));
-    const drawIntact = () => {
-      p.o(intactX, -13 + by + swing + reachY, 4, 10, C.m, C.o);
-      p.r(intactX + 1, -12 + by + swing + reachY, 1, 8, C.l);
-      p.o(intactX - (back ? 0 : 1), -5 + by + swing + reachY, 5, 4, C.l, C.o);
-    };
-    const drawDamaged = () => {
-      if (g.hasArm) {
-        const ry = g.raise > 0 ? -Math.round(g.raise * 14) : Math.round(-g.raise * 4);
-        p.o(damX, -13 + by - swing + ry, 4, 10, IR.m, "#14161a");
-        p.r(damX + 1, -12 + by - swing + ry, 1, 8, IR.l);
-        p.p(damX + 2, -11 + by - swing + ry, IR.h); p.p(damX + 2, -7 + by - swing + ry, IR.h);
-        p.o(damX, -5 + by - swing + ry, 5, 4, IR.l, "#14161a");
-        p.p(damX + 1, -4 + by - swing + ry, IR.h);
-      } else {
-        p.o(damX, -14 + by, 4, 4, C.d, C.o);
-        p.r(damX + 1, -10 + by, 1, 3, "#8a4a20");
-        p.r(damX + 2, -10 + by, 1, 2, "#5a6a7a");
-        p.p(damX + 1, -7 + by, "#c06a30");
-      }
-    };
-    const slam = g.slam;
-    if (slam === undefined) { if (back) drawDamaged(); else drawIntact(); }
-    else if (back && slam < 0) slamArmsFB(p, g, by, back);
-    // torso
-    p.o(-7, -16 + by, 14, 12, C.m, C.o);
-    p.r(-6, -15 + by, 12, 2, C.l);
-    p.r(3, -13 + by, 3, 8, C.d);
-    p.r(-6, -6 + by, 12, 1, C.d);
-    if (!back) {
-      // chest crack + exposed core
-      p.r(-2, -12 + by, 4, 4, "#120e0c");
-      if (core) { p.g(-2, -12 + by, 4, 4, core); p.g(-1, -11 + by, 2, 2, coreHot!); }
-      p.p(-3, -13 + by, C.o); p.p(-4, -14 + by, C.o); p.p(2, -8 + by, C.o); p.p(3, -7 + by, C.o); p.p(2, -9 + by, C.o);
-      p.p(-5, -10 + by, C.moss); p.p(-6, -9 + by, C.moss2);
-    } else {
-      p.line(-3, -15 + by, 1, -10 + by, C.o); p.line(1, -10 + by, -1, -6 + by, C.o);
-      p.r(-6, -14 + by, 3, 2, C.moss); p.p(-5, -15 + by, C.moss2); p.r(2, -11 + by, 2, 1, C.moss);
-      p.r(-1, -9 + by, 2, 2, "#2a2420");
-    }
-    // pauldrons
-    p.o(-9, -17 + by, 6, 5, C.l, C.o); p.r(-8, -16 + by, 4, 1, C.h);
-    p.o(3, -17 + by, 6, 4, C.m, C.o);
-    p.p(back ? -9 : 8, -17 + by, "rgba(0,0,0,0)");
-    if (basket && !back) strapsFront(p, by);
-    // head
-    p.o(-4, -22 + by + hd, 8, 7, C.m, C.o);
-    p.r(-3, -21 + by + hd, 6, 2, C.l);
-    p.r(2, -20 + by + hd, 1, 4, C.d);
-    if (!back) {
-      p.r(-2, -18 + by + hd, 4, 1, "#0c0a0a");
-      if (eye) {
-        p.g(-2, -18 + by + hd, 2, 1, eye);
-        const flick = g.eyeFixed || Math.sin(g.t * 23) + Math.sin(g.t * 7.3) > -0.6;
-        if (flick) p.g(0, -18 + by + hd, 2, 1, eye);
-      }
-      p.p(3, -22 + by + hd, C.o); p.p(2, -22 + by + hd, C.d);
-    } else {
-      p.r(-3, -17 + by + hd, 2, 1, C.moss);
-    }
-    if (basket && back) basketBack(p, by);
-    if (slam === undefined) { if (back) drawIntact(); else drawDamaged(); }
-    else if (!back || slam >= 0) slamArmsFB(p, g, by, back);
-    if (!back && g.raise > 0.3 && g.hasArm) {
-      // dust on raised fist
-    }
-    drawRuneMarks(p, g, by, RUNE_AT_FB);
-    return;
-  }
-
-  // ---- side view ----
-  const right = g.facing === "right";
-  p.flip = !right;
-  // facing right: near arm = intact (right hand). facing left: near arm = damaged.
-  const nearIntact = right;
-  const legOff = g.moving ? Math.round(s * 2) : 0;
-  p.o(-3 - legOff, -5 + Math.min(by, 2), 5, 5 - Math.min(by, 2), C.d, C.o);
-  p.o(-2 + legOff, -5 - (liftA || liftB ? 1 : 0) + Math.min(by, 2), 5, 5 + (liftA || liftB ? 1 : 0) - Math.min(by, 2), C.m, C.o);
-  p.r(-1 + legOff, -4 + Math.min(by, 2), 3, 1, C.l);
-  const arm = (intact: boolean, near: boolean) => {
-    const ax = near ? -2 : 0;
-    const sw = near ? swing : -swing;
-    const rx = near ? Math.round(g.reach * 5) : 0;
-    if (intact) {
-      p.o(ax + rx, -13 + by + sw, 4, 10, near ? C.m : C.d, C.o);
-      if (near) p.r(ax + 1 + rx, -12 + by + sw, 1, 8, C.l);
-      p.o(ax + rx, -5 + by + sw, 5, 4, near ? C.l : C.m, C.o);
-    } else if (g.hasArm) {
-      const ry = g.raise > 0 ? -Math.round(g.raise * 14) : 0;
-      const tx = g.raise < 0 ? Math.round(-g.raise * 6) : 0;
-      p.o(ax + tx, -13 + by + sw + ry, 4, 10, near ? IR.m : IR.d, "#14161a");
-      if (near) { p.r(ax + 1 + tx, -12 + by + sw + ry, 1, 8, IR.l); p.p(ax + 2 + tx, -9 + by + sw + ry, IR.h); }
-      p.o(ax + tx, -5 + by + sw + ry, 5, 4, near ? IR.l : IR.m, "#14161a");
-    } else {
-      p.o(ax, -14 + by, 4, 4, C.d, C.o);
-      if (near) { p.r(ax + 1, -10 + by, 1, 3, "#8a4a20"); p.r(ax + 2, -10 + by, 1, 2, "#5a6a7a"); }
-    }
-  };
-  if (g.slam === undefined) arm(!nearIntact, false); else slamArmSide(p, g, by, !nearIntact, false);
-  if (g.back === "basket") basketSide(p, by);
-  p.o(-5, -16 + by, 10, 12, C.m, C.o);
-  p.r(-4, -15 + by, 8, 2, C.l);
-  p.r(-4, -13 + by, 2, 8, C.d);
-  p.r(-4, -6 + by, 8, 1, C.d);
-  // core seen from side
-  p.r(4, -12 + by, 1, 3, "#120e0c");
-  if (core) p.g(4, -12 + by, 1, 3, core);
-  p.p(-3, -11 + by, C.moss); p.p(-4, -10 + by, C.moss2);
-  if (g.back === "basket") strapSide(p, by);
-  // head
-  p.o(-3, -22 + by + hd, 7, 7, C.m, C.o);
-  p.r(-2, -21 + by + hd, 5, 2, C.l);
-  p.r(-2, -19 + by + hd, 1, 3, C.d);
-  p.r(2, -18 + by + hd, 2, 1, "#0c0a0a");
-  if (eye) p.g(2, -18 + by + hd, 2, 1, eye);
-  if (g.slam === undefined) arm(nearIntact, true); else slamArmSide(p, g, by, nearIntact, true);
-  // pauldron
-  p.o(-4, -17 + by, 7, 4, C.l, C.o); p.r(-3, -16 + by, 5, 1, C.h);
-  drawRuneMarks(p, g, by, RUNE_AT_SIDE);
+  L.clear();
+  const side = g.facing === "left" || g.facing === "right";
+  if (side) drawSide(g, posture(g)); else drawFrontBack(g, posture(g));
+  p.flip = g.facing === "left";
+  L.flush(p);
 }

@@ -2,8 +2,8 @@
 // host does) through the recording fake canvas for a matrix of poses and
 // compares the draw-call trace hash with goldens.
 //  - LEGACY: every pose that existed before gear and the slam (facings x arm x
-//    gait phases x raise x reach x boot-up/eye states). Captured from golem.ts
-//    before either change; it must never move.
+//    gait phases x raise x reach x boot-up/eye states). It must not move unless
+//    the golem is deliberately redrawn (last: the retexture and new animations).
 //  - New states have their own goldens (gear on the back, the two-arm slam).
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +39,7 @@ export function golemTrace(list: GolemPose[]) {
   return traceHash();
 }
 
-const GOLDEN = { legacy: "44dd8ba5", basket: "ed623359", slam: "a263db97" };
+const GOLDEN = { legacy: "836b4e9d", basket: "c1cb033c", slam: "df0502d8" };
 const BASE: GolemPose = { facing: "down", phase: 0, moving: false, hasArm: false, dormant: 0, eye: 1, core: 1, raise: 0, reach: 0, t: 0.3, eyeFixed: false };
 
 test("legacy golem poses are pixel-identical", () => {
@@ -58,7 +58,7 @@ test("the basket on the back: every facing, walking, slumped, with and without t
   }
 });
 
-test("the two-arm slam: both arms (or the arm and the broken stub) through the arc, in every facing, with gear", () => {
+test("the two-arm slam: both arms (or only the sound one) through the arc, in every facing, with gear", () => {
   const list: GolemPose[] = [];
   for (const facing of FACINGS) for (const hasArm of [false, true]) for (const back of [undefined, "basket"])
     for (const k of [0.1, 0.3, 0.42, 0.47, 0.5, 0.6, 0.8, 0.95]) {
@@ -76,4 +76,53 @@ test("the two-arm slam: both arms (or the arm and the broken stub) through the a
   assert.ok(slamPose(SLAM_HIT - 0.005).lift > -1, "still swinging just before");
   assert.deepEqual(slamPose(0), { lift: 0, dip: 0 });
   assert.deepEqual(slamPose(1), { lift: 0, dip: 0 });
+});
+
+/** The golem's painted pixels for one pose, as "x,y" about its feet. */
+function pixels(pose: Partial<GolemPose>) {
+  const at = new Set<string>();
+  const ctx = { fillStyle: "", fillRect(x: number, y: number, w: number, h: number) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) at.add(`${x + i},${y + j}`); } };
+  drawGolem(new Pen(ctx as unknown as CanvasRenderingContext2D, false), 0, 0, { ...BASE, ...pose });
+  return at;
+}
+/** How many separate (edge or corner connected) shapes those pixels make. */
+function shapes(at: Set<string>) {
+  const left = new Set(at);
+  let n = 0;
+  for (const start of at) {
+    if (!left.delete(start)) continue;
+    n++;
+    const todo = [start];
+    while (todo.length) {
+      const [x, y] = todo.pop()!.split(",").map(Number);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (left.delete(`${x + dx},${y + dy}`)) todo.push(`${x + dx},${y + dy}`);
+    }
+  }
+  return n;
+}
+
+test("the golem stays in one piece through the walk and the slam, and keeps its size", () => {
+  for (const facing of FACINGS) for (const hasArm of [false, true]) {
+    for (let i = 0; i < 64; i++) assert.equal(shapes(pixels({ facing, hasArm, moving: true, phase: (i / 64) * Math.PI * 2 })), 1, `${facing} arm=${hasArm} walk ${i}`);
+    for (let i = 0; i <= 50; i++) { const { lift, dip } = slamPose(i / 50); assert.equal(shapes(pixels({ facing, hasArm, slam: lift, dip })), 1, `${facing} arm=${hasArm} slam ${i}`); }
+    const xy = [...pixels({ facing, hasArm, t: 0 })].map((s) => s.split(",").map(Number));
+    const xs = xy.map((v) => v[0]), ys = xy.map((v) => v[1]);
+    assert.deepEqual([Math.min(...ys), Math.max(...ys)], [-22, -1], `${facing}: height`);
+    assert.ok(Math.min(...xs) >= -11 && Math.max(...xs) <= 10, `${facing}: width`);
+  }
+});
+
+test("without the iron arm, an attack grows nothing at the broken shoulder", () => {
+  // Facing down the broken shoulder is screen-right, facing up screen-left: past the pauldron's edge there is nothing,
+  // and the sound arm never crosses to that side.
+  for (let i = 0; i <= 50; i++) {
+    const { lift, dip } = slamPose(i / 50);
+    for (const facing of ["down", "up"] as const) {
+      const side = facing === "down" ? 1 : -1;
+      const beyond = [...pixels({ facing, slam: lift, dip, t: 0 })].map((s) => s.split(",").map(Number))
+        // below the pauldron (which ends 12 px up, and sinks with the body) and outside the torso
+        .filter(([x, y]) => (side > 0 ? x >= 7 : x <= -8) && y > -11 + dip);
+      assert.deepEqual(beyond, [], `${facing} slam ${i}`);
+    }
+  }
 });

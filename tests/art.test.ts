@@ -63,7 +63,9 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // and beside wall mass reaches further and eases out more softly (art/tiles.ts: AO_FOOT, AO_SIDE), and inner corners
 // (wall on the diagonal only) are shaded. Only floor pixels within 8 px of a wall change; walls, styles and decals
 // are as they were. props and items: unmoved.
-const GOLDEN = { props: "108afa11", items: "7dcab441", bake: "7d0d49ac" };
+// The golem retexture: items were updated deliberately for the iron arm's icon, redrawn to match the arm as worn.
+// With the old `arm` function swapped back in, the list still hashes to the previous "7dcab441".
+const GOLDEN = { props: "108afa11", items: "a1447de5", bake: "7d0d49ac" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

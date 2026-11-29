@@ -14,7 +14,7 @@ import { GEAR_SLOT_DEFS } from "../src/game/content/gear";
 import { ITEM_IDS, ITEMS, type ItemId } from "../src/game/content/items";
 import { Pen, makeCanvas } from "../src/game/util";
 
-const GOLDEN = { items: "650359c4", slots: "939d431e", runes: "fea2d425" };
+const GOLDEN = { items: "650359c4", slots: "939d431e", runes: "49874d2e" };
 const NEW_ITEMS: ItemId[] = ["planks", "cut_stone", "rune_swift", "rune_glow"];
 
 test("every item has an icon and a description", () => {

@@ -141,12 +141,13 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     p.line(10, 6, 13, 3, IR.l); p.line(11, 6, 14, 3, IR.h); p.p(14, 2, "#e0e8f0");
     p.r(9, 6, 2, 2, IR.d);
   },
+  // The iron arm as the golem wears it (golem.ts): the brass-rimmed shoulder cap, a strut, the elbow joint, the gauntlet.
   arm: (p) => {
-    p.o(5, 0, 6, 5, IR.m, "#14161a"); p.p(6, 1, IR.h); p.p(9, 1, IR.h);
-    p.o(6, 4, 4, 6, IR.l, "#14161a"); p.p(7, 6, IR.h);
-    p.o(5, 9, 6, 3, IR.d, "#14161a");
-    p.o(4, 11, 8, 5, IR.m, "#14161a"); p.r(5, 12, 2, 2, IR.h); p.r(9, 14, 2, 1, IR.d);
-    p.p(8, 2, "#c06020"); p.p(7, 7, "#c06020");
+    const C: Record<string, string> = { O: "#101217", D: "#2b333f", M: "#485668", L: "#71869a", H: "#adc2d0", b: "#6f4f20", B: "#b0833a", Y: "#ebc872" };
+    ["....OOOOOO......", "..OOHHHLLMOO....", ".OHHLLLLMMMDO...", ".OHLLYBMMMDDO...", ".OBBBBBBBbbbO...", "..OOOLMDOOOO....",
+      "....OLMDO.......", "....OYYBOO......", "....OBBbbMO.....", ".....OHLMMDO....", ".....OHLMMDO....", "....OBBBBbbbO...",
+      "....OHHLLMMDO...", "....OHYLYMYDO...", "....OLMMMMDDO...", ".....OOOOOOO....",
+    ].forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ".") p.p(x + 1, y, C[row[x]]); });
   },
   key: (p) => {
     p.o(2, 3, 6, 6, "#7a5a34", "#2a1a0c"); p.r(4, 5, 2, 2, "#2a1a0c");
