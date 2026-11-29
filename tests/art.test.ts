@@ -59,7 +59,11 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // The market square retexture (docs/art/market-square.md): props (was "e200e828"): compared sprite by sprite with the
 // tree as it was (trace hash per kind, six variants, both states), of the legacy sprites only `barrel`, `crate` and
 // `sack` differ. items and bake: unmoved.
-const GOLDEN = { props: "108afa11", items: "7dcab441", bake: "6623af73" };
+// The lighting and shadow pass (docs/view/lighting.md): bake (was "6623af73"): the ambient occlusion at the foot of
+// and beside wall mass reaches further and eases out more softly (art/tiles.ts: AO_FOOT, AO_SIDE), and inner corners
+// (wall on the diagonal only) are shaded. Only floor pixels within 8 px of a wall change; walls, styles and decals
+// are as they were. props and items: unmoved.
+const GOLDEN = { props: "108afa11", items: "7dcab441", bake: "7d0d49ac" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

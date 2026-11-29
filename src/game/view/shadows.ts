@@ -1,0 +1,336 @@
+// The shadow pass (presentation only). Everything that stands in the world now sits IN it: each frame the world
+// renderer hands this pass the things it drew (props, tile sprites, actors, the golem) and the pass rasterises, in
+// screen space, three soft masks that the lighting compose reads (light.ts: Lighting.compose, `fx`):
+//
+//   sun   what the sky's direct light cannot reach: each caster's silhouette thrown along the sun's direction (long
+//         and raking at morning and evening, short at noon, swinging from west to east through the day; a faint
+//         moon shadow by night), and the long shadows of house blocks and town walls. Only outdoors.
+//   lamp  what the lamps cannot reach: each caster's silhouette thrown away from the one or two lights that light it
+//         most, so a pillar between two braziers throws two shadows and everything leans away from the golem's eye
+//         as it walks past. Its strength is that light's share of the lamplight there.
+//   ao    contact shadow: a soft dark ellipse under each caster's footprint, scaled by how tall it is, so nothing
+//         floats on the floor. It darkens every light, the sky's and the lamps'.
+//
+// Masks hold "how much is taken away" (0..1) and combine by max, so overlapping shadows never stack darker than
+// the darkest of them. A receiver map says what each pixel is (floor, a sprite, a wall's face, a wall's top): cast
+// shadows fall on the floor only, never on the sprites themselves (an object is not darkened by its own shadow
+// thrown behind it) nor up a wall (a bed against a wall is mostly depth, not height: its shadow up the wall would
+// read as a dark wedge), and contact shadow grounds a sprite's foot only lightly and the foot of a wall's face.
+//
+// It is all plain loops over typed arrays: no canvas transforms or blend modes, so it is the same picture in every
+// browser and in the Node snapshot canvas.
+import { TS, T, isWallMassT } from "../content/tiles";
+import type { Sprite } from "../util";
+import type { Light } from "../light";
+
+/** A caster's silhouette: alpha bits, the opaque span of each row, its footprint and its height above the anchor. */
+export interface ShadowMask {
+  w: number; h: number; ax: number; ay: number;
+  a: Uint8Array;
+  /** Per row: first and last opaque column (x0 > x1: an empty row). */
+  rx0: Int16Array; rx1: Int16Array;
+  /** Footprint (columns relative to the anchor) from the rows nearest the ground, and how tall it stands (px above the anchor). */
+  fx0: number; fx1: number; top: number;
+}
+
+/** Receiver kinds (`recv`). */
+export const RECV = { floor: 0, sprite: 1, face: 2, top: 3 } as const;
+
+const masks = new WeakMap<object, ShadowMask | null>();
+
+function buildMask(w: number, h: number, ax: number, ay: number, a: Uint8Array): ShadowMask | null {
+  const rx0 = new Int16Array(h).fill(32767), rx1 = new Int16Array(h).fill(-1);
+  let minRow = h;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x]) { if (x < rx0[y]) rx0[y] = x; rx1[y] = x; if (y < minRow) minRow = y; }
+  if (minRow >= h) return null;
+  // the footprint: the widest span among the rows at the foot (a few above the anchor, and anything below it)
+  let fx0 = 32767, fx1 = -32768;
+  for (let y = Math.max(0, ay - 5); y < h; y++) if (rx1[y] >= rx0[y]) { fx0 = Math.min(fx0, rx0[y] - ax); fx1 = Math.max(fx1, rx1[y] - ax); }
+  if (fx1 < fx0) {
+    // nothing near the ground (a hanging thing): its widest span anywhere, narrowed
+    for (let y = 0; y < h; y++) if (rx1[y] >= rx0[y]) { fx0 = Math.min(fx0, rx0[y] - ax); fx1 = Math.max(fx1, rx1[y] - ax); }
+    const c = (fx0 + fx1) / 2; fx0 = Math.round(c - 2); fx1 = Math.round(c + 2);
+  }
+  return { w, h, ax, ay, a, rx0, rx1, fx0, fx1, top: Math.max(1, ay - minRow) };
+}
+
+/** The silhouette of a sprite (its opaque albedo pixels), read once and kept with the sprite. */
+export function spriteMask(s: Sprite): ShadowMask | null {
+  const key = s.a as unknown as object;
+  if (masks.has(key)) return masks.get(key)!;
+  let m: ShadowMask | null = null;
+  try {
+    const ctx = s.a.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | null;
+    const img = ctx?.getImageData(0, 0, s.w, s.h);
+    if (img && img.data && img.data.length >= s.w * s.h * 4) {
+      const a = new Uint8Array(s.w * s.h);
+      for (let i = 0; i < a.length; i++) a[i] = img.data[i * 4 + 3] >= 140 ? 1 : 0;
+      m = buildMask(s.w, s.h, s.ax, s.ay, a);
+    }
+  } catch { m = null; }
+  masks.set(key, m);
+  return m;
+}
+
+const bodies = new Map<string, ShadowMask>();
+/** A standing body of `w` x `h` px (an actor drawn by a painter, not a sprite): a rounded column, a little narrower at the head. */
+export function bodyMask(w: number, h: number): ShadowMask {
+  const k = `${w}x${h}`;
+  let m = bodies.get(k);
+  if (m) return m;
+  const a = new Uint8Array(w * h), cx = (w - 1) / 2;
+  for (let y = 0; y < h; y++) {
+    const t = y / Math.max(1, h - 1);
+    // a head, shoulders, the body, the legs
+    const half = t < 0.22 ? w * 0.28 : t < 0.32 ? w * 0.42 : t < 0.8 ? w * 0.5 : w * 0.4;
+    for (let x = 0; x < w; x++) if (Math.abs(x - cx) <= half) a[y * w + x] = 1;
+  }
+  m = buildMask(w, h, Math.floor(w / 2), h - 1, a)!;
+  bodies.set(k, m);
+  return m;
+}
+
+/** One thing that throws shadows this frame (world px; `x`, `y` is where it meets the ground). */
+export interface Caster {
+  m: ShadowMask; x: number; y: number;
+  /** Throws cast shadows (a low flat thing only grounds itself). Default true. */
+  cast?: boolean;
+  /** Contact shadow strength multiplier. Default 1. */
+  ao?: number;
+  /** How deep its footprint is, px (the sprite rows that show its top receding, not its height). Default 4. */
+  depth?: number;
+}
+
+/** The sun or moon for this frame: the shadow offset per px of height (`kx`, `ky`) and the strength of the sky light it takes away. */
+export interface SkyShadow { kx: number; ky: number; k: number }
+
+/**
+ * Where the sky's shadows fall at `hour` (outdoors): the sun from sunrise to sunset, sweeping the shadows from
+ * long in the west through short at noon to long in the east, always leaning a little south (the sun stands a
+ * little north of the scene, so a shadow shows in front of what throws it); the moon by night, faint, from the
+ * south-west. `sun`: content/daycycle.ts sunLevel.
+ */
+export function skyShadow(hour: number, sun: number): SkyShadow {
+  const s = Math.min(1, Math.max(0, (hour - 5.5) / (20.5 - 5.5)));
+  const elev = Math.sin(Math.PI * s);
+  const sunK = 0.52 * sun, moonK = 0.2 * (1 - sun);
+  if (sunK >= moonK) {
+    const reach = 0.22 + 1.25 * (1 - elev) * (1 - elev * 0.3);
+    return { kx: -Math.cos(Math.PI * s) * reach, ky: 0.3 + 0.32 * (1 - elev), k: sunK };
+  }
+  return { kx: 0.55, ky: 0.42, k: moonK };
+}
+
+export class ShadowPass {
+  W = 0; H = 0;
+  sun = new Float32Array(0);
+  lamp = new Float32Array(0);
+  ao = new Float32Array(0);
+  recv = new Uint8Array(0);
+  /** Any shadow drawn into the mask this frame (the compose skips a mask that is empty). */
+  any = { sun: false, lamp: false, ao: false };
+  casters: Caster[] = [];
+
+  begin(W: number, H: number) {
+    if (W !== this.W || H !== this.H || this.sun.length !== W * H) {
+      this.W = W; this.H = H;
+      this.sun = new Float32Array(W * H); this.lamp = new Float32Array(W * H); this.ao = new Float32Array(W * H); this.recv = new Uint8Array(W * H);
+    } else { this.sun.fill(0); this.lamp.fill(0); this.ao.fill(0); this.recv.fill(0); }
+    this.any.sun = this.any.lamp = this.any.ao = false;
+    this.casters.length = 0;
+  }
+
+  add(c: Caster) { this.casters.push(c); }
+
+  /**
+   * The receiver map: the pixels the frame's sprites covered (where the scene changed after the ground went down),
+   * and the walls' faces and tops (from the tile grid).
+   */
+  receivers(before: Uint8ClampedArray, after: Uint8ClampedArray, grid: Uint8Array, aw: number, ah: number, camX: number, camY: number) {
+    const { W, H, recv } = this;
+    const tx0 = Math.max(0, Math.floor(camX / TS)), tx1 = Math.min(aw - 1, Math.floor((camX + W - 1) / TS));
+    const ty0 = Math.max(0, Math.floor(camY / TS)), ty1 = Math.min(ah - 1, Math.floor((camY + H - 1) / TS));
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const t = grid[ty * aw + tx];
+      if (!isWallMassT(t)) continue;
+      const face = ty + 1 < ah && !isWallMassT(grid[(ty + 1) * aw + tx]);
+      const v = face ? RECV.face : RECV.top;
+      const x0 = Math.max(0, tx * TS - camX), x1 = Math.min(W, tx * TS + TS - camX), y0 = Math.max(0, ty * TS - camY), y1 = Math.min(H, ty * TS + TS - camY);
+      for (let y = y0; y < y1; y++) recv.fill(v, y * W + x0, y * W + x1);
+    }
+    // (compared a pixel at a time as one 32-bit word where the buffers allow it)
+    const n = recv.length;
+    if (before.byteOffset % 4 === 0 && after.byteOffset % 4 === 0 && before.length >= n * 4 && after.length >= n * 4) {
+      const b32 = new Uint32Array(before.buffer, before.byteOffset, n), a32 = new Uint32Array(after.buffer, after.byteOffset, n);
+      for (let i = 0; i < n; i++) if (b32[i] !== a32[i]) recv[i] = RECV.sprite;
+    } else for (let i = 0, o = 0; i < n; i++, o += 4) {
+      if (before[o] !== after[o] || before[o + 1] !== after[o + 1] || before[o + 2] !== after[o + 2]) recv[i] = RECV.sprite;
+    }
+  }
+
+  /**
+   * Throw silhouette `m` standing at screen (bx, by) along (kx, ky) px per px of height into `buf`, at strength `k`,
+   * fading toward the tip (the shadow of what stands higher is softer).
+   *
+   * In this view a sprite's rows are partly height and partly depth: a thing with a footprint `depth` px deep shows
+   * its front rising from the ground for `top - depth` px, then its top receding behind that. So a row `hs` px above
+   * the foot stands at z = min(hs, Hh) and lies (hs - z) px back, and its shadow falls at that ground point moved z
+   * times (kx, ky). A bed (deep, low) throws a short shadow; a pillar (shallow, tall) a long one. Each row fills
+   * the rows between its own and the next's landing, so a long throw has no gaps.
+   */
+  private throwMask(buf: Float32Array, m: ShadowMask, bx: number, by: number, kx: number, ky: number, k: number, depth: number) {
+    const { W, H } = this;
+    const Hh = Math.max(2, m.top - Math.max(0, Math.min(depth, m.top - 2)));
+    const inv = 1 / Hh;
+    const land = (hs: number) => { const z = hs < Hh ? hs : Hh; return by - (hs - z) + z * ky; };
+    for (let v = 0; v < m.h; v++) {
+      const r0 = m.rx0[v], r1 = m.rx1[v];
+      if (r1 < r0) continue;
+      const hs = m.ay - v;
+      if (hs < 0.5) continue;
+      const z = hs < Hh ? hs : Hh;
+      const ya = land(hs - 0.5), yb = land(hs + 0.5);
+      let ys = Math.round(Math.min(ya, yb)), ye = Math.round(Math.max(ya, yb)) - 1;
+      if (ye < ys) ye = ys;
+      if (ye < 0 || ys >= H) continue;
+      if (ys < 0) ys = 0;
+      if (ye > H - 1) ye = H - 1;
+      const val = k * (1 - 0.45 * z * inv);
+      const off = Math.round(bx - m.ax + z * kx), mrow = v * m.w;
+      const xa = Math.max(r0, -off), xb = Math.min(r1, W - 1 - off);
+      if (xa > xb) continue;
+      for (let Y = ys; Y <= ye; Y++) {
+        const row = Y * W + off;
+        for (let u = xa; u <= xb; u++) {
+          if (!m.a[mrow + u]) continue;
+          const i = row + u;
+          if (buf[i] < val) buf[i] = val;
+        }
+      }
+    }
+  }
+
+  /** A soft contact shadow: an ellipse at (cx, cy), radii rx, ry, strength k. */
+  private blob(cx: number, cy: number, rx: number, ry: number, k: number) {
+    const { W, H, ao } = this;
+    const x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(W - 1, Math.ceil(cx + rx));
+    const y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(H - 1, Math.ceil(cy + ry));
+    const irx = 1 / rx, iry = 1 / ry;
+    for (let y = y0; y <= y1; y++) {
+      const dy = (y + 0.5 - cy) * iry, dy2 = dy * dy;
+      if (dy2 >= 1) continue;
+      for (let x = x0; x <= x1; x++) {
+        const dx = (x + 0.5 - cx) * irx, d2 = dx * dx + dy2;
+        if (d2 >= 1) continue;
+        const f = 1 - d2, val = k * f * Math.sqrt(f);
+        const i = y * W + x;
+        if (ao[i] < val) ao[i] = val;
+      }
+    }
+  }
+
+  /** Contact shadows under every caster. */
+  contact(camX: number, camY: number, strength: number) {
+    for (const c of this.casters) {
+      const m = c.m, tall = Math.min(1, Math.max(0, (m.top - 2) / 14));
+      const k = strength * (c.ao ?? 1) * (0.35 + 0.65 * tall);
+      if (k <= 0.01) continue;
+      // the ellipse covers the front of its footprint (a deep thing's shade reaches a little further back under it)
+      const fw = m.fx1 - m.fx0 + 1, rx = fw / 2 + 2, dp = Math.min(8, c.depth ?? 4);
+      const ry = Math.max(2.2, Math.min(6, rx * 0.42), dp / 2 + 1.5);
+      this.blob(c.x - camX + (m.fx0 + m.fx1 + 1) / 2, c.y - camY - 0.5 - dp * 0.35, rx, ry, k);
+      this.any.ao = true;
+    }
+  }
+
+  /** The sun's (or moon's) shadow of every caster. */
+  sky(sh: SkyShadow, camX: number, camY: number) {
+    if (sh.k <= 0.01) return;
+    for (const c of this.casters) {
+      if (c.cast === false) continue;
+      this.throwMask(this.sun, c.m, Math.round(c.x - camX), Math.round(c.y - camY), sh.kx, sh.ky, 1, c.depth ?? 4);
+      this.any.sun = true;
+    }
+  }
+
+  /**
+   * The lamps' shadows: each caster throws a shadow away from the (up to) two lights that light its foot most,
+   * each as strong as that light's share of all the lamplight there. A light standing on the caster itself (its
+   * own lamp or flame, the golem's eye) throws none. `strength(L)`: the light's current output.
+   */
+  lamps(lights: Light[], strength: (L: Light) => number, camX: number, camY: number) {
+    if (!lights.length) return;
+    const best: { L: Light; c: number; dx: number; dy: number; d: number }[] = [];
+    for (const c of this.casters) {
+      if (c.cast === false) continue;
+      best.length = 0;
+      let total = 0;
+      const tx = Math.floor(c.x / TS), ty = Math.floor((c.y - 2) / TS);
+      for (const L of lights) {
+        const s = strength(L);
+        if (s <= 0.01) continue;
+        const dx = c.x - L.x, dy = c.y - L.y, d2 = dx * dx + dy * dy;
+        if (d2 >= L.rad * L.rad) continue;
+        // its own light: standing right on it (a lamp post's lamp, a brazier's fire, the golem's eye)
+        if (Math.abs(dx) < 7 && dy > -6 && dy < 34) continue;
+        // a light the walls hide from it (the light's traced visibility of the caster's tile)
+        if (L.n > 0) { const i = tx - L.ox, j = ty - L.oy; if (i < 0 || j < 0 || i >= L.n || j >= L.n || L.vis[j * L.n + i] <= 0) continue; }
+        const d = Math.sqrt(d2), f = 1 - d / L.rad, cc = f * f * s;
+        total += cc;
+        if (cc > 0.004) best.push({ L, c: cc, dx, dy, d });
+      }
+      if (!best.length || total <= 0) continue;
+      best.sort((a, b) => b.c - a.c);
+      const bx = Math.round(c.x - camX), by = Math.round(c.y - camY);
+      for (let n = 0; n < Math.min(2, best.length); n++) {
+        const b = best[n], share = b.c / total;
+        if (share < 0.12) break;
+        const ux = b.dx / Math.max(1, b.d), uy = b.dy / Math.max(1, b.d);
+        // a light near throws a short shadow; farther off, a longer one (not too long: much of a sprite's height in
+        // this view is the depth of what it shows, not how tall it stands)
+        const len = Math.min(1.3, Math.max(0.3, b.d / 44));
+        // a light level with it still throws a shadow with some body (the thing has depth), not a hairline
+        let ky = uy * len * 0.85;
+        if (Math.abs(ky) < 0.4) ky = ky < 0 ? -0.4 : 0.4;
+        this.throwMask(this.lamp, c.m, bx, by, ux * len, ky, Math.min(1, share * 0.95 + 0.05), c.depth ?? 4);
+        this.any.lamp = true;
+      }
+    }
+  }
+
+  /**
+   * The sky's shadow of wall mass (house blocks, the town wall, a ruin's walls, the thicket's edge) on the ground
+   * beside it, outdoors: each block of `height` px swept along the sun's offset. Per wall tile, row by row, the swept
+   * square is one span (so a long shadow costs its area, not its length times the tile).
+   */
+  walls(grid: Uint8Array, aw: number, ah: number, sh: SkyShadow, camX: number, camY: number, height: number) {
+    if (sh.k <= 0.01) return;
+    const { W, H, sun } = this, kx = sh.kx, ky = sh.ky;
+    const reachX = Math.ceil(Math.abs(kx) * height / TS) + 1, reachY = Math.ceil(Math.abs(ky) * height / TS) + 1;
+    const tx0 = Math.max(0, Math.floor(camX / TS) - reachX), tx1 = Math.min(aw - 1, Math.floor((camX + W) / TS) + reachX);
+    const ty0 = Math.max(0, Math.floor(camY / TS) - reachY), ty1 = Math.min(ah - 1, Math.floor((camY + H) / TS) + 1);
+    const sx = kx > 0.05 ? 1 : kx < -0.05 ? -1 : 0, sy = ky > 0 ? 1 : -1;
+    const mass = (x: number, y: number) => x >= 0 && y >= 0 && x < aw && y < ah && (isWallMassT(grid[y * aw + x]) || grid[y * aw + x] === T.THICKET);
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      if (!mass(tx, ty)) continue;
+      // only the blocks on the side the shadow leaves from throw anything the others would not cover
+      if (mass(tx, ty + sy) && (sx === 0 || (mass(tx + sx, ty) && mass(tx + sx, ty + sy)))) continue;
+      const hgt = grid[ty * aw + tx] === T.THICKET ? height * 0.7 : height;
+      const x0 = tx * TS - camX, y0 = ty * TS - camY, x1 = x0 + TS, y1 = y0 + TS;
+      const yS = Math.max(0, Math.floor(Math.min(y0, y0 + ky * hgt))), yE = Math.min(H - 1, Math.ceil(Math.max(y1, y1 + ky * hgt)));
+      for (let Y = yS; Y <= yE; Y++) {
+        const yc = Y + 0.5;
+        // the heights t (0..hgt) whose shifted square covers this row
+        let tA = (yc - y1) / ky, tB = (yc - y0) / ky;
+        if (tA > tB) { const s = tA; tA = tB; tB = s; }
+        tA = Math.max(0, tA); tB = Math.min(hgt, tB);
+        if (tA > tB) continue;
+        const xa = Math.max(0, Math.floor(x0 + Math.min(kx * tA, kx * tB))), xb = Math.min(W - 1, Math.ceil(x1 + Math.max(kx * tA, kx * tB)) - 1);
+        if (xa > xb) continue;
+        const val = 1 - 0.3 * (tA / hgt), row = Y * W;
+        for (let X = xa; X <= xb; X++) if (sun[row + X] < val) sun[row + X] = val;
+        this.any.sun = true;
+      }
+    }
+  }
+}

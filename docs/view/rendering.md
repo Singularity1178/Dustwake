@@ -23,3 +23,6 @@ Two layers carry it. The colour grade (saturate / brightness / contrast) is a CS
 ## The background is a chunk cache
 
 The world layer's ground is not one canvas per area. `view/areaView.ts` keeps a bounded cache of 128 px chunk canvases: `prepare` (what the camera sees, baked before the frame), `draw` (one whole-pixel copy per chunk under the camera), `idle` (one chunk a frame of a two-chunk margin, the side the camera is heading toward first). Props and lights for the frame come from spatial lookups (`Area.propsIn`, `AreaView.lightsNear`), in the same order a walk of the whole area would give, so a frame costs what is near the camera. Details and the tests that hold it pixel-identical to the old single canvas: [world/overworld.md](../world/overworld.md#the-view-at-scale-a-cache-of-chunk-canvases).
+
+## Lighting and shadows
+Contact shadows, sun and lamp cast shadows, bloom and the compose: [lighting.md](lighting.md).

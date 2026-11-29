@@ -242,7 +242,7 @@ test("one stair in the halls: a baked run is the flight's own pixels, nothing of
   bakeRegion(c.ctx, { w, h, grid, style, decals: [] }, 0, 0, w - 1, h - 1);
   const baked = (x: number, y: number) => { const i = (y * img!.width + x) * 4; return [img!.data[i], img!.data[i + 1], img!.data[i + 2]]; };
   for (let ty = 2; ty <= 4; ty++) for (let tx = 2; tx <= 5; tx++) for (let ly = 0; ly < TS; ly++) for (let lx = 0; lx < TS; lx++) {
-    if ((tx === 2 && lx < 2) || (tx === 5 && lx > 13)) continue;                  // the wall's shade on the floor beside it
+    if ((tx === 2 && lx < 5) || (tx === 5 && lx > 10)) continue;                  // the wall's shade on the floor beside it (art/tiles.ts: AO_SIDE)
     const f = ty === 3 ? 0.7 : 1;                                                  // a fall lying on a step darkens it and does not end the run
     const e = flightPix((tx - 2) * TS + lx, (ty - 1) * TS + ly, 4 * TS, 4 * TS).map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
     assert.deepEqual(baked(tx * TS + lx, ty * TS + ly), e, `tile ${tx},${ty} pixel ${lx},${ly}`);

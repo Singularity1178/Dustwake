@@ -19,7 +19,8 @@ import { Light } from "../light";
 import { CR } from "../circle";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
-import { drawActor } from "./actors";
+import { drawActor, actorShadowMask } from "./actors";
+import { ShadowPass, spriteMask, bodyMask, skyShadow, type ShadowMask } from "./shadows";
 import { ambientAt, lampGain, sunLevel, type RGB } from "../content/daycycle";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
@@ -27,7 +28,12 @@ import type { Game } from "../game";
 /** An area with no `ambient` of its own: the dark of the buried halls. */
 const BURIED_AMBIENT: RGB = [0.05, 0.045, 0.065];
 
+/** How tall wall mass stands for the sky's shadows (px): a house to its eaves, the town wall to its parapet. */
+const WALL_SHADOW_H = 30;
+
 export class WorldRenderer {
+  /** The frame's shadow masks (view/shadows.ts). */
+  readonly shadows = new ShadowPass();
   constructor(private g: Game) {}
 
   renderWorld() {
@@ -82,6 +88,11 @@ export class WorldRenderer {
     }
     // ---- rune circles that are props (surface)
     for (const p of area.propsOfKind("runecircle")) this.drawSurfaceRune(p, camX, camY);
+    // what the ground looks like before anything stands on it (the shadow pass tells floor from sprite by it)
+    const ground = sc.getImageData(0, 0, W, H).data;
+    const sh = this.shadows;
+    sh.begin(W, H);
+    const cast = (m: ShadowMask | null, x: number, y: number, depth: number, opts?: { cast?: boolean; ao?: number }) => { if (m) sh.add({ m, x, y, depth, cast: opts?.cast, ao: opts?.ao }); };
     // ---- sortables
     type D = { y: number; f: () => void };
     const list: D[] = [];
@@ -92,6 +103,7 @@ export class WorldRenderer {
       if (p.kind === "pedestal") {
         const i = Number(p.id.slice(3));
         list.push({ y: p.y, f: () => this.drawPedestal(p, i, spr, camX, camY) });
+        cast(spriteMask(propSprite("pedestal", 0, false)!), p.x, p.y, 5);
         continue;
       }
       const def = propDef(p.kind);
@@ -102,6 +114,9 @@ export class WorldRenderer {
       const s = propSprite(p.kind, propLook(p), alt);
       if (!s) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
+      // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)
+      // (its footprint's depth, from its collision box: how much of the sprite is its top seen receding, not height)
+      if (!def.flat && !def.wallMounted && !def.rune && def.habit !== "window") cast(spriteMask(s), p.x, p.y, def.box?.[1] ?? 4);
       list.push({
         y: def.wallMounted ? p.y - 0.5 : def.flat ? p.y - 16 : p.y,
         f: () => {
@@ -119,6 +134,7 @@ export class WorldRenderer {
     for (const l of area.loose) {
       if (l.taken || l.x < vx0 || l.x > vx1 || l.y < vy0 || l.y > vy1) continue;
       list.push({ y: l.y, f: () => spr(itemIcon(l.item), l.x, l.y + 2) });
+      cast(spriteMask(itemIcon(l.item)), l.x, l.y + 2, 3, { ao: 0.7 });
     }
     const AW = area.w;
     const tx0 = Math.max(0, Math.floor(camX / TS) - 1), tx1 = Math.min(AW - 1, Math.floor((camX + W) / TS) + 1);
@@ -127,14 +143,14 @@ export class WorldRenderer {
       for (let tx = tx0; tx <= tx1; tx++) {
         const t = area.grid[ty * AW + tx];
         const x = tx * TS + 8, y = ty * TS + 16;
-        if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); }
+        if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10); }
         else if (t === T.CRACKED) {
           const s = rubbleSprite(0, true);
           // a slam that didn't break it: the debris jolts side to side as the shudder dies away
           const sh = this.g.shudder, jx = sh && sh.tx === tx && ty >= sh.ty && ty <= sh.ty + 2 ? Math.round(Math.sin(this.g.t * 80) * 2 * Math.min(1, sh.t / 0.3)) : 0;
           list.push({ y, f: () => { spr(s, x + jx, y); if (this.g.crackFlash > 0) { ec.globalAlpha = this.g.crackFlash; ec.drawImage(s.e, Math.round(x + jx - s.ax - camX), Math.round(y - s.ay - camY)); ec.globalAlpha = 1; } } });
         }
-        else if (t === T.PILLAR) { const s = pillarSprite(area.tvar[ty * AW + tx] === 1); list.push({ y, f: () => spr(s, x, y) }); }
+        else if (t === T.PILLAR) { const s = pillarSprite(area.tvar[ty * AW + tx] === 1); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 7); }
         else if (t === T.LOCKED) { const s = doorSprite(); list.push({ y, f: () => spr(s, x, y) }); }
         else if (t === T.BARS) { const s = barsSprite(); list.push({ y, f: () => spr(s, x, y) }); }
       }
@@ -142,10 +158,16 @@ export class WorldRenderer {
     for (const a of this.g.world.actors) {
       if (a.id === this.g.world.playerId || a.area !== area.id || a.x < vx0 || a.x > vx1 || a.y < vy0 || a.y > vy1) continue;
       list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
+      cast(actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4);
     }
     // player
     const pl = this.g.pl;
-    if (!this.g.hideGolem) list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
+    if (!this.g.hideGolem) {
+      list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
+      // lifted off the ground (a slam's hop), its contact shadow shrinks and fades
+      const z = Math.max(0, this.g.look.z);
+      cast(bodyMask(14, 22), Math.round(pl.x), Math.round(pl.y), 5, { ao: clamp(1 - z / 14, 0.25, 1), cast: z < 6 });
+    }
     // world particles
     for (const p of this.g.particles) {
       if (p.kind === "debris" || p.kind === "dust" || p.kind === "smoke" || p.kind === "splash") {
@@ -197,7 +219,21 @@ export class WorldRenderer {
     this.g.lighting.accumulate(active, camX, camY);
     // the hour: the sky's share of the ambient by how much of it this area sees, and lamps counting for less in daylight
     const exposure = exposureOf(area);
-    this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure), 6, lampGain(hour, exposure));
+    // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
+    sh.receivers(ground, sImg.data, area.grid, area.w, area.h, camX, camY);
+    sh.contact(camX, camY, 1);
+    let sunK = 0;
+    if (exposure === "outdoor") {
+      const sky = skyShadow(hour, daylight);
+      sh.sky(sky, camX, camY);
+      sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H);
+      sunK = sky.k;
+    }
+    sh.lamps(active, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY);
+    this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure), 10, lampGain(hour, exposure), {
+      sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any,
+      sunK, lampK: 0.9, aoK: exposure === "outdoor" ? 0.5 + 0.12 * daylight : 0.62, bloomK: 2.4, vignette: true,
+    });
     this.g.wctx.putImageData(this.g.outImg, 0, 0);
     const eye = this.g.eyeSpot();
     this.g.vision.draw(this.g.wctx, this.g.pl, camX, camY, W, H, this.g.t, eye && { x: eye.x + eye.w / 2 - 1, y: eye.y, w: eye.w, show: eye.show });
@@ -327,12 +363,7 @@ export class WorldRenderer {
 
   drawPlayer(camX: number, camY: number) {
     const pl = this.g.pl, lk = this.g.look, sc = this.g.scene.ctx;
-    // shadow
-    sc.fillStyle = "rgba(0,0,0,0.45)";
-    const sx = Math.round(pl.x - camX), sy = Math.round(pl.y - camY);
-    const sw = Math.max(4, 8 - Math.round(lk.z / 3));
-    sc.fillRect(sx - sw, sy - 1, sw * 2, 2);
-    sc.fillRect(sx - sw + 2, sy - 2, sw * 2 - 4, 4);
+    // (its shadow is the shadow pass's: view/shadows.ts)
     const a = pl.task;
     let raise = 0, reach = 0, slam: number | undefined, dip: number | undefined;
     if (a) {

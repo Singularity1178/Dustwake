@@ -263,6 +263,10 @@ function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: numbe
   return [16 + n, 13 + n, 19 + n];
 }
 
+/** Ambient occlusion at the foot of a wall (rows down from it) and beside one (columns out from it). */
+const AO_FOOT = [0.4, 0.52, 0.63, 0.73, 0.81, 0.88, 0.94, 0.98];
+const AO_SIDE = [0.6, 0.74, 0.85, 0.93, 0.98];
+
 // (`ox`, `oy`: where the destination canvas's own (0, 0) lies in the area, px. The view bakes into chunk canvases
 // (view/areaView.ts), each a small window on a large area; with the origin at 0 this is the bake it always was,
 // and with any other the same pixels land `ox`, `oy` up and left. Tiles go down with putImageData, which takes no
@@ -284,6 +288,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
       const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
       const aoR = !wall && tx < MW - 1 && isWall(m, tx + 1, ty);
+      // an inner corner: wall on the diagonal only (the two walls' shade meets there and fills the corner)
+      const aoUL = !wall && !aoU && !aoL && tx > 0 && ty > 0 && isWall(m, tx - 1, ty - 1);
+      const aoUR = !wall && !aoU && !aoR && tx < MW - 1 && ty > 0 && isWall(m, tx + 1, ty - 1);
       const dirty = t === T.RUBBLE || t === T.CRACKED;
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
       const town = !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
@@ -296,9 +303,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
             let f = 1;
-            if (aoU && ly < 4) f *= [0.45, 0.6, 0.75, 0.88][ly];
-            if (aoL && lx < 2) f *= lx === 0 ? 0.7 : 0.85;
-            if (aoR && lx > 13) f *= lx === 15 ? 0.7 : 0.85;
+            // the foot of a wall is in its own shade: deep at the wall, easing out over most of half a tile
+            if (aoU && ly < AO_FOOT.length) f *= AO_FOOT[ly];
+            if (aoL && lx < AO_SIDE.length) f *= AO_SIDE[lx];
+            if (aoR && 15 - lx < AO_SIDE.length) f *= AO_SIDE[15 - lx];
+            if (aoUL || aoUR) { const d = Math.hypot(aoUL ? lx : 15 - lx, ly); if (d < 5) f *= 0.62 + 0.38 * (d / 5); }
             if (dirty) f *= 0.7;
             c = [c[0] * f, c[1] * f, c[2] * f];
           }

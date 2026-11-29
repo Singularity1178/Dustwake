@@ -18,6 +18,7 @@ import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
+import { bodyMask, type ShadowMask } from "./shadows";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
 
@@ -31,12 +32,10 @@ interface Look { awake: number; eye: number; flare: number; reach: number; worke
 export const actorActive = (a: Actor) => powered(a) && (!!a.task || a.job?.status === "running");
 
 export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, camX: number, camY: number, t: number, look: Look) {
-  const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY), hw = Math.round(d.body.box[0] / 2) + 2;
+  const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY);
   if (d.art.key === "folk") { drawFolk(sc, ec, w, a, x, y, t); return; }
   if (d.art.key === "keeper") { drawKeeper(sc, ec, a, x, y, t); return; }
-  sc.fillStyle = "rgba(0,0,0,0.45)";
-  sc.fillRect(x - hw, y - 1, hw * 2, 2);
-  sc.fillRect(x - hw + 3, y - 3, hw * 2 - 6, 4);
+  // (its shadow is the shadow pass's: actorShadowMask)
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {
     const v = clamp(look.awake, 0, 1);
@@ -107,11 +106,21 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   };
 }
 
+/**
+ * The silhouette an actor throws its shadows with (view/shadows.ts), or null where it is not drawn (a townsperson
+ * indoors, a shopkeeper out of hours). Painted bodies are not sprites: a rounded column the size of the body stands in.
+ */
+export function actorShadowMask(a: Actor): ShadowMask | null {
+  const d = actorDef(a);
+  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? bodyMask(9, 20) : null;
+  if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 20) : null;
+  const w = Math.max(8, Math.round(d.body.box[0]) + 2);
+  return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
+}
+
 /** A shopkeeper (keeperArt.ts: a placeholder box until textured): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
 function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, a: Actor, x: number, y: number, t: number) {
   if (!a.keeper || !keeperPresent(a)) return;
-  sc.fillStyle = "rgba(0,0,0,0.32)";
-  sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4);
   const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
   paint(new Pen(sc, false), x, y, pose);
   paint(new Pen(ec, true), x, y, pose);
@@ -121,10 +130,6 @@ function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, 
 function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, t: number) {
   if (!a.person || !a.life || !folkPresent(a)) return;
   const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
-  if (pose.pose !== "lie") {
-    sc.fillStyle = "rgba(0,0,0,0.32)";
-    sc.fillRect(x - 5, y - 1, 11, 2); sc.fillRect(x - 3, y - 2, 7, 4);
-  }
   const s = folkSprite(arch.garb, arch.age, a.person.look, pose);
   sc.drawImage(s.a, x - s.ax, y - s.ay);
   ec.drawImage(s.e, x - s.ax, y - s.ay);
