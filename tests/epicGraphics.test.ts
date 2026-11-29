@@ -1,0 +1,139 @@
+// The Epic preset (Settings > Display > Graphics > Detail): the preset holds together and leaves High as it was, soft
+// light blocking dims without touching the hard trace that vision and the sim read, the exact actor silhouettes are
+// cached by pose, houses throw their traced shadow away from the sun, and a sprite takes only the shadow on the ground
+// at its foot (never its own, never a small caster's: what darkened objects and townsfolk in the old overhaul).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { installFakeCanvas } from "./support/fakeCanvas";
+installFakeCanvas();
+const g0 = globalThis as unknown as { localStorage?: unknown };
+g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+import { Game } from "../src/game/game";
+import { createWorld } from "../src/game/world/world";
+import { advanceDayTo } from "../src/game/sim/daytime";
+import { Settings, GRAPHICS_PRESETS, settingDef } from "../src/game/ui/settings";
+import { gfx } from "../src/game/view/gfx";
+import { bakeStyle } from "../src/game/art/tiles";
+import { computeVis, makeLight, lightOpts, Lighting } from "../src/game/light";
+import { T, TS } from "../src/game/content/tiles";
+import { ShadowPass, paintedMask, RECV, type BuildingBox } from "../src/game/view/shadows";
+import type { Pen } from "../src/game/util";
+
+const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
+
+test("Epic: every detail option on, High still the defaults, and each reads back as itself", () => {
+  const s = new Settings(null);
+  assert.equal(s.graphicsPreset(), "high");
+  const epic = GRAPHICS_PRESETS.find((p) => p.id === "epic")!;
+  assert.ok(epic, "an Epic preset");
+  for (const id of ["gfxContactRich", "gfxRoofSh", "gfxActorSh", "gfxSoftBlock", "gfxRelief", "gfxSkySplit", "gfxBloomWide", "gfxDoorLight"]) {
+    assert.equal(settingDef(id)!.def, false, `${id} is off by default (High)`);
+    assert.equal(epic.values[id], true, `${id} is on in Epic`);
+    assert.equal(settingDef(id)!.group, "detail");
+  }
+  s.applyGraphicsPreset("epic");
+  assert.equal(s.graphicsPreset(), "epic");
+  assert.equal(s.str("gfxSteps"), "18");
+  assert.equal(s.str("gfxWallShade"), "deep");
+  s.set("gfxRelief", false);
+  assert.equal(s.graphicsPreset(), "custom");
+});
+
+test("through the host: Epic reaches the renderer, the bake and the light trace, and back", () => {
+  const g = new Game(canvas(), canvas());
+  g.resume(createWorld(61));
+  g.settings.applyGraphicsPreset("epic");
+  assert.equal(gfx.steps, 18);
+  assert.ok(gfx.richContact && gfx.roofShadows && gfx.actorShadows && gfx.softBlock && gfx.relief && gfx.skySplit && gfx.bloomWide && gfx.doorLight);
+  assert.equal(lightOpts.soft, true);
+  assert.deepEqual({ ...bakeStyle }, { wallShade: "deep", townBlend: true, relief: true });
+  for (let i = 0; i < 3; i++) { g.update(1 / 60); g.render(); }
+  // classic lighting turns off everything that belongs to the enhanced pass, the soft trace with it
+  g.settings.set("gfxLight", "classic");
+  assert.equal(lightOpts.soft, false);
+  assert.equal(bakeStyle.relief, false);
+  g.render();
+  g.settings.resetGraphics();
+  assert.equal(lightOpts.soft, false);
+});
+
+function hall(w: number, h: number) {
+  const grid = new Uint8Array(w * h).fill(T.FLOOR);
+  return { grid, w, h, tvar: new Uint8Array(w * h) };
+}
+
+test("soft light blocking: a pillar dims the light behind it, and the hard trace stays exactly as it was", () => {
+  const a = hall(16, 9);
+  a.grid[4 * 16 + 6] = T.PILLAR;
+  const L = makeLight(4 * TS + 8, 4 * TS + 8, 96, [1, 1, 1], 1, 0);
+  lightOpts.soft = false;
+  computeVis(L, a);
+  const hard = Float32Array.from(L.vis);
+  lightOpts.soft = true;
+  computeVis(L, a);
+  lightOpts.soft = false;
+  assert.deepEqual(Array.from(L.vis), Array.from(hard), "vis is untouched");
+  const at = (tx: number, ty: number) => (ty - L.oy) * L.n + (tx - L.ox);
+  assert.equal(hard[at(8, 4)], 0, "hard: the pillar blocks");
+  const behind = L.svis![at(8, 4)];
+  assert.ok(behind > 0.05 && behind < 0.4, `soft: dimmed, not dark (${behind})`);
+  assert.equal(L.svis![at(4, 7)], 1, "the open floor is fully lit");
+  // a wall still stops it dead
+  a.grid[4 * 16 + 6] = T.WALL;
+  lightOpts.soft = true; computeVis(L, a); lightOpts.soft = false;
+  assert.equal(L.svis![at(8, 4)], 0);
+});
+
+test("the lamps' direction is gathered only when asked, and points at the light", () => {
+  const a = hall(16, 9);
+  const L = makeLight(8 * TS, 4 * TS, 64, [1, 1, 1], 1, 0);
+  computeVis(L, a);
+  const lit = new Lighting(16 * TS, 9 * TS);
+  lit.accumulate([L], 0, 0);
+  assert.equal(lit.dX.length, 0, "no direction buffers without relief");
+  const r0 = Float32Array.from(lit.ar);
+  lit.accumulate([L], 0, 0, true);
+  assert.deepEqual(Array.from(lit.ar), Array.from(r0), "the light itself is the same");
+  const i = 4 * TS * lit.W + 8 * TS - 30;
+  assert.ok(lit.dX[i] > 0, "west of the light, it comes from the east");
+});
+
+test("exact actor silhouettes: one mask per pose, painted shadow left out", () => {
+  const body = (lean: number) => (p: Pen, x: number, y: number) => { p.ox = x; p.oy = y; p.r(-4 + lean, -20, 8, 20, "#888"); p.r(-6, -1, 12, 2, "rgba(0,0,0,0.4)"); };
+  const a = paintedMask(body(0)), b = paintedMask(body(0)), c = paintedMask(body(2));
+  assert.ok(a && c);
+  assert.equal(a, b, "the same pose is cached");
+  assert.notEqual(a, c, "another pose is another mask");
+  assert.equal(a!.fx1 - a!.fx0 + 1, 8, "the faint blob under it is not part of the body");
+  assert.ok(a!.top >= 19);
+});
+
+test("houses throw their traced shadow away from the sun, and sprites take only the shadow at their foot", () => {
+  const W = 200, H = 160, sh = new ShadowPass();
+  sh.begin(W, H);
+  const box: BuildingBox = { x: 40, y: 20, w: 48, h: 64, rh: 32, ridge: 9, ns: false, flat: false, eave: 28, peak: 42, cast: true, tx0: 2, ty0: 1, tx1: 5, ty1: 5 };
+  // a low evening sun in the west: shadows fall east and a little south
+  sh.buildings([box], [{ kx: 1.2, ky: 0.4, k: 0.5 }], 0, 0);
+  assert.ok(sh.sun[60 * W + 110] > 0.5, "east of the house: shadow");
+  assert.equal(sh.sun[60 * W + 20], 0, "west of it: none");
+  assert.ok(sh.sun[60 * W + 110] > sh.sun[95 * W + 150] || sh.sun[95 * W + 150] === 0, "fainter toward its far end");
+  // a sprite standing in that shadow (a column of sprite pixels) takes it top to toe; one in the open takes none,
+  // even where a caster's shadow is later thrown across it
+  for (let y = 40; y < 60; y++) { sh.recv[y * W + 110] = RECV.sprite; sh.recv[y * W + 20] = RECV.sprite; }
+  sh.surface(true, true, [box], 0, 0);
+  assert.ok(sh.spr[42 * W + 110] > 0.5 && sh.spr[59 * W + 110] > 0.5, "in the house's shade");
+  assert.equal(sh.spr[45 * W + 20], 0, "in the sun");
+  assert.ok(sh.ny[40 * W + 110] < 0, "its top edge faces up");
+  assert.ok(sh.ny[25 * W + 60] < 0 && sh.ny[45 * W + 60] > 0, "the roof slopes away from its ridge");
+});
+
+test("the world renders under Epic indoors, underground and outdoors at every hour mark", () => {
+  const g = new Game(canvas(), canvas());
+  g.resume(createWorld(61));
+  g.settings.applyGraphicsPreset("epic");
+  for (const hour of [1, 6, 12, 19]) {
+    advanceDayTo(g.world, hour);
+    for (let i = 0; i < 2; i++) { g.update(1 / 60); g.render(); }
+  }
+  g.settings.resetGraphics();
+});

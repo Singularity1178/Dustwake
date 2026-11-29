@@ -8,6 +8,7 @@ import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
 import { decalsNear, drawDecal } from "./decals";
+import { BUILDINGS, DOOR, FRONT_H, doorPx } from "../content/town";
 import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
@@ -273,10 +274,23 @@ const AO_SIDE = [0.6, 0.74, 0.85, 0.93, 0.98];
  * before (4 rows down, 2 columns out, no corner shade); "off", none. `townBlend`: Westwake's open ground as one blended
  * surface (townGround.ts); off, its tiles bake with their own floor art, as they did before.
  */
-export type WallShade = "soft" | "classic" | "off";
-export const bakeStyle: { wallShade: WallShade; townBlend: boolean } = { wallShade: "soft", townBlend: true };
-const WALL_SHADE: Record<WallShade, { foot: readonly number[]; side: readonly number[]; corners: boolean }> = {
+export type WallShade = "soft" | "deep" | "classic" | "off";
+export const bakeStyle: { wallShade: WallShade; townBlend: boolean; relief: boolean } = { wallShade: "soft", townBlend: true, relief: false };
+interface ShadeStyle {
+  foot: readonly number[]; side: readonly number[]; corners: boolean;
+  /** Deep only: the shade on the ground just north of a wall (rows up from it), how far inner corners reach (px), the
+   * pooled shade in the corners of rooms, and the ground round houses (bakeHouseShade). */
+  south?: readonly number[]; cornerR?: number; pools?: boolean; houses?: boolean;
+}
+const WALL_SHADE: Record<WallShade, ShadeStyle> = {
   soft: { foot: AO_FOOT, side: AO_SIDE, corners: true },
+  // (the Epic preset's: the old overhaul's multi-radius wall and corner darkening, baked into the floor once instead of
+  // worked out on every frame, so it costs nothing to draw)
+  deep: {
+    foot: [0.34, 0.43, 0.51, 0.58, 0.64, 0.7, 0.75, 0.8, 0.84, 0.88, 0.91, 0.94, 0.96, 0.98],
+    side: [0.5, 0.6, 0.68, 0.75, 0.81, 0.86, 0.9, 0.94, 0.97, 0.99],
+    corners: true, south: [0.7, 0.76, 0.82, 0.87, 0.91, 0.94, 0.96, 0.98], cornerR: 9, pools: true, houses: true,
+  },
   classic: { foot: [0.45, 0.6, 0.75, 0.88], side: [0.7, 0.85], corners: false },
   off: { foot: [], side: [], corners: false },
 };
@@ -306,6 +320,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       // an inner corner: wall on the diagonal only (the two walls' shade meets there and fills the corner)
       const aoUL = shade.corners && !wall && !aoU && !aoL && tx > 0 && ty > 0 && isWall(m, tx - 1, ty - 1);
       const aoUR = shade.corners && !wall && !aoU && !aoR && tx < MW - 1 && ty > 0 && isWall(m, tx + 1, ty - 1);
+      // (deep: a wall to the south shades the ground behind it a little, and the lower inner corners too)
+      const aoD = !!shade.south && !wall && ty < m.h - 1 && isWall(m, tx, ty + 1);
+      const aoDL = !!shade.south && !wall && !aoD && !aoL && tx > 0 && ty < m.h - 1 && isWall(m, tx - 1, ty + 1);
+      const aoDR = !!shade.south && !wall && !aoD && !aoR && tx < MW - 1 && ty < m.h - 1 && isWall(m, tx + 1, ty + 1);
+      const cr = shade.cornerR ?? 5;
       const dirty = t === T.RUBBLE || t === T.CRACKED;
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
       const town = bakeStyle.townBlend && !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
@@ -322,7 +341,13 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
             if (aoU && ly < shade.foot.length) f *= shade.foot[ly];
             if (aoL && lx < shade.side.length) f *= shade.side[lx];
             if (aoR && 15 - lx < shade.side.length) f *= shade.side[15 - lx];
-            if (aoUL || aoUR) { const d = Math.hypot(aoUL ? lx : 15 - lx, ly); if (d < 5) f *= 0.62 + 0.38 * (d / 5); }
+            if (aoUL || aoUR) { const d = Math.hypot(aoUL ? lx : 15 - lx, ly); if (d < cr) f *= (cr > 5 ? 0.55 : 0.62) + (cr > 5 ? 0.45 : 0.38) * (d / cr); }
+            if (shade.south) {
+              if (aoD && 15 - ly < shade.south.length) f *= shade.south[15 - ly];
+              if (aoDL || aoDR) { const d = Math.hypot(aoDL ? lx : 15 - lx, 15 - ly); if (d < 8) f *= 0.72 + 0.28 * (d / 8); }
+              // the corners of a room pool a little more shade where its two walls meet
+              if (shade.pools && aoU && (aoL || aoR)) { const d = Math.hypot(aoL ? lx : 15 - lx, ly); if (d < 12) f *= 0.8 + 0.2 * (d / 12); }
+            }
             if (dirty) f *= 0.7;
             c = [c[0] * f, c[1] * f, c[2] * f];
           }
@@ -330,6 +355,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
         }
     }
+  if (bakeStyle.relief) bakeRelief(d, w, h, m, x0, y0);
   ctx.putImageData(img, x0 * TS - ox, y0 * TS - oy);
   ctx.save();
   if (ox || oy) ctx.translate(-ox, -oy);
@@ -341,6 +367,88 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   // the decals that reach this region, in the order they were laid (art/decals.ts: a grid index, not a walk of every decal in the area)
   for (const i of decalsNear(m.decals, X0, Y0, X1, Y1)) drawDecal(p, m.decals[i]);
   ctx.restore();
+  if (shade.houses) bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy);
+}
+
+/**
+ * Surface relief (Graphics): the floor's stones, boards and earth read as a faint bevel lit from the upper left, from
+ * the texture's own light and dark (only the ground; walls have their own shading). It depends on nothing but the
+ * art, so it is baked with it rather than worked out each frame.
+ */
+function bakeRelief(d: Uint8ClampedArray, w: number, h: number, m: BakeSource, x0: number, y0: number) {
+  const src = new Uint8ClampedArray(d);
+  for (let y = 1; y < h - 1; y++) {
+    const ty = y0 + (y >> 4);
+    for (let x = 1; x < w - 1; x++) {
+      const t = m.grid[ty * m.w + x0 + (x >> 4)];
+      if (isWallMassT(t) || t === T.THICKET) continue;
+      const o = (y * w + x) * 4;
+      const bev = (src[o - 4] + src[o - 3] - src[o + 4] - src[o + 5]) * 0.00022 + (src[o - w * 4] + src[o - w * 4 + 1] - src[o + w * 4] - src[o + w * 4 + 1]) * 0.00026;
+      const k = bev < -0.07 ? 0.93 : bev > 0.07 ? 1.07 : 1 + bev;
+      d[o] = src[o] * k; d[o + 1] = src[o + 1] * k; d[o + 2] = src[o + 2] * k;
+    }
+  }
+}
+
+/**
+ * Deep wall shading: the ground round a house's foot (deepest along its street front, easing out across the doorway),
+ * the narrow alleys beside it and the strip behind it, the shade under its eaves and the crease at the bottom of its
+ * front. Houses are baked into the floor as decals, so this is baked with them, over the region just drawn
+ * (area px X0, Y0, size w x h; the canvas's own origin at ox, oy).
+ */
+function bakeHouseShade(ctx: CanvasRenderingContext2D, m: BakeSource, X0: number, Y0: number, w: number, h: number, ox: number, oy: number) {
+  const houses: { bx: number; by: number; bw: number; bh: number; frontY: number; d0: number; d1: number; frame: boolean }[] = [];
+  for (const i of decalsNear(m.decals, X0 - 16, Y0 - 16, X0 + w + 16, Y0 + h + 16)) {
+    const dc = m.decals[i] as { kind: string; x: number; y: number; v?: number; w?: number; h?: number };
+    if (dc.kind !== "building") continue;
+    const b = BUILDINGS[dc.v ?? 0], bw = dc.w ?? (b ? b.w * TS : 0), bh = dc.h ?? (b ? b.h * TS : 0);
+    if (bw <= 0 || bh <= 0) continue;
+    let d0 = -9999, d1 = -9999;
+    if (b?.door) { const d = doorPx(b), half = DOOR[d.kind].w * 0.5, ox2 = dc.x - b.x * TS; d0 = ox2 + d.x - half; d1 = ox2 + d.x + half; }
+    houses.push({ bx: dc.x, by: dc.y, bw, bh, frontY: dc.y + bh - FRONT_H, d0, d1, frame: b?.wall === "frame" });
+  }
+  if (!houses.length) return;
+  const img = ctx.getImageData(X0 - ox, Y0 - oy, w, h), d = img.data;
+  const inside = (x: number, y: number) => houses.some((o) => x >= o.bx && x < o.bx + o.bw && y >= o.by && y < o.by + o.bh);
+  for (let y = 0; y < h; y++) {
+    const wy = Y0 + y;
+    for (let x = 0; x < w; x++) {
+      const wx = X0 + x;
+      let occ = 0;
+      const own = inside(wx, wy);
+      for (const o of houses) {
+        const footY = o.by + o.bh;
+        if (wx >= o.bx && wx < o.bx + o.bw && wy >= o.by && wy < footY) {
+          // on its own front: under the eaves, and the crease along the bottom (not across the door)
+          if (wy < o.frontY) continue;
+          const fy = wy - o.frontY;
+          if (fy < 7 && !o.frame) occ = Math.max(occ, (1 - fy / 7) * 0.34);
+          if (fy >= FRONT_H - 3 && (wx < o.d0 || wx > o.d1)) occ = Math.max(occ, ((fy - (FRONT_H - 4)) / 3) * 0.24);
+          continue;
+        }
+        if (own) continue;
+        const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
+        if (tx >= 0 && ty >= 0 && tx < m.w && ty < m.h && isWallMassT(m.grid[ty * m.w + tx])) continue;
+        const dx = wx < o.bx ? o.bx - wx : wx >= o.bx + o.bw ? wx - (o.bx + o.bw - 1) : 0;
+        const dy = wy < o.by ? o.by - wy : wy >= footY ? wy - (footY - 1) : 0;
+        if (dx > 14 || dy > 13) continue;
+        let v = 0;
+        if (wy >= footY && dx <= 12) {
+          // its street front: deepest at the wall, softer across the doorway and past the corners
+          const doorK = wx >= o.d0 + 1 && wx <= o.d1 - 1 ? 0.45 : 1, endK = dx === 0 ? 1 : Math.max(0, 1 - dx / 12);
+          if (dy <= 2) v = (0.76 - (dy - 1) * 0.14) * doorK * endK;
+          else if (dy <= 12) v = 0.48 * Math.pow(1 - (dy - 2) / 10.5, 1.65) * doorK * endK;
+        } else if (dy === 0 && dx > 0) v = 0.58 * Math.pow(Math.max(0, 1 - (dx - 1) / 13.5), 1.55);
+        else if (dx === 0 && wy < o.by && dy <= 10) v = 0.46 * Math.pow(1 - (dy - 1) / 9.5, 1.65);
+        else if (dx > 0 && dy > 0) { const r = Math.hypot(dx, dy); if (r < 11) v = 0.44 * Math.pow(1 - r / 11, 1.65); }
+        if (v > occ) occ = v;
+      }
+      if (occ <= 0.005) continue;
+      const k = 1 - occ * 0.72, i = (y * w + x) * 4;
+      d[i] *= k; d[i + 1] *= k; d[i + 2] *= k * 1.02 > 1 ? k : k * 1.02;
+    }
+  }
+  ctx.putImageData(img, X0 - ox, Y0 - oy);
 }
 
 // ---------------- Tile sprites ----------------

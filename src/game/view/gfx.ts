@@ -12,6 +12,7 @@
 import type { Settings } from "../ui/settings";
 import { setGolemStyle } from "../golemStyle";
 import { bakeStyle, type WallShade } from "../art/tiles";
+import { lightOpts } from "../light";
 
 export interface Gfx {
   /** Enhanced lighting (cast + contact shadows, soft shoulder, bloom, vignette) rather than the plain compose. */
@@ -28,12 +29,19 @@ export interface Gfx {
   painted: boolean;
   /** Foliage sways; lights flicker this much (0..1); this share of particles is drawn (0..1). */
   sway: boolean; flicker: number; particles: number;
+  /**
+   * Detail (the Epic preset): rich contact shadows, traced roof shadows (and sprites shaded by the building shadow at
+   * their foot), exact actor silhouettes, soft light blocking (light.ts: lightOpts.soft, set here), surface relief,
+   * the sky / sun split, the wide bloom halo and the doorway daylight.
+   */
+  richContact: boolean; roofShadows: boolean; actorShadows: boolean; softBlock: boolean; relief: boolean; skySplit: boolean; bloomWide: boolean; doorLight: boolean;
 }
 
 export const GFX_DEFAULTS: Readonly<Gfx> = {
   enhanced: true, steps: 10, ambient: 1, lamps: 1, bloom: 1, vignette: true,
   contact: true, sun: true, walls: true, lampShadows: true, shadowK: 1, painted: false,
   sway: true, flicker: 1, particles: 1,
+  richContact: false, roofShadows: false, actorShadows: false, softBlock: false, relief: false, skySplit: false, bloomWide: false, doorLight: false,
 };
 
 /** The live values (the defaults until a Game applies its settings). */
@@ -56,11 +64,24 @@ export function applyGfx(s: Settings): boolean {
   gfx.sway = s.bool("gfxSway");
   gfx.flicker = s.num("gfxFlicker") / 100;
   gfx.particles = s.num("gfxParticles") / 100;
+  gfx.richContact = s.bool("gfxContactRich");
+  gfx.roofShadows = s.bool("gfxRoofSh");
+  gfx.actorShadows = s.bool("gfxActorSh");
+  gfx.softBlock = s.bool("gfxSoftBlock");
+  gfx.relief = s.bool("gfxRelief");
+  gfx.skySplit = s.bool("gfxSkySplit");
+  gfx.bloomWide = s.bool("gfxBloomWide");
+  gfx.doorLight = s.bool("gfxDoorLight");
+  // (soft blocking is traced with the lights: the host retraces them when it changes, Game.applySettings)
+  lightOpts.soft = gfx.enhanced && gfx.softBlock;
   setGolemStyle(s.str("gfxGolem"));
-  const shade = (["soft", "classic", "off"].includes(s.str("gfxWallShade")) ? s.str("gfxWallShade") : "soft") as WallShade;
+  const shade = (["soft", "deep", "classic", "off"].includes(s.str("gfxWallShade")) ? s.str("gfxWallShade") : "soft") as WallShade;
   const blend = s.bool("gfxTownBlend");
-  const changed = bakeStyle.wallShade !== shade || bakeStyle.townBlend !== blend;
+  // (surface relief bakes the floor's own relief into it: art/tiles.ts)
+  const relief = gfx.enhanced && gfx.relief;
+  const changed = bakeStyle.wallShade !== shade || bakeStyle.townBlend !== blend || bakeStyle.relief !== relief;
   bakeStyle.wallShade = shade;
   bakeStyle.townBlend = blend;
+  bakeStyle.relief = relief;
   return changed;
 }

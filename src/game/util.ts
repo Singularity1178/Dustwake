@@ -32,7 +32,7 @@ export class Pen {
   oy = 0;
   flip = false;
   constructor(public ctx: CanvasRenderingContext2D, public emit: boolean) {}
-  private X(x: number, w: number) {
+  protected X(x: number, w: number) {
     return this.flip ? this.ox - x - w : this.ox + x;
   }
   r(x: number, y: number, w: number, h: number, c: string) {

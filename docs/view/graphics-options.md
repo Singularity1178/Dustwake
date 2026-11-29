@@ -19,12 +19,28 @@ The ones that bring back how the game looked before the lighting and retexture c
 | | Wall edge shading: Soft / Classic / Off | `art/tiles.ts` `bakeStyle.wallShade` |
 | | Blended town ground | `bakeStyle.townBlend`: Westwake's ground as one surface, or tile by tile |
 | | Foliage sway | `drawSwaying` |
+| Detail | Rich contact shadows | `contact(..., rich)`: two pools per caster (under and in front), deeper under tables, stalls and trees, the base of a self-lit lamp, a cached crease at the foot |
+| | Traced roof shadows | `ShadowPass.buildings`: each house's front and roof prism thrown as convex polygons; sprites in a house's shadow take it at their foot (`surface`) |
+| | Exact actor shadows | `paintedMask` (pose-hashed and cached) for painted bodies, the folk sprite's own mask |
+| | Soft light blocking | `lightOpts.soft`: `Light.svis` beside the untouched `vis` |
+| | Surface relief | screen-space normals from the receiver map (`surface`), the lamps' direction from `accumulate(..., dir)`, the floor's relief baked (`bakeStyle.relief`) |
+| | Sky and sun light | `EpicFx.split`: cool sky light in the shade, warm direct sun (golden at dusk), cool moon |
+| | Wide bloom halo, Doorway daylight | a second quarter-size halo folded into the first; the daylight wedge inside interior doors |
 | Effects | Smooth motion, Time speed effects | the existing `interp` and `timeFx` settings, moved here with their ids |
 | | Particles | the share of particles `ParticleSystem.spawn` makes (drips keep their sound) |
 | | Light flicker | scales every light's `flick` |
 
-**Presets** (Classic, Low, Medium, High, Custom) set the toggles and choices at once; the sliders for strength, brightness and flicker are left as the player set them. The preset shown is worked out from the options (`Settings.graphicsPreset`), so changing one option reads as Custom. Options that need Enhanced lighting are hidden while it is Classic.
+**Presets** (Classic, Low, Medium, High, Epic, Custom) set the toggles and choices at once; the sliders for strength, brightness and flicker are left as the player set them. The preset shown is worked out from the options (`Settings.graphicsPreset`), so changing one option reads as Custom. Options that need Enhanced lighting are hidden while it is Classic.
 
 **The floor bake.** Wall shading and the town ground are baked into the area view's chunks, so changing either calls `AreaView.rebake` (the chunks come back at the next frame). Everything else takes effect on the next frame.
 
 `node scripts/gfxPreview.mjs [only]` renders three scenes under each preset and a few single options, and the Graphics pages at each UI scale, to `.preview/gfx/*.png`. `tests/graphicsSettings.test.ts` holds the registry, the presets and the wiring.
+
+## Epic
+
+Epic is High plus every Detail option, 18 light bands and the **Deep** wall edge shading. The Detail options came from
+the `feature/enhance-lighting-and-shadows` branch, which redid the whole pass and ran at about 10 fps fully zoomed out
+over Westwake. Here they are rebuilt on top of main's pass (its masks, its receiver map and its compose), not ported
+as they were. Each one is a separate option, off in High, and the High compose is byte for byte what it was. The
+details are in [lighting.md](lighting.md) under "The Epic preset". `node scripts/perfBench.mjs [frames] [scene] [detail]`
+times the lighting and shadow passes at 2x zoom under each preset (`tests/support/perfSnapshot.ts`).

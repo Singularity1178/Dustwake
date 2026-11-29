@@ -74,7 +74,7 @@ test("through the host: the options reach the renderer, the golem, the floor bak
   const g = host();
   assert.deepEqual({ ...gfx }, { ...GFX_DEFAULTS }, "defaults change nothing");
   assert.equal(golemStyle(), "redrawn");
-  assert.deepEqual({ ...bakeStyle }, { wallShade: "soft", townBlend: true });
+  assert.deepEqual({ ...bakeStyle }, { wallShade: "soft", townBlend: true, relief: false });
 
   g.settings.applyGraphicsPreset("classic");
   assert.equal(gfx.enhanced, false); assert.equal(gfx.steps, 6); assert.equal(gfx.painted, true);

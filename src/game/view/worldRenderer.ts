@@ -19,9 +19,10 @@ import { Light } from "../light";
 import { CR } from "../circle";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
-import { drawActor, actorShadowMask } from "./actors";
-import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyK, type ShadowMask } from "./shadows";
-import { ambientAt, lampGain, sunLevel, type RGB } from "../content/daycycle";
+import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
+import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyShadow, skyK, buildingBoxes, paintedMask, type ShadowMask, type BuildingBox } from "./shadows";
+import { ambientAt, lampGain, sunLevel, twilight, type RGB } from "../content/daycycle";
+import type { EpicFx } from "../light";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
 import { gfx } from "./gfx";
@@ -38,6 +39,38 @@ const WALL_SHADOW_H = 30;
  * is not must still throw it; without this, long shadows grew in from the edge of the screen as it scrolled.
  */
 const CAST_X = 100, CAST_UP = 72, CAST_DOWN = 56;
+
+/** Rich contact shadows: props with an open underside or a canopy shade the floor under them more deeply. */
+const CANOPY_PROPS = new Set([
+  "table", "longtable", "maptable", "runetable", "workbench", "gembench", "roundtable", "roundtable_lit",
+  "stall", "wagon", "cart", "bench", "pew", "chair", "stool", "bed", "cradle", "brazier",
+  "weaponrack", "limbrack", "staffrack", "shoprack", "clothrack", "kegrack", "yokerack", "peltrack",
+  "leanto", "scaffold", "crane", "loom", "tree", "towntree",
+]);
+/** Rich contact shadows: lights held up on their own post or bowl; lit, their base shades the floor right under it. */
+const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire"]);
+/** Rich contact shadows: low soft growth, a light pool only. */
+const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling"]);
+/** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
+ * pixels take less of them than the plain contact shadow gives (the crease at the foot does the grounding). */
+const RICH_AO_BY = new Float32Array([1, 0.2, 0.6, 0]);
+
+/**
+ * Sky and sun light (Graphics): the outdoor ambient split into the sky's cool light, which is all that shade gets,
+ * and the direct light of the sun (warm, golden as it sinks) or the moon (cool). Scaled so a pixel in full light
+ * is as bright as the plain ambient: shade gets cooler and a touch darker, sunlit ground a touch warmer.
+ */
+function skySplit(amb: RGB, hour: number, sun: number): { sky: RGB; dir: RGB } {
+  const tw = twilight(hour), ds = 0.3 + 0.32 * sun, d = sun * sun * (3 - 2 * sun);
+  const skyT = [0.84 - 0.14 * sun, 0.92 - 0.02 * sun, 1.1 + 0.12 * sun];
+  const sunT = [1.06 + 0.04 * sun + 0.16 * tw, 1.02 - 0.01 * sun - 0.04 * tw, 0.92 - 0.04 * sun - 0.18 * tw], moonT = [0.92, 0.98, 1.1];
+  const sky: RGB = [0, 0, 0], dir: RGB = [0, 0, 0];
+  for (let c = 0; c < 3; c++) { sky[c] = amb[c] * (1 - ds) * skyT[c]; dir[c] = amb[c] * ds * (moonT[c] + (sunT[c] - moonT[c]) * d); }
+  const lum = (v: number[]) => v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11;
+  const k = lum(amb) / Math.max(1e-4, lum([sky[0] + dir[0], sky[1] + dir[1], sky[2] + dir[2]]));
+  for (let c = 0; c < 3; c++) { sky[c] *= k; dir[c] *= k; }
+  return { sky, dir };
+}
 
 export class WorldRenderer {
   /** The frame's shadow masks (view/shadows.ts). */
@@ -66,7 +99,13 @@ export class WorldRenderer {
     if (area.base.interior && daylight > 0) for (const pt of area.base.portals ?? []) {
       if (!pt.door || pt.dir !== "down") continue;
       const x = pt.x - 1 - camX, y = pt.y + 4 - camY, ww = pt.w + 2;
-      sc.globalAlpha = daylight; sc.fillStyle = "#cfc49c"; sc.fillRect(x, y, ww, 6); sc.fillStyle = "#f0e8c8"; sc.fillRect(x + 1, y + 2, ww - 2, 3); sc.globalAlpha = 1;
+      sc.globalAlpha = daylight; sc.fillStyle = "#cfc49c"; sc.fillRect(x, y, ww, 6); sc.fillStyle = "#f0e8c8"; sc.fillRect(x + 1, y + 2, ww - 2, 3);
+      // (Graphics > Doorway daylight: a soft wedge of it spills a little way into the room, fanning out and fading)
+      if (gfx.doorLight) for (let step = 0; step < 5; step++) {
+        sc.globalAlpha = daylight * (0.22 - step * 0.04); sc.fillStyle = "#f4e8c4";
+        sc.fillRect(x - step, y - 3 - step * 3, ww + step * 2, 3);
+      }
+      sc.globalAlpha = 1;
       ec.globalAlpha = daylight * 0.45; ec.fillStyle = "#a89868"; ec.fillRect(x, y, ww, 6); ec.globalAlpha = 1;
     }
     // ---- rune circle (floor layer)
@@ -103,7 +142,8 @@ export class WorldRenderer {
     const ground = fx ? sc.getImageData(0, 0, W, H).data : null;
     const sh = this.shadows;
     if (fx) sh.begin(W, H);
-    const cast = (m: ShadowMask | null, x: number, y: number, depth: number, opts?: { cast?: boolean; ao?: number }) => { if (fx && m) sh.add({ m, x, y, depth, cast: opts?.cast, ao: opts?.ao }); };
+    type CastOpts = { cast?: boolean; ao?: number; under?: number; bw?: number; self?: boolean };
+    const cast = (m: ShadowMask | null, x: number, y: number, depth: number, o?: CastOpts) => { if (fx && m) sh.add({ m, x, y, depth, cast: o?.cast, ao: o?.ao, under: o?.under, bw: o?.bw, self: o?.self }); };
     // ---- sortables
     type D = { y: number; f: () => void };
     const list: D[] = [];
@@ -136,7 +176,11 @@ export class WorldRenderer {
       const bare = casts && (fx || !gfx.painted) ? groundSprite(art) : art;
       const s = casts && !gfx.painted ? bare : art;
       // (its footprint's depth, from its collision box: how much of the sprite is its top seen receding, not height)
-      if (casts) cast(spriteMask(bare), p.x, p.y, def.box?.[1] ?? 4);
+      if (casts) {
+        // (rich contact shadows: how deep its pools are, how wide its base, and whether its own light stands on it)
+        const lamp = !!def.light && lvl > 0.2 && (def.light.when === "always" || !!p.lit);
+        cast(spriteMask(bare), p.x, p.y, def.box?.[1] ?? 4, { under: SOFT_FOLIAGE.has(p.kind) ? 0.32 : CANOPY_PROPS.has(p.kind) ? 0.62 : 0.54, bw: def.box?.[0], self: lamp && SELF_LIT.has(p.kind) });
+      }
       if (!seen) continue;
       list.push({
         y: def.wallMounted ? p.y - 0.5 : def.flat ? p.y - 16 : p.y,
@@ -155,7 +199,7 @@ export class WorldRenderer {
     for (const l of area.loose) {
       if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
       const icon = itemIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
-      cast(spriteMask(bare), l.x, l.y + 2, 3, { ao: 0.7 });
+      cast(spriteMask(bare), l.x, l.y + 2, 3, { ao: 0.7, under: 0.42, bw: 7 });
       if (drawn(l.x, l.y)) list.push({ y: l.y, f: () => spr(ic, l.x, l.y + 2) });
     }
     const AW = area.w;
@@ -171,18 +215,18 @@ export class WorldRenderer {
         if (t !== T.RUBBLE && t !== T.PILLAR && (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1)) continue;
         if (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1) {
           // off screen: only its shadow
-          if (t === T.RUBBLE) cast(spriteMask(rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false)), x, y, 10);
-          else cast(spriteMask(pillarSprite(area.tvar[ty * AW + tx] === 1)), x, y, 7);
+          if (t === T.RUBBLE) cast(spriteMask(rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false)), x, y, 10, { under: 0.5, bw: 18 });
+          else { const broken = area.tvar[ty * AW + tx] === 1; cast(spriteMask(pillarSprite(broken)), x, y, 7, { under: broken ? 0.52 : 0.6, bw: 16 }); }
           continue;
         }
-        if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10); }
+        if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10, { under: 0.5, bw: 18 }); }
         else if (t === T.CRACKED) {
           const s = rubbleSprite(0, true);
           // a slam that didn't break it: the debris jolts side to side as the shudder dies away
           const sh = this.g.shudder, jx = sh && sh.tx === tx && ty >= sh.ty && ty <= sh.ty + 2 ? Math.round(Math.sin(this.g.t * 80) * 2 * Math.min(1, sh.t / 0.3)) : 0;
           list.push({ y, f: () => { spr(s, x + jx, y); if (this.g.crackFlash > 0) { ec.globalAlpha = this.g.crackFlash; ec.drawImage(s.e, Math.round(x + jx - s.ax - camX), Math.round(y - s.ay - camY)); ec.globalAlpha = 1; } } });
         }
-        else if (t === T.PILLAR) { const s = pillarSprite(area.tvar[ty * AW + tx] === 1); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 7); }
+        else if (t === T.PILLAR) { const broken = area.tvar[ty * AW + tx] === 1, s = pillarSprite(broken); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 7, { under: broken ? 0.52 : 0.6, bw: 16 }); }
         else if (t === T.LOCKED) { const s = doorSprite(); list.push({ y, f: () => spr(s, x, y) }); }
         else if (t === T.BARS) { const s = barsSprite(); list.push({ y, f: () => spr(s, x, y) }); }
       }
@@ -190,7 +234,8 @@ export class WorldRenderer {
     for (const a of this.g.world.actors) {
       if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
       if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
-      cast(actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4);
+      // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
+      cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { bw: 10 });
     }
     // player
     const pl = this.g.pl;
@@ -198,7 +243,8 @@ export class WorldRenderer {
       list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
       // lifted off the ground (a slam's hop), its contact shadow shrinks and fades
       const z = Math.max(0, this.g.look.z);
-      cast(bodyMask(14, 22), Math.round(pl.x), Math.round(pl.y), 5, { ao: clamp(1 - z / 14, 0.25, 1), cast: z < 6 });
+      const m = fx && gfx.actorShadows ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
+      cast(m, Math.round(pl.x), Math.round(pl.y), 5, { ao: clamp(1 - z / 14, 0.25, 1), cast: z < 6, bw: 14 });
     }
     // world particles
     for (const p of this.g.particles) {
@@ -248,7 +294,10 @@ export class WorldRenderer {
     const active: Light[] = this.g.hideGolem ? [] : [this.g.glight];
     // the lights that can reach the view, in the registry's order (the rest would add nothing to the sum)
     for (const L of this.g.view.lightsNear(camX, camY, camX + W, camY + H)) if (L.on) active.push(L);
-    this.g.lighting.accumulate(active, camX, camY);
+    // what is floor and what is sprite (the shadow pass's receiver map; surface relief gathers the lamps' direction
+    // with their light, on what is not floor)
+    if (fx) sh.receivers(ground!, sImg.data, area.grid, area.w, area.h, camX, camY);
+    this.g.lighting.accumulate(active, camX, camY, fx && gfx.relief, fx ? sh.recv : null);
     // the hour: the sky's share of the ambient by how much of it this area sees, and lamps counting for less in daylight
     const exposure = exposureOf(area);
     // the ambient light and the lamps, scaled by Graphics > Ambient light and Lamp strength (100%: as designed)
@@ -260,21 +309,50 @@ export class WorldRenderer {
       this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, amb, gfx.steps, gain);
     } else {
       // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
-      sh.receivers(ground!, sImg.data, area.grid, area.w, area.h, camX, camY);
-      if (gfx.contact) sh.contact(camX, camY, 1);
-      let sunK = 0;
-      if (exposure === "outdoor" && (gfx.sun || gfx.walls)) {
-        const sky = skyShadows(hour, daylight);
+      if (gfx.contact) sh.contact(camX, camY, 1, gfx.richContact);
+      const outdoor = exposure === "outdoor";
+      // the houses in view and those whose shadows reach it (traced roof shadows, and the relief of fronts and roofs)
+      const traced = outdoor && gfx.walls && gfx.roofShadows;
+      const boxes: BuildingBox[] = traced || gfx.relief ? buildingBoxes(area.decals, camX - CAST_X, camY - CAST_UP, camX + W + CAST_X, camY + H + 16) : [];
+      let sunK = 0, splitK = 0;
+      const sky = outdoor && (gfx.sun || gfx.walls) ? skyShadows(hour, daylight) : null;
+      if (sky && gfx.walls) {
+        sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H, traced ? boxes : undefined);
+        if (traced) sh.buildings(boxes, sky, camX, camY);
+      }
+      // (after the walls and houses, before the casters: a sprite takes the shadow on the ground at its foot, so only
+      // theirs, never its own)
+      const epicOn = gfx.richContact || traced || gfx.relief || gfx.skySplit || gfx.bloomWide;
+      if (epicOn) sh.surface(traced, gfx.relief, boxes, camX, camY);
+      if (sky) {
         if (gfx.sun) sh.sky(sky, camX, camY);
-        if (gfx.walls) sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H);
         sunK = skyK(sky) * gfx.shadowK;
+        // (split: a shadow takes the direct light, all of it at full strength: the sun's level, or the moon's share)
+        splitK = Math.min(1, skyK(sky) / 0.52) * gfx.shadowK;
       }
       if (gfx.lampShadows) sh.lamps(active, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY);
+      let epic: EpicFx | null = null;
+      if (epicOn) {
+        const split = gfx.skySplit && outdoor ? skySplit(amb, hour, daylight) : null;
+        const k = split ? Math.min(0.98, splitK) : Math.min(0.95, sunK);
+        let sunDir: [number, number] = [0, 0];
+        if (outdoor) {
+          const d = skyShadow(hour, daylight), len = Math.hypot(d.kx, d.ky) || 1, hz = len / Math.sqrt(len * len + 0.9);
+          sunDir = [(-d.kx / len) * hz, (-d.ky / len) * hz];
+        }
+        epic = {
+          aoBy: gfx.richContact ? RICH_AO_BY : undefined, split, spr: traced ? sh.spr : null, sprK: k * 0.85,
+          nx: gfx.relief ? sh.nx : null, ny: gfx.relief ? sh.ny : null, dX: gfx.relief ? this.g.lighting.dX : null, dY: gfx.relief ? this.g.lighting.dY : null,
+          sunDir, wide: gfx.bloomWide,
+        };
+        if (split) sunK = splitK;
+      }
       // (strengths clamp short of "takes all the light": a shadow never turns light negative)
+      const aoBase = gfx.richContact ? (outdoor ? 0.56 + 0.12 * daylight : 0.68) : outdoor ? 0.5 + 0.12 * daylight : 0.62;
       this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, amb, gfx.steps, gain, {
         sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any,
-        sunK: Math.min(0.95, sunK), lampK: Math.min(1, 0.9 * gfx.shadowK), aoK: Math.min(0.95, (exposure === "outdoor" ? 0.5 + 0.12 * daylight : 0.62) * gfx.shadowK),
-        bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette,
+        sunK: Math.min(epic?.split ? 0.98 : 0.95, sunK), lampK: Math.min(1, 0.9 * gfx.shadowK), aoK: Math.min(0.95, aoBase * gfx.shadowK),
+        bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette, epic,
       });
     }
     this.g.wctx.putImageData(this.g.outImg, 0, 0);
@@ -404,16 +482,9 @@ export class WorldRenderer {
     }
   }
 
-  drawPlayer(camX: number, camY: number) {
-    const pl = this.g.pl, lk = this.g.look, sc = this.g.scene.ctx;
-    // (its shadow is the shadow pass's: view/shadows.ts; the painted blob under it only with Graphics > Painted ground shadows)
-    if (gfx.painted) {
-      sc.fillStyle = "rgba(0,0,0,0.45)";
-      const sx = Math.round(pl.x - camX), sy = Math.round(pl.y - camY);
-      const sw = Math.max(4, 8 - Math.round(lk.z / 3));
-      sc.fillRect(sx - sw, sy - 1, sw * 2, 2);
-      sc.fillRect(sx - sw + 2, sy - 2, sw * 2 - 4, 4);
-    }
+  /** The golem's pose this frame (drawn by drawPlayer; its exact shadow is thrown from it too). */
+  playerPose(): GolemPose {
+    const pl = this.g.pl, lk = this.g.look;
     const a = pl.task;
     let raise = 0, reach = 0, slam: number | undefined, dip: number | undefined;
     if (a) {
@@ -427,11 +498,25 @@ export class WorldRenderer {
       if (a.kind === "channel") reach = 0.2;
       if (a.kind === "slam") ({ lift: slam, dip } = slamPose(k));
     }
-    const pose: GolemPose = {
+    return {
       facing: this.g.gaze ?? pl.facing, phase: pl.phase, moving: pl.moving && !a, hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
       eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip,
     };
+  }
+
+  drawPlayer(camX: number, camY: number) {
+    const pl = this.g.pl, lk = this.g.look, sc = this.g.scene.ctx;
+    // (its shadow is the shadow pass's: view/shadows.ts; the painted blob under it only with Graphics > Painted ground shadows)
+    if (gfx.painted) {
+      sc.fillStyle = "rgba(0,0,0,0.45)";
+      const sx = Math.round(pl.x - camX), sy = Math.round(pl.y - camY);
+      const sw = Math.max(4, 8 - Math.round(lk.z / 3));
+      sc.fillRect(sx - sw, sy - 1, sw * 2, 2);
+      sc.fillRect(sx - sw + 2, sy - 2, sw * 2 - 4, 4);
+    }
+    const a = pl.task;
+    const pose = this.playerPose();
     const ox = pl.x - camX + (a?.kind === "push" ? Math.round(Math.sin(a.t * 40)) : 0), oy = pl.y - camY - lk.z;
     drawGolem(new Pen(sc, false), ox, oy, pose);
     drawGolem(new Pen(this.g.emit.ctx, true), ox, oy, pose);

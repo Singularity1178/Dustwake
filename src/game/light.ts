@@ -1,9 +1,40 @@
-import { TS, isOpaqueT } from "./content/tiles";
+import { TS, T, isOpaqueT } from "./content/tiles";
+import { propDef } from "./content/props";
 import type { GolemLight } from "./content/gear";
 import type { LightHabit } from "./content/daycycle";
 
-/** Anything with a tile grid and its dimensions (an Area). */
-export interface TileGrid { grid: Uint8Array; w: number; h: number }
+/**
+ * Anything with a tile grid and its dimensions (an Area). `tvar` and `propsIn` (an Area has both) let soft light
+ * blocking see broken pillars and the props that stand in a light's way; without them only tiles block.
+ */
+export interface TileGrid {
+  grid: Uint8Array; w: number; h: number;
+  tvar?: Uint8Array;
+  propsIn?: (x0: number, y0: number, x1: number, y1: number) => Iterable<{ id: string; kind: string; x: number; y: number }>;
+}
+
+/**
+ * Presentation options of the light trace (Settings > Display > Graphics: view/gfx.ts sets them). `soft`: soft light
+ * blocking, so pillars, rubble and the tall props (shelves, statues, forges, trees...) dim the light behind them
+ * instead of stopping it dead or letting it through. It is traced into `Light.svis` beside the hard `vis`, which
+ * stays exactly as it was: golem vision, the sim's reads and the tests see no change.
+ */
+export const lightOpts = { soft: false };
+
+/** How much light a tall prop lets past (soft light blocking): a bookshelf is nearly a wall, a crate a low obstacle. */
+export const PROP_LIGHT_TRANS: Record<string, number> = {
+  bookshelf: 0.34, shelfrow: 0.4, statue: 0.38, keepstatue: 0.38, marketcross: 0.42,
+  forge: 0.32, smithforge: 0.32, fireplace: 0.36, hearth: 0.38, throne: 0.4, altar: 0.45,
+  well: 0.44, stonestack: 0.42, boulder: 0.42, outcrop: 0.4, wallstub: 0.4, standingstone: 0.42,
+  tree: 0.52, towntree: 0.52, stall: 0.5, wagon: 0.55, cart: 0.58, counter: 0.52, bar: 0.5,
+  crate: 0.62, barrel: 0.64, chest: 0.66, storage_chest: 0.66, workbench: 0.62, table: 0.66,
+  longtable: 0.64, maptable: 0.64, runetable: 0.64, loom: 0.58, kegrack: 0.5, armordisplay: 0.58,
+};
+/** Soft light blocking by tile: a pillar lets a little past its edges, a broken one half, a heap of rubble more. */
+const PILLAR_TRANS = 0.16, BROKEN_PILLAR_TRANS = 0.5, RUBBLE_TRANS = 0.56;
+/** What stops light dead even with soft blocking. */
+const hardOpaque = (t: number) => t === T.WALL || t === T.CRACKED || t === T.LOCKED || t === T.THICKET;
+let transBuf = new Float32Array(0);
 
 export interface Light {
   x: number; y: number; rad: number;
@@ -14,6 +45,8 @@ export interface Light {
   cur: number;
   seed: number;
   vis: Float32Array;
+  /** Soft light blocking (lightOpts.soft): the same grid as `vis`, dimmed by pillars, rubble and tall props. */
+  svis?: Float32Array;
   ox: number; oy: number; n: number;
   vx: number; vy: number;
   /** Strength multiplier on top of `cur` (the golem's glow: a rune of glow burns brighter). Absent: 1. */
@@ -53,10 +86,42 @@ export function computeVis(L: Light, area: TileGrid) {
   if (L.vis.length !== n * n) L.vis = new Float32Array(n * n);
   const vis = L.vis;
   L.vx = L.x; L.vy = L.y;
+  // soft light blocking: how much each tile of the window lets through (tiles, then the props standing on them)
+  const soft = lightOpts.soft;
+  let svis: Float32Array | null = null, trans: Float32Array | null = null;
+  if (soft) {
+    if (!L.svis || L.svis.length !== n * n) L.svis = new Float32Array(n * n);
+    svis = L.svis;
+    if (transBuf.length < n * n) transBuf = new Float32Array(n * n);
+    trans = transBuf;
+    trans.fill(1, 0, n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const tx = L.ox + i, ty = L.oy + j;
+      if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+      const t = grid[ty * MW + tx];
+      if (t === T.PILLAR) trans[j * n + i] = area.tvar?.[ty * MW + tx] === 1 ? BROKEN_PILLAR_TRANS : PILLAR_TRANS;
+      else if (t === T.RUBBLE) trans[j * n + i] = RUBBLE_TRANS;
+    }
+    if (area.propsIn) {
+      const pad = L.rad + 16;
+      for (const p of area.propsIn(L.x - pad, L.y - pad, L.x + pad, L.y + pad)) {
+        const tr = PROP_LIGHT_TRANS[p.kind];
+        if (tr === undefined || (L.owner && p.id === L.owner)) continue;
+        const box = propDef(p.kind).box;
+        if (!box) continue;
+        const hw = box[0] * 0.46, hd = Math.max(4, box[1]);
+        const x0 = p.x - hw, x1 = p.x + hw, y0 = p.y - hd, y1 = p.y;
+        // (a light inside the thing's own footprint, a candle on a table, is not blocked by it)
+        if (L.x >= x0 - 2 && L.x <= x1 + 2 && L.y >= y0 - 2 && L.y <= y1 + 2) continue;
+        const i0 = Math.floor((x0 + 2) / TS) - L.ox, i1 = Math.floor((x1 - 2) / TS) - L.ox, j0 = Math.floor((y0 + 1) / TS) - L.oy, j1 = Math.floor((y1 - 1) / TS) - L.oy;
+        for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) if (trans[j * n + i] > tr) trans[j * n + i] = tr;
+      }
+    }
+  }
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const tx = L.ox + i, ty = L.oy + j;
-      let v = 0;
+      let v = 0, sv = 0;
       if (tx >= 0 && ty >= 0 && tx < MW && ty < MH) {
         const t = grid[ty * MW + tx];
         const x0 = tx * TS, y0 = ty * TS;
@@ -68,18 +133,25 @@ export function computeVis(L: Light, area: TileGrid) {
         const dx = px - L.x, dy = py - L.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist <= L.rad + 16) {
-          v = 1;
+          v = 1; sv = 1;
+          let last = -1;
           const steps = Math.ceil(dist / 3);
           for (let s = 1; s < steps; s++) {
             const sx = L.x + (dx * s) / steps, sy = L.y + (dy * s) / steps;
             const cx = Math.floor(sx / TS), cy = Math.floor(sy / TS);
             if (cx === tx && cy === ty) break;
             if (cx === ltx && cy === lty) continue;
-            if (isOpaqueT(grid[cy * MW + cx])) { v = 0; break; }
+            const ct = grid[cy * MW + cx];
+            if (!trans) { if (isOpaqueT(ct)) { v = 0; break; } continue; }
+            // (soft: the hard answer as before, and beside it the light dimmed by each soft tile it passes once)
+            if (isOpaqueT(ct)) { v = 0; if (hardOpaque(ct)) { sv = 0; break; } }
+            const ci = (cy - L.oy) * n + (cx - L.ox);
+            if (ci !== last) { last = ci; sv *= trans[ci]; if (sv < 0.02) { sv = 0; if (v === 0) break; } }
           }
         }
       }
       vis[j * n + i] = v;
+      if (svis) svis[j * n + i] = sv;
     }
 }
 
@@ -99,9 +171,26 @@ export class Lighting {
     this.ab = new Float32Array(W * H);
   }
 
-  accumulate(lights: Light[], camX: number, camY: number) {
+  /** Where the lamplight comes from, per pixel (Graphics > Surface relief): the light-weighted sum of unit vectors toward the lights. */
+  dX = new Float32Array(0); dY = new Float32Array(0);
+  private colI = new Int32Array(0); private colF = new Float64Array(0); private colD = new Float64Array(0); private colX = new Float64Array(0);
+
+  /**
+   * Sum the lamps into `ar`, `ag`, `ab`. `dir`: also gather where the light comes from (`dX`, `dY`, for surface relief).
+   * With soft light blocking (lightOpts.soft) a light reads its soft visibility. What does not change along a column
+   * (the grid cell and the distance across) is worked out once per light, the same sums as before, so the result is
+   * the same to the bit.
+   */
+  accumulate(lights: Light[], camX: number, camY: number, dir = false, recv: Uint8Array | null = null) {
     const { W, H, ar, ag, ab } = this;
     ar.fill(0); ag.fill(0); ab.fill(0);
+    if (dir) {
+      if (this.dX.length !== W * H) { this.dX = new Float32Array(W * H); this.dY = new Float32Array(W * H); }
+      else { this.dX.fill(0); this.dY.fill(0); }
+    }
+    const dXb = this.dX, dYb = this.dY, soft = lightOpts.soft;
+    if (this.colI.length < W) { this.colI = new Int32Array(W); this.colF = new Float64Array(W); this.colD = new Float64Array(W); this.colX = new Float64Array(W); }
+    const colI = this.colI, colF = this.colF, colD = this.colD, colX = this.colX;
     for (const L of lights) {
       const k = L.cur * (L.glow ?? 1) * (L.day ?? 1);
       if (!L.on || L.cur <= 0.01 || k <= 0.004) continue;
@@ -109,8 +198,16 @@ export class Lighting {
       const x0 = Math.max(0, Math.floor(L.x - rad - camX)), x1 = Math.min(W - 1, Math.ceil(L.x + rad - camX));
       const y0 = Math.max(0, Math.floor(L.y - rad - camY)), y1 = Math.min(H - 1, Math.ceil(L.y + rad - camY));
       if (x0 > x1 || y0 > y1) continue;
-      const n = L.n, vis = L.vis, ox = L.ox, oy = L.oy;
-      const lr = L.r * k, lg = L.g * k, lb = L.b * k;
+      const n = L.n, ox = L.ox, oy = L.oy;
+      const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
+      const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb;
+      for (let sx = x0; sx <= x1; sx++) {
+        const wx = sx + camX, dx = wx - L.x;
+        colD[sx] = dx * dx; colX[sx] = dx;
+        const gx = wx / TS - 0.5 - ox, gx0 = Math.floor(gx);
+        colI[sx] = gx0 < 0 || gx0 >= n - 1 ? -1 : gx0;
+        colF[sx] = gx - gx0;
+      }
       for (let sy = y0; sy <= y1; sy++) {
         const wy = sy + camY;
         const dy = wy - L.y;
@@ -123,21 +220,21 @@ export class Lighting {
         const r0 = gy0 * n, r1 = r0 + n;
         let i = sy * W + x0;
         for (let sx = x0; sx <= x1; sx++, i++) {
-          const wx = sx + camX;
-          const dx = wx - L.x;
-          const d2 = dx * dx + dy2;
+          const d2 = colD[sx] + dy2;
           if (d2 >= rad2) continue;
-          const gx = wx / TS - 0.5 - ox;
-          const gx0 = Math.floor(gx);
-          if (gx0 < 0 || gx0 >= n - 1) continue;
-          const fx = gx - gx0;
+          const gx0 = colI[sx];
+          if (gx0 < 0) continue;
+          const fx = colF[sx];
           const a0 = vis[r0 + gx0], a1 = vis[r0 + gx0 + 1], b0 = vis[r1 + gx0], b1 = vis[r1 + gx0 + 1];
           let v = (a0 + (a1 - a0) * fx) * (1 - fy) + (b0 + (b1 - b0) * fx) * fy;
           if (v <= 0.001) continue;
           v = v * v * (3 - 2 * v);
-          let f = 1 - Math.sqrt(d2) / rad;
+          const d = Math.sqrt(d2);
+          let f = 1 - d / rad;
           f = f * f * v;
           ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb;
+          // (only what is not floor reads it: `recv`, the shadow pass's receiver map, when there is one)
+          if (dir && (recv === null || recv[i] !== 0)) { const w = (f * lsum) / (d + 4); dXb[i] -= colX[sx] * w; dYb[i] -= dy * w; }
         }
       }
     }
@@ -149,8 +246,11 @@ export class Lighting {
   private bxi = new Int32Array(0); private bxw = new Float32Array(0);
   private vig: Float32Array | null = null;
 
+  /** The wide halo (Graphics > Wide bloom): the tight bloom blurred twice more, at the same quarter size. */
+  private bl2 = new Float32Array(0);
+
   /** Fill the bloom buffer from the emissive pixels. Returns false when nothing glows (the compose skips it). */
-  bloomFrom(emit: Uint8ClampedArray): boolean {
+  bloomFrom(emit: Uint8ClampedArray, wide = false): boolean {
     const { W, H } = this, F = 4;
     const bw = Math.ceil(W / F), bh = Math.ceil(H / F);
     if (bw !== this.bw || bh !== this.bh) {
@@ -199,6 +299,14 @@ export class Lighting {
         }
       }
     }
+    // the wide halo: two more passes of the same box over a copy (about three times as wide, and much fainter)
+    let b2: Float32Array | null = null;
+    if (wide) {
+      if (this.bl2.length !== bl.length) this.bl2 = new Float32Array(bl.length);
+      b2 = this.bl2;
+      b2.set(bl);
+      this.box5(b2, bw, bh); this.box5(b2, bw, bh);
+    }
     // which cells (with their right and lower neighbours) hold any bloom worth adding: the compose skips the rest
     const on = this.bon;
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
@@ -206,10 +314,35 @@ export class Lighting {
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
         const k = (Math.min(bh - 1, y + j) * bw + Math.min(bw - 1, x + i)) * 3;
         m = Math.max(m, bl[k], bl[k + 1], bl[k + 2]);
+        if (b2) m = Math.max(m, b2[k] * 2, b2[k + 1] * 2, b2[k + 2] * 2);
       }
       on[y * bw + x] = m > 0.6 ? 1 : 0;
     }
     return true;
+  }
+
+  /** One separable 5-tap box over a quarter-size buffer, in place (edges clamped). */
+  private box5(b: Float32Array, bw: number, bh: number) {
+    const bt = this.bt, k = 1 / 5;
+    for (let y = 0; y < bh; y++) {
+      const r0 = y * bw * 3;
+      for (let c = 0; c < 3; c++) {
+        let s = b[r0 + c] * 3 + b[r0 + Math.min(1, bw - 1) * 3 + c] + b[r0 + Math.min(2, bw - 1) * 3 + c];
+        for (let x = 0; x < bw; x++) {
+          bt[r0 + x * 3 + c] = s * k;
+          s += b[r0 + Math.min(bw - 1, x + 3) * 3 + c] - b[r0 + Math.max(0, x - 2) * 3 + c];
+        }
+      }
+    }
+    const st = bw * 3;
+    for (let x = 0; x < bw; x++) for (let c = 0; c < 3; c++) {
+      const col = x * 3 + c;
+      let s = bt[col] * 3 + bt[Math.min(1, bh - 1) * st + col] + bt[Math.min(2, bh - 1) * st + col];
+      for (let y = 0; y < bh; y++) {
+        b[y * st + col] = s * k;
+        s += bt[Math.min(bh - 1, y + 3) * st + col] - bt[Math.max(0, y - 2) * st + col];
+      }
+    }
   }
 
   /** A gentle darkening toward the corners (1 in the middle). */
@@ -227,6 +360,7 @@ export class Lighting {
 
   /** `gain` scales every light against the ambient (daylight: a lamp at noon adds little; content/daycycle.ts: lampGain). */
   compose(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps = 6, gain = 1, fx?: ComposeFx) {
+    if (fx?.epic) { this.composeEpic(scene, emit, out, amb, steps, gain, fx, fx.epic); return; }
     if (fx) { this.composeFx(scene, emit, out, amb, steps, gain, fx); return; }
     const { W, H, ar, ag, ab } = this;
     for (let y = 0; y < H; y++) {
@@ -300,6 +434,101 @@ export class Lighting {
       }
     }
   }
+
+  /**
+   * The Epic compose (Graphics: Sky and sun split, Surface relief, Wide bloom, and the sprites' building shadow). The
+   * full compose with, per pixel:
+   *  - outdoors, the ambient split into the cool light of the sky (what shade is lit by) and the direct light of the
+   *    sun or moon, warm and golden at dawn and dusk (`split`): a sun shadow takes the direct part, the sky's stays;
+   *  - sprites in the shade of a house or a wall (`spr`: the shadow on the ground at their foot) take it too;
+   *  - walls, roofs and sprites lit by which way they face the sun and the lamps (`nx`, `ny` against the sun's
+   *    direction and the lamps' gathered one, `dX`, `dY`; the floor's own relief is baked: art/tiles.ts);
+   *  - the bloom with a second, wider and fainter halo.
+   * A separate loop, so the other presets' compose is not slowed by a test per pixel.
+   */
+  private composeEpic(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, ep: EpicFx) {
+    const { W, H, ar, ag, ab } = this;
+    const sun = fx.any.sun ? fx.sun : null, lamp = fx.any.lamp ? fx.lamp : null, ao = fx.any.ao ? fx.ao : null, recv = fx.recv;
+    const sunK = fx.sunK, aoK = fx.aoK, lampK = fx.lampK, sprK = ep.sprK;
+    const spr = sun && ep.spr && ep.spr.length === W * H ? ep.spr : null;
+    const vig = fx.vignette ? this.vignette() : null;
+    let bloom = fx.bloomK > 0 && this.bloomFrom(emit, ep.wide) ? this.bl : null;
+    // (the wide halo is laid into the tight one at quarter size, so a pixel samples one buffer, not two)
+    if (bloom && ep.wide) { const b2 = this.bl2; for (let k = 0; k < b2.length; k++) b2[k] = bloom[k] + b2[k] * 0.55; bloom = b2; }
+    const bw = this.bw, bxi = this.bxi, bxw = this.bxw, bK = fx.bloomK, F = 4;
+    const AO_BY = ep.aoBy ?? AO_BY_RECV, bon = this.bon;
+    const nxb = ep.nx && ep.nx.length === W * H ? ep.nx : null, nyb = nxb ? ep.ny! : null;
+    const dX = nxb && ep.dX && ep.dX.length === W * H ? ep.dX : null, dY = dX ? ep.dY! : null;
+    const sdx = ep.sunDir[0], sdy = ep.sunDir[1];
+    const split = ep.split;
+    const sR = split ? split.sky[0] : amb[0], sG = split ? split.sky[1] : amb[1], sB = split ? split.sky[2] : amb[2];
+    const dR = split ? split.dir[0] : 0, dG = split ? split.dir[1] : 0, dB = split ? split.dir[2] : 0;
+    const I127 = 1 / 127, inv = 1 / steps;
+    for (let y = 0; y < H; y++) {
+      const brow = (y & 3) * 4;
+      let by0 = 0, bwy = 0;
+      if (bloom) { const f = (y + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x, o = i * 4;
+        const rc = recv[i];
+        // the shadow this pixel stands in: the floor's own, or for a sprite the one at its foot
+        let s = 0;
+        if (sun) { if (rc === 0) s = sun[i] * sunK; else if (spr !== null && rc === 1) s = spr[i] * sprK; }
+        // which way it faces the sun (walls, roofs, sprites)
+        let nX = 0, nY = 0, sunN = 1;
+        if (nxb !== null && rc !== 0) {
+          nX = nxb[i] * I127; nY = nyb![i] * I127;
+          sunN = 1 + 0.45 * (nX * sdx + nY * sdy);
+          sunN = sunN < 0.6 ? 0.6 : sunN > 1.3 ? 1.3 : sunN;
+        }
+        let aR: number, aG: number, aB: number;
+        if (split) {
+          const kd = (1 - s) * sunN, ks = 1 - s * 0.12;
+          aR = sR * ks + dR * kd; aG = sG * ks + dG * kd; aB = sB * ks + dB * kd;
+        } else {
+          aR = amb[0]; aG = amb[1]; aB = amb[2];
+          if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; }
+          if (sunN !== 1) { const q = 1 + (sunN - 1) * 0.5; aR *= q; aG *= q; aB *= q; }
+        }
+        let lf = gain;
+        if (lamp && rc === 0) lf *= 1 - lamp[i] * lampK;
+        // which way it faces the lamps
+        if (dX !== null && rc !== 0) {
+          const tot = ar[i] + ag[i] + ab[i];
+          if (tot > 0.004) {
+            let wv = 1 + 0.55 * ((nX * dX[i] + nY * dY![i]) / tot);
+            wv = wv < 0.5 ? 0.5 : wv > 1.45 ? 1.45 : wv;
+            lf *= wv;
+          }
+        }
+        let lr = aR + ar[i] * lf, lg = aG + ag[i] * lf, lb = aB + ab[i] * lf;
+        let m = 1;
+        if (ao) m -= ao[i] * aoK * AO_BY[rc];
+        if (vig) m *= vig[i];
+        lr *= m; lg *= m; lb *= m;
+        if (lr > 1.1) lr = 1.1 + 0.6 * (1 - Math.exp((1.1 - lr) * 1.6667));
+        if (lg > 1.1) lg = 1.1 + 0.6 * (1 - Math.exp((1.1 - lg) * 1.6667));
+        if (lb > 1.1) lb = 1.1 + 0.6 * (1 - Math.exp((1.1 - lb) * 1.6667));
+        // (light is never negative here, so truncating is flooring)
+        const b = BAYER[brow + (x & 3)];
+        const qr = ((lr * steps + b) | 0) * inv, qg = ((lg * steps + b) | 0) * inv, qb = ((lb * steps + b) | 0) * inv;
+        let er = emit[o], eg = emit[o + 1], eb = emit[o + 2];
+        if (bloom && bon[by0 * bw + bxi[x]]) {
+          const bx0 = bxi[x], wx = bxw[x];
+          const k00 = (by0 * bw + bx0) * 3, k01 = k00 + 3, k10 = k00 + bw * 3, k11 = k10 + 3;
+          const w00 = (1 - wx) * (1 - bwy), w01 = wx * (1 - bwy), w10 = (1 - wx) * bwy, w11 = wx * bwy;
+          const gr = (bloom[k00] * w00 + bloom[k01] * w01 + bloom[k10] * w10 + bloom[k11] * w11) * bK;
+          const gg = (bloom[k00 + 1] * w00 + bloom[k01 + 1] * w01 + bloom[k10 + 1] * w10 + bloom[k11 + 1] * w11) * bK;
+          const gb = (bloom[k00 + 2] * w00 + bloom[k01 + 2] * w01 + bloom[k10 + 2] * w10 + bloom[k11 + 2] * w11) * bK;
+          er += gr < BLOOM_CAP ? gr : BLOOM_CAP; eg += gg < BLOOM_CAP ? gg : BLOOM_CAP; eb += gb < BLOOM_CAP ? gb : BLOOM_CAP;
+        }
+        out[o] = scene[o] * qr + er;
+        out[o + 1] = scene[o + 1] * qg + eg;
+        out[o + 2] = scene[o + 2] * qb + eb;
+        out[o + 3] = 255;
+      }
+    }
+  }
 }
 
 /** What the full compose reads (view/shadows.ts: ShadowPass holds the masks; the world renderer sets the strengths). */
@@ -311,4 +540,22 @@ export interface ComposeFx {
   /** Bloom strength (0: none). */
   bloomK: number;
   vignette: boolean;
+  /** Any of the Epic options: the compose takes its own loop (composeEpic). */
+  epic?: EpicFx | null;
+}
+
+/** What the Epic compose reads on top of the full one (view/worldRenderer.ts fills it in). */
+export interface EpicFx {
+  /** Contact shadow by receiver (floor, sprite, face, top); absent: the full compose's. */
+  aoBy?: Float32Array;
+  /** Outdoors: the ambient split into the sky's light and the sun's or moon's (Sky and sun split). */
+  split?: { sky: [number, number, number]; dir: [number, number, number] } | null;
+  /** The building shadow at each sprite's foot (view/shadows.ts: ShadowPass.surface), and how much of the light it takes. */
+  spr?: Float32Array | null; sprK: number;
+  /** Surface normals (ShadowPass.surface), the lamps' direction (Lighting.accumulate with `dir`). */
+  nx?: Int8Array | null; ny?: Int8Array | null; dX?: Float32Array | null; dY?: Float32Array | null;
+  /** The direction of the sun or moon across the ground (x, y: toward it, shorter the higher it stands). */
+  sunDir: [number, number];
+  /** The wide bloom halo. */
+  wide: boolean;
 }

@@ -30,7 +30,7 @@ import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
 import { golemStyle } from "./golemStyle";
 import { gfx, applyGfx } from "./view/gfx";
-import { Light, makeLight, computeVis, applyGlow, Lighting } from "./light";
+import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
 import { SurfaceRuneArt } from "./surfaceRune";
@@ -1479,7 +1479,10 @@ export class Game {
     if (!this.cam.shakeOn) { this.cam.shakeT = 0; this.cam.shakeMag = 0; }
     this.interp.enabled = s.bool("interp");
     // the graphics options (view/gfx.ts); the floor is baked into chunks, so a change to how it is baked drops them
+    const soft = lightOpts.soft;
     if (applyGfx(s)) this.view?.rebake();
+    // soft light blocking is traced with the lights: trace them again (the golem's own at its next step)
+    if (soft !== lightOpts.soft) { this.view?.retraceLights(); if (this.glight) this.glight.vx = -999; }
     this.fx.density = gfx.particles;
     const p = applyPalette(s.str("palette"));
     this.gui.palette = { alert: p.alert, warn: p.warn, info: p.info, select: p.select };

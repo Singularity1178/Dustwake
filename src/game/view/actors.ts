@@ -18,7 +18,7 @@ import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
-import { bodyMask, type ShadowMask } from "./shadows";
+import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
@@ -123,6 +123,52 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 20) : null;
   const w = Math.max(8, Math.round(d.body.box[0]) + 2);
   return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
+}
+
+/**
+ * The exact silhouette of an actor in this frame's pose (Graphics > Exact actor shadows), or null where it is not
+ * drawn: a townsperson's sprite (cached with the sprite), the painters' outline otherwise (view/shadows.ts:
+ * paintedMask, cached by pose). The poses are worked out as drawActor works them out.
+ */
+export function actorSilhouette(w: World, a: Actor, t: number, look: Look): ShadowMask | null {
+  const d = actorDef(a);
+  if (d.art.key === "folk") {
+    if (!a.person || !a.life || !folkPresent(a) || a.life.pose === "lie") return null;
+    const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
+    return spriteMask(folkSprite(arch.garb, arch.age, a.person.look, pose));
+  }
+  if (d.art.key === "keeper") {
+    if (!a.keeper || !keeperPresent(a)) return null;
+    const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
+    return paintedMask((p, x, y) => paint(p, x, y, pose));
+  }
+  const npcArt = NPC_ART[d.art.key];
+  if (npcArt) {
+    const v = clamp(look.awake, 0, 1);
+    const pose: NpcPose = { facing: a.facing, awake: v * v * (3 - 2 * v), eye: look.eye + look.flare, reach: clamp(look.reach, 0, 1), t };
+    return paintedMask((p, x, y) => npcArt(p, x, y, pose));
+  }
+  const bodyArt = BODY_ART[d.art.key];
+  if (bodyArt) {
+    if (!look.worker) return actorShadowMask(a);
+    const task = a.task;
+    const pose = animPose(look.worker, {
+      facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore,
+      task: task ? taskMotion(task.kind, task.t, task.dur) : undefined,
+    });
+    return paintedMask((p, x, y) => bodyArt(p, x, y, pose));
+  }
+  if (d.art.key === "golem") {
+    const active = actorActive(a), task = a.task;
+    const pose: GolemPose = {
+      facing: a.facing, phase: a.phase, moving: a.moving, hasArm: a.upgrades.includes("golem.arm"),
+      dormant: active ? 0 : 1, eye: active ? 1 : 0.1, core: powered(a) ? 0.8 : 0,
+      raise: task?.kind === "punch" ? Math.sin(task.t / task.dur * Math.PI * 2) : 0,
+      reach: task ? Math.abs(Math.sin(task.t * 8)) : 0, t, back: a.gear.back, runes: runeMarks(w, a),
+    };
+    return paintedMask((p, x, y) => drawGolem(p, x, y, pose));
+  }
+  return actorShadowMask(a);
 }
 
 /** A shopkeeper (keeperArt.ts: a placeholder box until textured): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */

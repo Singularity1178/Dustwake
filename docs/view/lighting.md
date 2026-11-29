@@ -57,3 +57,29 @@ Measured in Node at 2x zoom (640×360, the largest view), per frame: receivers a
 ## Previews
 
 `node scripts/fxPreview.mjs [prefix] [only]` renders Westwake at morning, noon, dusk and night, Low Street, the wild, five places in the halls and the tavern through the real host to `.preview/fx/*.png`.
+
+## The Epic preset
+
+These are the Detail options (Settings > Display > Graphics > Detail). Every per-frame cost scales with the view, not
+with the size of the world: props, decals and lights are looked up by place, and anything static is baked.
+
+| What | How | Why it is cheap |
+| --- | --- | --- |
+| Rich contact shadows | `ShadowPass.richContact`: two soft pools per caster (under its footprint and in front of its base, using `under` and `bw` from the renderer: canopy props 0.62, soft foliage 0.32), a pool under the base of a lit lamp post or brazier (`self`), and a crease round the foot pixels | the crease is worked out once per silhouette (`footCrease`) and copied; each pool is an ellipse |
+| Deep wall shade | `bakeStyle.wallShade = "deep"`: the foot shade reaches 14 rows and the side shade 10 columns, rooms pool shade in their corners, the ground north of a wall and the lower inner corners are shaded, and round each house `bakeHouseShade` adds its street front, alleys, back strip, eave shadow and plinth crease | baked into the floor chunks: zero per frame (the old branch worked it out for every pixel of every frame) |
+| Traced roof shadows | `ShadowPass.buildings`: a house is a box as tall as its eaves (the front) plus a prism (the roof, ridge east-west, north-south or flat). A convex solid's parallel shadow is the convex hull of its thrown corners, so each part is one polygon filled a span per row, fading along the throw. `walls()` leaves the house tiles to it | cost is the shadow's area: no per-pixel ray march (the old branch took about 13 samples per pixel over each house's whole bounding box) |
+| Sprites in building shadow | `ShadowPass.surface(foot)`, run after the walls and houses and before the casters. Each column of sprite pixels takes the sun mask just below its lowest pixel | one bottom-up pass. It fixes the old branch's bug: sprites that were never stamped counted as floor and got covered by shadow. Here a sprite only ever takes a house's or wall's shadow, never its own or a small caster's |
+| Exact actor shadows | `paintedMask`: the painter runs into a `MaskPen` that paints nothing, only hashing its rectangles (faint rgba-black shadow paint left out). The mask is built on a cache miss only (bounded cache). Townsfolk use their sprite's cached `spriteMask` | a pose seen before costs only the painter's calls (the old branch rebuilt the geometry of every actor on every frame) |
+| Soft light blocking | `computeVis` with `lightOpts.soft`: a per-light transmission grid (pillar 0.16, broken pillar 0.5, rubble 0.56, `PROP_LIGHT_TRANS` per prop kind, never the light's own prop) multiplied along the same march into `Light.svis`. `vis` stays exactly as it was for vision and the sim. Props built or taken away retrace the lights (`AreaView.syncLights`) | one march at tile resolution with one lookup per cell (the old branch used a 4x denser grid and tested every ray against every prop box) |
+| Surface relief | `surface(relief)` gets normals from the receiver map: rounded across each run of sprite pixels, the top edge facing up, the lower body facing the viewer; wall faces face south and tops face up; house fronts and roof slopes come from `buildingBoxes`. `accumulate(..., dir, recv)` gathers which way the lamplight comes from (non-floor pixels only). The compose sets each pixel against the sun's direction and the lamps'. The floor's relief is baked (`bakeStyle.relief`) | one screen pass and two extra sums; no per-light, per-pixel 3D maths (the old branch called `Math.hypot` per light per pixel) |
+| Sky and sun light | `skySplit` (worldRenderer): the outdoor ambient as cool sky light plus warm direct sun (golden by `twilight`) or cool moon, normalised so full light keeps the ambient's luminance. A sun shadow takes the direct part | a few constants per frame |
+| Wide bloom | two more 5-tap boxes at quarter size, folded into the tight halo before the compose samples it | quarter-size buffers; one sample per pixel (the old branch blurred full-size buffers twice) |
+| 18 bands, doorway daylight | Light bands `18`; a fading wedge drawn inside interior doors by day | none to speak of |
+
+`Lighting.composeEpic` is a separate loop, so the other presets pay nothing for these options. `accumulate` now works
+out once per light what does not change along a column, giving the same sums to the bit (the lit goldens hold); it is
+faster for every preset, most at night.
+
+Measured with `node scripts/perfBench.mjs` (Node, lighting and shadow passes only, 640x360) over Westwake's square.
+Main's High takes about 9-10 ms by day and 20 at night. Epic takes about 13-17 by day and 29-31 at night. The old
+branch took 37 by day and 71 at night. The sandbox timings vary by about ±20%.

@@ -45,11 +45,12 @@ function shot(g: Game): RCanvas {
 
 const SCENES: [string, string, number, number, number][] = [
   ["square_dusk", "town", 47, 33, 18.4],
+  ["square_noon", "town", 47, 33, 10.5],
   ["ruins_noon", "surface", 48, 37, 11],
   ["halls", "dungeon", 35, 37, 1],
 ];
 const SETS: [string, Record<string, string | number | boolean>][] = [
-  ["high", {}], ["medium", { preset: "medium" }], ["low", { preset: "low" }], ["classic", { preset: "classic" }],
+  ["high", {}], ["epic", { preset: "epic" }], ["medium", { preset: "medium" }], ["low", { preset: "low" }], ["classic", { preset: "classic" }],
   ["noshadow", { gfxContact: false, gfxSun: false, gfxWallSh: false, gfxLampSh: false }],
   ["strong", { gfxShadowAmt: 150, gfxBloomAmt: 200, gfxBright: 70 }],
   ["noblend", { gfxTownBlend: false }],

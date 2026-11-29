@@ -36,7 +36,7 @@ import { socketPositions } from "../content/ritual";
 import { GLYPHS } from "../content/glyphs";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
-import { computeVis, makeLight, type Light } from "../light";
+import { computeVis, makeLight, lightOpts, type Light } from "../light";
 import type { Area, TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
@@ -91,6 +91,9 @@ export class AreaView {
   }
 
   dispose() { this.unsub(); this.chunks.clear(); this.spare.length = 0; }
+
+  /** Trace every light again when it is next in view (how lights are traced changed: light.ts lightOpts). */
+  retraceLights() { for (const L of this.lights.values()) { L.n = 0; L.vx = -999; } }
 
   /** Drop every baked chunk: the next prepare bakes them again (the floor's bake style changed: art/tiles.ts bakeStyle). */
   rebake() { for (const [k, ch] of [...this.chunks]) this.drop(k, ch); }
@@ -296,6 +299,9 @@ export class AreaView {
   }
 
   private syncLights() {
+    // (with soft light blocking the props that stand in a light's way are part of its trace: a prop built, moved or
+    // taken away changes it. The lights in view are traced again at the next prepare, the rest when they come into view)
+    if (lightOpts.soft && this.syncedRev !== -1) this.retraceLights();
     this.syncedRev = this.area.interactionRevision;
     const want = this.wantedLights();
     const keys = new Set([...want.map((w) => w.key), ...this.dynamic]);

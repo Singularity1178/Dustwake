@@ -42,6 +42,7 @@ export const GRAPHICS_GROUPS: { id: string; label: string; note?: (get: (id: str
   { id: "shadow", label: "Shadows", note: (g) => (g("gfxLight") === "classic" ? "Cast and contact shadows belong to Enhanced lighting." : null) },
   { id: "art", label: "World art" },
   { id: "fx", label: "Effects" },
+  { id: "detail", label: "Detail", note: (g) => (g("gfxLight") === "classic" ? "The detail options belong to Enhanced lighting." : null) },
 ];
 
 /** Presets for the graphics options: what each sets (anything it leaves out goes to its default). */
@@ -53,9 +54,12 @@ export const GRAPHICS_PRESETS: { id: string; label: string; values: Record<strin
   { id: "medium", label: "Medium", help: "Enhanced lighting with contact and sun shadows, and without bloom, the vignette, building and lamp shadows.",
     values: { gfxBloom: false, gfxVignette: false, gfxWallSh: false, gfxLampSh: false, gfxParticles: 60 } },
   { id: "high", label: "High", help: "Everything on, as designed.", values: {} },
+  { id: "epic", label: "Epic", help: "High, and all the detail: 18 light bands, deeper shade at the foot of walls and houses, rich contact shadows, houses throwing the shadow of their roofs, exact shadows of the golem and the folk, soft light blocking, surface relief, warm sun against cool shade, a wide bloom halo and daylight through open doors. The heaviest on the machine.",
+    values: { gfxSteps: "18", gfxWallShade: "deep", gfxContactRich: true, gfxRoofSh: true, gfxActorSh: true, gfxSoftBlock: true, gfxRelief: true, gfxSkySplit: true, gfxBloomWide: true, gfxDoorLight: true } },
 ];
 /** The options a preset covers (the sliders for brightness, lamps, shadow and bloom strength and flicker stay as set). */
-export const GRAPHICS_PRESET_KEYS = ["gfxLight", "gfxSteps", "gfxBloom", "gfxVignette", "gfxContact", "gfxSun", "gfxWallSh", "gfxLampSh", "gfxPainted", "gfxWallShade", "gfxGolem", "gfxSway", "gfxParticles"];
+export const GRAPHICS_PRESET_KEYS = ["gfxLight", "gfxSteps", "gfxBloom", "gfxVignette", "gfxContact", "gfxSun", "gfxWallSh", "gfxLampSh", "gfxPainted", "gfxWallShade", "gfxGolem", "gfxSway", "gfxParticles",
+  "gfxContactRich", "gfxRoofSh", "gfxActorSh", "gfxSoftBlock", "gfxRelief", "gfxSkySplit", "gfxBloomWide", "gfxDoorLight"];
 
 const REGISTRY: SettingDef[] = [];
 
@@ -75,7 +79,7 @@ const DEFS: SettingDef[] = [
   // (Lighting: view/worldRenderer.ts and light.ts. Shadows: view/shadows.ts. World art: golem.ts / golemClassic.ts,
   // art/tiles.ts. Resolved into view/gfx.ts by Game.applySettings.)
   { id: "gfxLight", label: "Lighting", category: "display", section: "graphics", group: "light", kind: "choice", def: "enhanced", options: [{ value: "enhanced", label: "Enhanced" }, { value: "classic", label: "Classic" }], help: "Enhanced: the full lighting pass, with cast shadows, contact shadows, soft highlights, bloom and a vignette. Classic: the plain lighting of before it, the ambient light plus the lamps and nothing standing in the light." },
-  { id: "gfxSteps", label: "Light bands", category: "display", section: "graphics", group: "light", kind: "choice", def: "10", options: [{ value: "4", label: "4" }, { value: "6", label: "6" }, { value: "10", label: "10" }, { value: "16", label: "16" }], help: "How many dithered steps of brightness the light is drawn in. Fewer is chunkier and grainier, more is smoother. Classic lighting was drawn in 6." },
+  { id: "gfxSteps", label: "Light bands", category: "display", section: "graphics", group: "light", kind: "choice", def: "10", options: [{ value: "4", label: "4" }, { value: "6", label: "6" }, { value: "10", label: "10" }, { value: "16", label: "16" }, { value: "18", label: "18" }], help: "How many dithered steps of brightness the light is drawn in. Fewer is chunkier and grainier, more is smoother. Classic lighting was drawn in 6; Epic draws 18." },
   { id: "gfxBright", label: "Ambient light", category: "display", section: "graphics", group: "light", kind: "slider", unit: "%", def: 100, min: 60, max: 140, step: 5, help: "Scales the ambient light: the sky by day and the dark of the halls and the night. 100% is as designed." },
   { id: "gfxLamp", label: "Lamp strength", category: "display", section: "graphics", group: "light", kind: "slider", unit: "%", def: 100, min: 50, max: 150, step: 10, help: "Scales every lamp, torch, rune and the golem's own eye light against the ambient. 100% is as designed." },
   { id: "gfxBloom", label: "Bloom", category: "display", section: "graphics", group: "light", kind: "toggle", def: true, show: (g) => g("gfxLight") === "enhanced", help: "A soft halo round flames, lamps, lit windows and runes." },
@@ -90,9 +94,19 @@ const DEFS: SettingDef[] = [
   { id: "gfxPainted", label: "Painted ground shadows", category: "display", section: "graphics", group: "shadow", kind: "toggle", def: false, help: "The soft shadow blobs painted under props, people and the golem, as before shadows were cast. They are in addition to cast shadows, so turn them off in Enhanced lighting unless you want both." },
 
   { id: "gfxGolem", label: "Golem sprites", category: "display", section: "graphics", group: "art", kind: "choice", def: "redrawn", options: [{ value: "redrawn", label: "Redrawn" }, { value: "original", label: "Original" }], help: "Redrawn: the retextured golem, its walk and its slam. Original: the golem as it was drawn before, with the iron arm icon to match." },
-  { id: "gfxWallShade", label: "Wall edge shading", category: "display", section: "graphics", group: "art", kind: "choice", def: "soft", options: [{ value: "soft", label: "Soft" }, { value: "classic", label: "Classic" }, { value: "off", label: "Off" }], help: "The shade baked into the floor at the foot of walls and beside them. Soft eases out over half a tile and fills inner corners; Classic is the narrower shade of before; Off leaves the floor unshaded." },
+  { id: "gfxWallShade", label: "Wall edge shading", category: "display", section: "graphics", group: "art", kind: "choice", def: "soft", options: [{ value: "soft", label: "Soft" }, { value: "deep", label: "Deep" }, { value: "classic", label: "Classic" }, { value: "off", label: "Off" }], help: "The shade baked into the floor at the foot of walls and beside them. Soft eases out over half a tile and fills inner corners; Deep reaches most of a tile, pools in the corners of rooms and shades the ground round the foot of houses and under their eaves; Classic is the narrower shade of before; Off leaves the floor unshaded." },
   { id: "gfxTownBlend", label: "Blended town ground", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Westwake's open ground as one continuous blended surface of turf, soil and paving. Off: the floor art picked tile by tile, as before." },
   { id: "gfxSway", label: "Foliage sway", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Trees and bushes shift in the wind." },
+
+  // ---- Detail (the Epic preset): each one draws more of what the enhanced pass already draws. Off by default (High).
+  { id: "gfxContactRich", label: "Rich contact shadows", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced" && !!g("gfxContact"), help: "Deeper contact shadow: every prop stands in a pool of shade under it and just in front of it, deeper under tables, stalls and trees, lamp posts and braziers shade the floor right under their base, and feet, legs and wheels press a crease into the floor." },
+  { id: "gfxRoofSh", label: "Traced roof shadows", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced" && !!g("gfxWallSh"), help: "Houses throw the shadow of their walls and roofs, eaves and ridge, instead of a block of one height. The golem, the folk and the props standing in a house's shadow are shaded by it too (never by their own)." },
+  { id: "gfxActorSh", label: "Exact actor shadows", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced", help: "The golem, the townsfolk, the guardian and the shopkeepers throw shadows of their real outline in every pose of their animation, instead of a rounded column." },
+  { id: "gfxSoftBlock", label: "Soft light blocking", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced", help: "Pillars, rubble and tall props (shelves, statues, forges, stalls, trees) dim the lamplight behind them partly, instead of blocking it or letting it all through." },
+  { id: "gfxRelief", label: "Surface relief", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced", help: "Walls, roofs, props and people are lit by which way they face the sun and the lamps, and the floor's stones and boards show a faint relief." },
+  { id: "gfxSkySplit", label: "Sky and sun light", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced", help: "Outdoors, shade is lit by the cool sky while direct sunlight is warm, going golden at dawn and dusk." },
+  { id: "gfxBloomWide", label: "Wide bloom halo", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, show: (g) => g("gfxLight") === "enhanced" && !!g("gfxBloom"), help: "A second, wider and fainter halo round flames, lamps and runes." },
+  { id: "gfxDoorLight", label: "Doorway daylight", category: "display", section: "graphics", group: "detail", kind: "toggle", def: false, help: "By day, the daylight through an open door spills a little way into the room." },
 
   { id: "interp", label: "Smooth motion", category: "display", section: "graphics", group: "fx", kind: "toggle", def: true, help: "Draw moving things between simulation ticks." },
   { id: "timeFx", label: "Time speed effects", category: "display", section: "graphics", group: "fx", kind: "toggle", def: true, help: "A look for each game speed so you can tell at a glance: a hush and a Paused label when paused, and a vignette with streaks at the screen edges as time speeds up (subtle at 2x, stronger at 4x and 8x)." },
