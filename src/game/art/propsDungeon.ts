@@ -5,6 +5,7 @@ import type { Pen, Rng } from "../util";
 import { S, WD, IR, CL, GD, BN } from "./palette";
 import { stoneBlob, type PropArt } from "./common";
 import { stairRGB } from "./stairs";
+import { MARKET_ART } from "./market";
 
 function books(p: Pen, x: number, y: number, w: number, h: number, r: Rng, sparse = 0) {
   const cols = ["#6a2a2a", "#2a3a6a", "#3a5a2a", "#6a5a2a", "#5a2a5a", "#7a6a50"];
@@ -230,37 +231,9 @@ export const DUNGEON_PROP_ART: Record<string, PropArt> = {
       p.r(2, 10, 1, 5, "#3a2a20"); p.r(11, 10, 1, 3, "#3a2a20"); p.r(4, 18, 6, 1, RU.d); p.p(5, 19, RU.d); p.p(8, 19, RU.d);
     });
   },
-  barrel: (v, _alt, M) => {
-    if (v === 1)
-      return M(14, 12, (p) => {
-        p.r(0, 8, 5, 3, WD.m); p.r(9, 9, 5, 2, WD.d);
-        p.o(2, 2, 10, 8, WD.m, WD.o); p.r(3, 3, 8, 3, "#1a1008"); p.r(2, 6, 10, 1, IR.m);
-      });
-    return M(12, 15, (p) => {
-      p.o(0, 2, 12, 13, WD.m, WD.o);
-      p.r(1, 3, 2, 11, WD.l); p.r(9, 3, 2, 11, WD.d);
-      p.r(0, 5, 12, 1, IR.m); p.r(0, 11, 12, 1, IR.m);
-      p.o(1, 0, 10, 4, WD.l, WD.o); p.r(3, 1, 6, 1, WD.h);
-    });
-  },
-  crate: (v, _alt, M) => {
-    if (v === 1)
-      return M(16, 14, (p) => {
-        p.o(1, 3, 14, 11, WD.m, WD.o); p.r(2, 4, 12, 4, "#160e08");
-        p.line(2, 9, 13, 13, WD.l);
-        p.r(0, 1, 6, 2, WD.l); p.r(11, 2, 5, 1, WD.d);
-      });
-    return M(14, 15, (p) => {
-      p.o(0, 4, 14, 11, WD.m, WD.o);
-      p.line(1, 5, 12, 13, WD.l); p.line(12, 5, 1, 13, WD.d);
-      p.o(0, 0, 14, 5, WD.l, WD.o); p.r(1, 2, 12, 1, WD.m);
-    });
-  },
-  sack: (_v, _alt, M) => {
-    return M(10, 9, (p) => {
-      p.o(0, 2, 10, 7, "#7a6a48", "#2a2216"); p.r(1, 3, 3, 3, "#9a8a60"); p.r(3, 0, 4, 3, "#5a4a30");
-    });
-  },
+  barrel: MARKET_ART.barrel,
+  crate: MARKET_ART.crate,
+  sack: MARKET_ART.sack,
   statue: (v, _alt, M) => {
     return M(20, 38, (p) => {
       // pedestal

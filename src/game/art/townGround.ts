@@ -233,32 +233,100 @@ function joint(wx: number, wy: number, n: number, edge: number): C3 {
   return c;
 }
 
+// ---------------------------------------------------------------- the market square
+/** Side of one basket-weave block, px: two bricks 9 x 4 with a 1 px joint after each. */
+const WEAVE_BLOCK = 10;
+/** Fired clay, as it comes out of the kiln: most of it red-brown, some pale, a few burnt dark. */
+const CLAYS: C3[] = [[126, 78, 58], [116, 69, 55], [136, 90, 63], [124, 74, 55], [121, 82, 66], [93, 59, 54]];
+/** Mortar and the trodden earth in it. */
+const mortar = (wx: number, wy: number, n: number): C3 => {
+  const grit = hash2(wx, wy, 351), k = grit < 0.07 ? 15 : grit > 0.9 ? -9 : 0;
+  return [62 + n * 0.5 + k, 48 + n * 0.4 + k, 37 + n * 0.3 + k * 0.8];
+};
+
+/** One pixel of the square's brickwork: basket weave, each brick bevelled and lit from the north-west. */
+function brick(wx: number, wy: number, n: number): C3 {
+  const bx = Math.floor(wx / WEAVE_BLOCK), by = Math.floor(wy / WEAVE_BLOCK), flat = ((bx + by) & 1) === 0;
+  const u = wx - bx * WEAVE_BLOCK, v = wy - by * WEAVE_BLOCK;
+  /** px along the brick, px across it, and which of the block's two bricks this is. */
+  const along = flat ? u : v, across = (flat ? v : u) % 5, half = (flat ? v : u) >= 5 ? 1 : 0;
+  if (along === 9 || across === 4) return mortar(wx, wy, n);
+  const ix = bx * 2 + half, iy = by * 2 + (flat ? 0 : 1);
+  // the brick's own px box, as seen: x and y from its north-west corner
+  const x = flat ? along : across, y = flat ? across : along, w = flat ? 9 : 4, h = flat ? 4 : 9;
+  const corner = (x === 0 || x === w - 1) && (y === 0 || y === h - 1);
+  if (corner && hash2(wx, wy, 352) < 0.55) return mortar(wx, wy, n);
+  // a corner knocked off, now and then
+  const chip = hash2(ix, iy, 353);
+  if (chip < 0.09 && (chip < 0.045 ? x + y < 2 : w - 1 - x + (h - 1 - y) < 2)) return mortar(wx, wy, n);
+  const clay = CLAYS[Math.floor(hash2(ix, iy, 354) * hash2(ix, iy, 355) * 0.5 * CLAYS.length + hash2(ix, iy, 356) * 0.5 * CLAYS.length)];
+  const sunk = hash2(ix, iy, 357) < 0.07;
+  // bevel: a lit north and west edge, a shaded south and east one; a sunken brick takes its shade the other way
+  let k = (y === 0 ? 14 : 0) + (x === 0 ? 8 : 0) - (y === h - 1 ? 13 : 0) - (x === w - 1 ? 9 : 0);
+  if (sunk) k = -k * 0.6 - 13;
+  k += (hash2(ix, iy, 358) - 0.5) * 11 + (noise(wx, wy, 41, 33, 359) - 0.5) * 13;
+  const grain = hash2(wx, wy, 360);
+  if (grain < 0.09) k -= 11; else if (grain > 0.94) k += 10;
+  // a few are cracked across
+  if (hash2(ix, iy, 361) < 0.07) {
+    const at = 3 + Math.floor(hash2(ix, iy, 362) * 3);
+    if (along === at + (across >> 1)) k -= 26; else if (along === at + (across >> 1) + 1) k += 8;
+  }
+  return [clay[0] + k + n * 0.6, clay[1] + k * 0.85 + n * 0.55, clay[2] + k * 0.7 + n * 0.5];
+}
+
+/** Which sides of a square tile meet something that is not the square (so take the edging course). */
+function squareEdges(m: GroundMap, tx: number, ty: number) {
+  const out = (dx: number, dy: number) => styleOf(m, tx + dx, ty + dy) !== FS.WEAVE && styleOf(m, tx + dx, ty + dy) >= 0;
+  return { n: out(0, -1), s: out(0, 1), w: out(-1, 0), e: out(1, 0) };
+}
+
 /**
- * Market-square brick, basket woven, with the course of long edging stones that finishes it against the setts.
+ * Market-square brick, basket woven, with the course of long dressed stones that finishes it against the setts and
+ * a square block at each corner. Lit like the rest: a stone's north or west lip catches the light.
  */
 function weave(m: GroundMap, tx: number, ty: number, lx: number, ly: number, n: number): C3 {
   const wx = tx * TS + lx, wy = ty * TS + ly;
-  const out = (dx: number, dy: number) => styleOf(m, tx + dx, ty + dy) !== FS.WEAVE && styleOf(m, tx + dx, ty + dy) >= 0;
-  const top = ly < 5 && out(0, -1), bot = ly > 10 && out(0, 1), left = lx < 5 && out(-1, 0), right = lx > 10 && out(1, 0);
+  const E = squareEdges(m, tx, ty);
+  const top = ly < 5 && E.n, bot = ly > 10 && E.s, left = lx < 5 && E.w, right = lx > 10 && E.e;
   if (top || bot || left || right) {
-    const flat = top || bot, across = flat ? (top ? ly : 15 - ly) : left ? lx : 15 - lx, along = flat ? wx : wy;
-    const seg = Math.floor(along / 11), u = along - seg * 11;
-    if (across === 4 || u === 10) return [58 + n * 0.5, 48 + n * 0.4, 37 + n * 0.3];
-    const k = (hash2(seg, flat ? ty : tx, 330) - 0.5) * 13 + (across === 0 ? 9 : across === 3 ? -8 : 0) + (u === 0 ? 5 : u === 9 ? -6 : 0);
-    return [122 + k + n * 0.7, 109 + k + n * 0.7, 92 + k * 0.9 + n * 0.6];
+    const flat = top || bot, corner = flat && (left || right);
+    // px from the stone's lit lip, down or right: 0 is the lip, 3 the shaded side; the joint lies on the brick side
+    const dy = top ? ly : ly - 12, dx = left ? lx : lx - 12;
+    const across = flat ? dy : dx;
+    if ((bot && ly === 11) || (right && !flat && lx === 11) || (corner && right && lx === 11)) return mortar(wx, wy, n);
+    if ((top && ly === 4) || (left && !flat && lx === 4) || (corner && left && lx === 4)) return mortar(wx, wy, n);
+    let along = flat ? wx : wy, u: number, id: number;
+    if (corner) { u = dx; id = tx * 31 + ty; }
+    else {
+      const at = (k: number) => k * 13 + Math.floor(hash2(k, flat ? ty : tx, 330) * 5) - 2;
+      let k = Math.floor(along / 13);
+      if (along < at(k)) k--; else if (along >= at(k + 1)) k++;
+      u = along - at(k); id = k * 7 + (flat ? ty : tx) * 977;
+      if (along === at(k + 1) - 1) return mortar(wx, wy, n);
+      along = at(k + 1) - at(k) - 2;
+    }
+    const last = corner ? 3 : along;
+    let k = (hash2(id, 1, 331) - 0.5) * 17 + (across === 0 ? 17 : across === 3 ? -16 : 0) + (u === 0 ? 8 : u === last ? -9 : 0);
+    // a cut mark on the corner blocks, pits and chips along the rest
+    if (corner && (dx === 1 || dx === 2) && (dy === 1 || dy === 2)) k += dx + dy === 2 ? -24 : dx + dy === 4 ? 12 : -8;
+    const pit = hash2(wx, wy, 332);
+    if (pit < 0.1) k -= 13; else if (pit > 0.93) k += 9;
+    if (noise(wx, wy, 17, 13, 333) > 0.7 && (across === 3 || u === 0) && hash2(wx, wy, 334) < 0.6) return [58 + n * 0.5, 76 + n * 0.7, 38 + n * 0.4];
+    return [130 + k + n * 0.6, 117 + k + n * 0.6, 98 + k * 0.9 + n * 0.5];
   }
-  const bx = wx >> 3, by = wy >> 3, hz = (bx + by) & 1, u = wx & 7, v = wy & 7;
-  let c: C3;
-  if (hz ? v === 3 || v === 7 || u === 7 : u === 3 || u === 7 || v === 7) c = [70 + n * 0.5, 54 + n * 0.4, 41 + n * 0.3];
-  else {
-    const id = hz ? v >> 2 : u >> 2;
-    const t = (hash2(bx * 2 + id, by * 2 + hz, 64) - 0.5) * 19;
-    const k = (hash2(bx * 2 + id, by, 65) < 0.1 ? -11 : 0) + ((hz ? v === 0 || v === 4 : u === 0 || u === 4) ? 7 : 0) + ((hz ? v === 2 || v === 6 : u === 2 || u === 6) ? -4 : 0);
-    c = [116 + t + n * 0.8 + k, 82 + t * 0.75 + n * 0.8 + k, 63 + t * 0.55 + n * 0.7 + k];
-  }
-  // trodden-in dust lying in broad drifts across the pattern
-  const dust = clamp((noise(wx, wy, 27, 19, 331) - 0.5) * 1.3 + (noise(wx, wy, 6, 5, 332) - 0.5) * 0.35, 0, 0.42);
-  return mix(c, [112, 94, 72], dust);
+  let c = brick(wx, wy, n);
+  // trodden-in dust lying in broad drifts across the pattern, and the clay polished where the most feet pass
+  const dust = clamp((noise(wx, wy, 27, 19, 335) - 0.55) * 1.2 + (noise(wx, wy, 6, 5, 336) - 0.5) * 0.35, 0, 0.38);
+  c = mix(c, [116, 96, 72], dust);
+  const worn = clamp((noise(wx, wy, 53, 37, 337) - 0.55) * 1.6, 0, 0.26);
+  if (worn > 0) c = mix(c, [150, 112, 90], worn);
+  // moss in the joints round the quieter edges of the square
+  const nearEdge = (E.n && ly < 14) || (E.s && ly > 1) || (E.w && lx < 14) || (E.e && lx > 1);
+  if (nearEdge && noise(wx, wy, 13, 11, 338) > 0.6 && hash2(wx, wy, 339) < 0.2) c = mix(c, [58, 80, 36], 0.75);
+  // the edging stands a little proud: it lays a line of shade on the bricks south and east of it
+  if ((E.n && ly === 5) || (E.w && lx === 5)) c = [c[0] * 0.74, c[1] * 0.74, c[2] * 0.76];
+  return c;
 }
 
 // ---------------------------------------------------------------- what a tile needs

@@ -49,7 +49,12 @@ import type { ItemId } from "../src/game/content/items";
 // purpose: `tree` (with its felled "taken" stump, which `towntree` shares) and `stump`. The 145 other sprites hash as
 // before, and no kind was added or removed. surface: unmoved (the bake holds no props). Their own golden is in
 // tests/treeArt.test.ts.
-const GOLDEN = { props: "8a1fa652", items: "94b2678e", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
+// The market square retexture (docs/art/market-square.md): props (was "8a1fa652"): compared sprite by sprite with the
+// tree as it was (trace hash per kind, six variants, both states), 11 of 147 kinds differ, all redrawn on purpose:
+// `barrel`, `crate` and `sack` (in this list), and the town's `rune_lamp`, `rune_sconce`, `marketcross`, `stall`,
+// `wagon`, `noticeboard`, `bannerpole` and `planter` (not in it). No kind was added or removed. surface: unmoved
+// (this bake leaves the west road and the town out).
+const GOLDEN = { props: "4daca0f7", items: "94b2678e", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

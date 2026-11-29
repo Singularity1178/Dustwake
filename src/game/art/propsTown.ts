@@ -10,6 +10,7 @@ import { shade } from "../util";
 import type { Pen, Rng } from "../util";
 import { S, WD, IR, GD, BN } from "./palette";
 import type { PropArt } from "./common";
+import { MARKET_ART } from "./market";
 
 const OUT = "#141016";
 const RUNE = { halo: "#6ea6e6", mid: "#b4d8ff", core: "#eef8ff" };
@@ -20,12 +21,6 @@ const sh = (p: Pen, x: number, y: number, w: number, h = 3) => p.r(x, y, w, h, "
 const tufts = (p: Pen, r: Rng, x: number, y: number, w: number, k: number) => {
   for (let i = 0; i < k; i++) { const bx = x + ((r() * w) | 0), h = 1 + ((r() * 3) | 0); p.r(bx, y - h, 1, h, ["#4e7a3a", "#628e44", "#3a5e2c"][(r() * 3) | 0]); }
 };
-/** A cart wheel seen side-on, 9x9. */
-function wheel(p: Pen, x: number, y: number) {
-  p.r(x + 2, y, 5, 9, WD.o); p.r(x, y + 2, 9, 5, WD.o); p.r(x + 1, y + 1, 7, 7, WD.o);
-  p.r(x + 2, y + 1, 5, 7, WD.d); p.r(x + 1, y + 2, 7, 5, WD.d);
-  p.r(x + 4, y + 1, 1, 7, WD.l); p.r(x + 1, y + 4, 7, 1, WD.l); p.r(x + 3, y + 3, 3, 3, IR.m); p.p(x + 4, y + 4, IR.h);
-}
 /** The device painted on a hanging sign, in a 12x11 field at (ox, oy). */
 function device(p: Pen, v: number, ox: number, oy: number) {
   const P = (x: number, y: number, w: number, h: number, c: string) => p.r(ox + x, oy + y, w, h, c);
@@ -73,22 +68,8 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     });
   },
   // ---------- light runes
-  rune_lamp: (_v, _alt, M) => M(14, 36, (p) => {
-    sh(p, 2, 33, 10);
-    p.o(3, 29, 8, 6, ST.l, OUT); p.r(4, 30, 6, 1, ST.h); p.r(4, 33, 6, 1, ST.m);
-    p.r(6, 12, 2, 18, IR.d); p.r(6, 12, 1, 18, IR.l); p.r(5, 20, 4, 1, IR.m); p.r(5, 27, 4, 1, IR.m);
-    p.r(3, 11, 8, 2, IR.d); p.r(3, 11, 8, 1, IR.l);
-    // the rune stone in its cage: cut once, alight for good
-    p.r(2, 1, 10, 10, IR.d);
-    p.g(3, 2, 8, 8, RUNE.halo); p.g(4, 3, 6, 6, RUNE.mid);
-    p.g(6, 3, 2, 6, RUNE.core); p.g(5, 5, 4, 1, RUNE.core); p.gp(5, 8, RUNE.core); p.gp(8, 7, RUNE.core);
-    p.r(4, 0, 6, 1, IR.l); p.r(6, -1, 2, 1, IR.h);
-  }),
-  rune_sconce: (_v, _alt, M) => M(8, 13, (p) => {
-    p.r(1, 0, 6, 11, IR.d); p.r(1, 0, 6, 1, IR.l);
-    p.g(2, 2, 4, 8, RUNE.halo); p.g(3, 3, 2, 6, RUNE.mid); p.gp(3, 4, RUNE.core); p.gp(4, 6, RUNE.core); p.gp(3, 7, RUNE.core);
-    p.r(0, 11, 8, 2, IR.m); p.r(0, 11, 8, 1, IR.l);
-  }),
+  rune_lamp: MARKET_ART.rune_lamp,
+  rune_sconce: MARKET_ART.rune_sconce,
   runestand: (_v, _alt, M) => M(10, 24, (p) => {
     sh(p, 1, 22, 8, 2);
     p.r(2, 20, 6, 3, GD.d); p.r(2, 20, 6, 1, GD.m); p.r(4, 9, 2, 12, GD.d); p.r(4, 9, 1, 12, GD.l); p.r(2, 8, 6, 2, GD.m);
@@ -109,15 +90,7 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     p.r(6, 3, 1, 5, "#e8e0c8"); p.gp(6, 1, FIRE.mid); p.gp(6, 2, FIRE.hot);
   }),
   // the Aligarch colours: crimson, a gold sun-wheel, swallow-tailed
-  bannerpole: (v, _alt, M) => M(16, 44, (p) => {
-    sh(p, 4, 42, 8, 2);
-    p.o(5, 38, 6, 5, ST.m, OUT); p.r(6, 39, 4, 1, ST.h);
-    p.r(7, 3, 2, 36, WD.m); p.r(7, 3, 1, 36, WD.l); p.r(6, 1, 4, 2, GD.l); p.r(7, 0, 2, 1, GD.m);
-    const c = v & 1 ? "#2e3a6a" : "#8a1c24", l = v & 1 ? "#44528e" : "#b03038", d = v & 1 ? "#1e2648" : "#5e1218";
-    p.r(9, 5, 7, 19, d); p.r(9, 5, 6, 18, c); p.r(9, 5, 6, 1, l); p.r(9, 5, 1, 18, l);
-    p.r(9, 23, 2, 2, c); p.r(13, 23, 2, 2, c); p.p(15, 24, d); p.p(11, 23, d);
-    p.r(11, 10, 2, 6, GD.m); p.r(9, 12, 6, 2, GD.m); p.r(11, 12, 2, 2, GD.l); p.p(10, 10, GD.d); p.p(13, 10, GD.d); p.p(10, 15, GD.d); p.p(13, 15, GD.d);
-  }),
+  bannerpole: MARKET_ART.bannerpole,
   // a lit window: 0 firelight, 1 rune light (ground floor, 8x7 panes); 2 and 3 the same for the small upper windows
   winglow: (v, _alt, M) => {
     const c = v & 1 ? ["#86b8ee", "#c4e2ff", "#f0f8ff"] : ["#e8963a", "#ffc868", "#ffe6a8"];
@@ -158,27 +131,8 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     p.r(4, 3, 6, 1, S.d); p.r(3, 4, 1, 3, S.d); p.r(10, 4, 1, 3, S.d); p.r(4, 7, 6, 1, S.d); p.r(6, 4, 2, 2, v & 1 ? S.h : S.d);
     p.p(9, 2, S.o); p.p(10, 3, S.o); p.p(11, 5, S.o);
   }),
-  marketcross: (_v, _alt, M) => M(34, 58, (p, r) => {
-    sh(p, 2, 55, 30);
-    p.o(1, 46, 32, 10, ST.m, OUT); p.r(2, 47, 30, 2, ST.h); p.r(2, 54, 30, 1, ST.d);
-    p.o(5, 40, 24, 8, ST.m, OUT); p.r(6, 41, 22, 2, ST.h);
-    p.o(9, 35, 16, 7, ST.l, OUT); p.r(10, 36, 14, 2, ST.h);
-    p.o(13, 12, 8, 24, ST.l, OUT); p.r(14, 13, 2, 22, ST.h); p.r(18, 13, 2, 22, ST.m);
-    p.r(13, 19, 8, 1, ST.d); p.r(13, 29, 8, 1, ST.d); for (let y = 21; y < 28; y += 2) { p.r(15, y, 4, 1, ST.d); p.p(16 + (y & 2 ? 1 : 0), y, ST.m); }
-    p.o(10, 1, 14, 12, ST.m, OUT); p.r(11, 2, 12, 1, ST.h); p.r(15, -1, 4, 2, ST.h);
-    p.g(12, 3, 10, 8, RUNE.halo); p.g(13, 4, 8, 6, RUNE.mid); p.g(16, 4, 2, 6, RUNE.core); p.g(14, 6, 6, 1, RUNE.core); p.gp(14, 9, RUNE.core); p.gp(19, 4, RUNE.core);
-    p.r(11, 49, 12, 5, GD.d); p.r(12, 50, 10, 1, GD.l); p.r(12, 52, 7, 1, GD.m);
-    for (let i = 0; i < 16; i++) p.p(2 + ((r() * 30) | 0), 50 + ((r() * 5) | 0), ["#3e5e2a", "#527636"][(r() * 2) | 0]);
-  }),
-  noticeboard: (_v, _alt, M) => M(26, 28, (p) => {
-    sh(p, 2, 26, 22, 2);
-    p.r(3, 6, 2, 22, WD.m); p.r(21, 6, 2, 22, WD.d);
-    p.o(1, 6, 24, 15, "#6a5238", WD.o); p.r(2, 7, 22, 1, "#8a6a44");
-    p.r(0, 3, 26, 3, "#52412f"); p.r(0, 3, 26, 1, "#80694a"); p.r(0, 6, 26, 1, WD.o);
-    p.r(3, 9, 6, 7, "#e0d8c0"); p.r(10, 10, 6, 5, "#d0c8a8"); p.r(17, 9, 6, 8, "#e8e0c8"); p.r(11, 16, 5, 4, "#c8b070");
-    for (const [x, y, w] of [[4, 11, 4], [4, 13, 3], [11, 12, 4], [18, 11, 4], [18, 13, 3], [18, 15, 4], [12, 18, 3]]) p.r(x, y, w, 1, "#6a6458");
-    p.p(5, 9, "#c83040"); p.p(13, 10, IR.h); p.p(20, 9, "#c83040"); p.p(21, 16, "#a83a34"); p.p(13, 16, IR.h);
-  }),
+  marketcross: MARKET_ART.marketcross,
+  noticeboard: MARKET_ART.noticeboard,
   // a counterweighted pole across the road, seen from above: it runs north-south, post to post
   tollbar: (_v, _alt, M) => M(16, 60, (p) => {
     p.r(7, 8, 6, 50, "rgba(0,0,0,0.25)");
@@ -259,39 +213,8 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     p.o(15, 34, 10, 9, IR.d, OUT); p.r(17, 36, 6, 5, IR.m); p.p(19, 38, IR.h); p.p(20, 38, IR.h);
   }),
   // ---------- streets, market, yards
-  stall: (v, _alt, M) => M(44, 38, (p, r) => {
-    const A = [["#a83a34", "#e0d4b8"], ["#2e5a8a", "#e0d4b8"], ["#3a7a4a", "#e0d4b8"], ["#b8862e", "#6a3a22"]][v & 3];
-    sh(p, 3, 35, 38);
-    p.r(4, 8, 2, 28, WD.m); p.r(38, 8, 2, 28, WD.d);
-    p.o(2, 22, 40, 8, WD.m, WD.o); p.r(3, 23, 38, 1, WD.h); p.r(3, 26, 38, 1, WD.d); p.r(5, 30, 2, 6, WD.d); p.r(37, 30, 2, 6, WD.d);
-    if ((v & 3) === 0) {
-      for (const [x, c1, c2] of [[5, "#c83a34", "#e0584a"], [17, "#4e8a3a", "#7ab050"], [29, "#d8b040", "#e8d070"]] as const) {
-        p.o(x, 16, 10, 7, WD.l, WD.o); for (let i = 0; i < 7; i++) p.r(x + 1 + ((r() * 7) | 0), 15 + ((r() * 3) | 0), 2, 2, r() < 0.5 ? c1 : c2);
-      }
-    } else if ((v & 3) === 1) {
-      for (let i = 0; i < 5; i++) { p.r(5 + i * 7, 17 + (i & 1), 6, 5 - (i & 1), CLOTH[i]); p.r(5 + i * 7, 17 + (i & 1), 6, 1, shade(CLOTH[i], 1.35)); p.p(5 + i * 7, 19, OUT); }
-      for (let i = 0; i < 4; i++) p.r(9 + i * 8, 12, 1, 5 + (i & 1) * 2, CLOTH[(i + 2) % 5]);
-    } else if ((v & 3) === 2) {
-      for (let i = 0; i < 5; i++) { const x = 5 + i * 7, h = 5 + ((i * 3) % 4); p.o(x, 23 - h, 6, h, i & 1 ? "#b06a3a" : "#8a9aa8", OUT); p.r(x + 1, 23 - h, 4, 1, i & 1 ? "#d08a52" : "#b0c0cc"); p.r(x + 1, 24 - h, 1, h - 2, "#e0c8a8"); }
-    } else {
-      p.o(5, 17, 12, 6, "#c89a58", OUT); p.r(6, 18, 10, 1, "#e0b878"); p.r(8, 18, 1, 3, "#8a6030"); p.r(12, 18, 1, 3, "#8a6030");
-      p.o(19, 16, 9, 7, "#e0c060", OUT); p.r(20, 17, 7, 1, "#f0d888"); p.r(23, 17, 1, 5, "#b89838"); p.o(30, 18, 9, 5, "#d8b070", OUT); p.r(31, 19, 7, 1, "#ecd098");
-    }
-    // the awning: stripes down to a scalloped edge
-    p.r(0, 1, 44, 12, OUT);
-    for (let x = 1; x < 43; x++) { const c = (((x - 1) / 6) | 0) & 1 ? A[1] : A[0]; p.r(x, 2, 1, 9, c); p.p(x, 2, shade(c, 1.25)); p.r(x, 8, 1, 3, shade(c, 0.8)); if ((x - 1) % 6 === 5) p.p(x, 11, OUT); else p.p(x, 11, shade(c, 0.7)); }
-    p.r(1, 13, 42, 2, "rgba(0,0,0,0.28)");
-  }),
-  wagon: (v, _alt, M) => M(44, 28, (p, r) => {
-    sh(p, 3, 25, 36);
-    p.r(36, 14, 8, 1, WD.l); p.r(36, 17, 8, 1, WD.d);
-    p.o(4, 10, 33, 9, WD.m, WD.o); p.r(5, 11, 31, 1, WD.h); for (let x = 10; x < 34; x += 6) p.r(x, 12, 1, 6, WD.d);
-    if ((v & 3) === 0) { for (const x of [6, 14, 22]) { p.o(x, 4, 8, 7, "#b8a888", OUT); p.r(x + 1, 5, 6, 1, "#d0c4a8"); p.p(x + 4, 4, "#8a7a5a"); } p.o(29, 3, 7, 8, WD.l, WD.o); p.r(30, 6, 5, 1, WD.d); }
-    else if ((v & 3) === 1) { for (const x of [6, 16, 26]) { p.o(x, 2, 9, 9, "#8a6a44", WD.o); p.r(x + 1, 4, 7, 1, IR.m); p.r(x + 1, 8, 7, 1, IR.m); p.r(x + 1, 3, 2, 7, "#a8845a"); } }
-    else if ((v & 3) === 2) { for (const x of [6, 17]) { p.o(x, 3, 10, 8, ST.l, OUT); p.r(x + 1, 4, 8, 2, ST.h); p.r(x + 4, 1, 3, 3, IR.h); p.p(x + 5, 2, OUT); } p.o(28, 5, 8, 6, ST.m, OUT); p.r(29, 6, 6, 1, ST.h); }
-    else { for (let i = 0; i < 60; i++) p.p(6 + ((r() * 29) | 0), 4 + ((r() * 7) | 0), ["#b8a252", "#9a843e", "#d0bc6a"][(r() * 3) | 0]); p.r(5, 9, 31, 2, "#9a843e"); }
-    wheel(p, 6, 16); wheel(p, 27, 16);
-  }),
+  stall: MARKET_ART.stall,
+  wagon: MARKET_ART.wagon,
   haybale: (v, _alt, M) => M(18, v & 1 ? 22 : 14, (p, r) => {
     const top = v & 1 ? 8 : 0;
     sh(p, 1, top + 12, 16, 2);
@@ -332,13 +255,7 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     p.r(2, 4, 2, 18, v & 1 ? WD.l : WD.m); p.r(2, 4, 1, 18, WD.l); p.r(4, 6, 1, 16, WD.d);
     for (const y of [0, 9, 18]) { p.o(0, y, 5, 6, WD.m, WD.o); p.r(1, y + 1, 3, 1, WD.h); }
   }),
-  planter: (v, _alt, M) => M(16, 13, (p, r) => {
-    sh(p, 1, 11, 14, 2);
-    p.o(1, 5, 14, 7, ST.m, OUT); p.r(2, 6, 12, 1, ST.h); p.r(2, 10, 12, 1, ST.d);
-    const fl = [["#c84858", "#e07888"], ["#e0c060", "#f0e090"], ["#d8d0e8", "#a890d0"], ["#e08840", "#f0b070"]][v & 3];
-    for (let i = 0; i < 22; i++) { const x = 2 + ((r() * 12) | 0), y = 1 + ((r() * 5) | 0); p.p(x, y, r() < 0.55 ? ["#3e6a30", "#4e8a3a", "#6ab050"][(r() * 3) | 0] : fl[(r() * 2) | 0]); }
-    p.r(2, 5, 12, 1, "#3e6a30");
-  }),
+  planter: MARKET_ART.planter,
   coop: (_v, _alt, M) => M(22, 19, (p) => {
     sh(p, 1, 17, 20, 2);
     p.o(2, 6, 18, 11, WD.m, WD.o); for (let x = 5; x < 19; x += 3) p.r(x, 7, 1, 9, WD.d);

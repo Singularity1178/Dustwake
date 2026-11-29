@@ -56,7 +56,10 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // with the bake as it was, 32 tiles differ, all within x 34-37, y 48-55: the passage's own 24 (two rows of flags,
 // then the flight with its cheek walls) and the earth laid at its mouth, where the stair's foot used to be drawn.
 // The other 4000 tiles are unchanged (was "e5a0da2e").
-const GOLDEN = { props: "e200e828", items: "7dcab441", bake: "6623af73" };
+// The market square retexture (docs/art/market-square.md): props (was "e200e828"): compared sprite by sprite with the
+// tree as it was (trace hash per kind, six variants, both states), of the legacy sprites only `barrel`, `crate` and
+// `sack` differ. items and bake: unmoved.
+const GOLDEN = { props: "108afa11", items: "7dcab441", bake: "6623af73" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

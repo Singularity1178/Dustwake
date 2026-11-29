@@ -471,10 +471,24 @@ export function drawTownDecal(p: Pen, dc: DecalDef, r: Rng): boolean {
       return true;
     }
     case "straw": {
-      const rad = (w || 20) / 2;
-      for (let i = 0; i < rad * 2.2; i++) {
-        const a = r() * 6.283, d = Math.sqrt(r()) * rad, sx = Math.round(x + Math.cos(a) * d), sy = Math.round(y + Math.sin(a) * d * 0.7);
-        if (r() < 0.5) p.r(sx, sy, 2, 1, r() < 0.5 ? "#b8a252" : "#9a843e"); else p.r(sx, sy, 1, 2, "#a89048");
+      // loose stalks lying every which way, thick at the middle and thinning out, each over its own shadow
+      const rad = (w || 20) / 2, reach = Math.max(1, rad - 3);
+      const stalks: [number, number, number, number, number][] = [];
+      for (let i = 0; i < rad * 1.7; i++) {
+        const a = r() * 6.283, d = Math.sqrt(r()) * reach;
+        const dir = (r() * 4) | 0, len = 2 + ((r() * 3) | 0), tone = (r() * 3) | 0;
+        stalks.push([Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.65), dir, len, tone]);
+      }
+      const DIR = [[1, 0], [1, 1], [1, -1], [0, 1]];
+      const lay = (sx: number, sy: number, dir: number, len: number, c: string) => {
+        for (let k = 0; k < len; k++) p.p(sx + DIR[dir][0] * k, sy + DIR[dir][1] * k, c);
+      };
+      // chaff first, then the stalks' shadows, then the stalks
+      for (let i = 0; i < rad * 1.5; i++) p.p(x + Math.round((r() - 0.5) * reach * 2), y + Math.round((r() - 0.5) * reach * 1.2), r() < 0.5 ? "#8a7434" : "#a89046");
+      for (const [sx, sy, dir, len] of stalks) lay(sx, sy + 1, dir, len, "rgba(24,14,6,0.3)");
+      for (const [sx, sy, dir, len, tone] of stalks) {
+        lay(sx, sy, dir, len, ["#9a823a", "#b89e4c", "#d4bc68"][tone]);
+        if (tone === 2) p.p(sx, sy, "#eedc90");
       }
       return true;
     }
