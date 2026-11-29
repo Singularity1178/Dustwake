@@ -20,7 +20,7 @@ import { CR } from "../circle";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
 import { drawActor, actorShadowMask } from "./actors";
-import { ShadowPass, spriteMask, bodyMask, skyShadow, type ShadowMask } from "./shadows";
+import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyK, type ShadowMask } from "./shadows";
 import { ambientAt, lampGain, sunLevel, type RGB } from "../content/daycycle";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
@@ -30,6 +30,13 @@ const BURIED_AMBIENT: RGB = [0.05, 0.045, 0.065];
 
 /** How tall wall mass stands for the sky's shadows (px): a house to its eaves, the town wall to its parapet. */
 const WALL_SHADOW_H = 30;
+
+/**
+ * How far past the view (px) a thing is still registered as a shadow caster. Shadows are thrown a long way (a tall
+ * thing at dawn or dusk casts one up to ~90 px, a lamp's reaches ~45), so a caster that is off screen but whose shadow
+ * is not must still throw it; without this, long shadows grew in from the edge of the screen as it scrolled.
+ */
+const CAST_X = 100, CAST_UP = 72, CAST_DOWN = 56;
 
 export class WorldRenderer {
   /** The frame's shadow masks (view/shadows.ts). */
@@ -97,12 +104,16 @@ export class WorldRenderer {
     type D = { y: number; f: () => void };
     const list: D[] = [];
     const vx0 = camX - 48, vx1 = camX + W + 48, vy0 = camY - 16, vy1 = camY + H + 60;
+    // (what only throws a shadow into the view reaches further than what is drawn in it)
+    const cx0 = camX - CAST_X, cx1 = camX + W + CAST_X, cy0 = camY - CAST_UP, cy1 = camY + H + 60 + CAST_DOWN;
+    const drawn = (x: number, y: number) => x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1;
     // (the props standing in the box, in the area's own order: world/area.ts keeps them by place, so a frame costs
     // what is near the camera, not every prop of the land)
-    for (const p of area.propsIn(vx0, vy0, vx1, vy1)) {
+    for (const p of area.propsIn(cx0, cy0, cx1, cy1)) {
+      const seen = drawn(p.x, p.y);
       if (p.kind === "pedestal") {
         const i = Number(p.id.slice(3));
-        list.push({ y: p.y, f: () => this.drawPedestal(p, i, spr, camX, camY) });
+        if (seen) list.push({ y: p.y, f: () => this.drawPedestal(p, i, spr, camX, camY) });
         cast(spriteMask(propSprite("pedestal", 0, false)!), p.x, p.y, 5);
         continue;
       }
@@ -111,12 +122,16 @@ export class WorldRenderer {
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
       const lvl = def.habit ? this.g.tendedLevel(p, hour) : 1;
       const alt = def.alt === "lit" ? !!p.lit && lvl > 0.05 : def.alt === "taken" ? p.taken : p.open;
-      const s = propSprite(p.kind, propLook(p), alt);
-      if (!s) continue;
+      const art = propSprite(p.kind, propLook(p), alt);
+      if (!art) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
       // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)
+      const casts = !def.flat && !def.wallMounted && !def.rune && def.habit !== "window";
+      // (drawn without the soft shadow its art paints under itself: the shadow pass does that now, in the light's own direction)
+      const s = casts ? groundSprite(art) : art;
       // (its footprint's depth, from its collision box: how much of the sprite is its top seen receding, not height)
-      if (!def.flat && !def.wallMounted && !def.rune && def.habit !== "window") cast(spriteMask(s), p.x, p.y, def.box?.[1] ?? 4);
+      if (casts) cast(spriteMask(s), p.x, p.y, def.box?.[1] ?? 4);
+      if (!seen) continue;
       list.push({
         y: def.wallMounted ? p.y - 0.5 : def.flat ? p.y - 16 : p.y,
         f: () => {
@@ -132,17 +147,28 @@ export class WorldRenderer {
       });
     }
     for (const l of area.loose) {
-      if (l.taken || l.x < vx0 || l.x > vx1 || l.y < vy0 || l.y > vy1) continue;
-      list.push({ y: l.y, f: () => spr(itemIcon(l.item), l.x, l.y + 2) });
-      cast(spriteMask(itemIcon(l.item)), l.x, l.y + 2, 3, { ao: 0.7 });
+      if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
+      const ic = groundSprite(itemIcon(l.item));
+      cast(spriteMask(ic), l.x, l.y + 2, 3, { ao: 0.7 });
+      if (drawn(l.x, l.y)) list.push({ y: l.y, f: () => spr(ic, l.x, l.y + 2) });
     }
     const AW = area.w;
     const tx0 = Math.max(0, Math.floor(camX / TS) - 1), tx1 = Math.min(AW - 1, Math.floor((camX + W) / TS) + 1);
     const ty0 = Math.max(0, Math.floor(camY / TS) - 1), ty1 = Math.min(area.h - 1, Math.floor((camY + H) / TS) + 3);
-    for (let ty = ty0; ty <= ty1; ty++)
-      for (let tx = tx0; tx <= tx1; tx++) {
+    // (the tiles whose shadows can reach the view, drawn or not)
+    const sx0 = Math.max(0, Math.floor(cx0 / TS)), sx1 = Math.min(AW - 1, Math.floor(cx1 / TS));
+    const sy0 = Math.max(0, Math.floor(cy0 / TS)), sy1 = Math.min(area.h - 1, Math.floor(cy1 / TS));
+    for (let ty = sy0; ty <= sy1; ty++)
+      for (let tx = sx0; tx <= sx1; tx++) {
         const t = area.grid[ty * AW + tx];
         const x = tx * TS + 8, y = ty * TS + 16;
+        if (t !== T.RUBBLE && t !== T.PILLAR && (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1)) continue;
+        if (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1) {
+          // off screen: only its shadow
+          if (t === T.RUBBLE) cast(spriteMask(rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false)), x, y, 10);
+          else cast(spriteMask(pillarSprite(area.tvar[ty * AW + tx] === 1)), x, y, 7);
+          continue;
+        }
         if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10); }
         else if (t === T.CRACKED) {
           const s = rubbleSprite(0, true);
@@ -156,8 +182,8 @@ export class WorldRenderer {
       }
     // NPCs (one generic path: art looked up by NpcDef id)
     for (const a of this.g.world.actors) {
-      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < vx0 || a.x > vx1 || a.y < vy0 || a.y > vy1) continue;
-      list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
+      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
+      if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
       cast(actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4);
     }
     // player
@@ -224,10 +250,10 @@ export class WorldRenderer {
     sh.contact(camX, camY, 1);
     let sunK = 0;
     if (exposure === "outdoor") {
-      const sky = skyShadow(hour, daylight);
+      const sky = skyShadows(hour, daylight);
       sh.sky(sky, camX, camY);
       sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H);
-      sunK = sky.k;
+      sunK = skyK(sky);
     }
     sh.lamps(active, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY);
     this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure), 10, lampGain(hour, exposure), {

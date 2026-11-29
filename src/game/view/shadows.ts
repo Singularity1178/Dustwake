@@ -17,10 +17,14 @@
 // thrown behind it) nor up a wall (a bed against a wall is mostly depth, not height: its shadow up the wall would
 // read as a dark wedge), and contact shadow grounds a sprite's foot only lightly and the foot of a wall's face.
 //
+// Nothing here may switch on or off, or flip, between one frame and the next: a light going level with a caster, a
+// second light taking over from the first, a light leaving the caster's sight or the sun handing over to the moon all
+// ease (weights, not thresholds), and a caster just off screen still throws its shadow in.
+//
 // It is all plain loops over typed arrays: no canvas transforms or blend modes, so it is the same picture in every
 // browser and in the Node snapshot canvas.
 import { TS, T, isWallMassT } from "../content/tiles";
-import type { Sprite } from "../util";
+import { makeCanvas, type Sprite } from "../util";
 import type { Light } from "../light";
 
 /** A caster's silhouette: alpha bits, the opaque span of each row, its footprint and its height above the anchor. */
@@ -31,7 +35,18 @@ export interface ShadowMask {
   rx0: Int16Array; rx1: Int16Array;
   /** Footprint (columns relative to the anchor) from the rows nearest the ground, and how tall it stands (px above the anchor). */
   fx0: number; fx1: number; top: number;
+  /**
+   * How many px the lowest solid row stands above the anchor. Sprites are anchored at the bottom of their canvas, and
+   * many paint a soft ground shadow into the last rows under the thing itself: the thing stands on its lowest solid
+   * row, not on the anchor, so that is where its shadows start (and where its contact shadow sits).
+   */
+  lift: number;
 }
+
+/** A pixel is part of the thing when it is this opaque; the fainter ones are painted shadow and haze, never the thing. */
+const SOLID = 200;
+/** The most a mask's foot is taken above its anchor (a hanging sprite keeps its shadow on the ground). */
+const MAX_LIFT = 4;
 
 /** Receiver kinds (`recv`). */
 export const RECV = { floor: 0, sprite: 1, face: 2, top: 3 } as const;
@@ -40,18 +55,20 @@ const masks = new WeakMap<object, ShadowMask | null>();
 
 function buildMask(w: number, h: number, ax: number, ay: number, a: Uint8Array): ShadowMask | null {
   const rx0 = new Int16Array(h).fill(32767), rx1 = new Int16Array(h).fill(-1);
-  let minRow = h;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x]) { if (x < rx0[y]) rx0[y] = x; rx1[y] = x; if (y < minRow) minRow = y; }
+  let minRow = h, maxRow = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x]) { if (x < rx0[y]) rx0[y] = x; rx1[y] = x; if (y < minRow) minRow = y; if (y > maxRow) maxRow = y; }
   if (minRow >= h) return null;
-  // the footprint: the widest span among the rows at the foot (a few above the anchor, and anything below it)
+  // where it really stands: the line under its lowest solid row (not the anchor, when a painted shadow lies below it)
+  const lift = Math.max(0, Math.min(MAX_LIFT, ay - (maxRow + 1))), foot = ay - lift;
+  // the footprint: the widest span among the rows at the foot (a few above it, and anything below it)
   let fx0 = 32767, fx1 = -32768;
-  for (let y = Math.max(0, ay - 5); y < h; y++) if (rx1[y] >= rx0[y]) { fx0 = Math.min(fx0, rx0[y] - ax); fx1 = Math.max(fx1, rx1[y] - ax); }
+  for (let y = Math.max(0, foot - 5); y < h; y++) if (rx1[y] >= rx0[y]) { fx0 = Math.min(fx0, rx0[y] - ax); fx1 = Math.max(fx1, rx1[y] - ax); }
   if (fx1 < fx0) {
     // nothing near the ground (a hanging thing): its widest span anywhere, narrowed
     for (let y = 0; y < h; y++) if (rx1[y] >= rx0[y]) { fx0 = Math.min(fx0, rx0[y] - ax); fx1 = Math.max(fx1, rx1[y] - ax); }
     const c = (fx0 + fx1) / 2; fx0 = Math.round(c - 2); fx1 = Math.round(c + 2);
   }
-  return { w, h, ax, ay, a, rx0, rx1, fx0, fx1, top: Math.max(1, ay - minRow) };
+  return { w, h, ax, ay, a, rx0, rx1, fx0, fx1, top: Math.max(1, foot - minRow), lift };
 }
 
 /** The silhouette of a sprite (its opaque albedo pixels), read once and kept with the sprite. */
@@ -64,12 +81,50 @@ export function spriteMask(s: Sprite): ShadowMask | null {
     const img = ctx?.getImageData(0, 0, s.w, s.h);
     if (img && img.data && img.data.length >= s.w * s.h * 4) {
       const a = new Uint8Array(s.w * s.h);
-      for (let i = 0; i < a.length; i++) a[i] = img.data[i * 4 + 3] >= 140 ? 1 : 0;
+      for (let i = 0; i < a.length; i++) a[i] = img.data[i * 4 + 3] >= SOLID ? 1 : 0;
       m = buildMask(s.w, s.h, s.ax, s.ay, a);
     }
   } catch { m = null; }
   masks.set(key, m);
   return m;
+}
+
+const grounded = new WeakMap<object, Sprite>();
+/**
+ * The sprite as the lit world draws it: without the ground shadow painted into its albedo. A prop's art carries a
+ * soft dark blob under it (and some a patch beside its foot), baked straight south. The shadow pass now does that
+ * job itself (a contact shadow under the footprint, cast shadows in the light's own direction), so the baked one
+ * would be a second, fixed-direction shadow stuck under every sun and lamp shadow, and it is what made the cast
+ * shadows start a few px away from the thing. Only faint pixels at or below the sprite's lowest solid row go (they
+ * cannot be part of the thing: where it is solid they would have painted over it), so shading inside the art stays.
+ * Cached per sprite; the original (the build menu, inventory icons) is left as it is.
+ */
+export function groundSprite(s: Sprite): Sprite {
+  const key = s.a as unknown as object;
+  const hit = grounded.get(key);
+  if (hit) return hit;
+  let out = s;
+  try {
+    const ctx = s.a.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D | null;
+    const img = ctx?.getImageData(0, 0, s.w, s.h);
+    if (img && img.data && img.data.length >= s.w * s.h * 4) {
+      const d = img.data;
+      let last = -1;
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (d[(y * s.w + x) * 4 + 3] >= SOLID) last = y;
+      let n = 0;
+      if (last >= 0) for (let y = last; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        const o = (y * s.w + x) * 4 + 3;
+        if (d[o] > 0 && d[o] < SOLID) { d[o] = 0; d[o - 1] = d[o - 2] = d[o - 3] = 0; n++; }
+      }
+      if (n > 0) {
+        const c = makeCanvas(s.w, s.h);
+        c.ctx.putImageData(img, 0, 0);
+        out = { ...s, a: c.c };
+      }
+    }
+  } catch { out = s; }
+  grounded.set(key, out);
+  return out;
 }
 
 const bodies = new Map<string, ShadowMask>();
@@ -105,21 +160,44 @@ export interface Caster {
 export interface SkyShadow { kx: number; ky: number; k: number }
 
 /**
- * Where the sky's shadows fall at `hour` (outdoors): the sun from sunrise to sunset, sweeping the shadows from
- * long in the west through short at noon to long in the east, always leaning a little south (the sun stands a
- * little north of the scene, so a shadow shows in front of what throws it); the moon by night, faint, from the
- * south-west. `sun`: content/daycycle.ts sunLevel.
+ * Where the sun's shadows fall at `hour` (outdoors): swept from long in the west through short at noon to long in
+ * the east, always leaning a little south (the sun stands a little north of the scene, so a shadow shows in front of
+ * what throws it). `sun`: content/daycycle.ts sunLevel.
  */
-export function skyShadow(hour: number, sun: number): SkyShadow {
+function sunShadow(hour: number, k: number): SkyShadow {
   const s = Math.min(1, Math.max(0, (hour - 5.5) / (20.5 - 5.5)));
   const elev = Math.sin(Math.PI * s);
-  const sunK = 0.52 * sun, moonK = 0.2 * (1 - sun);
-  if (sunK >= moonK) {
-    const reach = 0.22 + 1.25 * (1 - elev) * (1 - elev * 0.3);
-    return { kx: -Math.cos(Math.PI * s) * reach, ky: 0.3 + 0.32 * (1 - elev), k: sunK };
-  }
-  return { kx: 0.55, ky: 0.42, k: moonK };
+  const reach = 0.22 + 1.25 * (1 - elev) * (1 - elev * 0.3);
+  return { kx: -Math.cos(Math.PI * s) * reach, ky: 0.3 + 0.32 * (1 - elev), k };
 }
+
+/** The moon's shadow: faint, from the south-west. */
+const MOON_DIR = { kx: 0.55, ky: 0.42 };
+
+/**
+ * Every sky shadow there is at `hour`: the sun's (as strong as the sun is up) and the moon's (as strong as the sun is
+ * down). At dusk and dawn both stand, one fading as the other comes up, so the shadows hand over without a turn of
+ * direction at the moment one outweighs the other.
+ */
+export function skyShadows(hour: number, sun: number): SkyShadow[] {
+  const out: SkyShadow[] = [];
+  const sunK = 0.52 * sun, moonK = 0.2 * (1 - sun);
+  if (sunK > SKY_MIN) out.push(sunShadow(hour, sunK));
+  if (moonK > SKY_MIN) out.push({ ...MOON_DIR, k: moonK });
+  return out;
+}
+const SKY_MIN = 0.004;
+
+/** The strongest sky shadow of the hour (the one that reads): the sun's or, by night, the moon's. */
+export function skyShadow(hour: number, sun: number): SkyShadow {
+  const all = skyShadows(hour, sun);
+  return all.reduce((m, x) => (x.k > m.k ? x : m), { kx: MOON_DIR.kx, ky: MOON_DIR.ky, k: 0 });
+}
+
+/** The strongest of the hour's sky shadows (what the compose scales the sun mask by). */
+export const skyK = (shs: SkyShadow[]) => shs.reduce((m, x) => Math.max(m, x.k), 0);
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class ShadowPass {
   W = 0; H = 0;
@@ -177,21 +255,30 @@ export class ShadowPass {
    * the foot stands at z = min(hs, Hh) and lies (hs - z) px back, and its shadow falls at that ground point moved z
    * times (kx, ky). A bed (deep, low) throws a short shadow; a pillar (shallow, tall) a long one. Each row fills
    * the rows between its own and the next's landing, so a long throw has no gaps.
+   *
+   * The foot is the mask's lowest solid row (`m.lift` above the anchor), and the footprint is swept along with the
+   * front: the shadow of what stands `depth` px deep covers that depth wherever the front lands. So a shadow thrown
+   * level (ky 0) is a band as thick as the thing is deep, not a hairline, and it grows from there as the light rises
+   * or sinks (ky of either sign) without a jump: nothing in the throw depends on the sign of ky.
    */
-  private throwMask(buf: Float32Array, m: ShadowMask, bx: number, by: number, kx: number, ky: number, k: number, depth: number) {
+  private throwMask(buf: Float32Array, m: ShadowMask, bx: number, by0: number, kx: number, ky: number, k: number, depth: number) {
     const { W, H } = this;
+    const by = by0 - m.lift, foot = m.ay - m.lift;
     const Hh = Math.max(2, m.top - Math.max(0, Math.min(depth, m.top - 2)));
     const inv = 1 / Hh;
+    const sweep = Math.round(Math.min(8, Math.max(0, depth)) * 0.7);
     const land = (hs: number) => { const z = hs < Hh ? hs : Hh; return by - (hs - z) + z * ky; };
     for (let v = 0; v < m.h; v++) {
       const r0 = m.rx0[v], r1 = m.rx1[v];
       if (r1 < r0) continue;
-      const hs = m.ay - v;
+      const hs = foot - v;
       if (hs < 0.5) continue;
       const z = hs < Hh ? hs : Hh;
       const ya = land(hs - 0.5), yb = land(hs + 0.5);
       let ys = Math.round(Math.min(ya, yb)), ye = Math.round(Math.max(ya, yb)) - 1;
       if (ye < ys) ye = ys;
+      // the front rows carry the footprint's depth with them (the top's rows already lie back by theirs)
+      if (hs <= Hh) ys -= sweep;
       if (ye < 0 || ys >= H) continue;
       if (ys < 0) ys = 0;
       if (ye > H - 1) ye = H - 1;
@@ -238,61 +325,90 @@ export class ShadowPass {
       // the ellipse covers the front of its footprint (a deep thing's shade reaches a little further back under it)
       const fw = m.fx1 - m.fx0 + 1, rx = fw / 2 + 2, dp = Math.min(8, c.depth ?? 4);
       const ry = Math.max(2.2, Math.min(6, rx * 0.42), dp / 2 + 1.5);
-      this.blob(c.x - camX + (m.fx0 + m.fx1 + 1) / 2, c.y - camY - 0.5 - dp * 0.35, rx, ry, k);
+      this.blob(c.x - camX + (m.fx0 + m.fx1 + 1) / 2, c.y - camY - m.lift - 0.5 - dp * 0.35, rx, ry, k);
       this.any.ao = true;
     }
   }
 
-  /** The sun's (or moon's) shadow of every caster. */
-  sky(sh: SkyShadow, camX: number, camY: number) {
-    if (sh.k <= 0.01) return;
-    for (const c of this.casters) {
-      if (c.cast === false) continue;
-      this.throwMask(this.sun, c.m, Math.round(c.x - camX), Math.round(c.y - camY), sh.kx, sh.ky, 1, c.depth ?? 4);
-      this.any.sun = true;
+  /**
+   * The sky's shadows of every caster: each of the hour's shadows (the sun's, the moon's, both at twilight), as
+   * strong in the mask as it is against the strongest of them. The compose scales the mask by that strongest (`skyK`).
+   */
+  sky(shs: SkyShadow[], camX: number, camY: number) {
+    const kMax = skyK(shs);
+    if (kMax <= SKY_MIN) return;
+    for (const sh of shs) {
+      const val = sh.k / kMax;
+      for (const c of this.casters) {
+        if (c.cast === false) continue;
+        this.throwMask(this.sun, c.m, Math.round(c.x - camX), Math.round(c.y - camY), sh.kx, sh.ky, val, c.depth ?? 4);
+        this.any.sun = true;
+      }
     }
+  }
+
+  /**
+   * How much of light `L` reaches the point (x, y), 0..1: its traced visibility, blended between the tiles the way the
+   * light itself is (light.ts: Lighting.accumulate), so a caster walking out of a light's sight fades out of it.
+   */
+  private lightSees(L: Light, x: number, y: number): number {
+    if (L.n <= 0) return 1;
+    const n = L.n, gx = x / TS - 0.5 - L.ox, gy = y / TS - 0.5 - L.oy, gx0 = Math.floor(gx), gy0 = Math.floor(gy);
+    if (gx0 < 0 || gy0 < 0 || gx0 >= n - 1 || gy0 >= n - 1) return 0;
+    const fx = gx - gx0, fy = gy - gy0, v = L.vis, i = gy0 * n + gx0;
+    const t = (v[i] + (v[i + 1] - v[i]) * fx) * (1 - fy) + (v[i + n] + (v[i + n + 1] - v[i + n]) * fx) * fy;
+    return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
   }
 
   /**
    * The lamps' shadows: each caster throws a shadow away from the (up to) two lights that light its foot most,
    * each as strong as that light's share of all the lamplight there. A light standing on the caster itself (its
    * own lamp or flame, the golem's eye) throws none. `strength(L)`: the light's current output.
+   *
+   * Every one of those choices is a weight, not a switch, so a shadow that changes with the golem's walk changes a
+   * little at a time: the light that is "its own" fades in over a few px; the lights the walls hide fade with the
+   * trace; a light's share fades its shadow in from nothing; and where a third light is about to take the second's
+   * place both shadows are at their weakest.
    */
   lamps(lights: Light[], strength: (L: Light) => number, camX: number, camY: number) {
     if (!lights.length) return;
+    const KEEP = 2;
     const best: { L: Light; c: number; dx: number; dy: number; d: number }[] = [];
     for (const c of this.casters) {
       if (c.cast === false) continue;
       best.length = 0;
       let total = 0;
-      const tx = Math.floor(c.x / TS), ty = Math.floor((c.y - 2) / TS);
       for (const L of lights) {
         const s = strength(L);
         if (s <= 0.01) continue;
         const dx = c.x - L.x, dy = c.y - L.y, d2 = dx * dx + dy * dy;
         if (d2 >= L.rad * L.rad) continue;
-        // its own light: standing right on it (a lamp post's lamp, a brazier's fire, the golem's eye)
-        if (Math.abs(dx) < 7 && dy > -6 && dy < 34) continue;
-        // a light the walls hide from it (the light's traced visibility of the caster's tile)
-        if (L.n > 0) { const i = tx - L.ox, j = ty - L.oy; if (i < 0 || j < 0 || i >= L.n || j >= L.n || L.vis[j * L.n + i] <= 0) continue; }
-        const d = Math.sqrt(d2), f = 1 - d / L.rad, cc = f * f * s;
+        // its own light: standing right on it (a lamp post's lamp, a brazier's fire, the golem's eye), within a few px
+        // sideways and from a little below its foot up to the height of a lamp
+        const own = (1 - smooth(4, 10, Math.abs(dx))) * smooth(-10, -6, dy) * (1 - smooth(34, 42, dy));
+        // a light the walls hide from it
+        const seen = this.lightSees(L, c.x, c.y - 2);
+        const w = (1 - own) * seen;
+        if (w <= 0.002) continue;
+        const d = Math.sqrt(d2), f = 1 - d / L.rad, cc = f * f * s * w;
         total += cc;
         if (cc > 0.004) best.push({ L, c: cc, dx, dy, d });
       }
       if (!best.length || total <= 0) continue;
       best.sort((a, b) => b.c - a.c);
       const bx = Math.round(c.x - camX), by = Math.round(c.y - camY);
-      for (let n = 0; n < Math.min(2, best.length); n++) {
+      for (let n = 0; n < Math.min(KEEP, best.length); n++) {
         const b = best[n], share = b.c / total;
-        if (share < 0.12) break;
+        let wgt = smooth(0.03, 0.16, share);
+        if (n === KEEP - 1 && best.length > KEEP) wgt *= smooth(0, 0.08, share - best[KEEP].c / total);
+        if (wgt <= 0.01) continue;
         const ux = b.dx / Math.max(1, b.d), uy = b.dy / Math.max(1, b.d);
         // a light near throws a short shadow; farther off, a longer one (not too long: much of a sprite's height in
         // this view is the depth of what it shows, not how tall it stands)
         const len = Math.min(1.3, Math.max(0.3, b.d / 44));
-        // a light level with it still throws a shadow with some body (the thing has depth), not a hairline
-        let ky = uy * len * 0.85;
-        if (Math.abs(ky) < 0.4) ky = ky < 0 ? -0.4 : 0.4;
-        this.throwMask(this.lamp, c.m, bx, by, ux * len, ky, Math.min(1, share * 0.95 + 0.05), c.depth ?? 4);
+        // (a light level with it throws a shadow along the ground, which has the thing's depth: throwMask. The slope
+        // is simply the light's, of either sign, so it passes through level without a jump)
+        this.throwMask(this.lamp, c.m, bx, by, ux * len, uy * len * 0.85, Math.min(1, share * 0.95 + 0.05) * wgt, c.depth ?? 4);
         this.any.lamp = true;
       }
     }
@@ -303,13 +419,18 @@ export class ShadowPass {
    * beside it, outdoors: each block of `height` px swept along the sun's offset. Per wall tile, row by row, the swept
    * square is one span (so a long shadow costs its area, not its length times the tile).
    */
-  walls(grid: Uint8Array, aw: number, ah: number, sh: SkyShadow, camX: number, camY: number, height: number) {
-    if (sh.k <= 0.01) return;
+  walls(grid: Uint8Array, aw: number, ah: number, shs: SkyShadow[], camX: number, camY: number, height: number) {
+    const kMax = skyK(shs);
+    if (kMax <= SKY_MIN) return;
+    for (const sh of shs) this.wallsOf(grid, aw, ah, sh, sh.k / kMax, camX, camY, height);
+  }
+
+  private wallsOf(grid: Uint8Array, aw: number, ah: number, sh: SkyShadow, scale: number, camX: number, camY: number, height: number) {
     const { W, H, sun } = this, kx = sh.kx, ky = sh.ky;
     const reachX = Math.ceil(Math.abs(kx) * height / TS) + 1, reachY = Math.ceil(Math.abs(ky) * height / TS) + 1;
     const tx0 = Math.max(0, Math.floor(camX / TS) - reachX), tx1 = Math.min(aw - 1, Math.floor((camX + W) / TS) + reachX);
     const ty0 = Math.max(0, Math.floor(camY / TS) - reachY), ty1 = Math.min(ah - 1, Math.floor((camY + H) / TS) + 1);
-    const sx = kx > 0.05 ? 1 : kx < -0.05 ? -1 : 0, sy = ky > 0 ? 1 : -1;
+    const sx = kx > 0.002 ? 1 : kx < -0.002 ? -1 : 0, sy = ky > 0 ? 1 : -1;
     const mass = (x: number, y: number) => x >= 0 && y >= 0 && x < aw && y < ah && (isWallMassT(grid[y * aw + x]) || grid[y * aw + x] === T.THICKET);
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (!mass(tx, ty)) continue;
@@ -327,7 +448,7 @@ export class ShadowPass {
         if (tA > tB) continue;
         const xa = Math.max(0, Math.floor(x0 + Math.min(kx * tA, kx * tB))), xb = Math.min(W - 1, Math.ceil(x1 + Math.max(kx * tA, kx * tB)) - 1);
         if (xa > xb) continue;
-        const val = 1 - 0.3 * (tA / hgt), row = Y * W;
+        const val = (1 - 0.3 * (tA / hgt)) * scale, row = Y * W;
         for (let X = xa; X <= xb; X++) if (sun[row + X] < val) sun[row + X] = val;
         this.any.sun = true;
       }
