@@ -20,8 +20,12 @@ export class ParticleSystem {
   /** A drip hit the floor (the host plays the sound at its volume). */
   onDrip: ((p: Particle) => void) | null = null;
 
+  /** The share of particles that are made at all (0..1: Settings > Display > Graphics > Particles). Drips stay: they carry a sound. */
+  density = 1;
+
   spawn(p: Partial<Particle> & { x: number; y: number }) {
     if (this.list.length > this.cap) return;
+    if (this.density < 1 && p.kind !== "drip" && Math.random() >= this.density) return;
     this.list.push({ z: 0, vx: 0, vy: 0, vz: 0, life: 1, max: p.life ?? 1, kind: "dust", col: "#888", emit: false, g: 0, size: 1, ...p } as Particle);
   }
 

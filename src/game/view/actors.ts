@@ -4,7 +4,7 @@
 // path draws an albedo and an emissive pass, here and when golem vision
 // retraces actors each frame into its scratch canvas (view/vision.ts).
 import { actorDef } from "../content/actors";
-import { drawGolem, type GolemPose } from "../golem";
+import { drawGolem, type GolemPose } from "../golemStyle";
 import { NPC_ART, type NpcPose } from "../npcArt";
 import { BODY_ART } from "../workerArt";
 import { animPose, initWorkerAnim, taskMotion, type WorkerAnim } from "../workerAnim";
@@ -19,6 +19,7 @@ import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
 import { bodyMask, type ShadowMask } from "./shadows";
+import { gfx } from "./gfx";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
 
@@ -35,7 +36,13 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY);
   if (d.art.key === "folk") { drawFolk(sc, ec, w, a, x, y, t); return; }
   if (d.art.key === "keeper") { drawKeeper(sc, ec, a, x, y, t); return; }
-  // (its shadow is the shadow pass's: actorShadowMask)
+  // (its shadow is the shadow pass's: actorShadowMask; the painted blob only with Graphics > Painted ground shadows)
+  if (gfx.painted) {
+    const hw = Math.round(d.body.box[0] / 2) + 2;
+    sc.fillStyle = "rgba(0,0,0,0.45)";
+    sc.fillRect(x - hw, y - 1, hw * 2, 2);
+    sc.fillRect(x - hw + 3, y - 3, hw * 2 - 6, 4);
+  }
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {
     const v = clamp(look.awake, 0, 1);
@@ -121,6 +128,7 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
 /** A shopkeeper (keeperArt.ts: a placeholder box until textured): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
 function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, a: Actor, x: number, y: number, t: number) {
   if (!a.keeper || !keeperPresent(a)) return;
+  if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4); }
   const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
   paint(new Pen(sc, false), x, y, pose);
   paint(new Pen(ec, true), x, y, pose);
@@ -130,6 +138,10 @@ function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, 
 function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, t: number) {
   if (!a.person || !a.life || !folkPresent(a)) return;
   const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
+  if (gfx.painted && pose.pose !== "lie") {
+    sc.fillStyle = "rgba(0,0,0,0.32)";
+    sc.fillRect(x - 5, y - 1, 11, 2); sc.fillRect(x - 3, y - 2, 7, 4);
+  }
   const s = folkSprite(arch.garb, arch.age, a.person.look, pose);
   sc.drawImage(s.a, x - s.ax, y - s.ay);
   ec.drawImage(s.e, x - s.ax, y - s.ay);

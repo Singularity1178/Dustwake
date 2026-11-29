@@ -7,6 +7,7 @@ import { makeSprite, Sprite, Pen } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
 import { cached } from "./common";
+import { golemStyle } from "../golemStyle";
 
 export function glyphPattern(p: Pen, gi: number, x: number, y: number, color: string, glow: boolean) {
   const pat = GLYPHS[gi].pat;
@@ -264,6 +265,22 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
   },
 };
 
+/**
+ * Icons as they were drawn before the golem was retextured (an earlier commit on main), shown while Graphics > Golem
+ * sprites is on Original, so the icon in the pack matches the arm the golem wears.
+ */
+const ORIGINAL_ART: Partial<Record<ItemId, ItemArt>> = {
+  arm: (p) => {
+    p.o(5, 0, 6, 5, IR.m, "#14161a"); p.p(6, 1, IR.h); p.p(9, 1, IR.h);
+    p.o(6, 4, 4, 6, IR.l, "#14161a"); p.p(7, 6, IR.h);
+    p.o(5, 9, 6, 3, IR.d, "#14161a");
+    p.o(4, 11, 8, 5, IR.m, "#14161a"); p.r(5, 12, 2, 2, IR.h); p.r(9, 14, 2, 1, IR.d);
+    p.p(8, 2, "#c06020"); p.p(7, 7, "#c06020");
+  },
+};
+
 export function itemIcon(id: ItemId): Sprite {
+  const orig = golemStyle() === "original" ? ORIGINAL_ART[id] : undefined;
+  if (orig) return cached("item" + id + ".original", () => makeSprite(16, 16, 8, 15, 3, (p) => orig(p)));
   return cached("item" + id, () => makeSprite(16, 16, 8, 15, 3, (p) => ITEM_ART[id](p)));
 }

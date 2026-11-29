@@ -10,7 +10,7 @@ import type { Game } from "../game";
 import type { Screen } from "../ui/screens";
 import { THEME, type Rect } from "../ui/gui";
 import { LINE_H2 } from "../ui/font2";
-import { SETTING_CATEGORIES, settingDefs, ACTIONS, keyLabel, type Action } from "../ui/settings";
+import { SETTING_CATEGORIES, GRAPHICS_GROUPS, GRAPHICS_PRESETS, settingDefs, ACTIONS, keyLabel, type Action, type SettingDef } from "../ui/settings";
 import { MANUAL_SLOTS, AUTO, BACKUPS, slotName } from "../world/saveStore";
 import { speedLabel } from "../core/clock";
 import { clockText } from "../content/daycycle";
@@ -27,6 +27,9 @@ export class SystemMenu {
   screen: Screen;
   tab = 0;
   private cat = 0;
+  /** Display's subsection (0 General, 1 Graphics) and the page of Graphics. */
+  private sub = 0;
+  private gfxGroup = 0;
   private slotSel = 0;
   private actSel = -1;
   private logSel = -1;
@@ -168,13 +171,22 @@ export class SystemMenu {
     this.cat = gui.tabs("sys.cat", { x: b.x, y: b.y, w: b.w, h: 13 }, SETTING_CATEGORIES.map((c) => c.label), this.cat, false);
     const cat = SETTING_CATEGORIES[this.cat].id;
     let y = b.y + 19;
-    for (const d of settingDefs().filter((x) => x.category === cat)) {
+    // one option, as the widget its kind asks for
+    const row = (d: SettingDef) => {
       const r = { x: b.x, y, w: b.w, h: 14 };
-      if (d.kind === "slider") s.set(d.id, gui.slider(`set.${d.id}`, r, d.label, s.num(d.id), d.min ?? 0, d.max ?? 100, d.step ?? 1, (v) => `${Math.round(v)}${d.max === 100 ? "%" : ""}`, d.help));
+      if (d.kind === "slider") s.set(d.id, gui.slider(`set.${d.id}`, r, d.label, s.num(d.id), d.min ?? 0, d.max ?? 100, d.step ?? 1, (v) => `${Math.round(v)}${d.unit ?? (d.max === 100 ? "%" : "")}`, d.help));
       else if (d.kind === "toggle") s.set(d.id, gui.toggle(`set.${d.id}`, r, d.label, s.bool(d.id), d.help));
       else s.set(d.id, gui.choice(`set.${d.id}`, r, d.label, d.options ?? [], s.str(d.id), d.help));
       y += 17;
-    }
+    };
+    const defs = settingDefs().filter((x) => x.category === cat);
+    if (cat === "display") {
+      // Display has a subsection for the graphics; what is not graphics (the UI scale, the performance readout) is General
+      this.sub = gui.tabs("sys.sub", { x: b.x, y, w: b.w, h: 13 }, ["General", "Graphics"], this.sub, false);
+      y += 17;
+      if (this.sub === 0) for (const d of defs.filter((x) => !x.section)) row(d);
+      else this.graphicsPage(b, defs.filter((x) => x.section === "graphics"), () => y, (v) => { y = v; }, row);
+    } else for (const d of defs) row(d);
     if (cat === "access") {
       const p = gui.palette;
       [["Alert", p.alert], ["Warning", p.warn], ["Info", p.info], ["Selection", p.select]].forEach(([n, c], i) => {
@@ -186,6 +198,27 @@ export class SystemMenu {
     if (gui.button("sys.set.reset", { x: b.x, y: b.y + b.h - 16, w: 120, h: 14 }, "Reset all to defaults")) {
       this.ask("Reset settings?", ["Every setting and key goes back to its default."], ["Reset", "Cancel"], (i) => { if (i === 0) g.settings.resetAll(); });
     }
+  }
+
+  /** Display > Graphics: a preset, then the options a page at a time (lighting, shadows, world art, effects). */
+  private graphicsPage(b: Rect, defs: SettingDef[], getY: () => number, setY: (y: number) => void, row: (d: SettingDef) => void) {
+    const g = this.g, gui = g.gui, s = g.settings;
+    let y = getY();
+    const cur = s.graphicsPreset();
+    const rw = b.w - 58;
+    const presets = [...GRAPHICS_PRESETS.map((p) => ({ value: p.id, label: p.label })), { value: "custom", label: "Custom" }];
+    const tip = `Sets the options below in one go. ${GRAPHICS_PRESETS.map((p) => `${p.label}: ${p.help}`).join(" ")} Custom is what you get by changing an option yourself.`;
+    const pick = gui.choice("set.gfxPreset", { x: b.x, y, w: rw, h: 14 }, "Preset", presets, cur, tip);
+    if (pick !== cur && pick !== "custom") s.applyGraphicsPreset(pick);
+    if (gui.button("sys.gfx.reset", { x: b.x + rw + 4, y, w: b.w - rw - 4, h: 14 }, "Reset", { tip: "Put every graphics option, sliders included, back to its default." })) s.resetGraphics();
+    y += 17;
+    this.gfxGroup = gui.tabs("sys.gfx.group", { x: b.x, y, w: b.w, h: 13 }, GRAPHICS_GROUPS.map((x) => x.label), this.gfxGroup, false);
+    y += 17;
+    setY(y);
+    const grp = GRAPHICS_GROUPS[this.gfxGroup];
+    for (const d of defs) if (d.group === grp.id && (!d.show || d.show((id) => s.get(id)))) row(d);
+    const note = grp.note?.((id) => s.get(id));
+    if (note) gui.textIn(note, b.x + 3, getY() + 2, b.w - 6, THEME.dim);
   }
 
   // ------------------------------------------------------------ CONTROLS

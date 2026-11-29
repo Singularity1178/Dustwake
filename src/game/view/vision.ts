@@ -34,7 +34,7 @@ import { ITEMS } from "../content/items";
 import { drawActor } from "./actors";
 import { labelS, labelW } from "../ui/text";
 import { makeCanvas, hex, clamp, Pen } from "../util";
-import { drawGolem, type GolemPose } from "../golem";
+import { drawGolem, type GolemPose } from "../golemStyle";
 
 // ---------------------------------------------------------------- tuning
 /** Seconds for the switch-on sweep to reach the edge of sight. */

@@ -267,6 +267,20 @@ function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: numbe
 const AO_FOOT = [0.4, 0.52, 0.63, 0.73, 0.81, 0.88, 0.94, 0.98];
 const AO_SIDE = [0.6, 0.74, 0.85, 0.93, 0.98];
 
+/**
+ * How the floor is baked (Settings > Display > Graphics; view/gfx.ts sets it, and the view re-bakes its chunks when it
+ * changes). `wallShade`: "soft", the shade above, with its radial inner corners; "classic", the narrower shade this was
+ * before (4 rows down, 2 columns out, no corner shade); "off", none. `townBlend`: Westwake's open ground as one blended
+ * surface (townGround.ts); off, its tiles bake with their own floor art, as they did before.
+ */
+export type WallShade = "soft" | "classic" | "off";
+export const bakeStyle: { wallShade: WallShade; townBlend: boolean } = { wallShade: "soft", townBlend: true };
+const WALL_SHADE: Record<WallShade, { foot: readonly number[]; side: readonly number[]; corners: boolean }> = {
+  soft: { foot: AO_FOOT, side: AO_SIDE, corners: true },
+  classic: { foot: [0.45, 0.6, 0.75, 0.88], side: [0.7, 0.85], corners: false },
+  off: { foot: [], side: [], corners: false },
+};
+
 // (`ox`, `oy`: where the destination canvas's own (0, 0) lies in the area, px. The view bakes into chunk canvases
 // (view/areaView.ts), each a small window on a large area; with the origin at 0 this is the bake it always was,
 // and with any other the same pixels land `ox`, `oy` up and left. Tiles go down with putImageData, which takes no
@@ -277,6 +291,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   const img = ctx.createImageData(w, h);
   const d = img.data;
   resetTownGround();
+  const shade = WALL_SHADE[bakeStyle.wallShade];
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
       const t = m.grid[ty * MW + tx];
@@ -289,11 +304,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
       const aoR = !wall && tx < MW - 1 && isWall(m, tx + 1, ty);
       // an inner corner: wall on the diagonal only (the two walls' shade meets there and fills the corner)
-      const aoUL = !wall && !aoU && !aoL && tx > 0 && ty > 0 && isWall(m, tx - 1, ty - 1);
-      const aoUR = !wall && !aoU && !aoR && tx < MW - 1 && ty > 0 && isWall(m, tx + 1, ty - 1);
+      const aoUL = shade.corners && !wall && !aoU && !aoL && tx > 0 && ty > 0 && isWall(m, tx - 1, ty - 1);
+      const aoUR = shade.corners && !wall && !aoU && !aoR && tx < MW - 1 && ty > 0 && isWall(m, tx + 1, ty - 1);
       const dirty = t === T.RUBBLE || t === T.CRACKED;
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
-      const town = !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
+      const town = bakeStyle.townBlend && !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
       const ground = !town && t === T.FLOOR && isGroundFS(st) && groundBorder(m, st, tx, ty);
       for (let ly = 0; ly < TS; ly++)
         for (let lx = 0; lx < TS; lx++) {
@@ -304,9 +319,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
             let f = 1;
             // the foot of a wall is in its own shade: deep at the wall, easing out over most of half a tile
-            if (aoU && ly < AO_FOOT.length) f *= AO_FOOT[ly];
-            if (aoL && lx < AO_SIDE.length) f *= AO_SIDE[lx];
-            if (aoR && 15 - lx < AO_SIDE.length) f *= AO_SIDE[15 - lx];
+            if (aoU && ly < shade.foot.length) f *= shade.foot[ly];
+            if (aoL && lx < shade.side.length) f *= shade.side[lx];
+            if (aoR && 15 - lx < shade.side.length) f *= shade.side[15 - lx];
             if (aoUL || aoUR) { const d = Math.hypot(aoUL ? lx : 15 - lx, ly); if (d < 5) f *= 0.62 + 0.38 * (d / 5); }
             if (dirty) f *= 0.7;
             c = [c[0] * f, c[1] * f, c[2] * f];

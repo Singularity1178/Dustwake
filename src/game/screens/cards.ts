@@ -5,7 +5,7 @@
 
 import { relicCount } from "../sim/discovery";
 import type { World, Actor } from "../world/world";
-import { drawGolem, type GolemPose } from "../golem";
+import { drawGolem, type GolemPose } from "../golemStyle";
 import { drawText, drawTextS } from "../font";
 import { label, labelS, hints } from "../ui/text";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";

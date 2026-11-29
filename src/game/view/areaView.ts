@@ -92,6 +92,9 @@ export class AreaView {
 
   dispose() { this.unsub(); this.chunks.clear(); this.spare.length = 0; }
 
+  /** Drop every baked chunk: the next prepare bakes them again (the floor's bake style changed: art/tiles.ts bakeStyle). */
+  rebake() { for (const [k, ch] of [...this.chunks]) this.drop(k, ch); }
+
   /** Chunks held right now, and the most the cache will hold for the last prepared view before it starts dropping. */
   get chunkCount() { return this.chunks.size; }
   get capacity() { const v = this.seen; return v ? SLACK * (v.x1 - v.x0 + 1 + 2 * AHEAD) * (v.y1 - v.y0 + 1 + 2 * AHEAD) : 0; }

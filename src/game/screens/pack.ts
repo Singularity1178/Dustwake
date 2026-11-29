@@ -35,7 +35,7 @@ import { hasFlag } from "../world/world";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { propSprite } from "../art/props";
-import { drawGolem, type GolemPose } from "../golem";
+import { drawGolem, type GolemPose } from "../golemStyle";
 import { label, labelS, labelW, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 

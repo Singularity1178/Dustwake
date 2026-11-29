@@ -28,6 +28,8 @@ import { VISION_CATEGORIES } from "./content/vision";
 import { FLAGS } from "./content/flags";
 import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
+import { golemStyle } from "./golemStyle";
+import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, applyGlow, Lighting } from "./light";
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
@@ -554,9 +556,11 @@ export class Game {
   sparkBurst(n: number) {
     const pl = this.pl;
     const right = pl.facing === "down" || pl.facing === "left";
-    const sx = pl.x + (pl.facing === "up" ? -6 : pl.facing === "down" ? 6 : right ? -1 : 1), sy = pl.y - 9 + Math.round(this.look.dormant * 4);
+    // (where the sparks leave from follows the arm that is drawn: the redrawn golem's sits nearer the body and higher)
+    const orig = golemStyle() === "original", arm = orig ? 8 : 6;
+    const sx = pl.x + (pl.facing === "up" ? -arm : pl.facing === "down" ? arm : right ? -1 : 1), sy = pl.y - 9 + Math.round(this.look.dormant * 4);
     for (let i = 0; i < n; i++)
-      this.spawn({ x: sx, y: sy + 9, z: 13, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
+      this.spawn({ x: sx, y: sy + 9, z: orig ? 9 : 13, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
   }
 
   // ---------------------------------------------------------------- screens
@@ -993,7 +997,7 @@ export class Game {
     // brought up to the moment the frame they come near)
     for (const L of this.view.lightsNear(this.cam.x - 96, this.cam.y - 96, this.cam.x + VW + 96, this.cam.y + VH + 96)) {
       const n = Math.sin(et * 9 + L.seed) * 0.5 + Math.sin(et * 23.7 + L.seed * 2) * 0.3 + Math.sin(et * 3.3 + L.seed) * 0.2;
-      L.cur = L.int * (1 - L.flick * (0.5 + 0.5 * n));
+      L.cur = L.int * (1 - L.flick * gfx.flicker * (0.5 + 0.5 * n));
       if (L.habit) L.day = litLevel(L.habit, L.owner!, hour);
       else if (L.sky) { const s = skyLight(L.sky, hour); L.r = s.col[0]; L.g = s.col[1]; L.b = s.col[2]; L.day = s.gain; }
     }
@@ -1474,6 +1478,9 @@ export class Game {
     this.cam.shakeOn = s.bool("shake"); this.cam.shakeScale = s.num("shakeAmt") / 100;
     if (!this.cam.shakeOn) { this.cam.shakeT = 0; this.cam.shakeMag = 0; }
     this.interp.enabled = s.bool("interp");
+    // the graphics options (view/gfx.ts); the floor is baked into chunks, so a change to how it is baked drops them
+    if (applyGfx(s)) this.view?.rebake();
+    this.fx.density = gfx.particles;
     const p = applyPalette(s.str("palette"));
     this.gui.palette = { alert: p.alert, warn: p.warn, info: p.info, select: p.select };
     const L = this.hiLayout();

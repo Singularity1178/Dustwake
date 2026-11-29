@@ -52,6 +52,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [The host split: renderer, camera, particles, event reactions (0.6)](view/host-split.md)
 - [Render layers and zoom](view/rendering.md)
 - [Lighting and shadows](view/lighting.md)
+- [Graphics options](view/graphics-options.md) (Settings > Display > Graphics)
 
 ### Content and art
 
