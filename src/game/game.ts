@@ -59,8 +59,7 @@ import { isAwake } from "./sim/dialogue";
 import type { Actor } from "./world/world";
 import { tendedAt } from "./world/zones";
 import { archetypeOf, folkPresent } from "./sim/folk";
-import { keeperPresent, shopOfArea, shopOpen } from "./sim/shops";
-import { drawClosedSign } from "./keeperArt";
+import { keeperPresent } from "./sim/shops";
 import { folkLantern } from "./view/actors";
 import { drawChatIcon, drawSpeech } from "./folkArt";
 import type { ChatIcon } from "./content/folk";
@@ -68,6 +67,7 @@ import { hash01 } from "./content/daycycle";
 import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSmoke } from "./content/daycycle";
 import { worldHour, advanceDay, advanceDayTo } from "./sim/daytime";
 import { Camera } from "./view/camera";
+import { fireflyPockets } from "./view/fireflies";
 import { ParticleSystem, type Particle } from "./view/particles";
 import { WorldRenderer } from "./view/worldRenderer";
 import { EventReactions } from "./view/reactions";
@@ -635,7 +635,8 @@ export class Game {
   private stepEnv(dt: number) {
     // Only the play screen has a game speed; under a menu, cutscene or title the scenery keeps its usual 1x.
     const play = this.screens.is("play");
-    const target = play ? this.speed * (this.debugSpeed ? this.debugSpeedMult : 1) : 1;
+    // Debug super speed is the player's walking speed only, so it must not speed up the scenery.
+    const target = play ? this.speed : 1;
     const d = target - this.envScale;
     if (Math.abs(d) < 0.01) this.envScale = target;
     else this.envScale += d * (1 - Math.exp(-dt * 12));
@@ -1049,9 +1050,13 @@ export class Game {
     // drifting leaves on the wind
     if (area.base.outdoor) for (let n = this.rolls(1.5); n > 0; n--)
       this.spawn({ x: this.cam.x - 20 + Math.random() * VW, y: this.cam.y + Math.random() * VH, z: 30 + Math.random() * 40, vx: 8 + Math.random() * 8, vy: (Math.random() - 0.3) * 3, vz: -4 - Math.random() * 3, life: 7, kind: "mote", col: ["#7a5630", "#946a34", "#5a7a34", "#a07c40"][(Math.random() * 4) | 0], emit: false, g: 0 });
-    // fireflies under the open sky: the night's, thinning out as the sun comes up
-    if (area.base.outdoor) for (let n = this.rolls(3 * this.zoom * this.zoom * (1 - sun)); n > 0; n--)
-      this.spawn({ x: this.cam.x + Math.random() * VW, y: this.cam.y + Math.random() * VH, z: 6 + Math.random() * 20, vx: (Math.random() - 0.5) * 4, vy: (Math.random() - 0.5) * 3, life: 4, kind: "mote", col: "#d8f080", emit: true, g: 0 });
+    // fireflies under the open sky: the night's, thinning out as the sun comes up. They keep to a few pockets of soft
+    // ground (view/fireflies.ts), a handful of them to each, rather than lighting the whole screen
+    if (area.base.outdoor && sun < 0.95) for (const pk of fireflyPockets(area, this.cam.x, this.cam.y, this.cam.x + VW, this.cam.y + VH))
+      for (let n = this.rolls(1.6 * (1 - sun)); n > 0; n--) {
+        const ang = Math.random() * Math.PI * 2, rad = pk.r * Math.sqrt(Math.random());
+        this.spawn({ x: pk.x + Math.cos(ang) * rad, y: pk.y + Math.sin(ang) * rad * 0.7, z: 6 + Math.random() * 18, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 2, life: 4, kind: "mote", col: "#d8f080", emit: true, g: 0 });
+      }
     // by day: pollen on the air and the odd butterfly instead
     if (area.base.outdoor) for (let n = this.rolls(1.2 * this.zoom * this.zoom * sun); n > 0; n--)
       this.spawn({ x: this.cam.x + Math.random() * VW, y: this.cam.y + Math.random() * VH, z: 8 + Math.random() * 18, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 6, life: 5, kind: "mote", col: ["#f0e8c0", "#e8c860", "#d8d0e8", "#e89a5a"][(Math.random() * 4) | 0], emit: false, g: 0 });
@@ -1337,9 +1342,8 @@ export class Game {
   renderFolkBubbles(dt: number) {
     const ctx = this.wctx, area = this.area, camX = this.cam.x, camY = this.cam.y;
     for (const [id, b] of this.bubbles) { b.t += dt; if (b.t > b.dur) this.bubbles.delete(id); }
-    // a shop out of hours: a card on the counter where the keeper would stand
-    const shop = shopOfArea(area.id), counter = shop && !shopOpen(this.world, shop.id) ? area.base.spots?.find((s) => s.id === "keeper") : undefined;
-    if (counter) drawClosedSign(ctx, Math.round(counter.x - camX), Math.round(counter.y - camY) + 12);
+    // (a shop out of hours stands a CLOSED card on its counter: drawn with the scene's depth-sorted things, so the golem
+    // walks in front of it or behind it like anything else: view/worldRenderer.ts)
     for (const a of this.world.actors) {
       if (a.area !== area.id || !(a.kind === "folk" ? folkPresent(a) && !!a.life : a.kind === "keeper" && keeperPresent(a))) continue;
       const x = Math.round(a.x - camX), y = Math.round(a.y - camY);

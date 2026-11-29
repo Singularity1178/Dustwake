@@ -245,7 +245,7 @@ test("lived in, and every shop kept, but nothing for sale yet: the census's town
     for (const p of d.props) {
       const def = propDef(p.kind);
       assert.ok(!def.station && !def.storage && !def.rune, `${id}: ${p.id} has no function`);
-      assert.ok(!HARVEST[p.kind], `${id}: ${p.id} is not harvestable`);
+      assert.ok(!HARVEST[p.kind] || p.kind === "towntree", `${id}: ${p.id} is not harvestable (bar the town's trees, which are timber)`);
       assert.ok(!p.item && !p.container, `${id}: ${p.id} holds nothing`);
     }
   }

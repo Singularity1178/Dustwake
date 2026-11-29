@@ -69,7 +69,7 @@ test("art only: sizes, anchors, footprints, what is harvested and what is saved 
   assert.deepEqual([stump.w, stump.h, stump.ax, stump.ay], [taken.w, taken.h, taken.ax, taken.ay]);
   assert.deepEqual([propDef("tree").box, propDef("stump").box, propDef("towntree").box], [[10, 6], [10, 5], [10, 6]]);
   assert.equal(propDef("tree").alt, "taken");
-  assert.deepEqual(Object.keys(HARVEST).sort(), ["ironore", "log", "rock", "tree"], "a stump is still not harvestable");
+  assert.deepEqual(Object.keys(HARVEST).sort(), ["ironore", "log", "rock", "tree", "towntree"].sort(), "a stump is still not harvestable");
   assert.deepEqual(HARVEST.tree, { hp: 4, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, tool: "axe" });
   assert.equal(propDef("towntree").art, "tree", "the town's trees are this tree");
   // every variant a builder places has a shape and a foot of its own

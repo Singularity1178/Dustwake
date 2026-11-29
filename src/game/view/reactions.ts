@@ -59,7 +59,7 @@ export class EventReactions {
       if (a) for (let i = 0; i < 2; i++)
         this.g.spawn({ x: a.x + (Math.random() - 0.5) * 8, y: a.y, z: 1, vx: (Math.random() - 0.5) * 12, vz: 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
     } else if (e.t === "harvestHit") {
-      if (e.kind === "tree" || e.kind === "log") this.g.sfx.thud(); else this.g.sfx.clink();
+      if (e.kind === "tree" || e.kind === "towntree" || e.kind === "log") this.g.sfx.thud(); else this.g.sfx.clink();
       for (let i = 0; i < (e.depleted ? 14 : 6); i++)
         this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: 6 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 14, vz: 10 + Math.random() * 20, life: 0.8, kind: "debris", col: e.kind === "rock" ? "#6a6372" : "#6a5034", g: 120 });
     } else if (e.t === "cue") {
@@ -138,7 +138,7 @@ export class EventReactions {
         this.g.monologue.push(e.line);
         break;
       case "harvestHit": {
-        const tree = e.kind === "tree" || e.kind === "log";
+        const tree = e.kind === "tree" || e.kind === "towntree" || e.kind === "log";
         if (tree) this.g.sfx.thud(); else this.g.sfx.clink();
         this.g.shake(e.depleted ? 0.35 : 0.12, e.depleted ? 2 : 1);
         if (e.depleted && !tree) this.g.sfx.smash();

@@ -74,7 +74,7 @@ test("art only: sizes, footprints and what is harvested are as they were, and no
     assert.deepEqual([s.w, s.h, s.ax, s.ay], [ROCK_SIZE[k][0], ROCK_SIZE[k][1], ROCK_SIZE[k][0] >> 1, ROCK_SIZE[k][1]], `${k}: size and anchor`);
   }
   assert.deepEqual([propDef("rock").box, propDef("ironore").box, propDef("boulder").box, propDef("outcrop").box], [[16, 8], [16, 8], [22, 9], [40, 12]]);
-  assert.deepEqual(Object.keys(HARVEST).sort(), ["ironore", "log", "rock", "tree"], "boulders and outcrops stay scenery");
+  assert.deepEqual(Object.keys(HARVEST).sort(), ["ironore", "log", "rock", "tree", "towntree"].sort(), "boulders and outcrops stay scenery");
   for (const [k, w, h] of [["stairpost", 12, 19], ["buriedgate", 72, 58]] as const) { const s = propSprite(k, 0, false)!; assert.deepEqual([s.w, s.h], [w, h], k); }
   // every variant a builder places has a shape of its own, and the builders place what they placed
   const placed = buildSurface().props.filter((p) => KINDS.includes(p.kind));

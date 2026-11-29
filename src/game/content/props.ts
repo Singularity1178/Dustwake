@@ -109,8 +109,8 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   laundry: { sway: true }, chimney: { smoke: { dx: 0, z: 5, rate: 2.2 } },
   /** The Throne's colours on a pole: outside the Guild, the Reeve's Hall and the gate, so nobody forgets whose town this is. */
   bannerpole: { box: [4, 3], sway: true },
-  /** A town tree: the surface's tree to look at, but nobody's timber (not harvestable). */
-  towntree: { box: [10, 6], art: "tree", sway: true },
+  /** A town tree: the surface's tree, felled the same way (content/harvest.ts), leaving the same stump. */
+  towntree: { box: [10, 6], art: "tree", alt: "taken", sway: true },
   // ---- what the town shares with the halls only by sight. The halls' anvil is a working station and their racks
   // and stands are what an age left of them; the town's are whole, and nobody's to use yet (the town is appearance only).
   townanvil: { box: [14, 6], art: "anvil" }, shoprack: { box: [24, 6] }, shopstand: { box: [10, 5] },

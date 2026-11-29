@@ -3,6 +3,8 @@
 // the lighting pass onto the world canvas, then the vision overlay. It reads the World
 // and the host's presentation state (camera, looks, particles) and never changes the
 // World. The overview renderer of Phase 2 sits beside it.
+import { shopOfArea, shopOpen } from "../sim/shops";
+import { drawClosedSign } from "../keeperArt";
 import { TS, T } from "../content/tiles";
 import { ITEMS, isGlyph, glyphItem } from "../content/items";
 import { runeMarks } from "../sim/gear";
@@ -282,6 +284,12 @@ export class WorldRenderer {
       if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
       // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
       cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { bw: 10 });
+    }
+    // a shop out of hours: a CLOSED card on the counter where the keeper would stand, sorted by its foot like any prop
+    const shop = shopOfArea(area.id), counter = shop && !shopOpen(this.g.world, shop.id) ? area.base.spots?.find((s) => s.id === "keeper") : undefined;
+    if (counter) {
+      const sy = counter.y + 12;
+      list.push({ y: sy, f: () => drawClosedSign(sc, Math.round(counter.x - camX), Math.round(sy - camY)) });
     }
     // player
     const pl = this.g.pl;
