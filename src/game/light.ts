@@ -86,6 +86,7 @@ export function computeVis(L: Light, area: TileGrid) {
   if (L.vis.length !== n * n) L.vis = new Float32Array(n * n);
   const vis = L.vis;
   L.vx = L.x; L.vy = L.y;
+  (L as any).ver = ((L as any).ver ?? 0) + 1;
   // soft light blocking: how much each tile of the window lets through (tiles, then the props standing on them)
   const soft = lightOpts.soft;
   let svis: Float32Array | null = null, trans: Float32Array | null = null;
@@ -155,6 +156,7 @@ export function computeVis(L: Light, area: TileGrid) {
     }
 }
 
+const SH = new Float32Array(4096).map((_, i) => 1.1 + 0.6 * (1 - Math.exp((-(i + 0.5) / 512) * 1.6667)));
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 /** Contact shadow by receiver (floor, sprite, face, top): full on the floor, a touch on a sprite's foot, some up a wall's face. */
 const AO_BY_RECV = new Float32Array([1, 0.4, 0.6, 0]);
@@ -173,7 +175,7 @@ export class Lighting {
 
   /** Where the lamplight comes from, per pixel (Graphics > Surface relief): the light-weighted sum of unit vectors toward the lights. */
   dX = new Float32Array(0); dY = new Float32Array(0);
-  private colI = new Int32Array(0); private colF = new Float64Array(0); private colD = new Float64Array(0); private colX = new Float64Array(0);
+
 
   /**
    * Sum the lamps into `ar`, `ag`, `ab`. `dir`: also gather where the light comes from (`dX`, `dY`, for surface relief).
@@ -189,55 +191,56 @@ export class Lighting {
       else { this.dX.fill(0); this.dY.fill(0); }
     }
     const dXb = this.dX, dYb = this.dY, soft = lightOpts.soft;
-    if (this.colI.length < W) { this.colI = new Int32Array(W); this.colF = new Float64Array(W); this.colD = new Float64Array(W); this.colX = new Float64Array(W); }
-    const colI = this.colI, colF = this.colF, colD = this.colD, colX = this.colX;
     for (const L of lights) {
       const k = L.cur * (L.glow ?? 1) * (L.day ?? 1);
       if (!L.on || L.cur <= 0.01 || k <= 0.004) continue;
-      const rad = L.rad, rad2 = rad * rad;
+      const rad = L.rad;
       const x0 = Math.max(0, Math.floor(L.x - rad - camX)), x1 = Math.min(W - 1, Math.ceil(L.x + rad - camX));
       const y0 = Math.max(0, Math.floor(L.y - rad - camY)), y1 = Math.min(H - 1, Math.ceil(L.y + rad - camY));
       if (x0 > x1 || y0 > y1) continue;
-      const n = L.n, ox = L.ox, oy = L.oy;
-      const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
+      const m = this.falloff(L, soft), F = m.f, G = m.g, S = m.size;
       const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb;
-      for (let sx = x0; sx <= x1; sx++) {
-        const wx = sx + camX, dx = wx - L.x;
-        colD[sx] = dx * dx; colX[sx] = dx;
-        const gx = wx / TS - 0.5 - ox, gx0 = Math.floor(gx);
-        colI[sx] = gx0 < 0 || gx0 >= n - 1 ? -1 : gx0;
-        colF[sx] = gx - gx0;
-      }
       for (let sy = y0; sy <= y1; sy++) {
-        const wy = sy + camY;
-        const dy = wy - L.y;
-        const dy2 = dy * dy;
-        if (dy2 >= rad2) continue;
-        const gy = wy / TS - 0.5 - oy;
-        const gy0 = Math.floor(gy);
-        if (gy0 < 0 || gy0 >= n - 1) continue;
-        const fy = gy - gy0;
-        const r0 = gy0 * n, r1 = r0 + n;
-        let i = sy * W + x0;
-        for (let sx = x0; sx <= x1; sx++, i++) {
-          const d2 = colD[sx] + dy2;
-          if (d2 >= rad2) continue;
-          const gx0 = colI[sx];
-          if (gx0 < 0) continue;
-          const fx = colF[sx];
-          const a0 = vis[r0 + gx0], a1 = vis[r0 + gx0 + 1], b0 = vis[r1 + gx0], b1 = vis[r1 + gx0 + 1];
-          let v = (a0 + (a1 - a0) * fx) * (1 - fy) + (b0 + (b1 - b0) * fx) * fy;
-          if (v <= 0.001) continue;
-          v = v * v * (3 - 2 * v);
-          const d = Math.sqrt(d2);
-          let f = 1 - d / rad;
-          f = f * f * v;
+        const my = sy + camY - m.y0;
+        if (my < 0 || my >= S) continue;
+        const a = Math.max(x0, m.x0 - camX + m.lo[my]), z = Math.min(x1, m.x0 - camX + m.hi[my]);
+        let i = sy * W + a, j = my * S + a + camX - m.x0;
+        const dy = sy + camY - L.y;
+        for (let sx = a; sx <= z; sx++, i++, j++) {
+          const f = F[j];
+          if (f === 0) continue;
           ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb;
-          // (only what is not floor reads it: `recv`, the shadow pass's receiver map, when there is one)
-          if (dir && (recv === null || recv[i] !== 0)) { const w = (f * lsum) / (d + 4); dXb[i] -= colX[sx] * w; dYb[i] -= dy * w; }
+          if (dir && (recv === null || recv[i] !== 0)) { const w = G[j] * lsum; dXb[i] -= (sx + camX - L.x) * w; dYb[i] -= dy * w; }
         }
       }
     }
+  }
+
+  private maps = new WeakMap<Light, any>();
+  private falloff(L: Light, soft: boolean) {
+    const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
+    let m = this.maps.get(L);
+    if (m && m.x === L.x && m.y === L.y && m.rad === L.rad && m.ver === (L as any).ver && m.vis === vis) return m;
+    const rad = L.rad, x0 = Math.floor(L.x - rad), y0 = Math.floor(L.y - rad), S = Math.ceil(rad * 2) + 2, n = L.n;
+    m = { x: L.x, y: L.y, rad, ver: (L as any).ver, vis, x0, y0, size: S, f: new Float32Array(S * S), g: new Float32Array(S * S), lo: new Int16Array(S).fill(S), hi: new Int16Array(S).fill(-1) };
+    for (let j = 0; j < S; j++) {
+      const dy = y0 + j - L.y, gy = (y0 + j) / TS - 0.5 - L.oy, gy0 = Math.floor(gy);
+      if (dy * dy >= rad * rad || gy0 < 0 || gy0 >= n - 1) continue;
+      const fy = gy - gy0, r0 = gy0 * n, r1 = r0 + n;
+      for (let i = 0; i < S; i++) {
+        const dx = x0 + i - L.x, d2 = dx * dx + dy * dy, gx = (x0 + i) / TS - 0.5 - L.ox, gx0 = Math.floor(gx);
+        if (d2 >= rad * rad || gx0 < 0 || gx0 >= n - 1) continue;
+        const fx = gx - gx0, a0 = vis[r0 + gx0], a1 = vis[r0 + gx0 + 1], b0 = vis[r1 + gx0], b1 = vis[r1 + gx0 + 1];
+        let v = (a0 + (a1 - a0) * fx) * (1 - fy) + (b0 + (b1 - b0) * fx) * fy;
+        if (v <= 0.001) continue;
+        v = v * v * (3 - 2 * v);
+        const d = Math.sqrt(d2); let f = 1 - d / rad; f = f * f * v;
+        m.f[j * S + i] = f; m.g[j * S + i] = f / (d + 4);
+        if (i < m.lo[j]) m.lo[j] = i; m.hi[j] = i;
+      }
+    }
+    this.maps.set(L, m);
+    return m;
   }
 
   // ---- the bloom: the emissive layer, quartered, blurred, and laid back over the frame as a soft halo
@@ -411,9 +414,9 @@ export class Lighting {
         if (vig) m *= vig[i];
         lr *= m; lg *= m; lb *= m;
         // a soft shoulder: past a little over full brightness light keeps rising, ever more slowly, to about 1.7
-        if (lr > 1.1) lr = 1.1 + 0.6 * (1 - Math.exp((1.1 - lr) * 1.6667));
-        if (lg > 1.1) lg = 1.1 + 0.6 * (1 - Math.exp((1.1 - lg) * 1.6667));
-        if (lb > 1.1) lb = 1.1 + 0.6 * (1 - Math.exp((1.1 - lb) * 1.6667));
+        if (lr > 1.1) lr = SH[lr < 9 ? (((lr - 1.1) * 512) | 0) : 4095];
+        if (lg > 1.1) lg = SH[lg < 9 ? (((lg - 1.1) * 512) | 0) : 4095];
+        if (lb > 1.1) lb = SH[lb < 9 ? (((lb - 1.1) * 512) | 0) : 4095];
         const b = BAYER[brow + (x & 3)];
         const qr = Math.floor(lr * steps + b) / steps, qg = Math.floor(lg * steps + b) / steps, qb = Math.floor(lb * steps + b) / steps;
         let er = emit[o], eg = emit[o + 1], eb = emit[o + 2];
@@ -506,9 +509,9 @@ export class Lighting {
         if (ao) m -= ao[i] * aoK * AO_BY[rc];
         if (vig) m *= vig[i];
         lr *= m; lg *= m; lb *= m;
-        if (lr > 1.1) lr = 1.1 + 0.6 * (1 - Math.exp((1.1 - lr) * 1.6667));
-        if (lg > 1.1) lg = 1.1 + 0.6 * (1 - Math.exp((1.1 - lg) * 1.6667));
-        if (lb > 1.1) lb = 1.1 + 0.6 * (1 - Math.exp((1.1 - lb) * 1.6667));
+        if (lr > 1.1) lr = SH[lr < 9 ? (((lr - 1.1) * 512) | 0) : 4095];
+        if (lg > 1.1) lg = SH[lg < 9 ? (((lg - 1.1) * 512) | 0) : 4095];
+        if (lb > 1.1) lb = SH[lb < 9 ? (((lb - 1.1) * 512) | 0) : 4095];
         // (light is never negative here, so truncating is flooring)
         const b = BAYER[brow + (x & 3)];
         const qr = ((lr * steps + b) | 0) * inv, qg = ((lg * steps + b) | 0) * inv, qb = ((lb * steps + b) | 0) * inv;
