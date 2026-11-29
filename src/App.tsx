@@ -9,6 +9,7 @@ import type { JobOrder } from "./game/world/jobs";
 import { player } from "./game/world/world";
 import { GamepadInput } from "./game/view/gamepad";
 import { runSoak, type SoakOptions } from "./game/sim/soak";
+import { gpuCheck, type GpuCheckOptions } from "./game/view/gpu/gpuCheck";
 
 export default function App() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -49,6 +50,9 @@ export default function App() {
         speed: (s: number) => game.setSpeed(s),
         soak: (o: SoakOptions = {}) => runSoak({ residents: 300, seconds: 120, ...o }),
         store: () => game.store.list(),
+        // which engine lights the world, and the two engines compared on the same frames (scripts/gpuCheck.mjs)
+        gpu: () => game.renderer.gpuInfo(),
+        gpuCheck: (o: GpuCheckOptions = {}) => gpuCheck(game, o),
       };
     }
     const pad = new GamepadInput();

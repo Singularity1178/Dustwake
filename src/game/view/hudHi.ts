@@ -266,11 +266,14 @@ export class HiHud {
     const g = this.g, gui = g.gui, p = g.perf, lod = g.world.lod, here = g.area.id;
     let near = 0, far = 0;
     for (const a of g.world.actors) if (a.area !== here) far++; else near++;
-    const r: Rect = { x: 3, y: 24, w: 150, h: 46 };
+    const r: Rect = { x: 3, y: 24, w: 150, h: 56 };
     gui.panel(r);
     gui.text(`${Math.round(p.fps)} fps  ${p.ticks} tick/f  sim ${p.simMs.toFixed(2)} ms`, r.x + 4, r.y + 3, THEME.text);
     gui.text(lod ? `LOD a${lod.counts.active} n${lod.counts.near} f${lod.counts.far}  here ${near} away ${far}` : `LOD off  here ${near} away ${far}`, r.x + 4, r.y + 13, THEME.dim);
-    gui.graph({ x: r.x + 3, y: r.y + 24, w: r.w - 6, h: 19 }, p.history, { min: 0, budget: 4, unit: "ms" });
+    // which engine lit the last frame (view/worldRenderer.ts): the GPU pass, or the CPU engine
+    const li = g.renderer.gpuInfo();
+    gui.text(li.backend === "gpu" ? `light GPU  ${li.gpu?.float === "RGBA32F" ? 32 : 16}-bit float${li.gpu?.software ? "  software" : ""}` : "light CPU", r.x + 4, r.y + 23, THEME.dim);
+    gui.graph({ x: r.x + 3, y: r.y + 34, w: r.w - 6, h: 19 }, p.history, { min: 0, budget: 4, unit: "ms" });
   }
 
   private tooltip(lines: string[], x: number, y: number) {

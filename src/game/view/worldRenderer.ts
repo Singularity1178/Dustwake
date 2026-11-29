@@ -15,7 +15,7 @@ import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles
 import { itemIcon, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
-import { Light } from "../light";
+import { Light, lightOpts } from "../light";
 import { CR } from "../circle";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
@@ -26,6 +26,7 @@ import type { EpicFx } from "../light";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
 import { gfx } from "./gfx";
+import { GpuLighting, type GpuEpic, type GpuFrame, type GpuInfo } from "./gpu/gpuLighting";
 
 /** An area with no `ambient` of its own: the dark of the buried halls. */
 const BURIED_AMBIENT: RGB = [0.05, 0.045, 0.065];
@@ -76,6 +77,47 @@ export class WorldRenderer {
   /** The frame's shadow masks (view/shadows.ts). */
   readonly shadows = new ShadowPass();
   constructor(private g: Game) {}
+
+  // ---- which engine lights the frame (Settings > Display > Graphics > Lighting > Renderer; docs/view/gpu-lighting.md)
+  /** The engine that lit the last frame: the GPU pass (view/gpu/gpuLighting.ts) or the CPU engine (light.ts). */
+  backend: "cpu" | "gpu" = "cpu";
+  /** Developer override (scripts/gpuCheck.mjs): light with this engine whatever the setting says. */
+  force: "cpu" | "gpu" | null = null;
+  /** Developer: leave the vision overlay off, so the frame is the lit world alone (to compare the two engines). */
+  bare = false;
+  private gpu: GpuLighting | null = null;
+  private gpuTried = { hard: false, soft: false };
+  /** This frame is being lit again on the CPU, after the GPU could not. */
+  private cpuOnce = false;
+
+  /**
+   * The GPU pass, if this frame is to be lit by it. `auto` takes it only on real graphics hardware (a browser's
+   * software WebGL is usually slower than the CPU engine); `gpu` takes whatever WebGL2 there is; `cpu` never does.
+   * It is made on first use, and never where there is no WebGL2 (Node: the snapshot tests light on the CPU).
+   */
+  private gpuPass(): GpuLighting | null {
+    const want = this.force ?? gfx.renderer;
+    if (want === "cpu" || this.cpuOnce) return null;
+    if (this.gpu?.broken) {
+      this.gpu.dispose(); this.gpu = null;
+      if (want === "gpu") this.g.notes?.push("GPU lighting stopped working. The CPU lights the world.", "warn", "gpu");
+    }
+    if (!this.gpu) {
+      if (!this.gpuTried.hard) { this.gpuTried.hard = true; this.gpu = GpuLighting.create(false); }
+      if (!this.gpu && want === "gpu" && !this.gpuTried.soft) {
+        this.gpuTried.soft = true; this.gpu = GpuLighting.create(true);
+        if (!this.gpu) this.g.notes?.push("GPU lighting is not available here. The CPU lights the world.", "warn", "gpu");
+      }
+    }
+    const g = this.gpu;
+    if (!g || g.lost || (want === "auto" && g.info.software)) return null;
+    return g;
+  }
+
+  /** What lights the world, for the performance readout and the developer hook. */
+  gpuInfo(): { backend: "cpu" | "gpu"; gpu: GpuInfo | null } { return { backend: this.backend, gpu: this.gpu && !this.gpu.broken ? this.gpu.info : null }; }
+  /** Developer (timing): wait for the GPU to finish the frame it was sent. */
+  gpuFinish() { this.gpu?.finish(); }
 
   renderWorld() {
     const sc = this.g.scene.ctx, ec = this.g.emit.ctx, area = this.g.area;
@@ -138,8 +180,12 @@ export class WorldRenderer {
     // Enhanced lighting (Settings > Display > Graphics): the shadow pass runs. Classic lighting is the plain compose, which
     // reads no shadow masks, so nothing is gathered for it.
     const fx = gfx.enhanced;
+    // The engine: the GPU pass lights the frame in shaders, from the scene and emissive canvases as textures; the CPU
+    // engine reads them back and lights them in loops. The shadow masks below are the same for both.
+    const gpu = this.gpuPass();
     // what the ground looks like before anything stands on it (the shadow pass tells floor from sprite by it)
-    const ground = fx ? sc.getImageData(0, 0, W, H).data : null;
+    const ground = fx && !gpu ? sc.getImageData(0, 0, W, H).data : null;
+    if (fx && gpu) gpu.keepGround(this.g.scene.c);
     const sh = this.shadows;
     if (fx) sh.begin(W, H);
     type CastOpts = { cast?: boolean; ao?: number; under?: number; bw?: number; self?: boolean };
@@ -289,24 +335,31 @@ export class WorldRenderer {
       } else { sc.fillStyle = p.col; sc.fillRect(x, y, p.size, p.size); }
     }
     // ---- lighting
-    const sImg = sc.getImageData(0, 0, W, H);
-    const eImg = ec.getImageData(0, 0, W, H);
+    const sImg = gpu ? null : sc.getImageData(0, 0, W, H);
+    const eImg = gpu ? null : ec.getImageData(0, 0, W, H);
     const active: Light[] = this.g.hideGolem ? [] : [this.g.glight];
     // the lights that can reach the view, in the registry's order (the rest would add nothing to the sum)
     for (const L of this.g.view.lightsNear(camX, camY, camX + W, camY + H)) if (L.on) active.push(L);
     // what is floor and what is sprite (the shadow pass's receiver map; surface relief gathers the lamps' direction
     // with their light, on what is not floor)
-    if (fx) sh.receivers(ground!, sImg.data, area.grid, area.w, area.h, camX, camY);
-    this.g.lighting.accumulate(active, camX, camY, fx && gfx.relief, fx ? sh.recv : null);
+    // (the GPU pass works both out itself, per pixel: the receiver map and the lamps' sum)
+    if (!gpu) {
+      if (fx) sh.receivers(ground!, sImg!.data, area.grid, area.w, area.h, camX, camY);
+      this.g.lighting.accumulate(active, camX, camY, fx && gfx.relief, fx ? sh.recv : null);
+    }
     // the hour: the sky's share of the ambient by how much of it this area sees, and lamps counting for less in daylight
     const exposure = exposureOf(area);
     // the ambient light and the lamps, scaled by Graphics > Ambient light and Lamp strength (100%: as designed)
     const base = ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure);
     const amb: RGB = [base[0] * gfx.ambient, base[1] * gfx.ambient, base[2] * gfx.ambient];
     const gain = lampGain(hour, exposure) * gfx.lamps;
+    const frame: GpuFrame = { W, H, camX, camY, scene: this.g.scene.c, emit: this.g.emit.c, lights: active, soft: lightOpts.soft, amb, steps: gfx.steps, gain };
+    /** GPU: whether it lit the frame. */
+    let lit = true;
     if (!fx) {
       // Classic lighting: the ambient light plus the lamps, as it was composed before shadows were cast
-      this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, amb, gfx.steps, gain);
+      if (gpu) lit = gpu.render(frame);
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain);
     } else {
       // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
       if (gfx.contact) sh.contact(camX, camY, 1, gfx.richContact);
@@ -323,7 +376,8 @@ export class WorldRenderer {
       // (after the walls and houses, before the casters: a sprite takes the shadow on the ground at its foot, so only
       // theirs, never its own)
       const epicOn = gfx.richContact || traced || gfx.relief || gfx.skySplit || gfx.bloomWide;
-      if (epicOn) sh.surface(traced, gfx.relief, boxes, camX, camY);
+      // (the GPU pass does this in a shader, later: it is handed the sun mask as it stands now)
+      if (epicOn) { if (!gpu) sh.surface(traced, gfx.relief, boxes, camX, camY); else if (traced) sh.keepWalls(); }
       if (sky) {
         if (gfx.sun) sh.sky(sky, camX, camY);
         sunK = skyK(sky) * gfx.shadowK;
@@ -331,16 +385,17 @@ export class WorldRenderer {
         splitK = Math.min(1, skyK(sky) / 0.52) * gfx.shadowK;
       }
       if (gfx.lampShadows) sh.lamps(active, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY);
-      let epic: EpicFx | null = null;
+      let epic: EpicFx | null = null, gEpic: GpuEpic | null = null;
+      const split = epicOn && gfx.skySplit && outdoor ? skySplit(amb, hour, daylight) : null;
       if (epicOn) {
-        const split = gfx.skySplit && outdoor ? skySplit(amb, hour, daylight) : null;
         const k = split ? Math.min(0.98, splitK) : Math.min(0.95, sunK);
         let sunDir: [number, number] = [0, 0];
         if (outdoor) {
           const d = skyShadow(hour, daylight), len = Math.hypot(d.kx, d.ky) || 1, hz = len / Math.sqrt(len * len + 0.9);
           sunDir = [(-d.kx / len) * hz, (-d.ky / len) * hz];
         }
-        epic = {
+        if (gpu) gEpic = { split, sprK: k * 0.85, sunDir, wide: gfx.bloomWide, foot: traced && sh.wallAny, wallSun: sh.wallSun, relief: gfx.relief, roofs: boxes };
+        else epic = {
           aoBy: gfx.richContact ? RICH_AO_BY : undefined, split, spr: traced ? sh.spr : null, sprK: k * 0.85,
           nx: gfx.relief ? sh.nx : null, ny: gfx.relief ? sh.ny : null, dX: gfx.relief ? this.g.lighting.dX : null, dY: gfx.relief ? this.g.lighting.dY : null,
           sunDir, wide: gfx.bloomWide,
@@ -349,13 +404,22 @@ export class WorldRenderer {
       }
       // (strengths clamp short of "takes all the light": a shadow never turns light negative)
       const aoBase = gfx.richContact ? (outdoor ? 0.56 + 0.12 * daylight : 0.68) : outdoor ? 0.5 + 0.12 * daylight : 0.62;
-      this.g.lighting.compose(sImg.data, eImg.data, this.g.outImg.data, amb, gfx.steps, gain, {
-        sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any,
-        sunK: Math.min(epic?.split ? 0.98 : 0.95, sunK), lampK: Math.min(1, 0.9 * gfx.shadowK), aoK: Math.min(0.95, aoBase * gfx.shadowK),
-        bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette, epic,
-      });
+      const k = {
+        sunK: Math.min(split ? 0.98 : 0.95, sunK), lampK: Math.min(1, 0.9 * gfx.shadowK), aoK: Math.min(0.95, aoBase * gfx.shadowK),
+        bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette,
+      };
+      if (gpu) lit = gpu.render({ ...frame, fx: { grid: area.grid, aw: area.w, ah: area.h, sun: sh.sun, lamp: sh.lamp, ao: sh.ao, any: sh.any, ...k, aoBy: gfx.richContact ? RICH_AO_BY : undefined, epic: gEpic } });
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic });
     }
-    this.g.wctx.putImageData(this.g.outImg, 0, 0);
+    if (gpu && !lit) {
+      // The GPU could not light this frame (its context was lost, or it failed): light this same frame on the CPU.
+      this.cpuOnce = true;
+      try { this.renderWorld(); } finally { this.cpuOnce = false; }
+      return;
+    }
+    if (gpu) gpu.blit(this.g.wctx); else this.g.wctx.putImageData(this.g.outImg, 0, 0);
+    this.backend = gpu ? "gpu" : "cpu";
+    if (this.bare) return;
     const eye = this.g.eyeSpot();
     this.g.vision.draw(this.g.wctx, this.g.pl, camX, camY, W, H, this.g.t, eye && { x: eye.x + eye.w / 2 - 1, y: eye.y, w: eye.w, show: eye.show });
   }

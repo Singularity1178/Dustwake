@@ -279,7 +279,7 @@ See [docs/index.md](docs/index.md) for how the pieces fit together (the old sing
 - **Save system v2** (`world/saveStore.ts`): IndexedDB, several slots, autosave with rolling backups, export / import, checksums and recovery, compressed grids, size and load-time budgets; v19 saves still load.
 - **UI framework v2**: mouse (hover, click, drag-select, wheel, right-click), tooltips, a 2x UI layer, a mixed-case proportional font, widgets (lists, tables, tabs, sliders, toggles, graphs, modals) with keyboard and gamepad parity, a notification feed with pause-on-alert.
 - **Host split**: the world renderer, event reactions, camera and particles moved out of `game.ts` into `view/`.
-- **Settings and accessibility**: volumes, shake, flashes, UI scale, key remapping, colour-blind-safe palettes, one registry. Display has a Graphics subsection (lighting, shadows, world art, effects, with presets; `docs/view/graphics-options.md`).
+- **Settings and accessibility**: volumes, shake, flashes, UI scale, key remapping, colour-blind-safe palettes, one registry. Display has a Graphics subsection (lighting, shadows, world art, effects, with presets; `docs/view/graphics-options.md`). The lighting runs as WebGL2 shaders where the browser has a graphics card (Display > Graphics > Lighting > Renderer), with the CPU engine as the fallback and the reference: `docs/view/gpu-lighting.md`.
 - **Soak and content-lint harness** (`sim/soak.ts`, `sim/contentLint.ts`) and **split docs** (`docs/index.md`).
 
 ## Status

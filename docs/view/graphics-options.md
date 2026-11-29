@@ -8,6 +8,7 @@ The ones that bring back how the game looked before the lighting and retexture c
 
 | Page | Option | What it does |
 | --- | --- | --- |
+| Lighting | Renderer: Auto / GPU / CPU | Which engine lights the frame: the WebGL2 pass (`view/gpu/gpuLighting.ts`) or the CPU engine (`light.ts`). Both draw the same picture, so no preset sets it. Auto takes the GPU only on real graphics hardware; see [gpu-lighting.md](gpu-lighting.md) |
 | Lighting | Lighting: Enhanced / Classic | Enhanced is the full pass (`fx` in the compose); Classic is the plain compose and gathers no shadow masks |
 | | Light bands 4 / 6 / 10 / 16 | the compose's dithered `steps` |
 | | Ambient light, Lamp strength | scale the ambient colour and the lamp gain (100%: as designed) |

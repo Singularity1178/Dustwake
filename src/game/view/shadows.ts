@@ -224,10 +224,26 @@ export class ShadowPass {
       this.sun = new Float32Array(W * H); this.lamp = new Float32Array(W * H); this.ao = new Float32Array(W * H); this.recv = new Uint8Array(W * H);
     } else { this.sun.fill(0); this.lamp.fill(0); this.ao.fill(0); this.recv.fill(0); }
     this.any.sun = this.any.lamp = this.any.ao = false;
+    this.wallAny = false;
     this.casters.length = 0;
   }
 
   add(c: Caster) { this.casters.push(c); }
+
+  /**
+   * GPU lighting (view/gpu/gpuLighting.ts): the sun mask as the walls and houses left it, before the casters throw
+   * theirs. On the CPU, `surface(foot)` reads the mask at that moment; the GPU's surface pass runs later, in a shader,
+   * so the moment is kept here (one copy of the mask) and uploaded beside the finished one.
+   */
+  wallSun = new Float32Array(0);
+  /** Whether `wallSun` holds any shadow (none: sprites take no building shadow, as `surface` leaves `spr` at zero). */
+  wallAny = false;
+  keepWalls() {
+    this.wallAny = this.any.sun;
+    if (!this.wallAny) return;
+    if (this.wallSun.length !== this.sun.length) this.wallSun = new Float32Array(this.sun.length);
+    this.wallSun.set(this.sun);
+  }
 
   /**
    * The receiver map: the pixels the frame's sprites covered (where the scene changed after the ground went down),

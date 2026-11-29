@@ -4,6 +4,10 @@
 
 The world used to be lit by one rule: albedo × (ambient + the sum of the lamps, traced against opaque tiles), quantised to six dithered steps. Nothing stood *in* that light. A crate, a stall or a pillar was lit exactly like the floor under it, with no contact shadow and no cast shadow, so props looked pasted onto the ground. The lighting pass now builds three shadow masks every frame and the compose reads them (`view/shadows.ts`, `light.ts: Lighting.compose(..., fx)`). It is presentation only: the sim, the save and the vision never see it.
 
+## The two engines
+
+Everything below describes *what* the lighting does. It is done by one of two engines that draw the same picture: the loops over typed arrays described here (`light.ts`, `view/shadows.ts`), which are the reference and what the tests hold, and the same per-pixel work as WebGL2 shaders (`view/gpu/`), which is what a machine with a graphics card runs. Where shadows fall (the three masks' rasterising) is one piece of code that both share. [gpu-lighting.md](gpu-lighting.md) has the split, the fallback rules and how the two are compared.
+
 ## The three masks
 
 `ShadowPass` (owned by `WorldRenderer`) holds three screen-sized `Float32Array`s. Each holds "how much is taken away" (0..1), and overlapping shadows combine by **max**, so two shadows never stack darker than the darker of the two.
@@ -53,6 +57,8 @@ The ambient occlusion baked into the ground at the foot of wall mass now eases o
 ## Cost
 
 Measured in Node at 2x zoom (640×360, the largest view), per frame: receivers about 0.6 ms, casters and walls under 1 ms together, bloom about 1.2 ms, and the full compose about 3 ms more than the plain one. That is roughly 5 ms in all, and about half of that at the default 1.5x.
+
+With the GPU pass on ([gpu-lighting.md](gpu-lighting.md)), receivers, the lamps' sum, the bloom and the compose leave the CPU; the casters, walls and contact shadows above are what stays.
 
 ## Previews
 

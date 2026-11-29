@@ -157,13 +157,14 @@ export function computeVis(L: Light, area: TileGrid) {
 }
 
 const SH = new Float32Array(4096).map((_, i) => 1.1 + 0.6 * (1 - Math.exp((-(i + 0.5) / 512) * 1.6667)));
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+/** The 4x4 ordered dither the light bands are cut with (also read by the GPU compose: view/gpu/shaders.ts). */
+export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 /** Contact shadow by receiver (floor, sprite, face, top): full on the floor, a touch on a sprite's foot, some up a wall's face. */
-const AO_BY_RECV = new Float32Array([1, 0.4, 0.6, 0]);
+export const AO_BY_RECV = new Float32Array([1, 0.4, 0.6, 0]);
 /** Emissive brightness (0..255) below which nothing blooms. */
-const BLOOM_KNEE = 90;
+export const BLOOM_KNEE = 90;
 /** The most the bloom adds to a channel (0..255). */
-const BLOOM_CAP = 84;
+export const BLOOM_CAP = 84;
 
 export class Lighting {
   ar: Float32Array; ag: Float32Array; ab: Float32Array;

@@ -5,6 +5,7 @@
 // applyGfx whenever one changes, and the renderer reads the plain numbers and flags below each frame, so it never
 // parses a setting string in its hot path. Every option switches or scales something that was already drawn:
 //   lighting / bloom / vignette / shadows   view/worldRenderer.ts, light.ts (Lighting.compose), view/shadows.ts
+//   the lighting engine (GPU or CPU)        view/worldRenderer.ts (gpuPass), view/gpu/gpuLighting.ts
 //   painted ground shadows                  view/actors.ts, view/worldRenderer.ts (the blobs drawn before shadows were cast)
 //   golem sprites                           golemStyle.ts
 //   wall edge shading, blended town ground  art/tiles.ts (bakeStyle: needs the floor re-baked, AreaView.rebake)
@@ -14,7 +15,15 @@ import { setGolemStyle } from "../golemStyle";
 import { bakeStyle, type WallShade } from "../art/tiles";
 import { lightOpts } from "../light";
 
+/** Which engine lights the world: the GPU pass where real graphics hardware offers WebGL2, always, or never. */
+export type Renderer = "auto" | "gpu" | "cpu";
+
 export interface Gfx {
+  /**
+   * The lighting engine (view/gpu/gpuLighting.ts, or light.ts on the CPU). A choice of machine, not of look: both
+   * draw the same picture, so no preset sets it.
+   */
+  renderer: Renderer;
   /** Enhanced lighting (cast + contact shadows, soft shoulder, bloom, vignette) rather than the plain compose. */
   enhanced: boolean;
   /** Dithered brightness steps. */
@@ -38,6 +47,7 @@ export interface Gfx {
 }
 
 export const GFX_DEFAULTS: Readonly<Gfx> = {
+  renderer: "auto",
   enhanced: true, steps: 10, ambient: 1, lamps: 1, bloom: 1, vignette: true,
   contact: true, sun: true, walls: true, lampShadows: true, shadowK: 1, painted: false,
   sway: true, flicker: 1, particles: 1,
@@ -49,6 +59,8 @@ export const gfx: Gfx = { ...GFX_DEFAULTS };
 
 /** Read the options into `gfx`, the golem style and the floor bake style. Returns true if the floor's bake style changed. */
 export function applyGfx(s: Settings): boolean {
+  const r = s.str("gfxRenderer");
+  gfx.renderer = r === "gpu" || r === "cpu" ? r : "auto";
   gfx.enhanced = s.str("gfxLight") !== "classic";
   gfx.steps = Number(s.str("gfxSteps")) || 10;
   gfx.ambient = s.num("gfxBright") / 100;
