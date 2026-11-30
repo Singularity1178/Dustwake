@@ -402,7 +402,8 @@ export class GpuLighting {
     alloc(U.recv, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
     for (const u of [U.light, U.dir, U.surf]) alloc(u, this.floatFmt, cw, ch, gl.RGBA, this.floatType);
     for (const u of [U.sun, U.lamp, U.ao, U.wallSun]) alloc(u, gl.R32F, cw, ch, gl.RED, gl.FLOAT);
-    for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, Math.ceil(cw / 4), Math.ceil(ch / 4), gl.RGBA, this.floatType);
+    const bcapW = Math.max(2, ((cw + 2) >> 2) + 1), bcapH = Math.max(2, ((ch + 2) >> 2) + 1);
+    for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, bcapW, bcapH, gl.RGBA, this.floatType);
     alloc(U.tiles, gl.R8, Math.ceil(cw / TS) + 1, Math.ceil(ch / TS) + 1, gl.RED, gl.UNSIGNED_BYTE);
     for (const f of Object.values(this.fb)) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
@@ -563,10 +564,11 @@ export class GpuLighting {
       // ---- the bloom: quartered, blurred, and (wide) blurred twice more and laid into the tight halo
       if (fx.bloomK > 0) {
         bloom = true;
-        bw = Math.ceil(W / 4); bh = Math.ceil(H / 4);
+        bw = Math.max(2, ((W + 2) >> 2) + 1); bh = Math.max(2, ((H + 2) >> 2) + 1);
         const pd = this.pr.down;
         this.full(pd, this.fb.bloomA, bw, bh);
         gl.uniform2i(pd.u("uSize"), W, H);
+        gl.uniform2i(pd.u("uCam"), camX, camY);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         const T = this.tex, F = this.fb;
         const blur = (src: WebGLTexture, dst: WebGLFramebuffer, dx: number, dy: number, k: number, base?: WebGLTexture) => {
@@ -579,8 +581,8 @@ export class GpuLighting {
           gl.uniform1f(p.u("uK"), k);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         };
-        // (the first pass also averages the four samples of each cell: 4 / (5 * 4 * 4))
-        blur(T.bloomA, F.bloomB, 1, 0, 4 / 80);
+        // (the first pass also averages the 16 samples of each 4x4 cell: 1 / (5 * 4 * 4))
+        blur(T.bloomA, F.bloomB, 1, 0, 1 / 80);
         blur(T.bloomB, F.bloomA, 0, 1, 1 / 5);
         let out = T.bloomA;
         if (epic?.wide) {
@@ -602,6 +604,7 @@ export class GpuLighting {
     this.full(pc, null, W, H);
     gl.uniform2i(u("uSize"), W, H);
     gl.uniform2i(u("uBSize"), bw, bh);
+    gl.uniform2i(u("uCam"), camX, camY);
     gl.uniform1i(u("uFlip"), 1);
     gl.uniform1i(u("uMode"), fx ? 1 : 0);
     gl.uniform3f(u("uAmb"), f.amb[0], f.amb[1], f.amb[2]);

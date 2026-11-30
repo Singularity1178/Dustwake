@@ -206,19 +206,21 @@ void main() {
 
 // ---------------------------------------------------------------- the bloom (Lighting.bloomFrom)
 /**
- * The emissive layer above the knee, quartered: every other pixel of every other row of each 4x4 block, as the CPU
- * pass reads it (0..255).
+ * The emissive layer above the knee, quartered: all 16 pixels of each world-aligned 4x4 cell, as the CPU pass reads
+ * it (0..255), so 1-px emissive strokes never flicker or step when the camera moves.
  */
 export const FS_BLOOM_DOWN = `${FRAG}
 uniform sampler2D uEmit;
 uniform ivec2 uSize;
+uniform ivec2 uCam;
 out vec4 o;
 void main() {
   ivec2 c = ivec2(gl_FragCoord.xy);
+  ivec2 bo = uCam & 3;
   vec3 acc = vec3(0.0);
-  for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
-    ivec2 q = c * 4 + ivec2(i, j) * 2;
-    if (q.x >= uSize.x || q.y >= uSize.y) continue;
+  for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+    ivec2 q = c * 4 - bo + ivec2(i, j);
+    if (q.x < 0 || q.y < 0 || q.x >= uSize.x || q.y >= uSize.y) continue;
     vec3 e = floor(texelFetch(uEmit, q, 0).rgb * 255.0 + 0.5);
     float mx = max(e.r, max(e.g, e.b));
     if (mx > ${fl(BLOOM_KNEE)}) acc += e * ((mx - ${fl(BLOOM_KNEE)}) / mx);
@@ -270,6 +272,7 @@ uniform sampler2D uSurf;
 uniform sampler2D uBloom;
 uniform ivec2 uSize;
 uniform ivec2 uBSize;
+uniform ivec2 uCam;
 uniform bool uFlip;
 uniform int uMode;
 uniform vec3 uAmb;
@@ -308,7 +311,8 @@ void main() {
   vec3 scene = floor(texelFetch(uScene, p, 0).rgb * 255.0 + 0.5);
   vec3 emit = floor(texelFetch(uEmit, p, 0).rgb * 255.0 + 0.5);
   vec3 lit = texelFetch(uLight, p, 0).rgb;
-  float bay = BAYER[(p.y & 3) * 4 + (p.x & 3)];
+  ivec2 bo = uCam & 3;
+  float bay = BAYER[((p.y + bo.y) & 3) * 4 + ((p.x + bo.x) & 3)];
   // the dithered band each channel falls in, a whole number: the light is band / steps
   vec3 band;
   if (uMode == 0) {
@@ -356,9 +360,9 @@ void main() {
     l = vec3(shoulder(l.r), shoulder(l.g), shoulder(l.b));
     band = floor(l * uSteps + bay);
     if (uHasBloom) {
-      // the quarter-size halo, read between its four nearest cells (capped: a broad bright glow gets a halo, not a white-out)
-      vec2 f = (vec2(p) + 0.5) / 4.0 - 0.5;
-      ivec2 b0 = clamp(ivec2(floor(f)), ivec2(0), uBSize - 2);
+      // the quarter-size halo, read between its four nearest world-aligned cells (capped: a broad bright glow gets a halo, not a white-out)
+      vec2 f = (vec2(p + bo) + 0.5) / 4.0 - 0.5;
+      ivec2 b0 = clamp(ivec2(floor(f)), ivec2(0), max(ivec2(0), uBSize - 2));
       vec2 w = clamp(f - vec2(b0), 0.0, 1.0);
       vec4 t00 = texelFetch(uBloom, b0, 0), t01 = texelFetch(uBloom, b0 + ivec2(1, 0), 0);
       vec4 t10 = texelFetch(uBloom, b0 + ivec2(0, 1), 0), t11 = texelFetch(uBloom, b0 + ivec2(1, 1), 0);

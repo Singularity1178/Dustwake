@@ -363,4 +363,52 @@ test("the shaders are GLSL ES 3.00 and are cut from the engine's own constants",
   assert.ok(S.FS_RECV.includes(`/ ${TS}.0`) && S.fsLight(false).includes(`/ ${TS}.0`), "the tile size");
   assert.ok(S.fsLight(true).includes("oDir") && !S.fsLight(false).includes("oDir"), "the lamps' direction only where relief asks for it");
   assert.ok(S.fsBlur(true).includes("uBase") && !S.fsBlur(false).includes("uBase"), "the fold reads the tight halo; the plain blur must not (it may be drawing into it)");
+  assert.ok(S.FS_BLOOM_DOWN.includes("uCam") && S.FS_BLOOM_DOWN.includes("j < 4") && S.FS_BLOOM_DOWN.includes("i < 4"), "bloom samples all 16 pixels of each world-aligned 4x4 cell");
+  assert.ok(S.FS_COMPOSE.includes("uCam"), "compose world-locks dither and bloom lookup");
+});
+
+test("1-px emissive strokes (runes, pedestal glyphs) and dithered light gradients do not flicker when the camera moves", () => {
+  const W = 96, H = 96, a = area(20, 20);
+  const L = makeLight(96, 96, 80, [0.6, 0.38, 1], 1.2, 0);
+  computeVis(L, a);
+  const lit = new Lighting(W, H);
+  const zeros = new Float32Array(W * H), recv = new Uint8Array(W * H);
+  // world-space 1-px emissives: a ring/cross and a diagonal checkerboard (like the Tide glyph)
+  const emissiveAt = (wx: number, wy: number): [number, number, number] | null => {
+    if (wy === 96 && wx >= 84 && wx <= 108) return [160, 112, 255];
+    if (wx === 96 && wy >= 84 && wy <= 108) return [160, 112, 255];
+    if (wx >= 112 && wx <= 118 && wy >= 92 && wy <= 98 && ((wx + wy) & 1) === 0) return [90, 176, 255];
+    return null;
+  };
+  const renderAt = (camX: number, camY: number, mode: "classic" | "fx" | "epic") => {
+    const sc = new Uint8ClampedArray(W * H * 4), em = new Uint8ClampedArray(W * H * 4), out = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      sc[o] = 90; sc[o + 1] = 84; sc[o + 2] = 96; sc[o + 3] = 255;
+      const e = emissiveAt(x + camX, y + camY);
+      if (e) { em[o] = e[0]; em[o + 1] = e[1]; em[o + 2] = e[2]; em[o + 3] = 255; }
+    }
+    lit.accumulate([L], camX, camY);
+    if (mode === "classic") lit.compose(sc, em, out, [0.05, 0.045, 0.065], 10, 1, undefined, camX, camY);
+    else lit.compose(sc, em, out, [0.05, 0.045, 0.065], 10, 1, {
+      sun: zeros, lamp: zeros, ao: zeros, recv, any: { sun: false, lamp: false, ao: false },
+      sunK: 0, lampK: 0, aoK: 0, bloomK: 2.4, vignette: false,
+      epic: mode === "epic" ? { sprK: 0, sunDir: [0, 0], wide: true } : null,
+    }, camX, camY);
+    return out;
+  };
+  for (const mode of ["classic", "fx", "epic"] as const) {
+    const cx0 = 48, cy0 = 48;
+    const base = renderAt(cx0, cy0, mode);
+    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [2, 3], [-1, -2]]) {
+      const shifted = renderAt(cx0 + dx, cy0 + dy, mode);
+      let worst = 0;
+      for (let wy = 72; wy <= 122; wy++) for (let wx = 72; wx <= 126; wx++) {
+        const ia = ((wy - cy0) * W + (wx - cx0)) * 4;
+        const ib = ((wy - (cy0 + dy)) * W + (wx - (cx0 + dx))) * 4;
+        worst = Math.max(worst, Math.abs(base[ia] - shifted[ib]), Math.abs(base[ia + 1] - shifted[ib + 1]), Math.abs(base[ia + 2] - shifted[ib + 2]));
+      }
+      assert.equal(worst, 0, `${mode} shift (${dx},${dy}): world pixels stay identical (worst ${worst})`);
+    }
+  }
 });

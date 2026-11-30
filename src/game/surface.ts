@@ -206,7 +206,7 @@ export function buildSurface(opts: { westRoad?: boolean; iron?: boolean; camp?: 
   const rc = { x: RUNE_T.x * TS + 8, y: RUNE_T.y * TS + 8 };
   props.push({ id: "rune.surface", kind: "runecircle", x: rc.x, y: rc.y, v: 0 });
   // No baseline glow: presentation drives this light from 0 (not yet written) to full.
-  lights.push({ x: rc.x, y: rc.y, rad: 78, col: [0.6, 0.38, 1], int: 0.75, flick: 0.06, id: "runeglow" });
+  lights.push({ x: rc.x, y: rc.y, rad: 185, col: [0.6, 0.38, 1], int: 0.9, flick: 0.06, id: "runeglow" });
 
   // ---- the buried stair head: walkable, flat markers only. The halls below are the first cellar floor; the floor
   // that stood here is gone under the grass, and of it only what was warded survives: the glyph on this stair's

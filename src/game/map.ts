@@ -385,7 +385,7 @@ export function buildMap(seed: number): MapData {
   P("ladder", 17, 6);
   P("bucket", 16, 4);
   P("skeleton", 18, 14, { v: 1 });
-  lights.push({ x: ritual.x, y: ritual.y, rad: 70, col: [0.6, 0.38, 1], int: 0.28, flick: 0.06, id: "circle" });
+  lights.push({ x: ritual.x, y: ritual.y, rad: 165, col: [0.6, 0.38, 1], int: 0.52, flick: 0.06, id: "circle" });
   for (let i = 0; i < 10; i++) D("chalk", 5 * TS + rng() * 12 * TS, 4 * TS + rng() * 10 * TS, (rng() * 3) | 0);
 
   // Treasury: looted long ago. The aether core, the last thing it held, is

@@ -409,7 +409,7 @@ export class WorldRenderer {
     if (!fx) {
       // Classic lighting: the ambient light plus the lamps, as it was composed before shadows were cast
       if (gpu) lit = gpu.render(frame);
-      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain);
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, undefined, camX, camY);
     } else {
       // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
       if (gfx.contact) sh.contact(camX, camY, 1, gfx.richContact);
@@ -459,7 +459,7 @@ export class WorldRenderer {
         bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette,
       };
       if (gpu) lit = gpu.render({ ...frame, fx: { grid: area.grid, aw: area.w, ah: area.h, sun: sh.sun, lamp: sh.lamp, ao: sh.ao, any: sh.any, ...k, aoBy: gfx.richContact ? RICH_AO_BY : undefined, epic: gEpic } });
-      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic });
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic }, camX, camY);
     }
     if (gpu && !lit) {
       // The GPU could not light this frame (its context was lost, or it failed): light this same frame on the CPU.

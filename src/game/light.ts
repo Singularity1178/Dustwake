@@ -245,7 +245,7 @@ export class Lighting {
   }
 
   // ---- the bloom: the emissive layer, quartered, blurred, and laid back over the frame as a soft halo
-  private bw = 0; private bh = 0;
+  private bw = 0; private bh = 0; private box = -1;
   private bl = new Float32Array(0); private bt = new Float32Array(0); private bon = new Uint8Array(0);
   private bxi = new Int32Array(0); private bxw = new Float32Array(0);
   private vig: Float32Array | null = null;
@@ -253,35 +253,46 @@ export class Lighting {
   /** The wide halo (Graphics > Wide bloom): the tight bloom blurred twice more, at the same quarter size. */
   private bl2 = new Float32Array(0);
 
-  /** Fill the bloom buffer from the emissive pixels. Returns false when nothing glows (the compose skips it). */
-  bloomFrom(emit: Uint8ClampedArray, wide = false): boolean {
+  /**
+   * Fill the bloom buffer from the emissive pixels. Returns false when nothing glows (the compose skips it).
+   * Every pixel of each 4x4 cell is summed and the cell grid is anchored to world coordinates (`camX & 3`, `camY & 3`),
+   * so 1-px emissive strokes (rune grooves, glyph patterns on pedestals) never flicker or step as the camera moves.
+   */
+  bloomFrom(emit: Uint8ClampedArray, wide = false, camX = 0, camY = 0): boolean {
     const { W, H } = this, F = 4;
-    const bw = Math.ceil(W / F), bh = Math.ceil(H / F);
+    const ox = camX & 3, oy = camY & 3;
+    const bw = Math.max(2, ((W + 2) >> 2) + 1), bh = Math.max(2, ((H + 2) >> 2) + 1);
     if (bw !== this.bw || bh !== this.bh) {
-      this.bw = bw; this.bh = bh; this.bl = new Float32Array(bw * bh * 3); this.bt = new Float32Array(bw * bh * 3); this.bon = new Uint8Array(bw * bh);
+      this.bw = bw; this.bh = bh; this.box = -1;
+      this.bl = new Float32Array(bw * bh * 3); this.bt = new Float32Array(bw * bh * 3); this.bon = new Uint8Array(bw * bh);
       this.bxi = new Int32Array(W); this.bxw = new Float32Array(W);
-      for (let x = 0; x < W; x++) { const f = (x + 0.5) / F - 0.5, i = Math.max(0, Math.min(bw - 2, Math.floor(f))); this.bxi[x] = i; this.bxw[x] = Math.max(0, Math.min(1, f - i)); }
+    }
+    if (ox !== this.box) {
+      this.box = ox;
+      for (let x = 0; x < W; x++) {
+        const f = (x + ox + 0.5) / F - 0.5, i = Math.max(0, Math.min(bw - 2, Math.floor(f)));
+        this.bxi[x] = i; this.bxw[x] = Math.max(0, Math.min(1, f - i));
+      }
     }
     const bl = this.bl, bt = this.bt, KN = BLOOM_KNEE;
     bl.fill(0);
     let any = false;
-    // (every other pixel of every other row: the blur that follows cannot tell, and it is a quarter of the reads)
-    for (let y = 0; y < H; y += 2) {
-      const row = (y >> 2) * bw * 3;
+    for (let y = 0; y < H; y++) {
+      const row = ((y + oy) >> 2) * bw * 3;
       let o = y * W * 4;
-      for (let x = 0; x < W; x += 2, o += 8) {
+      for (let x = 0; x < W; x++, o += 4) {
         const r = emit[o], g = emit[o + 1], b = emit[o + 2];
         // a soft threshold: only what glows bright (a flame, a lamp, a lit window, a rune) blooms; a broad faint glow
         // (a moonbeam, a dim ember) does not wash out into haze
+        if (r <= KN && g <= KN && b <= KN) continue;
         const mx = r > g ? (r > b ? r : b) : g > b ? g : b;
-        if (mx <= KN) continue;
-        const s = (mx - KN) / mx, k = row + (x >> 2) * 3;
+        const s = (mx - KN) / mx, k = row + ((x + ox) >> 2) * 3;
         bl[k] += r * s; bl[k + 1] += g * s; bl[k + 2] += b * s; any = true;
       }
     }
     if (!any) return false;
     // one pass of a separable 5-tap box (running sums, edges clamped) at quarter size: a tight halo, ~20 px across
-    const n5 = 4 / (5 * F * F), n5b = 1 / 5;
+    const n5 = 1 / (5 * F * F), n5b = 1 / 5;
     for (let pass = 0; pass < 1; pass++) {
       const kh = pass === 0 ? n5 : n5b;
       for (let y = 0; y < bh; y++) {
@@ -363,15 +374,16 @@ export class Lighting {
   }
 
   /** `gain` scales every light against the ambient (daylight: a lamp at noon adds little; content/daycycle.ts: lampGain). */
-  compose(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps = 6, gain = 1, fx?: ComposeFx) {
-    if (fx?.epic) { this.composeEpic(scene, emit, out, amb, steps, gain, fx, fx.epic); return; }
-    if (fx) { this.composeFx(scene, emit, out, amb, steps, gain, fx); return; }
+  compose(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps = 6, gain = 1, fx?: ComposeFx, camX = 0, camY = 0) {
+    if (fx?.epic) { this.composeEpic(scene, emit, out, amb, steps, gain, fx, fx.epic, camX, camY); return; }
+    if (fx) { this.composeFx(scene, emit, out, amb, steps, gain, fx, camX, camY); return; }
     const { W, H, ar, ag, ab } = this;
+    const ox = camX & 3, oy = camY & 3;
     for (let y = 0; y < H; y++) {
-      const brow = (y & 3) * 4;
+      const brow = ((y + oy) & 3) * 4;
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
-        const b = BAYER[brow + (x & 3)];
+        const b = BAYER[brow + ((x + ox) & 3)];
         let qr = Math.floor((amb[0] + ar[i] * gain) * steps + b) / steps;
         let qg = Math.floor((amb[1] + ag[i] * gain) * steps + b) / steps;
         let qb = Math.floor((amb[2] + ab[i] * gain) * steps + b) / steps;
@@ -390,18 +402,19 @@ export class Lighting {
    * less the contact shadow, a soft shoulder instead of a hard clip at the bright end, finer
    * dithered steps, a faint vignette, and the emissive layer's bloom laid over the top.
    */
-  private composeFx(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx) {
+  private composeFx(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, camX = 0, camY = 0) {
     const { W, H, ar, ag, ab } = this;
     const sun = fx.any.sun ? fx.sun : null, lamp = fx.any.lamp ? fx.lamp : null, ao = fx.any.ao ? fx.ao : null, recv = fx.recv;
     const sunK = fx.sunK, aoK = fx.aoK, lampK = fx.lampK;
     const vig = fx.vignette ? this.vignette() : null;
-    const bloom = fx.bloomK > 0 && this.bloomFrom(emit) ? this.bl : null;
+    const bloom = fx.bloomK > 0 && this.bloomFrom(emit, false, camX, camY) ? this.bl : null;
     const bw = this.bw, bxi = this.bxi, bxw = this.bxw, bK = fx.bloomK, F = 4;
+    const ox = camX & 3, oy = camY & 3;
     const AO_BY = AO_BY_RECV, bon = this.bon;
     for (let y = 0; y < H; y++) {
-      const brow = (y & 3) * 4;
+      const brow = ((y + oy) & 3) * 4;
       let by0 = 0, bwy = 0;
-      if (bloom) { const f = (y + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
+      if (bloom) { const f = (y + oy + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
         const rc = recv[i];
@@ -418,7 +431,7 @@ export class Lighting {
         if (lr > 1.1) lr = SH[lr < 9 ? (((lr - 1.1) * 512) | 0) : 4095];
         if (lg > 1.1) lg = SH[lg < 9 ? (((lg - 1.1) * 512) | 0) : 4095];
         if (lb > 1.1) lb = SH[lb < 9 ? (((lb - 1.1) * 512) | 0) : 4095];
-        const b = BAYER[brow + (x & 3)];
+        const b = BAYER[brow + ((x + ox) & 3)];
         const qr = Math.floor(lr * steps + b) / steps, qg = Math.floor(lg * steps + b) / steps, qb = Math.floor(lb * steps + b) / steps;
         let er = emit[o], eg = emit[o + 1], eb = emit[o + 2];
         if (bloom && bon[by0 * bw + bxi[x]]) {
@@ -450,16 +463,17 @@ export class Lighting {
    *  - the bloom with a second, wider and fainter halo.
    * A separate loop, so the other presets' compose is not slowed by a test per pixel.
    */
-  private composeEpic(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, ep: EpicFx) {
+  private composeEpic(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, ep: EpicFx, camX = 0, camY = 0) {
     const { W, H, ar, ag, ab } = this;
     const sun = fx.any.sun ? fx.sun : null, lamp = fx.any.lamp ? fx.lamp : null, ao = fx.any.ao ? fx.ao : null, recv = fx.recv;
     const sunK = fx.sunK, aoK = fx.aoK, lampK = fx.lampK, sprK = ep.sprK;
     const spr = sun && ep.spr && ep.spr.length === W * H ? ep.spr : null;
     const vig = fx.vignette ? this.vignette() : null;
-    let bloom = fx.bloomK > 0 && this.bloomFrom(emit, ep.wide) ? this.bl : null;
+    let bloom = fx.bloomK > 0 && this.bloomFrom(emit, ep.wide, camX, camY) ? this.bl : null;
     // (the wide halo is laid into the tight one at quarter size, so a pixel samples one buffer, not two)
     if (bloom && ep.wide) { const b2 = this.bl2; for (let k = 0; k < b2.length; k++) b2[k] = bloom[k] + b2[k] * 0.55; bloom = b2; }
     const bw = this.bw, bxi = this.bxi, bxw = this.bxw, bK = fx.bloomK, F = 4;
+    const ox = camX & 3, oy = camY & 3;
     const AO_BY = ep.aoBy ?? AO_BY_RECV, bon = this.bon;
     const nxb = ep.nx && ep.nx.length === W * H ? ep.nx : null, nyb = nxb ? ep.ny! : null;
     const dX = nxb && ep.dX && ep.dX.length === W * H ? ep.dX : null, dY = dX ? ep.dY! : null;
@@ -469,9 +483,9 @@ export class Lighting {
     const dR = split ? split.dir[0] : 0, dG = split ? split.dir[1] : 0, dB = split ? split.dir[2] : 0;
     const I127 = 1 / 127, inv = 1 / steps;
     for (let y = 0; y < H; y++) {
-      const brow = (y & 3) * 4;
+      const brow = ((y + oy) & 3) * 4;
       let by0 = 0, bwy = 0;
-      if (bloom) { const f = (y + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
+      if (bloom) { const f = (y + oy + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
         const rc = recv[i];
@@ -514,7 +528,7 @@ export class Lighting {
         if (lg > 1.1) lg = SH[lg < 9 ? (((lg - 1.1) * 512) | 0) : 4095];
         if (lb > 1.1) lb = SH[lb < 9 ? (((lb - 1.1) * 512) | 0) : 4095];
         // (light is never negative here, so truncating is flooring)
-        const b = BAYER[brow + (x & 3)];
+        const b = BAYER[brow + ((x + ox) & 3)];
         const qr = ((lr * steps + b) | 0) * inv, qg = ((lg * steps + b) | 0) * inv, qb = ((lb * steps + b) | 0) * inv;
         let er = emit[o], eg = emit[o + 1], eb = emit[o + 2];
         if (bloom && bon[by0 * bw + bxi[x]]) {

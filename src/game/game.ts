@@ -952,9 +952,9 @@ export class Game {
     if (r?.active) {
       this.sfx.setHum(Math.min(1, r.actT / 2));
       if (cl) {
-        const target = 120;
-        if (cl.rad < target) { cl.rad = Math.min(target, cl.rad + edt * 30); this.view.resized(); if (Math.abs(cl.rad - cl.vx) > 0) computeVis(cl, area); }
-        cl.int = 0.6 + Math.min(1, r.actT / 3) * 0.6;
+        const target = 270;
+        if (cl.rad < target) { cl.rad = Math.min(target, cl.rad + edt * 65); this.view.resized(); computeVis(cl, area); }
+        cl.int = 0.75 + Math.min(1, r.actT / 3) * 0.7;
         cl.cur = cl.int * (0.85 + 0.15 * Math.sin(et * 3));
       }
       const c = area.ritualPos;
@@ -963,6 +963,9 @@ export class Game {
         this.spawn({ x: c.x + p.x, y: c.y + p.y, z: 0, vz: 8 + Math.random() * 12, life: 1.5, kind: "rune", col: Math.random() < 0.6 ? "#a070ff" : "#70d0ff", emit: true, g: -2 });
       }
     } else if (cl) {
+      const restRad = 165, restInt = 0.52;
+      if (cl.rad > restRad) { cl.rad = Math.max(restRad, cl.rad - edt * 90); this.view.resized(); computeVis(cl, area); }
+      if (cl.int > restInt) cl.int = Math.max(restInt, cl.int - edt * 0.8);
       cl.cur = cl.int * (0.8 + 0.2 * Math.sin(et * 1.3)) + (this.fizzT > 0 ? Math.random() * 0.6 : 0);
     }
     // the aether core's light: over the socket while it floats, down in it once it is home, flaring as it lands
