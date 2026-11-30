@@ -22,6 +22,9 @@ import { CR } from "../circle";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
 import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
+import { drawTransitBody, drawTransitMotes } from "./runeTransit";
+import type { Transit } from "./runeBodies";
+import { drawAttemptGround, drawCrossingAir } from "./crossingDraw";
 import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyShadow, skyK, buildingBoxes, paintedMask, type ShadowMask, type BuildingBox } from "./shadows";
 import { ambientAt, lampGain, sunLevel, twilight, type RGB } from "../content/daycycle";
 import type { EpicFx } from "../light";
@@ -163,6 +166,9 @@ export class WorldRenderer {
         sc.drawImage(r.carved ? this.g.circle.gapCarved : this.g.circle.chalk, ccx, ccy);
         let lvl = r.active ? 0.55 + 0.35 * Math.sin(this.g.envT * 3) + Math.min(0.3, r.actT * 0.1) : 0.16 + 0.06 * Math.sin(this.g.envT * 1.3);
         if (this.g.fizzT > 0) lvl = Math.random() * 0.8;
+        // a body going through it: the circle fills with it
+        const held = this.g.bodies.rune(c.x, c.y);
+        lvl += held.charge * 0.25;
         ec.globalAlpha = clamp(lvl, 0, 1);
         ec.drawImage(this.g.circle.glow, ccx, ccy);
         if (r.carved) ec.drawImage(this.g.circle.glowGap, ccx, ccy);
@@ -174,11 +180,20 @@ export class WorldRenderer {
           ec.drawImage(this.g.circle.glowGap, ccx, ccy);
           ec.globalCompositeOperation = "source-over";
         }
+        if (held.charge > 0) {
+          ec.globalCompositeOperation = "lighter";
+          ec.globalAlpha = clamp(held.charge * held.charge * 0.35, 0, 1);
+          ec.drawImage(this.g.circle.glow, ccx, ccy);
+          ec.drawImage(this.g.circle.glowGap, ccx, ccy);
+          ec.globalCompositeOperation = "source-over";
+        }
         ec.globalAlpha = 1;
+        if (held.beam > 0) this.drawSummonColumn(c.x - camX, c.y - camY, held.beam * 0.9);
       }
     }
-    // ---- rune circles that are props (surface)
+    // ---- rune circles that are props (surface), and any the golem is trying out on its way to drawing one
     for (const p of area.propsOfKind("runecircle")) this.drawSurfaceRune(p, camX, camY);
+    drawAttemptGround(this.g, camX, camY);
     // Enhanced lighting (Settings > Display > Graphics): the shadow pass runs. Classic lighting is the plain compose, which
     // reads no shadow masks, so nothing is gathered for it.
     const fx = gfx.enhanced;
@@ -278,10 +293,22 @@ export class WorldRenderer {
         else if (t === T.LOCKED) { const s = doorSprite(); list.push({ y, f: () => spr(s, x, y) }); }
         else if (t === T.BARS) { const s = barsSprite(); list.push({ y, f: () => spr(s, x, y) }); }
       }
+    // the motes of bodies going through runes: light in the air, drawn over everything that stands
+    const motes: (() => void)[] = [];
+    /** A body part way through a rune: what still stands of it in the depth order, the rest in the air. */
+    const passing = (tr: Transit, ax: number, ay: number) => {
+      const x = Math.round(ax - camX), y = Math.round(ay - camY);
+      list.push({ y: ay, f: () => drawTransitBody(sc, ec, tr.body, tr.phase, tr.k, tr.rune, x, y) });
+      motes.push(() => drawTransitMotes(sc, ec, tr.body, tr.phase, tr.k, tr.rune, x, y));
+    };
     // NPCs (one generic path: art looked up by NpcDef id)
     for (const a of this.g.world.actors) {
       if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
-      if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
+      const tr = drawn(a.x, a.y) ? this.g.bodies.of(a) : null;
+      if (tr) passing(tr, a.x, a.y);
+      else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
+      // (a body mostly gone into a rune throws no shadow)
+      if (this.g.bodies.solidity(a) < 0.5) continue;
       // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
       cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { bw: 10 });
     }
@@ -293,8 +320,10 @@ export class WorldRenderer {
     }
     // player
     const pl = this.g.pl;
-    if (!this.g.hideGolem) {
-      list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
+    const through = this.g.hideGolem ? null : this.g.bodies.of(pl);
+    if (through) { passing(through, pl.x, pl.y); this.g.selfPose = null; }
+    if (!this.g.hideGolem && this.g.bodies.solidity(pl) >= 0.5) {
+      if (!through) list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
       // lifted off the ground (a slam's hop), its contact shadow shrinks and fades
       const z = Math.max(0, this.g.look.z);
       const m = fx && gfx.actorShadows ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
@@ -308,6 +337,8 @@ export class WorldRenderer {
     }
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
+    for (const f of motes) f();
+    drawCrossingAir(this.g, camX, camY);
     // moonbeam
     const moon = this.g.view.byId("moon");
     if (moon) {
@@ -433,9 +464,9 @@ export class WorldRenderer {
   }
 
   /**
-   * The surface rune: mostly eroded and overgrown while dormant, redrawn by the
-   * awakening sweep, fully carved and glowing once active. Layers come cached
-   * from SurfaceRuneArt (re-rasterised only while the sweep is in progress).
+   * The surface rune: not there at all while dormant, written by the golem's pen
+   * in the crossing, whole and glowing from then on. Layers come cached from
+   * SurfaceRuneArt (re-rasterised only while it is being drawn).
    */
   drawSurfaceRune(p: PropInst, camX: number, camY: number) {
     const st = this.g.surfaceRuneState();
@@ -471,7 +502,12 @@ export class WorldRenderer {
       ec.globalAlpha = clamp(k * f * 0.5, 0, 1); ec.fillStyle = "#9a70ff"; ec.fillRect(x - w + wob, yy - 2, w * 2, 2);
       ec.globalAlpha = clamp(k * f, 0, 1); ec.fillStyle = "#e8e0ff"; ec.fillRect(x - 1 + wob, yy - 2, 2 + Math.round(k * 2), 2);
     }
-    ec.globalAlpha = clamp(k * 0.6, 0, 1); ec.fillStyle = "#c0a0ff"; ec.fillRect(x - 14, y - 3, 28, 8);
+    // where it meets the dais: a flat pool of light, rounded off (a hard block of it read as a slab)
+    ec.fillStyle = "#c0a0ff";
+    for (let r = -4; r <= 4; r++) {
+      const half = Math.round(14 * Math.sqrt(1 - (r / 4.6) ** 2));
+      ec.globalAlpha = clamp(k * 0.34 * (1 - Math.abs(r) / 7), 0, 1); ec.fillRect(x - half, y + 1 + r, half * 2, 1);
+    }
     ec.globalAlpha = 1;
     ec.globalCompositeOperation = "source-over";
   }

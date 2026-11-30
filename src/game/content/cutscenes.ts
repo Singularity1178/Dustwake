@@ -76,32 +76,44 @@ export const INTRO: Cutscene = {
 };
 
 /**
- * The arrival on the surface, in seconds since the world scene takes over. The
- * overgrown rune wakes: its surviving carvings glow, the glow sweeps round the
- * circle redrawing what eroded while the plants over it wither away, the
- * circle pulses to full power, and then the golem is summoned onto it and
- * falls the last of the way.
+ * The ground the golem tries on the surface before it finds somewhere a rune can be drawn (screens/crossing.ts),
+ * in the order it tries them. Each is a real place in the ruins (tiles of that site, content/places.ts), picked for
+ * what stands there: the failure on screen is worked out from the props and growth actually in the circle
+ * (runeReveal.ts: obstaclesAt). All of them are far from Westwake, and from the hunters' camp.
  */
-export const ARRIVE = {
-  /** Fade in from black. */
-  FADE: 1.0,
-  /** The surviving carvings begin to glow; a low hum starts. */
-  GLOW: 1.3,
-  /** The redraw sweep runs SWEEP -> SWEEP_END; the hum rises. */
-  SWEEP: 2.9,
-  SWEEP_END: 6.3,
-  /** Full activation pulse ends. */
-  PULSE_END: 7.1,
-  /** Summon: converging motes and a light column build until FLASH, which reveals the golem. */
-  FLASH: 8.3,
-  /** The golem falls from the flash to the dais over this long. */
-  FALL: 1.2,
-  /** The rune settles to its steady glow. */
-  END: 9.8,
+export interface CrossingSite {
+  /** The beat the view arrives on, and the beat the drawing fails on. */
+  arrive: string; fail: string;
+  tile: { x: number; y: number };
+  /** How far the pen gets (drawing progress 0..1) before it fails. */
+  reach: number;
+}
+export const CROSSING_SITES: readonly CrossingSite[] = [
+  { arrive: "surface", fail: "overgrown", tile: { x: 31, y: 26 }, reach: 0.86 }, // long grass
+  { arrive: "stony ground", fail: "stone", tile: { x: 35, y: 51 }, reach: 0.66 }, // boulders and outcrops
+  { arrive: "the wood", fail: "timber", tile: { x: 64, y: 22 }, reach: 0.56 }, // standing trees
+];
+
+/** The timings inside the surface acts, seconds. Beat times (CROSSING) set when each starts. */
+export const STAGE = {
+  /** The pattern drops onto a site this long after the view arrives, then the pen starts. */
+  enter: 0.3,
+  /** A failed drawing gutters this long, then comes apart and is gathered up over `scatter`. */
+  gutter: 0.5, scatter: 0.45,
+  /** The view flies on to the next site over the last `pan` seconds before its beat; the last leg is slower. */
+  pan: 0.75, lastPan: 0.85,
+  /** The clear ground is sounded out (a ring of light across it) over this long. */
+  probe: 0.9,
+  /** The finished circle surges to full power over the end of the inscription. */
+  pulse: 0.7,
+  /** The beam coming into the new rune dies away over this long once the golem has formed. */
+  settle: 1.0,
+  /** How wide the view pulls to watch the whole rune drawn (1 = the plain view). */
+  wide: 1.5,
 } as const;
 
 export interface CrossingScript extends BeatScript {
-  /** The white of the jump clears over this many seconds as the transit begins. */
+  /** The white of the jump clears over this many seconds as the cutscene begins. */
   whiteOut: number;
   /** First light: the calendar clock runs on to morning over this many seconds. */
   lapse: number;
@@ -110,36 +122,47 @@ export interface CrossingScript extends BeatScript {
 }
 
 /**
- * The crossing: the first jump through the rune network (screens/crossing.ts).
- * It follows the rune's own lift-off, and it is the story of why that jump is
- * not a hop: the rune it is bound for has lain under the forest for an age.
+ * The crossing: the first jump through the rune network (screens/crossing.ts). It follows the golem coming apart
+ * into the circle (the rune's own effect, view/runeTransit.ts), and it is the story of why that jump is not a hop:
+ * the rune it is bound for has eroded to nothing.
  *
- *   transit      up from the translocation room through the buried keep, rock
- *                and soil. Under the grass the climb stalls: the far anchor is
- *                degraded. The golem rewrites it from the pattern it left by.
- *   arrival      the same thing seen from the surface: the overgrown rune
- *                redraws itself (ARRIVE) and summons the golem. It lands.
- *   first light  it looks about; what it has on record is not what is there.
- *                The night ends while it stands there. A chapter card (the
- *                run so far) closes it, and waits a while for a key.
+ *   link        between runes. The golem's pattern runs out to the destination, which crumbles as it arrives; twice
+ *               it finds nothing to take hold of. It will have to make an anchor of its own.
+ *   search      the surface, from the ground: the nearest places are tried, a rune half drawn on each and broken by
+ *               what grows or stands there (CROSSING_SITES).
+ *   inscribe    clear ground. It is sounded out, and a new rune is written on it, whole.
+ *   arrival     the new rune gives the golem back: motes rise from the carvings and build its body.
+ *   first light it looks about; what it has on record is not what is there. The night ends while it stands there.
+ *               A chapter card (the run so far) closes it, and waits a while for a key.
  *
- * The labels "stall", "rewrite", "surface", "landed", "first light" and
- * "chapter" are the screen's act marks; the rest are free to retime.
+ * The labels "surface" .. "control" named in screens/crossing.ts and view/crossingStage.ts are the act marks; the
+ * waits are free to retime.
  */
 export const CROSSING: CrossingScript = {
   whiteOut: 0.8,
   lapse: 6,
   promptAfter: 1.6,
   beats: [
-    // ---- transit (a card)
-    { wait: 0.6, label: "transit", think: "cross.transit", cues: ["ascend"] },
-    // the climb takes its time: half a second in the room it left, then the keep, the rock, the clay and the roots each pass
-    { wait: 2.9, label: "stall", think: "cross.anchor", cues: ["stall"] },
-    { wait: 1.7, label: "rewrite", think: "cross.rewrite", cues: ["rewrite"] },
-    // ---- arrival (the world; ARRIVE's clock starts here). The rewrite line's dots cycle all through the sweep.
-    { wait: 1.9, label: "surface" },
-    { wait: ARRIVE.FLASH + ARRIVE.FALL, label: "landed", cues: ["land"] },
-    { wait: 0.8, label: "arrived", think: "cross.arrived" },
+    // ---- link (a card)
+    { wait: 0.5, label: "link", think: "cross.transit", cues: ["link"] },
+    { wait: 1.4, label: "strike", cues: ["strike"] },
+    { wait: 0.25, label: "anchor lost", think: "cross.anchor" },
+    { wait: 1.05, label: "strike again", cues: ["strike"] },
+    { wait: 1.0, label: "search", think: "cross.search", cues: ["gather"] },
+    // ---- search (the world; the host stages it from these marks)
+    { wait: 1.3, label: "surface", cues: ["attempt"] },
+    { wait: 1.6, label: "overgrown", think: "cross.grass", cues: ["fault"] },
+    { wait: 1.4, label: "stony ground", cues: ["attempt"] },
+    { wait: 1.35, label: "stone", think: "cross.stone", cues: ["fault"] },
+    { wait: 1.5, label: "the wood", cues: ["attempt"] },
+    { wait: 1.25, label: "timber", think: "cross.timber", cues: ["fault"] },
+    // ---- inscribe
+    { wait: 1.9, label: "clear ground", think: "cross.clear", cues: ["probe"] },
+    { wait: 1.1, label: "inscribe", think: "cross.rewrite", cues: ["inscribe"] },
+    // ---- arrival
+    { wait: 3.8, label: "summon", cues: ["summon"] },
+    { wait: 2.7, label: "formed", cues: ["formed"] },
+    { wait: 0.7, label: "arrived", think: "cross.arrived" },
     { wait: 1.5, label: "look left", cues: ["faceLeft"] },
     { wait: 0.7, label: "look right", cues: ["faceRight"] },
     { wait: 0.8, label: "observed", think: "cross.observed", cues: ["faceDown"] },

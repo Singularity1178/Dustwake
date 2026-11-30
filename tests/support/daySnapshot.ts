@@ -78,7 +78,8 @@ function shot(g: Game): RCanvas {
 
 /** A grid of frames, each captioned. */
 function sheet(cols: number, frames: { label: string; img: RCanvas }[]): RCanvas {
-  const w = frames[0].img.width, h = frames[0].img.height, rows = Math.ceil(frames.length / cols);
+  // (the view pulls wide in places, so frames differ in size: every cell takes the largest)
+  const w = Math.max(...frames.map((f) => f.img.width)), h = Math.max(...frames.map((f) => f.img.height)), rows = Math.ceil(frames.length / cols);
   const out = canvas(cols * w, rows * h), ctx: any = out.getContext();
   frames.forEach((f, i) => {
     const x = (i % cols) * w, y = Math.floor(i / cols) * h;
@@ -150,18 +151,18 @@ export function run(dir = ".preview/day") {
   beginFirstJump(w);
   const frames: { label: string; img: RCanvas }[] = [];
   tick(g, 60 * 3);
-  frames.push({ label: "LIFT-OFF", img: shot(g) });
+  frames.push({ label: "DEPARTURE", img: shot(g) });
   while (!g.screens.is("crossing")) tick(g);
   const ui = g.crossingUi, A = ui.at;
   const grab = (t: number, label: string) => { while (ui.screen.t < t) tick(g); frames.push({ label, img: shot(g) }); };
-  grab(0.55, "TRANSIT: THE ROOM IT LEFT");
-  grab(1.25, "TRANSIT: THE FALLEN HALLS");
-  grab(2.5, "TRANSIT: CLAY AND ROOTS");
-  grab(A.stall + 0.9, "TRANSIT: STALLED");
-  grab(A.rewrite + 1.3, "TRANSIT: REWRITING");
-  grab(A.surface + 4.6, "ARRIVAL: THE RUNE REDRAWS");
-  grab(A.surface + 8.0, "ARRIVAL: THE SUMMONS");
-  grab(A["look left"] + 0.3, "LANDED, LOOKING ABOUT");
+  grab(A.strike + 0.15, "LINK: NOTHING TO HOLD IT");
+  grab(A.search + 0.8, "LINK: LOOKING ELSEWHERE");
+  grab(A.overgrown + 0.15, "SITE 1: GRASS");
+  grab(A.stone + 0.15, "SITE 2: STONE");
+  grab(A.timber + 0.2, "SITE 3: TIMBER");
+  grab(A.inscribe + 2.0, "INSCRIBING");
+  grab(A.summon + 1.5, "ARRIVAL: BUILT FROM MOTES");
+  grab(A["look left"] + 0.3, "LOOKING ABOUT");
   grab(A["first light"] + 3.2, "FIRST LIGHT");
   grab(A.chapter + 2.6, "CHAPTER CARD");
   g.keyDown("e"); tick(g); g.keyUp("e"); tick(g, 30);

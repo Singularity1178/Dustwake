@@ -1,6 +1,6 @@
 // The wild surface: builder determinism and reachability, the buried entrance
 // (walkable, non-solid, readable), the dungeon's rock-choked SURFACE GATE, the
-// overgrown rune's erosion / awakening model, and the v3 -> v4 save migration.
+// model of the rune the golem draws there, and the v3 -> v4 save migration.
 import { RUINS_AT } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ import { getArea, enterArea, player, currentArea, type World } from "../src/game
 import { Area } from "../src/game/world/area";
 import { serialize, deserialize } from "../src/game/world/save";
 import { circlePixels } from "../src/game/circle";
-import { runeModel, carvingVisible, plantVisible, clumpCleared, RUNE_SURVIVE } from "../src/game/runeReveal";
+import { runeModel, carvingVisible, underPen, obstaclesAt, blockedBy, STROKES, PEN, RUNE_HALF } from "../src/game/runeReveal";
 import { SurfaceRuneArt } from "../src/game/surfaceRune";
 import { propSprite } from "../src/game/art/props";
 import { events, find, frames, newWorld, useOn } from "./helpers";
@@ -171,44 +171,39 @@ test("in the dungeon, the SURFACE GATE corridor is solid rock and can't be enter
 const model = runeModel(circlePixels());
 const visibleSet = (t: number) => new Set(model.pixels.flatMap((p, i) => (carvingVisible(p, t) ? [i] : [])));
 
-test("dormant rune: only a low fraction of carvings survive, in worn contiguous stretches", () => {
-  const surv = model.pixels.filter((p) => p.survives);
-  const f = surv.length / model.pixels.length;
-  assert.ok(f > 0.05 && f < 0.3, `surviving fraction ${f.toFixed(3)} (target ${RUNE_SURVIVE})`);
-  const at = new Set(surv.map((p) => `${p.x},${p.y}`));
-  const lonely = surv.filter((p) => ![-1, 0, 1].some((j) => [-1, 0, 1].some((i) => (i || j) && at.has(`${p.x + i},${p.y + j}`)))).length;
-  assert.ok(lonely / surv.length < 0.1, `isolated survivors ${lonely}/${surv.length}`);
-  assert.equal(visibleSet(0).size, surv.length);
+test("before it is drawn there is no rune at all; drawn, it is the whole circle, and the same every time", () => {
+  assert.equal(visibleSet(0).size, 0);
+  assert.equal(visibleSet(1).size, model.pixels.length);
+  assert.ok(model.pixels.every((p) => p.key > 0 && p.key < 1));
   assert.deepEqual(model, runeModel(circlePixels()), "deterministic");
 });
 
-test("plants grow where the carvings are missing", () => {
-  const plantAt = new Set<string>();
-  for (const c of model.clumps) for (const px of c.px) if (plantVisible(model, c, px, 0)) plantAt.add(`${px.x},${px.y}`);
-  const missing = model.pixels.filter((p) => !p.survives);
-  const covered = missing.filter((p) => [-1, 0, 1].some((j) => [-1, 0, 1].some((i) => plantAt.has(`${p.x + i},${p.y + j}`)))).length;
-  assert.ok(covered / missing.length > 0.95, `covered ${covered}/${missing.length}`);
-});
-
-test("awakening sweep is monotonic and ends on the full carved circle", () => {
-  let prev = visibleSet(0), prevPlants = Infinity;
+test("the pen only ever adds, writing from the middle out, and what it has just written is under it", () => {
+  let prev = visibleSet(0);
   for (let k = 1; k <= 50; k++) {
     const t = k / 50, cur = visibleSet(t);
     for (const i of prev) assert.ok(cur.has(i), `carving ${i} vanished at ${t}`);
-    let plants = 0;
-    for (const c of model.clumps) for (const px of c.px) {
-      if (!plantVisible(model, c, px, t)) continue;
-      plants++;
-      const kk = model.carvedAt[(px.y + 64) * 128 + px.x + 64];
-      assert.ok(!(kk < 2 && (kk < 0 || kk <= t)), "no plant drawn over a visible carving");
-    }
-    assert.ok(plants <= prevPlants, "plants only ever clear");
-    for (const c of model.clumps) if (clumpCleared(c, t - 1 / 50) && t - 1 / 50 > 0) assert.ok(clumpCleared(c, t));
-    prev = cur; prevPlants = plants;
+    for (const p of model.pixels) if (underPen(p, t)) assert.ok(carvingVisible(p, t) && t - p.key < PEN);
+    prev = cur;
   }
-  assert.equal(visibleSet(1).size, model.pixels.length, "fully redrawn");
-  assert.ok(model.clumps.every((c) => c.persist || clumpCleared(c, 1)), "only rim growth outside the circle remains");
-  assert.ok(model.clumps.some((c) => c.persist));
+  for (const p of model.pixels) {
+    const [from, to] = STROKES[p.stroke];
+    assert.ok(p.key >= from - 1e-9 && p.key <= to + 1e-9, p.stroke);
+    assert.ok(!underPen(p, 0) && !underPen(p, 1));
+  }
+  // the further out a stroke lies, the later it starts
+  const order = ["core", "spoke", "middle", "outer", "glyph"] as const;
+  for (let i = 1; i < order.length; i++) assert.ok(STROKES[order[i]][0] > STROKES[order[i - 1]][0], order[i]);
+});
+
+test("what stands in a circle blocks the carvings under it, and nothing else", () => {
+  const things = [{ kind: "boulder", x: 1030, y: 1004, id: "b" }, { kind: "coin", x: 1000, y: 1000 }, { kind: "tree", x: 1000 + RUNE_HALF + 40, y: 1000 }];
+  const obstacles = obstaclesAt(1000, 1000, things);
+  assert.deepEqual(obstacles.map((o) => o.prop), ["b"], "only what has a footprint, and reaches the circle");
+  const blocked = blockedBy(model, obstacles), [o] = obstacles;
+  assert.ok(blocked.some((k) => k === 0) && blocked.some((k) => k < 0));
+  model.pixels.forEach((p, i) => assert.equal(blocked[i] === 0, ((p.x - o.x) / o.rx) ** 2 + ((p.y - o.y) / o.ry) ** 2 <= 1));
+  assert.ok(blockedBy(model, []).every((k) => k < 0));
 });
 
 test("rune layers smoke-render at 0, 0.5 and 1 through the fake canvas, ends cached", () => {

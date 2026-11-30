@@ -202,8 +202,13 @@ export class EventReactions {
         this.g.sfx.place(); this.g.sfx.tone(520, 0.2, "triangle", 0.05);
         for (let i = 0; i < 10; i++) this.g.spawn({ x: e.x, y: e.y - 14, z: 2, vx: (Math.random() - 0.5) * 30, vz: 10 + Math.random() * 20, life: 0.6, kind: "spark", col: "#ffb040", emit: true, g: 80 });
         break;
-      case "runeAwakened": case "travelled":
+      case "runeAwakened":
         this.g.tele.travelled = true;
+        break;
+      case "travelled":
+        this.g.tele.travelled = true;
+        // a short hop changes places under a flash, and the old place's motes stay behind; the first jump cuts to its cutscene
+        if (!this.g.tele.first) { this.g.arriveFade = 0.75; this.g.particles = []; }
         break;
       case "step":
         this.g.sfx.step(e.heavy);
@@ -337,7 +342,8 @@ export class EventReactions {
       case "runeDeactivated": this.g.sfx.setHum(0); break;
       case "teleport":
         this.g.tele = { x: e.x, y: e.y, dur: pl.task?.dur ?? 4.6, first: e.first, travelled: false };
-        this.g.screens.set(this.g.S.tele); this.g.sfx.teleport();
+        this.g.screens.set(this.g.S.tele);
+        if (e.first) this.g.sfx.teleport();
         // The first jump opens the crossing (screens/crossing.ts): bars in, and the golem's own account of it begins.
         if (e.first) { this.g.letterbox(true); this.g.monologue.pinned = true; playerThinks(this.g.world, "cross.engage"); }
         break;
@@ -430,14 +436,6 @@ export class EventReactions {
     if (v > 0.05) { this.g.sfx.tone(520, 0.35, "sine", 0.06 * v, 1040); this.g.sfx.tone(780, 0.5, "triangle", 0.04 * v, undefined, 0.07); }
   }
 
-  runeBurst(x: number, y: number) {
-    this.runeBlip(x, y);
-    for (let i = 0; i < 26; i++) {
-      const ang = Math.random() * Math.PI * 2, sp = 14 + Math.random() * 30;
-      this.g.spawn({ x, y, z: 2 + Math.random() * 10, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp * 0.5, vz: 10 + Math.random() * 30, life: 0.7, kind: "rune", col: Math.random() < 0.4 ? "#ffffff" : Math.random() < 0.5 ? "#c0a0ff" : "#80e0ff", emit: true, g: 10 });
-    }
-  }
-
   /**
    * E on a rune that will not carry (dark, or lit with nothing answering it): the fizzle, a jolt, sparks thrown off
    * its ring, and the rune's own sputter (view/runeFx.ts), which updateWorldFx runs. The halls' circle flickers on
@@ -468,12 +466,10 @@ export class EventReactions {
     if (at.door) this.g.sfx.open(); else this.g.sfx.step(true);
   }
 
-  /** Another body went through a rune: a flash where it left (if that was in the player's area) and where it landed. */
+  /** Another body went through a rune: a chime where it left, if that was in the player's area (its motes are drawn: view/runeBodies.ts). */
   workerTravelled(e: Extract<SimEvent, { t: "travelled" }>) {
-    const a = actorById(this.g.world, e.actor), pa = this.g.pl.area;
-    const from = RUNE_NODES[e.from], p = from && from.area === pa ? this.g.area.prop(from.prop) : null;
-    if (p) this.runeBurst(p.x, p.y);
-    if (a && a.area === pa) { const L = this.g.npcLook(a); L.lift = 13; L.arrived = true; this.runeBurst(a.x, a.y); }
+    const from = RUNE_NODES[e.from], p = from && from.area === this.g.pl.area ? this.g.area.prop(from.prop) : null;
+    if (p) this.runeBlip(p.x, p.y);
   }
 
   /** Embers from a golem's core hatch as a core seats: bright when it powers the body, a few dull ones when too weak. */

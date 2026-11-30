@@ -25,9 +25,9 @@ const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down:
 
 /**
  * What the host eases per actor (game.ts: NpcLook). `worker` is a worker body's animation sequencer (workerAnim.ts,
- * stepped by the host; made at rest on first draw when absent), `lift` how far a rune holds it off the ground, px.
+ * stepped by the host; made at rest on first draw when absent).
  */
-interface Look { awake: number; eye: number; flare: number; reach: number; worker?: WorkerAnim; lift?: number }
+interface Look { awake: number; eye: number; flare: number; reach: number; worker?: WorkerAnim }
 
 /** Working: powered, with a task in hand or an order running. Powered with neither is idle, and looks dormant. */
 export const actorActive = (a: Actor) => powered(a) && (!!a.task || a.job?.status === "running");
@@ -56,15 +56,14 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   const bodyArt = BODY_ART[d.art.key];
   if (bodyArt) {
     // The sim says powered / working / has a core; the sequencer (stepped by the host) turns that into a posture.
-    // Walking and task motion layer on top. A rune channel adds nothing: it stands, and the rune plays its own effect.
+    // Walking and task motion layer on top. Going through a rune adds nothing: it stands, and view/runeTransit.ts takes it apart.
     const anim = (look.worker ??= initWorkerAnim({ powered: powered(a), active, moving: a.moving, hasCore: !!a.powerCore }));
     const pose = animPose(anim, {
       facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore,
       task: task ? taskMotion(task.kind, task.t, task.dur) : undefined,
     });
-    const lift = Math.round(look.lift ?? 0);
-    bodyArt(new Pen(sc, false), x, y - lift, pose);
-    bodyArt(new Pen(ec, true), x, y - lift, pose);
+    bodyArt(new Pen(sc, false), x, y, pose);
+    bodyArt(new Pen(ec, true), x, y, pose);
     return;
   }
   if (d.art.key === "golem") {

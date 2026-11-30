@@ -228,11 +228,11 @@ export function blowMotion(k: number, hit = 0.5): TaskMotion {
   return { swing: -1 + sm(r), reach: 0, dip: Math.round(2 * (1 - r)) };
 }
 
-/** Task motion by kind. A rune channel is deliberately nothing: the worker just stands there (the host plays the rune's effect). */
+/** Task motion by kind. Going through a rune is deliberately nothing: the worker just stands there (the host plays the rune's effect). */
 export function taskMotion(kind: string | undefined, t: number, dur: number): TaskMotion {
   switch (kind) {
     case "punch": return blowMotion(t / dur);
-    case "channel": return NO_MOTION;
+    case "channel": case "materialise": return NO_MOTION;
     case undefined: return NO_MOTION;
     case "craft": return { swing: 0, reach: 0.45 + 0.5 * Math.abs(Math.sin(t * 9)), dip: 0 };
     default: return { swing: 0, reach: Math.sin(clamp01(t / dur) * Math.PI), dip: 0 };

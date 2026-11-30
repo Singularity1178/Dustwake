@@ -209,8 +209,30 @@ export class Sfx {
   }
   /** First light: a slow warm chord opening upward (the crossing's dawn). */
   dawn() { [196, 247, 294, 392].forEach((f, i) => this.tone(f, 3.2, "sine", 0.03, undefined, i * 0.5)); this.tone(98, 4.5, "sine", 0.03, 98); }
-  /** The crossing stalls: the far anchor does not answer. */
+  // ---- going through a rune (view/runeTransit.ts) and the crossing (screens/crossing.ts)
+  /** A body coming apart into light: a thin rising glitter. `dur`: how long it takes; `v`: loudness 0..1. */
+  dissolve(dur: number, v = 1) {
+    if (v <= 0.05) return;
+    this.noise(dur, 0.04 * v, "bandpass", 1400, 3, 0, 6500);
+    for (let i = 0; i < 9; i++) this.tone(620 + i * 130 + Math.random() * 90, 0.22, "sine", 0.018 * v, undefined, (dur * 0.75 * i) / 9);
+  }
+  /** The light gathering back into a body: the glitter falling, settling on a low, soft note. */
+  reform(dur: number, v = 1) {
+    if (v <= 0.05) return;
+    this.noise(dur * 0.8, 0.035 * v, "bandpass", 5500, 3, 0, 900);
+    for (let i = 0; i < 9; i++) this.tone(1660 - i * 130 + Math.random() * 90, 0.2, "sine", 0.018 * v, undefined, (dur * 0.7 * i) / 9);
+    this.tone(196, 0.7, "triangle", 0.05 * v, 147, dur * 0.82);
+  }
+  /** The pattern sets out between runes. */
+  link() { this.tone(64, 2.4, "sine", 0.07, 190); this.noise(1.6, 0.05, "bandpass", 300, 1.5, 0, 1600); }
+  /** The far anchor does not answer. */
   stall() { this.tone(220, 0.5, "sawtooth", 0.04, 70); this.noise(0.4, 0.12, "bandpass", 500, 2, 0, 160); this.tone(55, 0.8, "sine", 0.2, 40, 0.05); }
+  /** The pattern draws itself together. */
+  gather() { this.tone(147, 1.1, "sine", 0.06, 587); this.noise(1.1, 0.04, "bandpass", 400, 2, 0, 3200); }
+  /** A pen starts on new ground. */
+  attempt() { this.tone(330, 0.9, "triangle", 0.035, 660); this.tone(98, 1.0, "sine", 0.06, 130); }
+  /** The clear ground sounded out: a clean double ping. */
+  probe() { this.tone(988, 0.35, "sine", 0.05); this.tone(1482, 0.6, "sine", 0.045, undefined, 0.22); }
 
   /** Settings: master, effects and ambience volume (0..1 each). Applied at once if sound is running. */
   setVolumes(v: { master?: number; sfx?: number; ambient?: number }) {

@@ -20,8 +20,8 @@
 // Its postures are continuous (see WorkerPose): `rise` crouched .. standing,
 // `neck` head sunk .. raised, `arms` tucked .. free, so the animator (workerAnim.ts)
 // can boot it up, stand it, settle it dormant and shut it down by keyframe. Walking
-// and task motion layer on top. While channelling a rune it draws nothing special:
-// it stands, and the host plays the rune's own effect around it.
+// and task motion layer on top. Going through a rune it draws nothing
+// special: it stands while view/runeTransit.ts takes it apart or puts it back.
 import { Pen } from "./util";
 import type { Facing } from "./golem";
 

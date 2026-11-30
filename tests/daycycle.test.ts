@@ -29,7 +29,8 @@ import { RULES } from "../src/game/content/interactions";
 import { RUNE_NODES } from "../src/game/content/runes";
 import { FLAGS } from "../src/game/content/flags";
 import { THOUGHTS } from "../src/game/content/monologue";
-import { ARRIVE, CROSSING, INTRO } from "../src/game/content/cutscenes";
+import { CROSSING, CROSSING_SITES, STAGE, INTRO } from "../src/game/content/cutscenes";
+import { ZOOM_DEFAULT } from "../src/game/view/zoom";
 import { CROSSING_CUES } from "../src/game/screens/crossing";
 import { controlAt, timeline } from "../src/game/ui/cutscene";
 import { propDef } from "../src/game/content/props";
@@ -207,13 +208,21 @@ test("the crossing script: ordered beats, one hand-over, known cues and lines, a
     for (const c of b.cues ?? []) assert.ok(CROSSING_CUES[c], `unknown cue ${c}`);
     if (b.think) assert.ok(THOUGHTS[b.think], `unknown line ${b.think}`);
   }
-  assert.deepEqual(tl.filter((b) => b.think).map((b) => b.think), ["cross.transit", "cross.anchor", "cross.rewrite", "cross.arrived", "cross.observed", "cross.light"]);
-  assert.ok(at("stall") < at("rewrite") && at("rewrite") < at("surface"), "the transit: climb, stall, rewrite, then the world");
-  assert.ok(near(at("landed"), at("surface") + ARRIVE.FLASH + ARRIVE.FALL), "the land cue is the moment the fall ends");
-  assert.ok(at("arrived") > at("landed") && at("first light") > at("observed"));
+  assert.deepEqual(tl.filter((b) => b.think).map((b) => b.think), CROSS_LINES.slice(1));
+  assert.ok(at("link") < at("strike") && at("strike") < at("strike again") && at("search") < at("surface"), "between runes: two tries at the far one, then off to look");
+  // every site is arrived on, written long enough to be read, fails, and is left with time to come apart and fly on
+  for (let i = 0; i < CROSSING_SITES.length; i++) {
+    const s = CROSSING_SITES[i], leave = i + 1 < CROSSING_SITES.length ? at(CROSSING_SITES[i + 1].arrive) : at("clear ground");
+    assert.ok(at(s.fail) - at(s.arrive) >= STAGE.enter + 0.8, `${s.fail}: the pen has time`);
+    assert.ok(leave - at(s.fail) >= STAGE.gutter + STAGE.scatter, `${s.fail}: it comes apart before the view has gone`);
+    assert.ok(tl.find((b) => b.label === s.fail)!.cues?.includes("fault"));
+  }
+  assert.ok(at("clear ground") + STAGE.probe <= at("inscribe"), "sounded out before it is written");
+  assert.ok(at("summon") - at("inscribe") - STAGE.pulse >= 2.5, "the whole circle is written at a pace the eye can follow");
+  assert.ok(at("formed") - at("summon") >= 2 && at("arrived") > at("formed") && at("first light") > at("observed"));
   assert.ok(at("chapter") > at("first light") + CROSSING.lapse - 1, "the chapter card comes as the morning does");
   assert.ok(controlAt(CROSSING) - at("chapter") >= 8, "left alone, the card holds a good while before handing over");
-  assert.ok(at("chapter") < 32, "not slow");
+  assert.ok(at("chapter") < 35, "not slow");
 });
 
 // ------------------------------------------------------------------ through the host
@@ -221,7 +230,7 @@ const canvas = () => (globalThis as unknown as { document: { createElement(t: st
 const DT = 1 / 60;
 const tick = (g: Game, n = 1) => { for (let i = 0; i < n; i++) g.update(DT); };
 const press = (g: Game, key: string) => { g.keyDown(key); g.update(DT); g.keyUp(key); };
-const CROSS_LINES = ["cross.engage", "cross.transit", "cross.anchor", "cross.rewrite", "cross.arrived", "cross.observed", "cross.light"];
+const CROSS_LINES = ["cross.engage", "cross.transit", "cross.anchor", "cross.search", "cross.grass", "cross.stone", "cross.timber", "cross.clear", "cross.rewrite", "cross.arrived", "cross.observed", "cross.light"];
 
 test("the opening can be skipped with Esc: control at once, the golem up and lit, its lines thought but not shown", () => {
   const g = new Game(canvas(), canvas());
@@ -269,7 +278,9 @@ function assertArrived(g: Game, w: World, shown: boolean) {
   assert.equal(pl.area, "surface");
   assert.deepEqual(w.monologue.said, CROSS_LINES, "every line of the crossing is on record, in order");
   assert.ok(Math.abs(worldHour(w) - FIRST_MORNING_HOUR) < 0.4 && worldPhase(w) === "dawn", `the first morning (${worldHour(w).toFixed(2)})`);
-  assert.equal(g.runeAnim, null); assert.equal(g.hideGolem, false); assert.equal(g.gaze, null); assert.equal(g.look.z, 0);
+  assert.equal(g.runeAnim, null); assert.equal(g.hideGolem, false); assert.equal(g.gaze, null);
+  assert.equal(g.crossingFx.stage, null); assert.equal(g.bodies.passage(pl), null, "whole, and nothing left staged");
+  assert.equal(g.zoom, hasFlag(w, FLAGS.golemEye) ? ZOOM_DEFAULT : 1, "the player's own view is back");
   assert.equal(g.bars.to, 0); assert.equal(g.monologue.pinned, false);
   assert.equal(g.note?.text, "THE SURFACE. THE WILD HAS SWALLOWED ALL TRACE OF THE HALLS.");
   assert.ok(hasFlag(w, RUNE_NODES.surface.flag), "the far rune is restored");
@@ -280,7 +291,7 @@ function assertArrived(g: Game, w: World, shown: boolean) {
   g.render();
 }
 
-test("the first jump plays the crossing through: transit, arrival, first light, the chapter card, then control", () => {
+test("the first jump plays the crossing through: between runes, the search, the new rune, the golem given back, first light, the chapter card, then control", () => {
   const { g, w } = jumping(), pl = player(w), ui = g.crossingUi;
   g.keyDown("d"); // held throughout: it must do nothing until control
   let frames = 0;
@@ -288,7 +299,8 @@ test("the first jump plays the crossing through: transit, arrival, first light, 
   assert.ok(g.screens.is("crossing"), "the lift-off runs on into the crossing");
   assert.equal(pl.area, "surface"); assert.equal(worldPhase(w), "night", "it comes up in the dark");
   const x0 = pl.x, acts = new Set<string>();
-  let sawHidden = false, sawGaze = false, hourAtLight = -1;
+  let sawHidden = false, sawGaze = false, hourAtLight = -1, sawDrawing = 0;
+  const tried = new Set<number>(), shots = [3, ui.at.overgrown + 0.2, ui.at.stone + 0.8, ui.at["clear ground"] + 0.4, ui.at.inscribe + 2, ui.at.summon + 1.2, ui.at["first light"] + 2];
   const until = ui.at.chapter + ui.script.promptAfter + 0.2;
   while (ui.screen.t < until) {
     tick(g);
@@ -297,11 +309,16 @@ test("the first jump plays the crossing through: transit, arrival, first light, 
     acts.add(ui.actAt(ui.screen.t));
     if (g.hideGolem) sawHidden = true;
     if (g.gaze) sawGaze = true;
+    const st = g.crossingFx.stage;
+    if (st?.attempt) tried.add(st.attempt.site);
+    if (g.runeAnim && g.runeAnim.t > sawDrawing) sawDrawing = g.runeAnim.t;
     if (hourAtLight < 0 && ui.screen.t >= ui.at["first light"]) hourAtLight = worldHour(w);
-    if (Math.abs(ui.screen.t - 3) < DT || Math.abs(ui.screen.t - 12) < DT || Math.abs(ui.screen.t - until) < DT) g.render(); // each act draws
+    if ([...shots, until].some((s) => Math.abs(ui.screen.t - s) < DT / 2)) g.render(); // each act draws
   }
-  assert.deepEqual([...acts], ["transit", "arrival", "firstLight"]);
-  assert.ok(sawHidden && sawGaze, "the golem is summoned (unseen until the flash), then looks about");
+  assert.deepEqual([...acts], ["link", "search", "inscribe", "arrival", "firstLight"]);
+  assert.deepEqual([...tried], [0, 1, 2], "every site is tried, in order");
+  assert.equal(sawDrawing, 1, "the new rune is written whole");
+  assert.ok(sawHidden && sawGaze, "the golem is unseen until the new rune gives it back, then looks about");
   assert.ok(hourAtLight < DAY_HOURS.dawn, `still night as the rune wakes (${hourAtLight.toFixed(2)})`);
   assert.ok(worldHour(w) >= FIRST_MORNING_HOUR - 0.01, "the clock has run on to morning while it watched");
   g.keyUp("d");
@@ -318,8 +335,8 @@ test("the crossing can be skipped with Esc at any stage, and leaves the world as
     press(g, "Escape");
     assertArrived(g, w, false);
   }
-  // in the transit, during the arrival, and at first light
-  for (const at of [2.5, 11, 24]) {
+  // between runes, in the search, as the rune is written, as the golem is given back, and at first light
+  for (const at of [2.5, 8, 17, 20.5, 29]) {
     const { g, w } = jumping(), ui = g.crossingUi;
     let frames = 0;
     while (!g.screens.is("crossing") && frames++ < 600) tick(g);

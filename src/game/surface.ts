@@ -7,8 +7,9 @@
 // footprint only shows if you look for it. Low earth humps sit over the halls
 // and grassy banks run along the old wall courses (both warped, so they never
 // match the plan exactly). A handful of moss-eaten remains break the turf. To
-// the south the old SURFACE GATE lies under plain-looking ground. Nothing glows
-// except the rune circle, which sits in a small clearing of bare earth.
+// the south the old SURFACE GATE lies under plain-looking ground. Nothing from
+// before glows up here. The one rune circle is new: the golem writes it, on a
+// small clearing of bare earth, during its first crossing (screens/crossing.ts).
 import { mulberry, hash2 } from "./core/rng";
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
@@ -200,15 +201,16 @@ export function buildSurface(opts: { westRoad?: boolean; iron?: boolean; camp?: 
     y: ty * TS + 16 - (jitter ? Math.round(hash2(tx, ty, 261) * jitter * 0.6) : 0),
   });
 
-  // ---- the rune circle (dormant, dark and overgrown until the dungeon rune wakes it)
+  // ---- the rune circle: only bare ground until the golem inscribes it on the first crossing. The prop keeps its
+  // place from the start (saves and routes name it); view/surfaceRune.ts draws nothing of it before then.
   const rc = { x: RUNE_T.x * TS + 8, y: RUNE_T.y * TS + 8 };
   props.push({ id: "rune.surface", kind: "runecircle", x: rc.x, y: rc.y, v: 0 });
-  // No baseline glow: presentation drives this light from 0 (dormant) to full.
+  // No baseline glow: presentation drives this light from 0 (not yet written) to full.
   lights.push({ x: rc.x, y: rc.y, rad: 78, col: [0.6, 0.38, 1], int: 0.75, flick: 0.06, id: "runeglow" });
 
   // ---- the buried stair head: walkable, flat markers only. The halls below are the first cellar floor; the floor
-  // that stood here is gone under the grass, and of it only what was warded survives: the rune circle, and the
-  // glyph on this stair's lintel. The prop is centred on the stair (between its two middle tiles) and is the dig
+  // that stood here is gone under the grass, and of it only what was warded survives: the glyph on this stair's
+  // lintel. The prop is centred on the stair (between its two middle tiles) and is the dig
   // site (content/digging.ts): dug out, it is the open stairwell, entered from its south lip (the portal below).
   const gate = { x: (SURFACE_GATE_CORRIDOR.x + SURFACE_GATE_CORRIDOR.w / 2) * TS, y: (SURFACE_GATE.y + 1) * TS };
   const stairHead = P("buriedgate", gate.x, gate.y);

@@ -8,8 +8,10 @@ import {
   DUR, IDLE_DELAY, STANDBY_CORE, NO_MOTION, type AnimCue, type Channels, type WorkerAnim, type WorkerInput,
 } from "../src/game/workerAnim";
 import { WORKER_CORE } from "../src/game/workerArt";
+import { captureBody, drawTransitBody } from "../src/game/view/runeTransit";
 import { drawActor } from "../src/game/view/actors";
 import { RCanvas } from "./support/uiSnapshot";
+import { installRasterCanvas } from "./support/rasterCanvas";
 import { createWorld, actorById, type Actor } from "../src/game/world/world";
 import { ARTIFICERY_WORKER } from "../src/game/map";
 
@@ -175,8 +177,15 @@ test("a worker channelling a rune is drawn exactly as one standing (no reach, no
   assert.notDeepEqual([...reach.sc.data], [...standing.sc.data]);
 });
 
-test("a rune holds a worker off the ground by `lift` px: the whole body rises (the shadow is translucent and stays)", () => {
-  const down = drawn(running), up = drawn(running, { lift: 5 });
-  const top = (c: RCanvas) => { for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (c.data[(y * c.width + x) * 4 + 3] > 200) return y; return -1; };
-  assert.equal(top(down.sc) - top(up.sc), 5);
+test("going through a rune, a worker is taken apart from its own drawing: every solid pixel of it, whole until it starts to leave", () => {
+  installRasterCanvas(); // (the capture draws on a scratch canvas of its own, with real pixels)
+  const { sc } = drawn(running);
+  const w = createWorld(3), wk = actorById(w, ARTIFICERY_WORKER.id)!;
+  wk.powerCore = "ruby_core"; running(wk);
+  const body = captureBody((s, e, x, y) => drawActor(s, e, w, wk, Math.round(wk.x) - x, Math.round(wk.y) - y, 0.3, { awake: 0, eye: 0, flare: 0, reach: 0 }));
+  const solid = (c: RCanvas) => [...c.data.keys()].filter((i) => i % 4 === 3 && c.data[i] >= 200).length;
+  assert.ok(body.pixels.length >= solid(sc) && solid(sc) > 100);
+  const again = new RCanvas(56, 64), glow = new RCanvas(56, 64);
+  drawTransitBody(again.getContext() as unknown as CanvasRenderingContext2D, glow.getContext() as unknown as CanvasRenderingContext2D, body, "depart", 0, { x: 0, y: -20, reach: 40 }, 28, 58);
+  for (let i = 0; i < sc.data.length; i += 4) if (sc.data[i + 3] >= 200) assert.deepEqual([...again.data.slice(i, i + 3)], [...sc.data.slice(i, i + 3)], `pixel ${i / 4}`);
 });

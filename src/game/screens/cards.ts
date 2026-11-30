@@ -1,15 +1,16 @@
 // Cards drawn on the UI layer: the title screen, and the two the crossing
-// uses (screens/crossing.ts): the transit, a cross-section of the golem's
-// climb from the halls to the surface, and the chapter card laid over the
-// living world at its end. Pure drawing from the state passed in.
+// uses (screens/crossing.ts): the link, the golem's pattern between runes
+// finding the far one gone, and the chapter card laid over the living world at
+// its end. Pure drawing from the state passed in.
 
 import { relicCount } from "../sim/discovery";
 import type { World, Actor } from "../world/world";
-import { drawGolem, type GolemPose } from "../golemStyle";
 import { drawText, drawTextS } from "../font";
 import { label, labelS, hints } from "../ui/text";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";
-import { Pen, hash2, clamp } from "../util";
+import { hash2, clamp } from "../util";
+import { circlePixels } from "../circle";
+import type { Body } from "../view/runeTransit";
 
 /** What the cards read of a particle (screen-space motes and embers). */
 export interface CardMote { x: number; y: number; life: number; col: string }
@@ -51,144 +52,147 @@ export function renderTitle(ctx: CanvasRenderingContext2D, t: number, particles:
   if (Math.sin(t * 3) > -0.3) label(ctx, "Press any key", W / 2, 164, "#a8a0b0", "center");
 }
 
-/** What the transit card needs of the crossing's clock and of the golem (screens/crossing.ts). */
-export interface TransitView {
-  /** Seconds since the transit began. */
+/** What the card between runes needs of the crossing's clock and of the golem (screens/crossing.ts). */
+export interface LinkView {
+  /** Seconds since the cutscene began. */
   et: number;
-  /** When the climb stalls under the surface, when the rewrite begins, and when the card cuts to the world. */
-  stallAt: number; rewriteAt: number; endAt: number;
+  /** The two times the pattern reaches the far rune, when it gathers to look elsewhere, and when the card cuts to the world. */
+  strikeAt: number; againAt: number; searchAt: number; endAt: number;
   /** The white of the jump clears over this long. */
   whiteOut: number;
-  hasArm: boolean; eyeFixed: boolean;
+  /** The golem's pixels: what its pattern remembers being. */
+  body: Body;
+  hasArm: boolean;
+  /** How bright full-screen flashes may be, 0..1 (the player's flashes setting). */
+  flash: number;
 }
 
-/** The climb: how deep it starts (px below the grass), where it stalls, the golem's row on screen, the room's height. */
-export const TRANSIT = { deep: 640, hold: 30, gy: 112, room: 72 } as const;
+/** The card's layout: the circle left behind, the one it is bound for, where the pattern gathers; circles seen at a slant. */
+export const LINK = { src: { x: 72, y: 122 }, dst: { x: 242, y: 66 }, gather: { x: 160, y: 112 }, sx: 0.84, sy: 0.38, motes: 150 } as const;
 
-/**
- * The golem's depth below the grass (px) for a transit clock. It stands a moment in the room it is leaving, then
- * climbs, fast at first and slowing all the way to the stall, so each layer of the earth is on screen long enough
- * to be read: the keep's masonry, the rock with the upper halls fallen into it, clay and roots, topsoil.
- */
-export function transitDepth(v: Pick<TransitView, "et" | "stallAt">): number {
-  const k = clamp((v.et - 0.5) / (v.stallAt - 0.5), 0, 1);
-  return TRANSIT.deep + (TRANSIT.hold - TRANSIT.deep) * (1 - (1 - k) ** 1.7);
+/** Fraction of the far rune's carvings that outlived the years. */
+export const FAR_SURVIVE = 0.22;
+let linkArt: { x: number; y: number; survives: boolean; sweep: number }[] | null = null;
+/** The far rune: the same circle, worn away in long stretches (noise along its lines, cut at a fixed share). */
+export function farRune() {
+  if (linkArt) return linkArt;
+  const px = circlePixels();
+  const wear = px.map((p) => {
+    const a = Math.atan2(p.y, p.x) + Math.PI, r = Math.hypot(p.x, p.y);
+    return Math.sin(a * 5 + Math.sin(r * 0.21) * 2) + Math.sin(a * 11 + r * 0.33) * 0.6 + hash2(p.x >> 2, p.y >> 2, 301) * 1.4;
+  });
+  const cut = wear.slice().sort((a, b) => a - b)[Math.floor(wear.length * (1 - FAR_SURVIVE))];
+  return (linkArt = px.map((p, i) => ({ x: p.x, y: p.y, survives: wear[i] > cut, sweep: Math.abs(Math.atan2(p.x, -p.y)) / Math.PI })));
 }
 
-/** How much of the far ring has been written back (0..1) at a transit clock. */
-export const transitRewrite = (v: Pick<TransitView, "et" | "rewriteAt" | "endAt">) => clamp((v.et - v.rewriteAt) / Math.max(0.1, v.endAt - v.rewriteAt - 0.4), 0, 1);
+const ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
-/** The forest's edge against the sky, px above the grass at column x (low over the clearing the rune lies in). */
-const treeLine = (x: number) => {
-  const h = 9 + 17 * Math.abs(Math.sin(x * 0.045 + 1.3)) * (0.6 + 0.4 * Math.sin(x * 0.21)) + hash2(x >> 2, 3, 44) * 7;
-  return Math.abs(x - W / 2) < 62 ? h * 0.12 : h;
-};
+/** How far along the link (0 the circle left behind .. 1 the far rune) the head of the pattern is. */
+export function linkHead(v: Pick<LinkView, "et" | "strikeAt" | "againAt">): number {
+  const { et, strikeAt, againAt } = v;
+  if (et < strikeAt) return Math.pow(clamp((et - 0.35) / (strikeAt - 0.35), 0, 1), 1.5);
+  // thrown back, then driven at it again
+  const back = 0.62, turn = strikeAt + 0.4;
+  if (et < turn) return 1 - (1 - back) * ease((et - strikeAt) / 0.4);
+  if (et < againAt) return back + (1 - back) * Math.pow(clamp((et - turn) / (againAt - turn), 0, 1), 1.6);
+  return 1;
+}
 
 /**
- * The transit: a cross-section of the earth, scrolling down past the golem as
- * it rises in the rune's column of light. From the bottom up: the translocation
- * room it left (its circle still lit), the keep's masonry, rock with the fallen
- * upper halls in it, clay, roots, topsoil, grass, and the last of the night
- * over the forest. It stalls just under the grass, where the rune it is bound
- * for shows as a broken ring; the rewrite draws the ring whole. `t` is the
- * presentation clock.
+ * Between runes: nothing but the dark, the circle the golem left (whole, lit), the one it is bound for (worn to
+ * fragments), and the golem's pattern strung out between them. It strikes twice; the far rune tries to take hold,
+ * cannot, and falls to dust. The pattern draws together, holds the golem's shape a moment, and goes to look for
+ * ground. `t` is the presentation clock.
  */
-export function renderTransit(ctx: CanvasRenderingContext2D, t: number, v: TransitView) {
-  const T = TRANSIT, depth = transitDepth(v), stalled = v.et >= v.stallAt, p = transitRewrite(v);
-  const jolt = stalled && v.et < v.stallAt + 0.45 ? Math.round(Math.sin(t * 90) * 2) : 0;
-  const cx = W / 2 + jolt, roomTop = T.deep - T.room;
-  // ---- the earth, in 2px rows. Textures are hashed on world rows, so they scroll with the climb.
-  for (let sy = 0; sy < H; sy += 2) {
-    const d = depth + (sy - T.gy), wy = Math.floor(d / 2);
-    if (d < 0) {
-      const h = -d;
-      ctx.fillStyle = h > 64 ? "#0a0c22" : h > 30 ? "#10132c" : "#181a38";
-      ctx.fillRect(0, sy, W, 2);
-      for (let i = 0; i < 2; i++) if (hash2(wy, i, 41) < 0.55) { ctx.fillStyle = hash2(wy, i, 42) < 0.3 ? "#e8e8ff" : "#7a7aa8"; ctx.fillRect((hash2(wy, i, 43) * W) | 0, sy, 1, 1); }
-      if (h < 36) { ctx.fillStyle = "#06070d"; for (let sx = 0; sx < W; sx += 2) if (treeLine(sx) > h) ctx.fillRect(sx, sy, 2, 2); }
+export function renderLink(ctx: CanvasRenderingContext2D, t: number, v: LinkView) {
+  const L = LINK, { et, strikeAt, againAt, searchAt, endAt } = v;
+  ctx.fillStyle = "#06040b"; ctx.fillRect(0, 0, W, H);
+  const dot = (x: number, y: number, col: string, a: number, w = 1, h = 1) => {
+    if (a <= 0) return;
+    ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), w, h);
+  };
+  // motes of the between: slow, far, drifting toward the far side
+  for (let i = 0; i < 90; i++) {
+    const sp = 2 + hash2(i, 1, 61) * 9;
+    const x = (hash2(i, 2, 61) * W + t * sp) % W, y = (((hash2(i, 3, 61) * H - t * sp * 0.4) % H) + H) % H;
+    dot(x, y, i % 5 ? "#3a2c66" : "#4a7a9a", 0.35 + 0.4 * hash2(i, 4, 61));
+  }
+  const strikes = [strikeAt, againAt];
+  const since = et >= againAt ? et - againAt : et - strikeAt; // seconds since the latest strike (negative: none yet)
+  const jolt = since >= 0 && since < 0.35 ? Math.round(Math.sin(t * 95) * 2 * (1 - since / 0.35)) : 0;
+  const leaving = ease((et - againAt - 0.5) / 0.7); // the two circles sink from view once it gives up
+  // ---- the circle left behind: whole, steady, fading as the golem lets go of it
+  const px = farRune();
+  const srcA = (0.55 + 0.25 * Math.sin(t * 5)) * (1 - leaving);
+  for (const p of px) dot(L.src.x + p.x * L.sx, L.src.y + p.y * L.sy, "#a070ff", srcA);
+  // ---- the far rune: what is left of it, and what it should be, barely there
+  for (let i = 0; i < px.length; i++) {
+    const p = px[i], x = L.dst.x + jolt + p.x * L.sx, y = L.dst.y + p.y * L.sy, h = hash2(p.x, p.y, 62);
+    if (!p.survives) {
+      if ((p.x + p.y) & 1) dot(x, y, "#241c3c", 0.9 * (1 - ease((et - againAt) / 0.5)));
+      // as the pattern strikes it tries to relight from the top, and what it tries to light is not there
+      for (const s of strikes) {
+        const k = (et - s) / 0.42, reach = s === strikeAt ? 0.55 : 0.34;
+        if (k >= 0 && k < 1 && p.sweep < reach * Math.min(1, k * 2) && h < 0.5 && Math.sin(t * 53 + i) > -0.2) dot(x, y, k < 0.45 ? "#c8b0ff" : "#ff5a7a", 1 - k);
+      }
       continue;
     }
-    const masonry = d >= roomTop - 44;
-    let base: string, fleck: string, stone: string, pf: number, ps: number;
-    if (d < 3) { base = "#27421f"; fleck = "#35562a"; stone = fleck; pf = 0.3; ps = 0; }
-    else if (d < 46) { base = "#231a12"; fleck = "#30241a"; stone = "#4a4038"; pf = 0.2; ps = 0.012; }
-    else if (d < 210) { base = "#1b1613"; fleck = "#251e19"; stone = "#3a3530"; pf = 0.16; ps = 0.02; }
-    else if (!masonry) { base = "#15141b"; fleck = "#1e1d27"; stone = "#2c2a36"; pf = 0.14; ps = 0.03; }
-    else { base = wy % 4 === 0 ? "#0f0e14" : "#1a1822"; fleck = "#211f2a"; stone = base; pf = 0.1; ps = 0; }
-    ctx.fillStyle = base; ctx.fillRect(0, sy, W, 2);
-    for (let sx = 0; sx < W; sx += 2) {
-      const r = hash2(sx >> 1, wy, 45);
-      if (r < pf) { ctx.fillStyle = fleck; ctx.fillRect(sx, sy, 2, 2); }
-      else if (r > 1 - ps) { ctx.fillStyle = stone; ctx.fillRect(sx, sy, 4, 2); }
-      // the keep's courses: staggered joints
-      if (masonry && wy % 4 !== 0 && ((sx >> 1) + ((wy >> 2) & 1) * 6) % 12 === 0) { ctx.fillStyle = "#0f0e14"; ctx.fillRect(sx, sy, 2, 2); }
-    }
-    // the upper halls, fallen in and buried: dressed blocks adrift in the rock
-    if (!masonry && d > 250) for (let bx = 0; bx < W; bx += 16) if (hash2(bx >> 4, wy >> 2, 46) > 0.87) { ctx.fillStyle = (wy & 3) === 0 ? "#3a3745" : "#2a2733"; ctx.fillRect(bx + 1, sy, 14, 2); }
-    // roots, reaching down from the forest
-    if (d < 150) for (let rx = 6; rx < W; rx += 14) {
-      if (hash2(rx, 2, 47) > 0.7 || d > 30 + hash2(rx, 1, 47) * 110) continue;
-      ctx.fillStyle = d < 46 ? "#4a3826" : "#3a2c1e";
-      ctx.fillRect(rx + Math.round(Math.sin(d * 0.16 + rx) * 2 + hash2(rx, 3, 47) * 8), sy, d < 20 ? 2 : 1, 2);
-    }
-    // the translocation room: where the climb began
-    if (d >= roomTop && d < T.deep) {
-      ctx.fillStyle = "#0c0b11"; ctx.fillRect(cx - 96, sy, 192, 2);
-      ctx.fillStyle = "#24212c"; ctx.fillRect(cx - 75, sy, 6, 2); ctx.fillRect(cx + 69, sy, 6, 2);
-    }
+    // what survived comes loose: some at the first blow, the rest at the second, and falls away as dust
+    const goes = (h < 0.4 ? strikeAt + 0.05 : againAt + 0.05) + hash2(p.x, p.y, 63) * 0.75;
+    const f = et - goes;
+    if (f < 0) {
+      const flick = 0.6 + 0.35 * Math.sin(t * 7 + p.x * 0.3 + p.y * 0.5);
+      dot(x, y, since >= 0 && since < 0.2 ? "#ffffff" : "#8f6ad8", flick);
+    } else if (f < 0.9) dot(x + Math.sin(f * 7 + i) * 2 * f, y + 38 * f * f, "#6a5a90", 0.8 * (1 - f / 0.9));
   }
-  const ring = (y: number, rx: number, ry: number, n: number, draw: (i: number, a: number, x: number, y: number) => void) => {
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; draw(i, a, Math.round(cx + Math.cos(a) * rx), Math.round(y + Math.sin(a) * ry)); }
+  // ---- the pattern
+  const body = v.body.pixels, G = L.gather;
+  const bez = (u: number) => {
+    const a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    return { x: a * L.src.x + b * 138 + c * (L.dst.x - 8), y: a * (L.src.y - 5) + b * 24 + c * (L.dst.y + 3) };
   };
-  // ---- the circle it left by, on the room's floor: whole, and lit
-  const floorY = T.gy + (T.deep - depth);
-  if (floorY < H + 12) {
-    ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 5);
-    ctx.fillStyle = "#a070ff"; ring(floorY, 56, 8, 64, (_i, _a, x, y) => ctx.fillRect(x, y, 2, 1));
-    ctx.fillStyle = "#c8b0ff"; ring(floorY, 36, 5, 40, (_i, _a, x, y) => ctx.fillRect(x, y, 2, 1));
-    ctx.globalAlpha = 1;
+  const head = linkHead(v);
+  const pull = ease((et - againAt - 0.3) / (searchAt - againAt - 0.1)); // off the link, into a knot
+  if (pull < 1 && et > 0.3) {
+    for (let i = 0; i < L.motes; i++) {
+      const lag = (i / L.motes) * 0.6, u = head - lag;
+      if (u <= 0) continue;
+      const p = bez(u), wide = 1.5 + 6 * lag, ph = t * 9 + i * 2.4;
+      let x = p.x + Math.cos(ph) * wide * hash2(i, 5, 64), y = p.y + Math.sin(ph * 1.3) * wide * hash2(i, 6, 64);
+      // a blow throws the leading motes off in a spray
+      if (since >= 0 && since < 0.5 && lag < 0.2) {
+        const ang = hash2(i, 7, 64) * 6.283, d = 30 * since * (1 - lag * 4);
+        x += Math.cos(ang) * d; y += Math.sin(ang) * d * 0.7;
+      }
+      const kx = G.x + Math.cos(i * 2.4 + t * 6) * (6 + 12 * hash2(i, 8, 64)), ky = G.y - 8 + Math.sin(i * 2.4 + t * 6) * (4 + 9 * hash2(i, 9, 64));
+      x += (kx - x) * pull; y += (ky - y) * pull;
+      const hot = since >= 0 && since < 0.3 && lag < 0.25;
+      const col = hot ? "#ff7a90" : i < 12 ? "#ffffff" : mote(i);
+      dot(x, y, col, 0.95 - lag * 0.9, i < 8 ? 2 : 1, i < 8 ? 2 : 1);
+    }
   }
-  // ---- the rune it is bound for, under the grass: what erosion left of it, and what the rewrite writes back
-  const grassY = T.gy - depth;
-  if (grassY > -12) ring(grassY + 3, 56, 7, 64, (i, a, x, y) => {
-    const survives = hash2(i, 7, 48) < 0.24, key = Math.abs(Math.atan2(Math.cos(a), -Math.sin(a))) / Math.PI;
-    const written = p > 0 && key <= p;
-    if (written) { ctx.globalAlpha = 1; ctx.fillStyle = p - key < 0.07 && p < 1 ? "#ffffff" : "#c8b0ff"; ctx.fillRect(x, y, 3, 1); }
-    else if (survives) { ctx.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6 + i); ctx.fillStyle = "#9a78e0"; ctx.fillRect(x, y, 3, 1); }
-    else if (i & 1) { ctx.globalAlpha = 0.9; ctx.fillStyle = "#3e3560"; ctx.fillRect(x, y, 1, 1); }
-  });
-  ctx.globalAlpha = 1;
-  // ---- the rune's column of light. It runs clean below the golem; ahead of it, it gutters while the far end is broken.
-  const flick = 0.75 + 0.25 * Math.sin(t * 23) * Math.sin(t * 7.1), headY = T.gy - 26;
-  const ahead = !stalled ? 1 : p > 0 ? 0.35 + 0.65 * p : Math.sin(t * 37) > 0.3 ? 0.5 : 0.08;
-  for (const [y0, y1, k] of [[0, headY, ahead], [headY, H, 1]] as const) {
-    ctx.globalAlpha = 0.15 * flick * k; ctx.fillStyle = "#9a70ff"; ctx.fillRect(cx - 13, y0, 26, y1 - y0);
-    ctx.globalAlpha = 0.2 * flick * k; ctx.fillStyle = "#c0a0ff"; ctx.fillRect(cx - 6, y0, 12, y1 - y0);
-    ctx.globalAlpha = 0.5 * flick * k; ctx.fillStyle = "#e8e0ff"; ctx.fillRect(cx - 1, y0, 2, y1 - y0);
+  // ---- gathered: for a moment the motes remember a shape, then streak away upward to look for ground
+  if (pull > 0.35) {
+    const form = ease((et - searchAt + 0.25) / 0.55), rise = Math.pow(clamp((et - (endAt - 0.5)) / 0.5, 0, 1), 2.2);
+    for (let i = 0; i < body.length; i++) {
+      const p = body[i], h = hash2(i, 1, 65);
+      const ang = h * 6.283 + t * (3 + 4 * hash2(i, 2, 65)), rad = 5 + 20 * hash2(i, 3, 65);
+      const kx = G.x + Math.cos(ang) * rad, ky = G.y - 8 + Math.sin(ang) * rad * 0.65;
+      const bx = G.x + p.x * 2, by = G.y + 12 + p.y * 2;
+      const x = kx + (bx - kx) * form + Math.sin(t * 11 + i) * (1 - form);
+      const y = ky + (by - ky) * form - rise * (150 + 120 * h);
+      const s = form > 0.8 ? 2 : 1;
+      dot(x, y, p.glow ? "#ffffff" : mote(i), Math.min(1, (pull - 0.35) * 2) * (0.4 + 0.5 * hash2(i, 4, 65) + 0.3 * form), rise > 0.05 ? 1 : s, rise > 0.05 ? 2 + Math.round(rise * 22) : s);
+    }
   }
-  // ---- motes streaming past: long streaks at speed, drifting specks at the stall
-  const run = T.deep - depth, speed = clamp((depth - T.hold) / 200, 0, 1);
-  for (let i = 0; i < 44; i++) {
-    const x = cx + Math.round((hash2(i, 1, 49) - 0.5) * 96), sp = 1.4 + hash2(i, 2, 49) * 2;
-    const y = Math.floor((hash2(i, 3, 49) * H + run * sp + (stalled ? t * (3 + sp * 2) : 0)) % H);
-    ctx.globalAlpha = 0.25 + 0.5 * hash2(i, 4, 49);
-    ctx.fillStyle = i % 3 ? "#c0a0ff" : "#80e0ff";
-    ctx.fillRect(x, y, 1, 1 + Math.round(11 * speed));
-  }
-  // ---- the golem, carried
-  const bob = stalled ? Math.round(Math.sin(t * 2.2) * 1.5) : Math.round(Math.sin(t * 9));
-  ctx.globalAlpha = 0.22; ctx.fillStyle = "#9a70ff"; ctx.fillRect(cx - 11, T.gy - 27 + bob, 22, 30);
   ctx.globalAlpha = 1;
-  const pose: GolemPose = { facing: "down", phase: 0, moving: false, hasArm: v.hasArm, dormant: 0, eye: 1, core: 1, raise: 0, reach: 0, t, eyeFixed: v.eyeFixed };
-  drawGolem(new Pen(ctx, false), cx, T.gy + bob, pose);
-  // ---- the dark closing in at the sides, the white of the jump clearing, the fault, the cut
-  ctx.fillStyle = "#000";
-  for (let i = 0; i < 6; i++) { ctx.globalAlpha = 0.6 * (1 - i / 6) ** 1.5; ctx.fillRect(i * 12, 0, 12, H); ctx.fillRect(W - (i + 1) * 12, 0, 12, H); }
-  ctx.globalAlpha = 1;
-  if (stalled && v.et < v.stallAt + 0.4) { ctx.fillStyle = `rgba(255,90,120,${0.22 * (1 - (v.et - v.stallAt) / 0.4)})`; ctx.fillRect(0, 0, W, H); }
-  if (v.et < v.whiteOut) { ctx.fillStyle = `rgba(235,240,255,${1 - v.et / v.whiteOut})`; ctx.fillRect(0, 0, W, H); }
-  if (v.et > v.endAt - 0.45) { ctx.fillStyle = `rgba(0,0,0,${clamp((v.et - (v.endAt - 0.45)) / 0.4, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
+  // ---- the fault, the white of the jump clearing, the white of the cut
+  for (const s of strikes) if (et >= s && et < s + 0.4) { ctx.fillStyle = `rgba(255,70,110,${0.2 * (1 - (et - s) / 0.4) * v.flash})`; ctx.fillRect(0, 0, W, H); }
+  if (et < v.whiteOut) { ctx.fillStyle = `rgba(235,240,255,${(1 - et / v.whiteOut) * v.flash})`; ctx.fillRect(0, 0, W, H); }
+  if (et > endAt - 0.18) { ctx.fillStyle = `rgba(235,240,255,${clamp((et - (endAt - 0.18)) / 0.16, 0, 1) * v.flash})`; ctx.fillRect(0, 0, W, H); }
 }
+
+const mote = (i: number) => ["#c0a0ff", "#80e0ff", "#e8e0ff", "#a070ff"][i % 4];
 
 /**
  * The chapter card, laid over the living world as the crossing ends: the title,

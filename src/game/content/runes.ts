@@ -23,7 +23,7 @@ export interface RuneLink {
   /** Travel only a -> b. */
   oneWay?: boolean;
   /**
-   * Arriving at `b` from `a` wakes it if it is dormant (the surface rune mends itself on the first crossing).
+   * Arriving at `b` from `a` wakes it if it is dormant (the surface rune is written on the first crossing).
    * Never the other way: `a` is lit by whatever lights it (the halls' circle by its ritual), and while `a` is dark
    * nothing answers `b` (sim/runes.ts: runeState).
    */

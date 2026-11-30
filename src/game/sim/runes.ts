@@ -1,7 +1,9 @@
 // Rune network travel. Interacting with a rune that will carry runs a `channel`
 // task whose `travel` effect lands here: resolve the link, wake a dormant
 // partner if the link says so, find a free arrival spot next to the destination
-// rune and move the actor with enterArea().
+// rune and move the actor with enterArea(). The far rune then gives the body
+// back (a `materialise` task); the golem's first crossing is told instead by its
+// cutscene (screens/crossing.ts).
 import { RUNE_NODES, runeAt, runeDestinations, type RuneHop, type RuneNode } from "../content/runes";
 import { FLAGS } from "../content/flags";
 import { emit, enterArea, getArea, hasFlag, setFlag, type Actor, type World } from "../world/world";
@@ -13,6 +15,7 @@ import { powered } from "./actorStats";
 import { actorMessage } from "./messages";
 import { advanceDayTo } from "./daytime";
 import { FIRST_ARRIVAL_HOUR } from "../content/daycycle";
+import { MATERIALISE_DUR, type Target } from "../content/tasks";
 
 export const runeActive = (w: World, n: RuneNode) => hasFlag(w, n.flag);
 /** Does the far end of a hop answer: it is lit, or going this way is what wakes it. */
@@ -45,7 +48,24 @@ export function arrivalSpot(w: World, n: RuneNode, actor?: Actor): Point | null 
   return spot;
 }
 
+/**
+ * A body that came apart at a rune is given back by one: `at` that rune, in the area the body is now in, and `from`
+ * of the way through already if some of it never left (content/tasks.ts: reformFrom).
+ */
+export function reform(a: Actor, at: Target, from = 0) {
+  a.task = { kind: "materialise", dur: MATERIALISE_DUR, t: from * MATERIALISE_DUR, fired: false, target: { ...at }, area: a.area };
+  a.vx = 0; a.vy = 0; a.moving = false;
+}
+
 export function travel(w: World, a: Actor, area: Area, propId: string, destination?: string): boolean {
+  const channel = a.task?.kind === "channel" ? a.task : null;
+  const went = carry(w, a, area, propId, destination);
+  // Refused at the last moment: the rune it was pouring into gives it straight back.
+  if (!went && channel?.target && (!channel.area || channel.area === a.area)) reform(a, channel.target);
+  return went;
+}
+
+function carry(w: World, a: Actor, area: Area, propId: string, destination?: string): boolean {
   if (!capable(a, "travel") || !powered(a) || a.area !== area.id) return false;
   const from = runeAt(area.id, propId);
   if (!from) return false;
@@ -63,12 +83,16 @@ export function travel(w: World, a: Actor, area: Area, propId: string, destinati
     setFlag(w, to.flag);
     emit(w, { t: "runeAwakened", rune: to.id, actor: a.id });
   }
+  const channelled = a.task?.kind === "channel";
+  const firstCrossing = a.id === w.playerId && !hasFlag(w, FLAGS.tutorialDone);
   enterArea(w, a, to.area, spot.x, spot.y);
   a.facing = to.arrive.facing;
+  const far = getArea(w, to.area).prop(to.prop)!;
+  if (channelled && !firstCrossing) reform(a, { kind: "rune", x: far.x, y: far.y, propId: far.id });
   if (a.id === w.playerId) {
     // The first crossing is not instant: the far anchor has to be rewritten on the way (the cutscene shows it), and
     // the golem comes up in the last dark before dawn however long the halls took. Later hops take no time.
-    if (!hasFlag(w, FLAGS.tutorialDone)) advanceDayTo(w, FIRST_ARRIVAL_HOUR);
+    if (firstCrossing) advanceDayTo(w, FIRST_ARRIVAL_HOUR);
     setFlag(w, FLAGS.tutorialDone);
   }
   emit(w, { t: "travelled", actor: a.id, from: from.id, to: to.id, rune: to.prop });

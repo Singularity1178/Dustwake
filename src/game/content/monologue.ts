@@ -78,12 +78,17 @@ THOUGHTS["town.arrive"] = { text: "ON RECORD: A VILLAGE. OBSERVED: A TOWN.", on:
 export const thoughtTriggers = (l: ThoughtLine): ThoughtTrigger[] => (!l.on ? [] : Array.isArray(l.on) ? l.on : [l.on]);
 
 // ---- the crossing: the first jump through the rune network (content/cutscenes.ts: CROSSING fires these by id).
-// The far rune is eroded; the golem has to rewrite it from the pattern it left by before it can arrive.
+// The far rune has eroded away; the golem looks for the nearest ground that will take a circle and writes a new one.
 THOUGHTS["cross.engage"] = { text: "TRANSLOCATION ENGAGED." };
 THOUGHTS["cross.transit"] = { text: "TRANSLOCATING..." };
-THOUGHTS["cross.anchor"] = { text: "DESTINATION ANCHOR: DEGRADED.", tone: "warn" };
-THOUGHTS["cross.rewrite"] = { text: "REWRITING ANCHOR FROM SOURCE..." };
-THOUGHTS["cross.arrived"] = { text: "ANCHOR RESTORED. ARRIVAL CONFIRMED." };
+THOUGHTS["cross.anchor"] = { text: "DESTINATION ANCHOR: ERODED. NO LINK.", tone: "warn" };
+THOUGHTS["cross.search"] = { text: "SEEKING NEAREST OPEN GROUND..." };
+THOUGHTS["cross.grass"] = { text: "SITE 1: OVERGROWN. REJECTED.", tone: "warn" };
+THOUGHTS["cross.stone"] = { text: "SITE 2: STONE ACROSS THE LINES. REJECTED.", tone: "warn" };
+THOUGHTS["cross.timber"] = { text: "SITE 3: ROOT AND TIMBER. REJECTED.", tone: "warn" };
+THOUGHTS["cross.clear"] = { text: "SITE 4: GROUND CLEAR." };
+THOUGHTS["cross.rewrite"] = { text: "INSCRIBING NEW ANCHOR..." };
+THOUGHTS["cross.arrived"] = { text: "ANCHOR SET. ARRIVAL CONFIRMED." };
 THOUGHTS["cross.observed"] = { text: "ON RECORD: THE UPPER HALLS. OBSERVED: FOREST." };
 THOUGHTS["cross.light"] = { text: "LIGHT LEVEL RISING.", tone: "void", pace: 0.7 };
 

@@ -4,7 +4,7 @@
 // performed by any actor — today only the golem, later NPCs and animals.
 import type { GearSlot, ItemId } from "./items";
 
-export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "talk" | "dismantle" | "slam" | "craft" | "scan";
+export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "slam" | "craft" | "scan";
 
 /** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golem.ts: slamPose) is pinned to it. */
 export const SLAM_HIT = 0.5;
@@ -18,6 +18,24 @@ export const SLAM_HIT = 0.5;
  * A glancing near miss still counts, but nothing standing a few tiles away does.
  */
 export const SLAM_RADIUS = 20;
+
+/**
+ * The shape of a body's passage through a rune, as fractions of the task that covers each half. Leaving (`channel`),
+ * it only brightens until `charge`, then comes apart over the next `spread`. Arriving (`materialise`), nothing of it
+ * stands until `land`, then it builds over `build`. The sim holds the body still for both; the look of it is
+ * view/runeTransit.ts.
+ */
+export const RUNE_PASSAGE = { charge: 0.16, spread: 0.45, land: 0.34, build: 0.42 } as const;
+/** How long a rune takes to give a body back (sim/runes.ts). */
+export const MATERIALISE_DUR = 1.2;
+/**
+ * The progress of a re-forming that takes a body up where a departure broken off at progress `k` left it: as much of
+ * it stands at once as was still standing.
+ */
+export function reformFrom(k: number): number {
+  const P = RUNE_PASSAGE, standing = 1 - Math.max(0, Math.min(1, (k - P.charge) / P.spread));
+  return P.land + P.build * standing;
+}
 
 /** When a task's effect fires, as a function of its duration. */
 export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
@@ -33,6 +51,8 @@ export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
   punch: { fire: (d) => d * 0.5 },
   /** Rune travel: the jump happens at the very end of the channel. */
   channel: { fire: (d) => d },
+  /** Being given back by a rune: nothing happens but the time it takes; the body can do nothing else meanwhile. */
+  materialise: { fire: (d) => d },
   /** Addressing an NPC: the dialogue opens once the golem has turned to it. */
   talk: { fire: (d) => d },
   /** Taking a prop apart: it comes loose near the end. */

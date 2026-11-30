@@ -1,6 +1,6 @@
 // Developer preview for the surface rune (run by scripts/runePreview.mjs, no browser): through the real host on
 // the pixel canvas, at night (when its glow reads best),
-//   rune-states.png   the rune left alone: dormant, restored and linked, restored but severed (a glyph out below)
+//   rune-states.png   the rune left alone: not yet written, linked, severed (a glyph out below)
 //   rune-refusal.png  E on the severed rune: the reach, a frame from each beat of the refusal (view/runeFx.ts), then embers
 // Nothing is asserted here; tests/routes.test.ts and tests/runeHost.test.ts hold the behaviour.
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -51,7 +51,7 @@ export function run(dir = ".preview/rune"): number {
 
   // left alone, in each state
   const S = RUNE_NODES.surface.flag, D = RUNE_NODES.dungeon.flag;
-  const states: [string, string[]][] = [["DORMANT (NEVER WOKEN)", []], ["LINKED (THE CIRCLE BELOW IS LIT)", [S, D]], ["SEVERED (A GLYPH IS OUT BELOW)", [S]]];
+  const states: [string, string[]][] = [["NOT YET WRITTEN", []], ["LINKED (THE CIRCLE BELOW IS LIT)", [S, D]], ["SEVERED (A GLYPH IS OUT BELOW)", [S]]];
   save("rune-states", sheet(3, states.map(([label, flags]) => { const s = start(flags); s.tick(90); return { label, img: s.both() }; })), 2);
 
   // E on the severed rune

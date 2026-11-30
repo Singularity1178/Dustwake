@@ -121,7 +121,8 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
     return s ? { list: [{ src: s.a, x: Math.round(t.x - s.ax), y: Math.round(t.y - s.ay) }], dynamic: false } : null;
   }
   const a = w.actors.find((x) => x.id === t.id);
-  if (!a) return null;
+  // (no hologram of a body part way through a rune: there is no whole outline to trace)
+  if (!a || a.task?.kind === "materialise" || a.task?.effect?.op === "travel") return null;
   // Procedural and animated: trace this frame's drawing.
   actorScratch ??= { sc: makeCanvas(ACTOR_BOX.w, ACTOR_BOX.h), ec: makeCanvas(ACTOR_BOX.w, ACTOR_BOX.h) };
   const { sc, ec } = actorScratch;

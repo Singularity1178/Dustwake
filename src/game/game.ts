@@ -20,7 +20,6 @@ import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
 import { IntroCutscene } from "./screens/intro";
 import { CrossingCutscene } from "./screens/crossing";
-import { ARRIVE } from "./content/cutscenes";
 import { MonologueLog, drawMonologue } from "./ui/monologue";
 import { renderTitle } from "./screens/cards";
 import { propDef } from "./content/props";
@@ -34,7 +33,6 @@ import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
 import { SurfaceRuneArt } from "./surfaceRune";
-import { carvingVisible, clumpCleared } from "./runeReveal";
 import { RUNE_NODES } from "./content/runes";
 import { runeState } from "./sim/runes";
 import { RUNE_DUD, linkedGlow, runeDudGlow, severedGlow } from "./view/runeFx";
@@ -67,6 +65,9 @@ import { hash01 } from "./content/daycycle";
 import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSmoke } from "./content/daycycle";
 import { worldHour, advanceDay, advanceDayTo } from "./sim/daytime";
 import { Camera } from "./view/camera";
+import { CrossingFx } from "./view/crossingFx";
+import { RuneBodies } from "./view/runeBodies";
+import type { Body } from "./view/runeTransit";
 import { fireflyPockets } from "./view/fireflies";
 import { ParticleSystem, type Particle } from "./view/particles";
 import { WorldRenderer } from "./view/worldRenderer";
@@ -95,8 +96,6 @@ const DEBUG_SPEED_MULT = 3;
 /** Base logical size. HUD and overlay screens are laid out for it (they draw on a base-size UI layer). */
 export const W = BASE_W, H = BASE_H;
 export { ZOOM_STEPS, ZOOM_DEFAULT, viewSize };
-/** The crossing's arrival timings (content/cutscenes.ts), re-exported for the host's callers. */
-export { ARRIVE };
 /** Stop running ticks in a frame once the simulation has taken this long (ms): the game runs slow, never frozen. */
 const SIM_BUDGET_MS = 12;
 const perfNow = () => (globalThis.performance?.now?.() ?? Date.now());
@@ -104,8 +103,8 @@ const perfNow = () => (globalThis.performance?.now?.() ?? Date.now());
 /** Presentation state of one NPC (eased pose, eye, flare). Not saved: derived from flags on load. */
 interface NpcLook {
   awake: number; eye: number; wakeT: number; sleepT: number; reach: number; flare: number;
-  /** A worker body's animation sequencer (workerAnim.ts), the px a rune holds it off the ground, when it was last stepped, and whether it just arrived through a rune. */
-  worker?: WorkerAnim; lift: number; seen: number; arrived: boolean;
+  /** A worker body's animation sequencer (workerAnim.ts) and when it was last stepped. */
+  worker?: WorkerAnim; seen: number;
 }
 
 /** Presentation-only state of the golem's body: boot-up, flicker, hover. */
@@ -175,20 +174,20 @@ export class Game {
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
   tele = { x: 0, y: 0, dur: 4.6, first: true, travelled: false };
-  /** White fade after a short rune hop (1 -> 0). */
+  /** The flash of a short rune hop as the view changes places (1 -> 0). */
   arriveFade = 0;
   /** Stepping through a doorway or along a road into the next area: a short fade up from dark. */
   doorFade = 0;
   hideGolem = false;
   /**
-   * Surface rune override during the arrival cutscene (null: follow its flag).
-   * t: redraw progress 0..1, glow: emissive level (>1 = overdriven pulse), column: summon beam 0..1.
+   * Surface rune override during the crossing cutscene (null: follow its flag).
+   * t: drawing progress 0..1 (0: bare ground), glow: emissive level (>1 = overdriven pulse), column: summon beam 0..1.
    */
   runeAnim: { t: number; glow: number; column: number } | null = null;
   /** A rune that refused to carry (E on one that is dark or severed): where it is, and how long its sputter has run (view/runeFx.ts). */
   runeDud: { x: number; y: number; t: number } | null = null;
   runeArtCache: SurfaceRuneArt | null = null;
-  /** The surface rune's layered art (dormant / awakening / restored), built on first use. */
+  /** The surface rune's layered art (not there / being written / written), built on first use. */
   get runeArt() { return (this.runeArtCache ??= new SurfaceRuneArt(this.circle.pixels)); }
   /** Build menu, placement and deconstruct tools (screens/buildMenu.ts). */
   buildUi!: BuildUi;
@@ -236,6 +235,9 @@ export class Game {
   /** The world renderer (view/worldRenderer.ts) and the event-reaction layer (view/reactions.ts). */
   renderer = new WorldRenderer(this);
   reactions = new EventReactions(this);
+  /** Bodies going through runes (view/runeBodies.ts), and the staging of the first crossing (view/crossingFx.ts). */
+  bodies = new RuneBodies(this);
+  crossingFx = new CrossingFx(this);
   /** The fixed-timestep clock (core/clock.ts), the play screen's game speed, and render interpolation (view/interp.ts). */
   clock = new SimClock(TICK);
   speed: GameSpeed = 1;
@@ -330,6 +332,7 @@ export class Game {
     this.uiTimers = [];
     this.rumbleT = 45 + Math.random() * 30;
     this.note = null; this.arriveFade = 0; this.doorFade = 0; this.hideGolem = false; this.runeAnim = null; this.runeDud = null; this.gaze = null; this.skyT = 3;
+    this.crossingFx.reset();
     this.monologue.reset();
     this.bars = { v: 0, to: 0 };
   }
@@ -596,14 +599,16 @@ export class Game {
       tele: scr("tele", true, (dt) => {
         // the first jump is a cutscene (it runs on into the crossing): Esc skips the whole of it
         if (g.tele.first && g.S.tele.t > 0.2 && g.hit("escape")) { g.skipCrossing(); return; }
-        if (g.updateTele(dt)) return;
+        if (g.teleOver()) return;
+        g.teleEffects();
         g.simulate(dt, 1, () => ({ ix: 0, iy: 0, use: false }));
+        if (g.teleOver()) return; // the jump may have just happened
         g.presentFrame(dt);
       }, () => {
         g.renderWorldScene();
-        const t = g.S.tele.t, w0 = g.tele.dur - 1.6;
-        if (t > w0) { g.fctx.fillStyle = `rgba(235,240,255,${clamp((t - w0) / 1.4, 0, 1) * g.flashK})`; g.fctx.fillRect(0, 0, W, H); }
-        if (g.tele.first) g.renderSkipHint(t);
+        const w = g.teleFlash();
+        if (w > 0) { g.fctx.fillStyle = `rgba(235,240,255,${w * g.flashK})`; g.fctx.fillRect(0, 0, W, H); }
+        if (g.tele.first) g.renderSkipHint(g.S.tele.t);
       }),
       crossing: this.crossingUi.screen,
       book: this.bookUi.screen,
@@ -778,29 +783,39 @@ export class Game {
     this.presentFrame(dt);
   }
 
-  /** The rune-jump effect (first jump: long, and it runs on into the crossing cutscene; later hops: short). Returns true if it ended. */
-  updateTele(_dt: number): boolean {
-    const t = this.S.tele.t, lk = this.look, tl = this.tele, pl = this.pl;
-    if (!pl.task && t > 0.2) {
-      this.sfx.setHum(0);
-      if (tl.first && tl.travelled) { this.particles = []; this.crossingUi.start(); }
-      else {
-        if (tl.first) { this.letterbox(false); this.monologue.release(); } // the jump failed: there is no crossing to run on into
-        this.screens.set(this.S.play); this.arriveFade = tl.travelled ? 1 : 0; lk.z = tl.travelled ? 16 : 0;
-      }
-      return true;
+  /**
+   * Is the rune jump over? Then on to what follows it: for the first jump the crossing cutscene, as soon as the
+   * golem has gone; for any other, play, once the far rune has given it back (the sim's `materialise`).
+   */
+  teleOver(): boolean {
+    const tl = this.tele;
+    if (!(tl.first && tl.travelled) && (this.pl.task || this.S.tele.t <= 0.2)) return false;
+    this.sfx.setHum(0);
+    if (tl.first && tl.travelled) { this.particles = []; this.crossingUi.start(); return true; }
+    if (tl.first) { this.letterbox(false); this.monologue.release(); } // the jump failed: there is no crossing to run on into
+    this.screens.set(this.S.play);
+    return true;
+  }
+
+  /** While the golem pours into the rune: the ground trembling and the rune's own light coming up off it. */
+  teleEffects() {
+    const p = this.bodies.passage(this.pl), tl = this.tele;
+    this.look.eye = 1; this.look.core = 1;
+    if (p?.phase !== "depart") return;
+    this.shake(0.1, tl.first ? 0.3 + 2.2 * p.k * p.k : 0.9 * p.k * p.k);
+    const px = this.circle.pixels;
+    for (let n = this.rolls((tl.first ? 70 : 36) * p.k); n > 0; n--) {
+      const q = px[(Math.random() * px.length) | 0];
+      this.spawn({ x: tl.x + q.x, y: tl.y + q.y, z: 0, vz: 10 + Math.random() * 26, life: 0.8 + Math.random() * 0.5, kind: "rune", col: Math.random() < 0.5 ? "#c0a0ff" : "#80e0ff", emit: true, g: -4 });
     }
-    const lift = tl.dur - 1.6;
-    lk.z = Math.min(t, lift) * (tl.first ? 4 : 6) + Math.sin(t * 3) * 1;
-    lk.eye = 1; lk.core = 1;
-    this.shake(0.1, Math.min(4, t * 1.2));
-    const c = tl;
-    for (let i = 0; i < 6; i++) {
-      const a = Math.random() * Math.PI * 2, r = 20 + Math.random() * 50;
-      this.spawn({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, z: 2, vx: -Math.cos(a) * r * 0.8, vy: -Math.sin(a) * r * 0.8, vz: 10 + Math.random() * 20, life: 1.2, kind: "rune", col: Math.random() < 0.5 ? "#c0a0ff" : "#80e0ff", emit: true, g: -5 });
-    }
-    this.glight.int = 0.9 + t * 0.4;
-    return false;
+  }
+
+  /** How white the view is, 0..1, as the golem is sent: all the way for the first jump, which cuts from it. */
+  teleFlash(): number {
+    const tl = this.tele, p = this.bodies.passage(this.pl);
+    if (p?.phase !== "depart") return 0;
+    const from = tl.first ? 0.86 : 0.9;
+    return clamp((p.k - from) / (0.99 - from), 0, 1) * (tl.first ? 1 : 0.75);
   }
 
   /**
@@ -812,7 +827,6 @@ export class Game {
     for (let i = 0; i < 200 && pl.task; i++) stepPlayer(this.world, 0.1, { ix: 0, iy: 0, use: false });
     this.drainEvents();
     this.sfx.setHum(0);
-    this.look.z = 0;
     if (!this.tele.travelled) { this.letterbox(false); this.monologue.release(); this.screens.set(this.S.play); return; }
     this.syncView();
     this.particles = [];
@@ -841,93 +855,30 @@ export class Game {
   }
 
   /**
-   * The surface rune's presentation state: the arrival cutscene's, else what the sim says of it (sim/runes.ts:
-   * runeState). Dormant: eroded and dark. Restored and linked: carved, its steady pulse. Restored but severed (the
-   * circle below is broken, so nothing answers): carved, burning low as embers. While it is refusing someone
-   * (`runeDud`), its sputter rides over whichever of those it rests at (view/runeFx.ts).
+   * The surface rune's presentation state: the crossing cutscene's, else what the sim says of it (sim/runes.ts:
+   * runeState). Dormant: not yet drawn, bare ground. Linked: its steady pulse. Severed (the circle below is
+   * broken, so nothing answers): burning low as embers. While it is refusing someone (`runeDud`), its sputter
+   * rides over whichever of those it rests at (view/runeFx.ts); a body going through it fills it and throws a beam
+   * off it (view/runeBodies.ts).
    */
   surfaceRuneState(): { t: number; glow: number; column: number } {
     if (this.runeAnim) return this.runeAnim;
     const state = runeState(this.world, RUNE_NODES.surface);
     const rest = state === "linked" ? linkedGlow(this.envT) : state === "severed" ? severedGlow(this.envT) : 0;
-    const d = this.runeDud, p = d ? this.area.prop(RUNE_NODES.surface.prop) : undefined;
+    const d = this.runeDud, p = this.area.prop(RUNE_NODES.surface.prop);
     const glow = d && p && Math.hypot(p.x - d.x, p.y - d.y) < 4 ? runeDudGlow(d.t, rest, state === "dormant" ? 0.5 : 1) : rest;
-    return { t: state === "dormant" ? 0 : 1, glow, column: 0 };
+    const held = p ? this.bodies.rune(p.x, p.y) : { charge: 0, beam: 0 };
+    return { t: state === "dormant" ? 0 : 1, glow: glow + held.charge * held.charge * 0.55, column: held.beam * 0.9 };
   }
 
-  /** The crossing's arrival act (screens/crossing.ts), `t` seconds in: the overgrown rune wakes and redraws itself, then summons the golem. */
-  arriveStep(t: number, dt: number) {
-    const A = ARRIVE, t0 = t - dt, lk = this.look;
-    const rp = this.area.prop("rune.surface");
-    const c = rp ?? this.pl;
-    const crossed = (at: number) => t >= at && t0 < at;
-    const ease = (x: number) => x * x * (3 - 2 * x);
-    const prog = ease(clamp((t - A.SWEEP) / (A.SWEEP_END - A.SWEEP), 0, 1));
-    let glow = 0;
-    if (t >= A.GLOW && t < A.SWEEP) glow = 0.4 * ease(clamp((t - A.GLOW) / (A.SWEEP - A.GLOW), 0, 1)) * (0.85 + 0.15 * Math.sin(t * 7));
-    else if (t >= A.SWEEP && t < A.SWEEP_END) glow = 0.4 + 0.25 * prog + 0.06 * Math.sin(t * 6);
-    else if (t >= A.SWEEP_END && t < A.PULSE_END) glow = 0.65 + 0.95 * Math.sin((Math.PI * (t - A.SWEEP_END)) / (A.PULSE_END - A.SWEEP_END));
-    else if (t >= A.PULSE_END) glow = 0.75 + 0.2 * Math.sin(t * 5);
-    const column = t < A.PULSE_END ? 0 : t < A.FLASH ? ease((t - A.PULSE_END) / (A.FLASH - A.PULSE_END)) : Math.max(0, 1 - (t - A.FLASH) / 0.9);
-    const prev = this.runeAnim?.t ?? 0;
-    this.runeAnim = { t: prog, glow, column };
-    this.hideGolem = t < A.FLASH;
-
-    // sound follows the phases: a low hum, rising through the sweep; the pulse; the summon
-    if (crossed(A.GLOW)) { this.sfx.setHum(0.25); this.sfx.tone(98, 2.2, "sine", 0.05, 110); }
-    if (t >= A.SWEEP && t < A.SWEEP_END) this.sfx.setHum(0.25 + prog * 0.75);
-    if (crossed(A.SWEEP)) this.sfx.tone(110, A.SWEEP_END - A.SWEEP, "sine", 0.05, 220);
-    if (crossed(A.SWEEP_END)) { this.sfx.activate(); this.shake(0.6, 2); }
-    if (crossed(A.PULSE_END)) this.sfx.tone(196, A.FLASH - A.PULSE_END, "triangle", 0.04, 392);
-    if (crossed(A.FLASH)) { this.sfx.teleport(); this.shake(0.9, 3.5); this.sfx.setHum(0.2); }
-    if (crossed(A.END - 0.5)) this.sfx.setHum(0);
-
-    const px = this.circle.pixels;
-    // motes rising from the lit carvings
-    if (glow > 0 && t < A.FLASH && Math.random() < dt * 14 * Math.min(1, glow)) {
-      const q = this.runeArt.model.pixels[(Math.random() * px.length) | 0];
-      if (carvingVisible(q, prog)) this.spawn({ x: c.x + q.x, y: c.y + q.y, z: 0, vz: 6 + Math.random() * 10, life: 1.2, kind: "rune", col: Math.random() < 0.6 ? "#a070ff" : "#70d0ff", emit: true, g: -2 });
-    }
-    // the plants over each stretch the glow reaches wither and blow away
-    if (prog > prev) {
-      for (const cl of this.runeArt.model.clumps) if (clumpCleared(cl, prog) && !clumpCleared(cl, prev)) this.witherClump(c.x + cl.x, c.y + cl.y, cl.px.length);
-      if (t < A.SWEEP_END) this.shake(0.1, 0.3 + prog * 0.8);
-    }
-    // summon: motes converge on the dais while the column of light builds
-    if (t >= A.PULSE_END && t < A.FLASH) {
-      this.shake(0.1, 0.4 + column * 2.6);
-      for (let i = 0; i < 2 + column * 8; i++) {
-        const a = Math.random() * Math.PI * 2, r = 50 + Math.random() * 40;
-        this.spawn({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, z: 2 + Math.random() * 6, vx: -Math.cos(a) * r * 1.1, vy: -Math.sin(a) * r * 1.1, vz: 4 + column * 30, life: 0.9, kind: "rune", col: Math.random() < 0.5 ? "#c0a0ff" : "#80e0ff", emit: true, g: -4 });
-      }
-    }
-    if (crossed(A.FLASH)) for (let i = 0; i < 46; i++) {
-      const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 70;
-      this.spawn({ x: c.x, y: c.y + 4, z: 4 + Math.random() * 20, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.5, vz: 20 + Math.random() * 40, life: 0.8 + Math.random() * 0.6, kind: "spark", col: Math.random() < 0.5 ? "#e8e0ff" : "#a070ff", emit: true, g: 90 });
-    }
-    const fall = clamp((t - A.FLASH) / A.FALL, 0, 1);
-    lk.z = 30 * (1 - fall) ** 2;
-    lk.eye = 1; lk.core = 1; lk.dormant = 0;
-    this.cam.x = clamp(c.x - this.vw / 2, 0, this.area.w * TS - this.vw); this.cam.y = clamp(c.y - 12 - this.vh / 2, 0, this.area.h * TS - this.vh);
-  }
-
-  /** The arrival is over (played out or skipped): the rune follows its flag again and the golem stands on it, lit. */
-  arriveEnd() {
-    this.runeAnim = null; this.hideGolem = false;
-    this.look.z = 0; this.look.eye = 1; this.look.core = 1; this.look.dormant = 0;
-    this.sfx.setHum(0);
-  }
-
-  /** The golem comes down on the dais: the blow, a ring of dust, the ground answering. */
-  landFx() {
-    const pl = this.pl;
-    this.sfx.slam(); this.shake(0.35, 2.2);
-    for (let i = 0; i < 22; i++) {
-      const ang = Math.random() * Math.PI * 2, v = 16 + Math.random() * 30;
-      this.spawn({ x: pl.x + Math.cos(ang) * 4, y: pl.y + Math.sin(ang) * 2, z: 1, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v * 0.5, vz: 6 + Math.random() * 12, life: 0.7 + Math.random() * 0.6, kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 20 });
-    }
-    if (!this.hasArm) this.sparkBurst(6);
-  }
+  // ---------------------------------------------------------------- CrossingHost (screens/crossing.ts)
+  stageBegin() { this.crossingFx.begin(); }
+  stageStep(t: number, dt: number, at: Record<string, number>) { this.crossingFx.step(t, dt, at); }
+  stageOverlay(t: number, at: Record<string, number>) { this.crossingFx.overlay(t, at); }
+  stageFault() { this.crossingFx.fault(); }
+  stageEnd() { this.crossingFx.end(); }
+  formedFx() { this.crossingFx.formed(); }
+  golemBody(): Body { return this.bodies.capture(this.pl); }
 
   /** First light from the east during the crossing's dawn: a low gold light across the clearing (0 puts it out). */
   sunrise(level: number) {
@@ -941,21 +892,6 @@ export class Game {
   anyKey() { return this.pressed.size > 0; }
   /** Wake again: a fresh world and the whole opening (R at the crossing's chapter card). */
   wakeAgain() { this.reset(); this.introUi.start(); }
-
-  /** A clump of plants on the rune withers and blows off as the glow reaches it. */
-  witherClump(x: number, y: number, size: number) {
-    const cols = ["#3e5e2a", "#527636", "#6e8e34", "#7a6a3a", "#5a4630"];
-    for (let i = 0; i < 1 + Math.min(4, size / 6); i++)
-      this.spawn({ x: x + (Math.random() - 0.5) * 6, y: y + (Math.random() - 0.5) * 4, z: 1, vx: 10 + Math.random() * 22, vy: (Math.random() - 0.5) * 10, vz: 12 + Math.random() * 18, life: 0.7 + Math.random() * 0.7, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 26 });
-    if (Math.random() < 0.6) this.spawn({ x, y, z: 1, vz: 10 + Math.random() * 8, life: 0.8, kind: "rune", col: "#c0a0ff", emit: true, g: -3 });
-  }
-
-  /** Over the arrival's world scene: the cut in from black, and the white of the summoning flash. */
-  arriveOverlay(t: number) {
-    const A = ARRIVE, ctx = this.fctx;
-    if (t < A.FADE) { ctx.fillStyle = `rgba(0,0,0,${1 - t / A.FADE})`; ctx.fillRect(0, 0, W, H); }
-    if (t > A.FLASH && t < A.FLASH + 1) { ctx.fillStyle = `rgba(235,240,255,${1 - (t - A.FLASH)})`; ctx.fillRect(0, 0, W, H); }
-  }
 
   /** The cinema dressing alone (letterbox, the golem's thoughts), over a picture a cutscene drew itself. */
   renderCinema() {
@@ -978,7 +914,7 @@ export class Game {
     // camera
     const VW = this.vw, VH = this.vh;
     const tx = clamp(pl.x - VW / 2, 0, area.w * TS - VW), ty = clamp(pl.y - 12 - VH / 2, 0, area.h * TS - VH);
-    this.cam.follow(tx, ty, dt);
+    if (this.crossingFx.stage) this.crossingFx.frame(); else this.cam.follow(tx, ty, dt);
     this.cam.decay(dt);
     this.crackFlash = Math.max(0, this.crackFlash - dt);
     if (this.shudder && (this.shudder.t -= dt) <= 0) this.shudder = null;
@@ -990,6 +926,9 @@ export class Game {
     if (Math.abs(gl.x - gl.vx) > 2 || Math.abs(gl.y - gl.vy) > 2) computeVis(gl, area);
     const base = this.screens.is("tele") ? gl.int : 1.0;
     gl.cur = base * this.look.core * (0.95 + 0.05 * Math.sin(et * 13) * Math.sin(et * 3.1)) + this.eyeBoost * 0.3;
+    // a golem part way through a rune lights only as much as there is of it
+    gl.cur *= 0.25 + 0.75 * this.bodies.solidity(pl);
+    this.bodies.hear();
     // NPCs: eased pose and eye, eye light through the light registry
     this.updateNpcLooks(dt);
     // light flicker, and the hour: tended lamps are lit and put out with the day, sky light takes the sky's colour
@@ -1043,7 +982,7 @@ export class Game {
       }
     }
     // short-hop arrival
-    if (this.arriveFade > 0) { this.arriveFade = Math.max(0, this.arriveFade - dt * 1.4); this.look.z = Math.max(0, this.look.z - dt * 24); }
+    if (this.arriveFade > 0) this.arriveFade = Math.max(0, this.arriveFade - dt * 2.2);
     if (this.doorFade > 0) this.doorFade = Math.max(0, this.doorFade - dt * 2.8);
     if (this.note) { this.note.t += dt; if (this.note.t > 3) this.note = null; }
     this.stepMonologue(dt);
@@ -1118,14 +1057,14 @@ export class Game {
 
   visionArtCache: VisionArt | null = null;
   visionArt(): VisionArt {
-    const a = (this.visionArtCache ??= { t: 0, npcLook: (x) => this.npcLook(x), circle: { lines: [this.circle.glow, this.circle.glowGap], r: CR }, self: () => (this.hideGolem ? null : this.selfPose) });
+    const a = (this.visionArtCache ??= { t: 0, npcLook: (x) => this.npcLook(x), circle: { lines: [this.circle.glow, this.circle.glowGap], r: CR }, self: () => (this.hideGolem || this.bodies.passage(this.pl) ? null : this.selfPose) });
     a.t = this.envT;
     return a;
   }
 
   /** Where the golem's eye is (world px), for the scanner's glint and the data stream home. */
   eyeSpot(): { x: number; y: number; w: number; show: boolean } | null {
-    if (this.hideGolem) return null;
+    if (this.hideGolem || this.bodies.passage(this.pl)) return null;
     const pl = this.pl, lk = this.look, f = pl.facing;
     const y = Math.round(pl.y - lk.z) - 18 + Math.round(lk.dormant * 4) + Math.round(lk.dormant * 3);
     const x = Math.round(pl.x) + (f === "right" ? 2 : f === "left" ? -4 : -2);
@@ -1258,7 +1197,7 @@ export class Game {
     let L = this.npcLooks.get(a.id);
     if (!L) {
       const on = isAwake(this.world, a.id) ? 1 : 0;
-      L = { awake: on, eye: on, wakeT: 99, sleepT: 99, reach: 0, flare: 0, lift: 0, seen: -99, arrived: false };
+      L = { awake: on, eye: on, wakeT: 99, sleepT: 99, reach: 0, flare: 0, seen: -99 };
       this.npcLooks.set(a.id, L);
     }
     return L;
@@ -1295,35 +1234,23 @@ export class Game {
 
   /**
    * A worker body, one frame: step its animation sequencer from what the sim says (powered, working, moving, has a core),
-   * play the sounds and dust the sequence asks for, and, while it channels a rune, hold it up in the rune's own effect.
+   * play the sounds and dust the sequence asks for, and keep its light where as much of it as there is stands (going
+   * through a rune it comes apart and is given back: view/runeBodies.ts).
    * A worker that was out of the player's area (or the screen) starts at rest in whatever the sim says it is.
    */
   updateWorkerLook(a: Actor, dt: number) {
     const L = this.npcLook(a);
     const inp = { powered: powered(a), active: actorActive(a), moving: a.moving, hasCore: !!a.powerCore };
-    if (!L.worker || this.t - L.seen > 0.5) { L.worker = initWorkerAnim(inp); if (!L.arrived) L.lift = 0; }
-    L.seen = this.t; L.arrived = false;
+    if (!L.worker || this.t - L.seen > 0.5) L.worker = initWorkerAnim(inp);
+    L.seen = this.t;
     stepWorkerAnim(L.worker, dt * this.envScale, inp);
     for (const cue of drainCues(L.worker)) this.reactions.workerCue(a, cue);
     L.flare = Math.max(0, L.flare - dt * 0.8);
-    const task = a.task;
-    if (task?.kind === "channel" && task.target) {
-      // Rune travel. The body does nothing of its own (it just stands at the rune); the rune does the effect:
-      // the worker is lifted, motes spiral into the rune and a column of light builds, as the maintainer's jump does.
-      const c = task.target, lift = task.dur - 1.0;
-      L.lift = Math.min(task.t, lift) * 5.5 + Math.sin(task.t * 3);
-      const n = Math.floor(dt * 150 + Math.random());
-      for (let i = 0; i < n; i++) {
-        const ang = Math.random() * Math.PI * 2, r = 12 + Math.random() * 26;
-        this.spawn({ x: c.x + Math.cos(ang) * r, y: c.y + Math.sin(ang) * r, z: 1, vx: -Math.cos(ang) * r * 0.8, vy: -Math.sin(ang) * r * 0.8, vz: 8 + Math.random() * 16, life: 1.0, kind: "rune", col: Math.random() < 0.5 ? "#c0a0ff" : "#80e0ff", emit: true, g: -5 });
-      }
-      if (task.t - dt <= 0) this.reactions.runeBlip(c.x, c.y, 0.7);
-    } else L.lift = Math.max(0, L.lift - dt * 26);
     // its core and lamp light the floor round it
     const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x, a.y - 9, 38, [1, 0.38, 0.34], 0, 0.07, "npc:" + a.id));
-    lt.x = a.x; lt.y = a.y - 9 - L.lift;
+    lt.x = a.x; lt.y = a.y - 9;
     if (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2) computeVis(lt, this.area);
-    lt.int = L.worker.out.core * 0.2 + L.worker.out.eye * 0.1 + (task?.kind === "channel" ? 0.3 : 0);
+    lt.int = (L.worker.out.core * 0.2 + L.worker.out.eye * 0.1 + (a.task?.kind === "channel" ? 0.3 : 0)) * this.bodies.solidity(a);
   }
 
   /** A townsperson, one frame: the watch's lantern lights the street round them after dark. */

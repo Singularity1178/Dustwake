@@ -9,7 +9,8 @@ import { RUNE_NODES } from "../content/runes";
 import { propDef, propReach } from "../content/props";
 import { actorById, areaOf, emit, getArea, type Actor, type World } from "../world/world";
 import type { Destination, Job, JobOrder, Json, PropRef } from "../world/jobs";
-import type { TaskSpec, Target } from "../content/tasks";
+import { RUNE_PASSAGE, reformFrom, type TaskSpec, type Target } from "../content/tasks";
+import { reform } from "./runes";
 import { AREAS } from "../world/areas";
 import { beginTask, faceTo } from "./tasks";
 import { countItem, roomFor } from "./inventory";
@@ -35,10 +36,13 @@ const validRef = (x: Json | undefined) => { const ref = refOf(x); return !!ref &
 const quantity = (j: Job) => j.args.repeat === true ? Infinity : j.args.amount as number;
 const stop = (a: Actor) => { a.vx = 0; a.vy = 0; a.moving = false; };
 
+/** At work no order owns, which a new order must wait out. (Being given back by a rune is not that: the order simply starts after it.) */
+const busy = (a: Actor) => !!a.task && a.task.jobId === undefined && a.task.kind !== "materialise";
+
 export function assignJob(w: World, a: Actor, order: JobOrder): boolean {
   const def = JOB_KINDS[order.kind], handler = JOB_HANDLERS[order.kind];
   if (!def || !handler || !handler.validate(order.args) || !def.capabilities.every((c) => capable(a, c))) return false;
-  if (a.task && a.task.jobId === undefined) return false;
+  if (busy(a)) return false;
   cancelJob(w, a);
   a.job = {
     ...JSON.parse(JSON.stringify(order)), id: ++a.jobSeq, phase: def.phase, status: powered(a) ? "running" : "paused",
@@ -88,7 +92,7 @@ export function orderRefusal(w: World, commander: Actor, targetId: string, order
   if (!def || !handler) return "THAT KIND OF ORDER IS UNKNOWN";
   if (!handler.validate(order.args)) return argumentRefusal(order);
   if (!def.capabilities.every((c) => capable(target, c))) return "IT CANNOT DO THAT WORK";
-  if (target.task && target.task.jobId === undefined) return "IT IS BUSY. TRY AGAIN IN A MOMENT";
+  if (busy(target)) return "IT IS BUSY. TRY AGAIN IN A MOMENT";
   return null;
 }
 
@@ -103,7 +107,12 @@ export function setWorkerOrder(w: World, commander: Actor, targetId: string, ord
 
 export function cancelJob(w: World, a: Actor) {
   if (!a.job) return;
-  if (a.task?.jobId === a.job.id) a.task = null;
+  const task = a.task;
+  if (task?.jobId === a.job.id) {
+    a.task = null;
+    // called off part way into a rune: what had already left is given back
+    if (task.kind === "channel" && task.target && task.t > task.dur * RUNE_PASSAGE.charge) reform(a, task.target, reformFrom(task.t / task.dur));
+  }
   a.queue = a.queue.filter((t) => t.jobId !== a.job!.id);
   a.job = null; stop(a);
   emit(w, { t: "jobChanged", actor: a.id, status: "idle" });
