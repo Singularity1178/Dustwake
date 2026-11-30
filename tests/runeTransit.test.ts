@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
-import { bodyOf, moteAt, schedule, solidity, runeCharge, runeBeam, type BodyPixel, type TransitPhase } from "../src/game/view/runeTransit";
+import { bodyOf, moteAt, schedule, solidity, runeCharge, type BodyPixel, type TransitPhase } from "../src/game/view/runeTransit";
 import { MATERIALISE_DUR, RUNE_PASSAGE, reformFrom } from "../src/game/content/tasks";
 import { RULES } from "../src/game/content/interactions";
 import { RUNE_NODES } from "../src/game/content/runes";
@@ -56,7 +56,7 @@ test("what stands of a body, and what the rune holds of it, run smoothly between
     for (let k = 0; k <= 1.0001; k += 0.01) {
       const s = solidity(phase, k);
       assert.ok(phase === "depart" ? s <= prev + 1e-9 : s >= prev - 1e-9);
-      for (const v of [s, runeCharge(phase, k), runeBeam(phase, k)]) assert.ok(v >= 0 && v <= 1.0001);
+      for (const v of [s, runeCharge(phase, k)]) assert.ok(v >= 0 && v <= 1.0001);
       prev = s;
     }
   }
@@ -177,5 +177,5 @@ test("the host: a hop stays on the rune's screen until the golem is whole, with 
   assert.ok(flashed > 0.5);
   assert.equal(pl.area, "dungeon");
   assert.equal(g.bodies.passage(pl), null);
-  assert.deepEqual(g.bodies.rune(getArea(w, "dungeon").ritualPos.x, getArea(w, "dungeon").ritualPos.y), { charge: 0, beam: 0 });
+  assert.deepEqual(g.bodies.rune(getArea(w, "dungeon").ritualPos.x, getArea(w, "dungeon").ritualPos.y), { charge: 0 });
 });

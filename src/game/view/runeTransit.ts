@@ -122,10 +122,6 @@ export const solidity = (phase: TransitPhase, k: number) =>
 export const runeCharge = (phase: TransitPhase, k: number) =>
   phase === "depart" ? Math.max(0.3 * smooth(k / TRANSIT.charge), smooth((k - 0.28) / 0.62)) : 1 - smooth(k / 0.85);
 
-/** The beam off the rune, 0..1: a departing body sent on its way at the end; an arriving one coming in at the start. */
-export const runeBeam = (phase: TransitPhase, k: number) =>
-  phase === "depart" ? smooth((k - 0.74) / 0.22) : smooth(k / 0.05) * (1 - smooth((k - 0.08) / 0.5));
-
 // ---------------------------------------------------------------- canvas
 const BW = 64, BH = 72, FX = 32, FY = 60;
 let pad: { a: ReturnType<typeof makeCanvas>; e: ReturnType<typeof makeCanvas> } | null = null;

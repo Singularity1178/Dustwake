@@ -108,7 +108,7 @@ export const STAGE = {
   probe: 0.9,
   /** The finished circle surges to full power over the end of the inscription. */
   pulse: 0.7,
-  /** The beam coming into the new rune dies away over this long once the golem has formed. */
+  /** The golem has this long to settle once it has formed. */
   settle: 1.0,
   /** How wide the view pulls to watch the whole rune drawn (1 = the plain view). */
   wide: 1.5,

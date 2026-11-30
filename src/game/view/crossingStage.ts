@@ -36,8 +36,8 @@ export interface CrossingStage {
   focus: Spot; zoom: number;
   attempt: Attempt | null;
   wisp: Wisp | null;
-  /** The new rune: drawing progress, glow and the beam off it. */
-  rune: { t: number; glow: number; column: number };
+  /** The new rune: drawing progress, and glow. */
+  rune: { t: number; glow: number };
   /** The ring sounding out the clear ground, 0..1 across it (-1: none). */
   probe: number;
   /** The golem being given back (view/runeTransit.ts progress), or null: unseen before it, whole after. */
@@ -72,7 +72,7 @@ function gutterGlow(f: number): number {
 /** The staging at cutscene time `t` (from the "surface" beat on). */
 export function stageAt(t: number, plan: StagePlan): CrossingStage {
   const A = plan.at, S = CROSSING_SITES, framed = (p: Spot): Spot => ({ x: p.x, y: p.y + FRAME_DY });
-  const out: CrossingStage = { focus: framed(plan.clear), zoom: 1, attempt: null, wisp: null, rune: { t: 0, glow: 0, column: 0 }, probe: -1, golem: null, hidden: true };
+  const out: CrossingStage = { focus: framed(plan.clear), zoom: 1, attempt: null, wisp: null, rune: { t: 0, glow: 0 }, probe: -1, golem: null, hidden: true };
   const open = A["open ground"], clearAt = A["clear ground"];
 
   if (t < open) {
@@ -130,11 +130,9 @@ export function stageAt(t: number, plan: StagePlan): CrossingStage {
   else if (t < summon) out.rune.glow = 0.75 + 0.9 * Math.sin(Math.PI * between(t, drawn, summon));
   else out.rune.glow = 0.8 + 0.18 * Math.sin(t * 5);
   if (t >= summon) {
-    const k = between(t, summon, formed);
     out.hidden = false;
-    out.golem = t < formed ? k : null;
-    out.rune.column = t < formed ? 0.9 * smooth(k / 0.08) * (1 - 0.55 * smooth((k - 0.2) / 0.6)) : 0.4 * (1 - between(t, formed, formed + STAGE.settle));
-  } else if (t >= drawn) out.rune.column = smooth(between(t, drawn + 0.2, summon)) * 0.9;
+    out.golem = t < formed ? between(t, summon, formed) : null;
+  }
   // pull back as the ground is found, to see the whole circle, close in on the middle as it is made and the body
   // forms on it, and give the player their own view back
   const wide = smooth(between(t, clearAt, clearAt + 0.8)) * (1 - smooth(between(t, inscribe, summon + 0.4)));

@@ -44,7 +44,7 @@ export class CrossingFx {
     this.plan = { at: {}, sites: this.sites, clear: { x: rune.x, y: rune.y }, zoom: g.zoomAnim?.to ?? g.zoom };
     this.stage = null;
     g.bodies.forget();
-    g.runeAnim = { t: 0, glow: 0, column: 0 };
+    g.runeAnim = { t: 0, glow: 0 };
     g.hideGolem = true;
   }
 
@@ -140,7 +140,7 @@ export class CrossingFx {
         }
       }
     }
-    if (t >= at.summon && t < at.formed) { hum = 0.85; g.shake(0.1, 0.5 + s.rune.column * 1.6); }
+    if (t >= at.summon && t < at.formed) { hum = 0.85; g.shake(0.1, 0.5); }
     if (t >= at.formed) hum = 0.3 * clamp(1 - (t - at.formed) / 1.8, 0, 1);
     // motes rising off a rune that is alight
     if (s.rune.t >= 1 && t < at["first light"]) for (let n = this.rolls(t < at.formed ? 18 : 8, dt); n > 0; n--) {

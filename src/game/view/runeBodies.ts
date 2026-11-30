@@ -9,7 +9,7 @@ import { channelProgress, type Task } from "../content/tasks";
 import { Pen } from "../util";
 import { drawGolem } from "../golemStyle";
 import { drawActor } from "./actors";
-import { captureBody, solidity, runeCharge, runeBeam, type Body, type TransitPhase, type TransitRune } from "./runeTransit";
+import { captureBody, solidity, runeCharge, type Body, type TransitPhase, type TransitRune } from "./runeTransit";
 
 /** How far out on the carvings a body's motes go, px: an ordinary jump, and the golem's first arrival on a rune it has just drawn. */
 export const REACH = { hop: 55, crossing: 56 } as const;
@@ -81,18 +81,17 @@ export class RuneBodies {
     return p ? solidity(p.phase, p.k) : 1;
   }
 
-  /** What the rune centred on (x, y) holds of the bodies passing through it: its charge, and the beam off it (0..1). */
-  rune(x: number, y: number): { charge: number; beam: number } {
-    let charge = 0, beam = 0;
+  /** What the rune centred on (x, y) holds of the bodies passing through it: its charge (0..1). */
+  rune(x: number, y: number): { charge: number } {
+    let charge = 0;
     const area = this.g.area.id;
     for (const a of this.g.world.actors) {
       if (a.area !== area) continue;
       const p = this.passage(a);
       if (!p || Math.abs(p.at.x - x) > SAME_RUNE || Math.abs(p.at.y - y) > SAME_RUNE) continue;
       charge = Math.max(charge, runeCharge(p.phase, p.k));
-      beam = Math.max(beam, runeBeam(p.phase, p.k));
     }
-    return { charge, beam };
+    return { charge };
   }
 
   /** Sound each passage in the player's area as it starts: the body coming apart, or being given back. */

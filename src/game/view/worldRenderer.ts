@@ -194,7 +194,6 @@ export class WorldRenderer {
         ec.globalAlpha = 1;
         // the core, once it is home in the socket: part of the floor, stood on like the rest of the dais
         if (coreSeated(this.g.world, area)) drawSeatedCore(sc, ec, Math.round(c.x - camX), Math.round(c.y - camY), this.g.envT, this.g.coreSurge / SURGE_DUR, this.g.circle.pixels);
-        if (held.beam > 0) this.drawSummonColumn(c.x - camX, c.y - camY, held.beam * 0.9);
       }
     }
     // ---- rune circles that are props (surface), and any the golem is trying out on its way to drawing one
@@ -499,29 +498,6 @@ export class WorldRenderer {
         ec.globalAlpha = 1;
       }
     }
-    if (st.column > 0) this.drawSummonColumn(p.x - camX, p.y - camY, st.column);
-  }
-
-  /** The summoning beam: a shimmering column of light rising from the dais (emissive only). */
-  drawSummonColumn(x: number, y: number, k: number) {
-    const ec = this.g.emit.ctx;
-    x = Math.round(x); y = Math.round(y);
-    const w = Math.round(3 + 7 * k);
-    ec.globalCompositeOperation = "lighter";
-    for (let yy = y + 4; yy > -2; yy -= 2) {
-      const f = 1 - ((y - yy) / Math.max(1, y + 2)) * 0.6;
-      const wob = Math.round(Math.sin(yy * 0.21 + this.g.envT * 9) * k);
-      ec.globalAlpha = clamp(k * f * 0.5, 0, 1); ec.fillStyle = "#9a70ff"; ec.fillRect(x - w + wob, yy - 2, w * 2, 2);
-      ec.globalAlpha = clamp(k * f, 0, 1); ec.fillStyle = "#e8e0ff"; ec.fillRect(x - 1 + wob, yy - 2, 2 + Math.round(k * 2), 2);
-    }
-    // where it meets the dais: a flat pool of light, rounded off (a hard block of it read as a slab)
-    ec.fillStyle = "#c0a0ff";
-    for (let r = -4; r <= 4; r++) {
-      const half = Math.round(14 * Math.sqrt(1 - (r / 4.6) ** 2));
-      ec.globalAlpha = clamp(k * 0.34 * (1 - Math.abs(r) / 7), 0, 1); ec.fillRect(x - half, y + 1 + r, half * 2, 1);
-    }
-    ec.globalAlpha = 1;
-    ec.globalCompositeOperation = "source-over";
   }
 
   /** A tended lamp part-lit or out: its glow at `lvl`. A lit window (`whole`) is nothing but its glow, so all of it fades. */

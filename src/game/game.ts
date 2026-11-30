@@ -185,9 +185,9 @@ export class Game {
   coreSurge = 0;
   /**
    * Surface rune override during the crossing cutscene (null: follow its flag).
-   * t: drawing progress 0..1 (0: bare ground), glow: emissive level (>1 = overdriven pulse), column: summon beam 0..1.
+   * t: drawing progress 0..1 (0: bare ground), glow: emissive level (>1 = overdriven pulse), 
    */
-  runeAnim: { t: number; glow: number; column: number } | null = null;
+  runeAnim: { t: number; glow: number } | null = null;
   /** A rune that refused to carry (E on one that is dark or severed): where it is, and how long its sputter has run (view/runeFx.ts). */
   runeDud: { x: number; y: number; t: number } | null = null;
   runeArtCache: SurfaceRuneArt | null = null;
@@ -863,17 +863,17 @@ export class Game {
    * The surface rune's presentation state: the crossing cutscene's, else what the sim says of it (sim/runes.ts:
    * runeState). Dormant: not yet drawn, bare ground. Linked: its steady pulse. Severed (the circle below is
    * broken, so nothing answers): burning low as embers. While it is refusing someone (`runeDud`), its sputter
-   * rides over whichever of those it rests at (view/runeFx.ts); a body going through it fills it and throws a beam
-   * off it (view/runeBodies.ts).
+   * rides over whichever of those it rests at (view/runeFx.ts); a body going through it fills it
+   * with light (view/runeBodies.ts).
    */
-  surfaceRuneState(): { t: number; glow: number; column: number } {
+  surfaceRuneState(): { t: number; glow: number } {
     if (this.runeAnim) return this.runeAnim;
     const state = runeState(this.world, RUNE_NODES.surface);
     const rest = state === "linked" ? linkedGlow(this.envT) : state === "severed" ? severedGlow(this.envT) : 0;
     const d = this.runeDud, p = this.area.prop(RUNE_NODES.surface.prop);
     const glow = d && p && Math.hypot(p.x - d.x, p.y - d.y) < 4 ? runeDudGlow(d.t, rest, state === "dormant" ? 0.5 : 1) : rest;
-    const held = p ? this.bodies.rune(p.x, p.y) : { charge: 0, beam: 0 };
-    return { t: state === "dormant" ? 0 : 1, glow: glow + held.charge * held.charge * 0.55, column: held.beam * 0.9 };
+    const held = p ? this.bodies.rune(p.x, p.y) : { charge: 0 };
+    return { t: state === "dormant" ? 0 : 1, glow: glow + held.charge * held.charge * 0.55 };
   }
 
   // ---------------------------------------------------------------- CrossingHost (screens/crossing.ts)
@@ -989,7 +989,7 @@ export class Game {
     const rg = this.view.byId("runeglow");
     if (rg) {
       const st = this.surfaceRuneState();
-      rg.cur = rg.int * (st.glow * (0.92 + 0.08 * Math.sin(et * 2.3)) + st.column * 0.7);
+      rg.cur = rg.int * (st.glow * (0.92 + 0.08 * Math.sin(et * 2.3)));
       // motes rise from the carvings only while the rune has somewhere to carry them
       if (!this.runeAnim && runeState(this.world, RUNE_NODES.surface) === "linked") for (let n = this.rolls(8); n > 0; n--) {
         const p = this.circle.pixels[(Math.random() * this.circle.pixels.length) | 0];
