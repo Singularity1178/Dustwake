@@ -18,8 +18,8 @@ export class Sfx {
     this.master = c.createGain();
     this.master.gain.value = 0.55 * this.volumes.master;
     this.master.connect(c.destination);
-    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.volumes.sfx; this.sfxBus.connect(this.sfxBus ?? this.master);
-    this.ambBus = c.createGain(); this.ambBus.gain.value = this.volumes.ambient; this.ambBus.connect(this.sfxBus ?? this.master);
+    this.sfxBus = c.createGain(); this.sfxBus.gain.value = this.volumes.sfx; this.sfxBus.connect(this.master);
+    this.ambBus = c.createGain(); this.ambBus.gain.value = this.volumes.ambient; this.ambBus.connect(this.master);
     const len = c.sampleRate * 2;
     this.noiseBuf = c.createBuffer(1, len, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
