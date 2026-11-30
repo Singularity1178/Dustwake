@@ -6,6 +6,7 @@
 import { shopOfArea, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
 import { TS, T } from "../content/tiles";
+import { GATE_PASSAGE, inGateFall } from "../content/geography";
 import { ITEMS, isGlyph, glyphItem } from "../content/items";
 import { runeMarks } from "../sim/gear";
 import { propLook } from "../content/digging";
@@ -14,6 +15,7 @@ import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
+import { gateRubbleSprite, gateEarthSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
@@ -199,6 +201,19 @@ export class WorldRenderer {
     // ---- rune circles that are props (surface), and any the golem is trying out on its way to drawing one
     for (const p of area.propsOfKind("runecircle")) this.drawSurfaceRune(p, camX, camY);
     drawAttemptGround(this.g, camX, camY);
+    // ---- the earth under the fall on the stair (art/fall.ts): flat on the floor, so ground to the shadow pass
+    if (area.id === "dungeon") {
+      const rubble = (x: number, y: number) => area.tile(x, y) === T.RUBBLE && inGateFall(x, y);
+      // it runs out onto bare floor, and stops short at another tile of the fall or at a wall
+      const bare = (x: number, y: number) => area.tile(x, y) === T.FLOOR;
+      const P = GATE_PASSAGE;
+      for (let ty = P.y - 1; ty < P.y + P.h; ty++)
+        for (let tx = P.x; tx < P.x + P.w; tx++) {
+          if (!rubble(tx, ty)) continue;
+          const open = (bare(tx, ty - 1) ? EARTH_N : 0) | (bare(tx + 1, ty) ? EARTH_E : 0) | (bare(tx, ty + 1) ? EARTH_S : 0) | (bare(tx - 1, ty) ? EARTH_W : 0);
+          spr(gateEarthSprite(open, (tx + ty * 2) % 3), tx * TS + 8, ty * TS + 16);
+        }
+    }
     // Enhanced lighting (Settings > Display > Graphics): the shadow pass runs. Classic lighting is the plain compose, which
     // reads no shadow masks, so nothing is gathered for it.
     const fx = gfx.enhanced;
@@ -280,14 +295,18 @@ export class WorldRenderer {
       for (let tx = sx0; tx <= sx1; tx++) {
         const t = area.grid[ty * AW + tx];
         const x = tx * TS + 8, y = ty * TS + 16;
+        // (the fall on the stair has its own rocks)
+        const rubble = () => area.id === "dungeon" && inGateFall(tx, ty)
+          ? gateRubbleSprite(Math.floor(hash2(tx, ty, 5) * GATE_RUBBLE_VARIANTS))
+          : rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false);
         if (t !== T.RUBBLE && t !== T.PILLAR && (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1)) continue;
         if (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1) {
           // off screen: only its shadow
-          if (t === T.RUBBLE) cast(spriteMask(rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false)), x, y, 10, { under: 0.5, bw: 18 });
+          if (t === T.RUBBLE) cast(spriteMask(rubble()), x, y, 10, { under: 0.5, bw: 18 });
           else { const broken = area.tvar[ty * AW + tx] === 1; cast(spriteMask(pillarSprite(broken)), x, y, 7, { under: broken ? 0.52 : 0.6, bw: 16 }); }
           continue;
         }
-        if (t === T.RUBBLE) { const s = rubbleSprite(Math.floor(hash2(tx, ty, 5) * 3), false); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10, { under: 0.5, bw: 18 }); }
+        if (t === T.RUBBLE) { const s = rubble(); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 10, { under: 0.5, bw: 18 }); }
         else if (t === T.CRACKED) {
           const s = rubbleSprite(0, true);
           // a slam that didn't break it: the debris jolts side to side as the shudder dies away

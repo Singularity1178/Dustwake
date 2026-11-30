@@ -13,8 +13,9 @@
 // not on the sprite: a seam is a sheet through the rock, so it runs across a
 // facet, turns at the ridge and comes out the other side.
 //
-// The rounded stone of art/common.ts (stoneBlob) stays what loose stone is made
-// of: rubble, rock piles, cairns, the fall on the stair.
+// The fall that buries the stair is made of these too (art/fall.ts). The rounded
+// stone of art/common.ts (stoneBlob) stays what other loose stone is made of:
+// rubble elsewhere in the halls, and cairns.
 import { mulberry } from "../util";
 import type { Pen, Rng } from "../util";
 import { S } from "./palette";
@@ -67,15 +68,20 @@ export interface RockLook {
   cracks?: number;
   /** Moss on what faces the sky: colours dark to light, and how thick (0..1). */
   moss?: { cols: readonly string[]; dens: number };
+  /** Earth the rock is bedded in: only what stands higher than this off the ground shows. */
+  buried?: number;
+  /** [x0, y0, x1, y1): nothing is painted outside it (a rock cut off by the edge of a pit). */
+  clip?: readonly [number, number, number, number];
   /** Ore: sheets (seams) through the solid and pockets in it. Colours shade, mid, light, glint, and the stain that runs down from it. */
   ore?: { cols: readonly string[]; seams: number; pockets: number };
 }
 
 /** Paint chunks into a w x h sprite: cast, shade, outline, then what is cut into the stone. */
-export function paintRock(p: Pen, r: Rng, w: number, h: number, chunks: readonly Chunk[], look: RockLook = {}) {
+export function paintRock(p: Pick<Pen, "p">, r: Rng, w: number, h: number, chunks: readonly Chunk[], look: RockLook = {}) {
+  const sink = look.buried ?? 0, [cx0, cy0, cx1, cy1] = look.clip ?? [0, 0, w, h];
   const N = w * h, tone = new Int8Array(N).fill(-1), who = new Int16Array(N), up = new Float32Array(N);
   const px = new Float32Array(N), py = new Float32Array(N), pz = new Float32Array(N);
-  for (let sy = 0; sy < h; sy++) for (let sx = 0; sx < w; sx++) {
+  for (let sy = cy0; sy < cy1; sy++) for (let sx = cx0; sx < cx1; sx++) {
     // The ray through this pixel: P(t) = (X, Y + t, t). Further along t is nearer the eye, so the last point
     // still inside a chunk is what shows.
     const X = sx + 0.5, Y = sy + 0.5, i = sy * w + sx;
@@ -91,7 +97,7 @@ export function paintRock(p: Pen, r: Rng, w: number, h: number, chunks: readonly
       if (f < 0 || far <= near || far <= best) return;
       best = far; face = c.n[f]; id = ci * 32 + f;
     });
-    if (!face) continue;
+    if (!face || best <= sink) continue;
     const nn = face as V3, s = nn[0] * LIGHT[0] + nn[1] * LIGHT[1] + nn[2] * LIGHT[2];
     tone[i] = s > 0.8 ? 4 : s > 0.56 ? 3 : s > 0.28 ? 2 : 1;
     who[i] = id; up[i] = nn[2]; px[i] = X; py[i] = Y + best; pz[i] = best;
@@ -112,7 +118,7 @@ export function paintRock(p: Pen, r: Rng, w: number, h: number, chunks: readonly
     const i = y * w + x;
     if (tone[i] < 0 || edge[i]) continue;
     if (tone[i + w] > 0 && !edge[i + w] && who[i + w] !== who[i] && tone[i + w] < tone[i]) lit[i] = 1;
-    else if (pz[i] < 1.3 && tone[i] > 1) tone[i]--;
+    else if (pz[i] - sink < 1.3 && tone[i] > 1) tone[i]--;
   }
   for (let i = 0; i < N; i++) if (lit[i]) tone[i] = Math.min(5, tone[i] + 1);
   // weathering: a few pits

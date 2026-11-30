@@ -5,6 +5,7 @@ import type { Pen, Rng } from "../util";
 import { S, WD, IR, CL, GD, BN } from "./palette";
 import { stoneBlob, type PropArt } from "./common";
 import { stairRGB } from "./stairs";
+import { paintStairFall } from "./fall";
 import { MARKET_ART } from "./market";
 
 function books(p: Pen, x: number, y: number, w: number, h: number, r: Rng, sparse = 0) {
@@ -682,16 +683,7 @@ export const DUNGEON_PROP_ART: Record<string, PropArt> = {
   staircheek: (_v, _alt, M) => M(2, 2, () => {}),
   // The toe of the fall: the last of the earth and vault stone, spilled out of the hall's mouth onto the
   // Vestibule's floor. It goes when the stair is dug out.
-  stairfall: (_v, _alt, M) => {
-    return M(40, 11, (p, r) => {
-      for (let j = 0; j < 8; j++) {
-        const w = Math.round(16 + j * 3), x0 = 20 - (w >> 1);
-        p.r(x0, 3 + j, w, 1, j < 2 ? "#3a2c1e" : "#4e3c2a");
-        for (let i = 0; i < w / 4; i++) p.p(x0 + ((r() * w) | 0), 3 + j, r() < 0.5 ? "#5a4630" : "#3e2e20");
-      }
-      stoneBlob(p, 4, 3, 9, 7, r); stoneBlob(p, 26, 2, 10, 8, r); stoneBlob(p, 16, 0, 8, 6, r);
-    });
-  },
+  stairfall: (_v, _alt, M) => M(40, 11, (p) => paintStairFall(p)),
   // No sprite of its own: it owns the daylight that comes down the stair once it is open (content/props.ts).
   stairlight: (_v, _alt, M) => M(2, 2, () => {}),
 };

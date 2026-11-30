@@ -23,7 +23,13 @@ export const DIG_MATERIALS: Record<DigMaterial, { name: string; tool: ToolType; 
   stone: { name: "STONE", tool: "pickaxe", yields: "stone", rules: "digStone" },
 };
 
-export interface DigLayer { material: DigMaterial; /** Units of work to clear it. A plain head clears one a stroke. */ work: number }
+export interface DigLayer {
+  material: DigMaterial;
+  /** Units of work to clear it. A plain head clears one a stroke. */
+  work: number;
+  /** How many pictures the layer goes through as it is dug (art only): spread evenly over `work`. */
+  looks: number;
+}
 
 export interface DigSiteDef {
   layers: readonly DigLayer[];
@@ -34,14 +40,15 @@ export interface DigSiteDef {
 }
 
 /** What lies under open ground where nothing else is said: the column a later "dig anywhere" starts from. Not read yet. */
-export const GROUND_COLUMN: readonly DigLayer[] = [{ material: "dirt", work: 4 }, { material: "stone", work: 8 }];
+export const GROUND_COLUMN: readonly DigLayer[] = [{ material: "dirt", work: 4, looks: 2 }, { material: "stone", work: 8, looks: 8 }];
 
 /** Seconds a stroke takes. */
 export const DIG_DUR = 1.1;
 
 export const DIG_SITES: Record<string, DigSiteDef> = {
   // The old stair down into the halls: turf and a cellar's depth of earth, then the vault that fell into the stairwell.
-  buriedgate: { layers: [{ material: "dirt", work: 8 }, { material: "stone", work: 8 }], dy: -20, reach: 28, opens: "surface_stair" },
+  // (the stone's looks, art/fall.ts: the fill sinks to the stair, then the steps are cleared from the top down)
+  buriedgate: { layers: [{ material: "dirt", work: 8, looks: 2 }, { material: "stone", work: 8, looks: 8 }], dy: -20, reach: 28, opens: "surface_stair" },
 };
 
 export const digTotal = (def: DigSiteDef) => def.layers.reduce((s, l) => s + l.work, 0);
@@ -57,17 +64,21 @@ export function digLayerAt(def: DigSiteDef, done: number): { index: number; mate
   return null;
 }
 
+/** The look of a site once it is through: one past the last look of its last layer. */
+export const digOpenStage = (def: DigSiteDef) => 1 + def.layers.reduce((s, l) => s + l.looks, 0);
+
 /**
- * How far along a site looks, for its sprite: 0 untouched, then two looks per
- * layer (begun, half through), and 2 * layers + 1 once open. The buried
- * entrance: 0 grass, 1-2 earth, 3-4 stone, 5 the open stair.
+ * How far along a site looks, for its sprite: 0 untouched, then each layer's
+ * `looks` in turn (spread over its work), and digOpenStage once open. The buried
+ * entrance: 0 grass, 1-2 earth, 3-10 stone, 11 the open stair.
  */
 export function digStage(def: DigSiteDef, done: number, open: boolean): number {
-  if (open) return def.layers.length * 2 + 1;
+  if (open) return digOpenStage(def);
   if (done <= 0) return 0;
   const at = digLayerAt(def, done);
-  if (!at) return def.layers.length * 2;
-  return 1 + at.index * 2 + (at.into >= def.layers[at.index].work / 2 ? 1 : 0);
+  if (!at) return digOpenStage(def) - 1;
+  const l = def.layers[at.index], before = def.layers.slice(0, at.index).reduce((s, p) => s + p.looks, 0);
+  return 1 + before + Math.min(l.looks - 1, Math.floor((at.into / l.work) * l.looks + 1e-9));
 }
 
 /** The sprite variant a prop is drawn with: its dig stage if it is a dig site, else its authored `v`. */

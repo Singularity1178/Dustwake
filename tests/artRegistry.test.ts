@@ -56,7 +56,13 @@ import type { ItemId } from "../src/game/content/items";
 // (this bake leaves the west road and the town out).
 // The golem retexture: items were updated deliberately for the iron arm's icon, redrawn to match the arm as worn.
 // With the old `arm` function swapped back in, the list still hashes to the previous "94b2678e".
-const GOLDEN = { props: "4daca0f7", items: "4d421c0a", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
+// The buried stair retexture (docs/art/stair-fall.md): props (was "4daca0f7"): compared sprite by sprite with the
+// tree as it was (trace hash per kind, six variants, both states), of 150 comparisons (every prop kind, the halls'
+// rubble tiles and both builders' map data) exactly three differ, all redrawn on purpose: `buriedgate`, `rockpile`
+// and `stairfall`.
+// The buried stair in twelve looks (docs/art/stair-fall.md): props (was "2c9d7bca"): compared sprite by sprite with
+// the tree as it was, only `buriedgate` differs.
+const GOLDEN = { props: "167b0bf6", items: "4d421c0a", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
