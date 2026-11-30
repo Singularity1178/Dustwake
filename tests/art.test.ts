@@ -65,7 +65,10 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // are as they were. props and items: unmoved.
 // The golem retexture: items were updated deliberately for the iron arm's icon, redrawn to match the arm as worn.
 // With the old `arm` function swapped back in, the list still hashes to the previous "7dcab441".
-const GOLDEN = { props: "108afa11", items: "a1447de5", bake: "7d0d49ac" };
+// The buried stair retexture (docs/art/stair-fall.md): bake (was "7d0d49ac"): compared pixel by pixel with the
+// bake as it was, 29 tiles differ, all within x 33-38, y 47-52: the earth spilled round the gate (`earthspill`
+// decals, now the same clods as lie under the fall). No tile, style or decal moved. props and items: unmoved.
+const GOLDEN = { props: "108afa11", items: "a1447de5", bake: "afca4921" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

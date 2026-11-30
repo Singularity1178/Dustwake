@@ -1,14 +1,13 @@
 // Surface prop sprites (trees, rocks, foliage, ruins in the wild, the buried
 // gate) plus the dungeon's collapsed-gate rock piles, which share the stone and
 // overgrowth helpers. Registered into PROP_ART by art/props.ts.
-import { mulberry, clamp, rgb } from "../util";
 import type { Pen, Rng } from "../util";
 import { S, WD, IR } from "./palette";
 import { stoneBlob, type PropArt } from "./common";
 import { MOSS, mossOver, ivyOn, tufts, fernTuft, leafBlob } from "./overgrowth";
 import { TREE_ART } from "./trees";
 import { paintRock, rockForm, ROCK_SEEDS, IRONSTONE, ORE } from "./rocks";
-import { stepShade, cornerShade, treadTone, stairRGB, TOP_LEVEL } from "./stairs";
+import { paintStairHead, paintRockPile } from "./fall";
 
 // overgrowth helpers (moss, ivy, tufts, ferns, leaf blobs): art/overgrowth.ts
 
@@ -60,112 +59,9 @@ export const SURFACE_PROP_ART: Record<string, PropArt> = {
   }),
   // The buried surface gate: no arch, no opening. A low grassy swell where the
   // arch top lies, with one weathered lintel corner just breaking the turf.
-  // The head of the old stair, by how far it has been dug (the variant is its dig stage, content/digging.ts):
-  // 0 buried: a square-cut sunken patch, kerb stones through the grass, a ward glyph cut in the lintel, dark;
-  // 1-2 the turf cut and the earth going down; 3 the fall laid bare: the same heap of boulders that chokes the
-  // stair below; 4 the heap broken through, the stair showing down the breach;
-  // 5 open: stone steps going down to the north, into the dark under the lintel, and the glyph alight.
-  buriedgate: (v, _alt, M) => M(72, 58, (p, r) => {
-    const X0 = 6, X1 = 66, Y0 = 14, Y1 = 58, EARTH = ["#33261a", "#3e2e20", "#4e3c2a", "#5a4630"];
-    const fill = (y0: number, y1: number, base: string, a: string, b: string) => {
-      p.r(X0, y0, X1 - X0, y1 - y0, base);
-      for (let i = 0; i < (y1 - y0) * 5; i++) p.p(X0 + ((r() * (X1 - X0)) | 0), y0 + ((r() * (y1 - y0)) | 0), r() < 0.5 ? a : b);
-    };
-    const kerb = (show: number) => {
-      for (let x = 4; x < 68; x += 8) if (x === 28 || x === 36 || r() < show) { p.o(x, 9, 8, 5, "#7a7268", "#141016"); p.r(x + 1, 10, 6, 1, "#9a9288"); p.p(x + 6, 12, "#5a544c"); if (v < 3 && r() < 0.6) p.r(x + 1, 9, 2 + ((r() * 4) | 0), 1, MOSS[1]); }
-      for (let y = 14; y < 58; y += 8) for (const x of [2, 66]) if (r() < show) { p.o(x, y, 4, 8, "#6a645c", "#141016"); p.r(x + 1, y + 1, 1, 6, "#8a8278"); if (v < 3 && r() < 0.5) p.p(x + 1, y, MOSS[2]); }
-    };
-    // The open stairwell, looked down into from its south lip: the flight's top steps (art/stairs.ts, the same
-    // step as below), each lower one shorter, narrower and darker as it goes down under the lintel, between the
-    // well's two walls: the east one catching the light, the west one in its own shade. `dim` is how much of the
-    // day gets in (less while the fall still roofs most of it).
-    const well = (dim: number) => {
-      p.r(X0, Y0, X1 - X0, Y1 - Y0, "#050408");
-      let y1 = Y1;
-      [8, 7, 6, 5, 5, 4, 3, 3].forEach((pitch, i) => {
-        const y0 = y1 - pitch, inset = 3 + Math.round(i * 1.5), x0 = X0 + inset, w = X1 - X0 - inset * 2, f = Math.pow(0.79, i) * dim;
-        const tread = (treadTone(TOP_LEVEL - i) - 2) * f, tone = (k: number) => { const c = stairRGB(Math.max(4, tread + k * f)); return rgb(c[0], c[1], c[2]); };
-        for (let s = 0; s < pitch; s++) {
-          const k = stepShade(s, pitch);
-          p.r(x0, y0 + s, w, 1, tone(k));
-          // worn down the middle, as below: paler, the lip rounded off
-          if (i < 6) p.r(x0 + Math.round(w * 0.33), y0 + s, Math.round(w * 0.34), 1, tone(k + (s === 0 ? -9 : s === 1 && pitch >= 6 ? 11 : s < pitch - 3 ? 5 : 0)));
-        }
-        for (let n = 0; n < 6 - i; n++) { const cx = x0 + 1 + ((r() * (w - 2)) | 0); if (r() < 0.4) p.p(cx, y0, tone(8)); else p.p(cx, y0 + 1 + ((r() * Math.max(1, pitch - 3)) | 0), tone(-12)); }
-        if (i < 5) p.r(x0 + 4 + ((r() * (w - 8)) | 0), y0 + 1, 1, Math.max(1, pitch - 3), tone(-13));
-        // the walls: a course of blocks to each step, the west face shaded and throwing its shadow on the tread ends
-        const wl = 30 * f, wr = 74 * f, wall = (v: number) => { const c = stairRGB(Math.max(4, v)); return rgb(c[0], c[1], c[2]); };
-        p.r(X0, y0, inset, pitch, wall(wl)); p.r(x0 + w, y0, inset, pitch, wall(wr));
-        p.r(X0, y1 - 1, inset, 1, wall(wl - 14 * f)); p.r(x0 + w, y1 - 1, inset, 1, wall(wr - 30 * f));
-        p.r(x0 + w, y0, 1, pitch, wall(wr + 26 * f)); p.r(x0, y0, 2, pitch, tone(-40));
-        // the wedge of shadow in each corner, as on the flight below
-        for (let s = 0; s < pitch; s++) { const c = cornerShade(s, pitch); if (c) { p.r(x0, y0 + s, c + 2, 1, tone(-64)); p.r(x0 + w - c, y0 + s, c, 1, tone(-64)); } }
-        if (i & 1) { p.p(X0 + (inset >> 1), y0 + 1, wall(wl - 14 * f)); p.p(X1 - 1 - (inset >> 1), y0 + 1, wall(wr - 30 * f)); }
-        y1 = y0;
-      });
-    };
-    // The fall, as it is met from below (the dungeon's `rockpile`): boulders heaped to the kerb, earth packed
-    // between them, a block or two of the vault's dressed stone among them and roots through the lot. Broken
-    // through, the same heap with a breach in it and the stair showing down the hole.
-    const heap = (broken: boolean) => {
-      const hr = mulberry(0x57a1e), W = X1 - X0, top = Y0 + 7;
-      if (!broken) fill(top, Y1, EARTH[0], EARTH[1], "#241a12");
-      p.r(X0, Y0, W, 7, EARTH[1]); for (let x = X0; x < X1; x++) if (hr() < 0.5) p.p(x, Y0 + 2 + ((hr() * 4) | 0), EARTH[2]);
-      p.r(X0, Y0, W, 1, "#241a12"); p.r(X0, top, W, 1, "#141016");
-      const gone = (x: number, y: number, k: number) => broken && Math.hypot((x - 37) / 1.4, y - 42) < 7.5 + k * 3.5;
-      const rocks: [number, number, number, number, number][] = [];
-      for (let row = 0; row < 5; row++) for (let col = 0; col < 7; col++) {
-        const w = 9 + ((hr() * 6) | 0), h = 7 + ((hr() * 4) | 0);
-        rocks.push([clamp(X0 - 3 + col * 9 + ((hr() * 5) | 0) + (row & 1 ? 4 : 0), X0, X1 - w), clamp(top - 1 + row * 7 + ((hr() * 4) | 0), top, Y1 - h), w, h, hr()]);
-      }
-      rocks.sort((a, b) => a[1] + a[3] - (b[1] + b[3]));
-      rocks.forEach(([x, y, w, h, k], i) => {
-        if (gone(x + w / 2, y + h / 2, k)) return;
-        if (i % 11 === 5) { p.o(x, y, 12, 8, "#5e5850", "#141016"); p.r(x + 1, y + 1, 10, 1, "#7a7268"); p.r(x + 5, y + 2, 1, 5, "#3e3a36"); }
-        else stoneBlob(p, x, y, w, h, hr);
-      });
-      for (let i = 0; i < 9; i++) { const w = 4 + ((hr() * 3) | 0), x = X0 + ((hr() * (W - w)) | 0), y = top + 1 + ((hr() * (Y1 - top - 6)) | 0); if (!gone(x + 2, y + 2, 1.6)) stoneBlob(p, x, y, w, w - 1, hr); }
-      for (let i = 0; i < 4; i++) { let x = X0 + 6 + ((hr() * (W - 12)) | 0), y = top + 2 + ((hr() * 22) | 0); for (let k = 0; k < 7; k++) { if (!gone(x, y, 1.6)) p.p(x, y, "#3e2c1a"); x += ((hr() * 3) | 0) - 1; y += 1; } }
-      // stone the pick has split, lying on the steps in the breach
-      if (broken) for (const [x, y] of [[31, 45], [42, 39], [38, 49]] as [number, number][]) { p.r(x, y, 3, 2, S.m); p.p(x, y, S.h); p.p(x + 2, y + 1, S.o); }
-    };
-    if (v === 0) {
-      // square, not round: straight sunken edges and a faint settling of the turf between them
-      for (let x = X0; x < X1; x++) for (const y of [Y0, Y1 - 1]) if ((x + y) & 1 && r() < 0.6) p.p(x, y, "rgba(8,10,6,0.22)");
-      for (let y = Y0; y < Y1; y++) for (const x of [X0, X1 - 1]) if ((x + y) & 1 && r() < 0.6) p.p(x, y, "rgba(8,10,6,0.22)");
-      for (let i = 0; i < 90; i++) p.p(X0 + 1 + ((r() * 58) | 0), Y0 + 1 + ((r() * 42) | 0), "rgba(8,10,6,0.12)");
-      for (let x = X0 + 1; x < X1 - 1; x += 2) if (r() < 0.5) p.p(x, Y0 + 1, "rgba(255,236,190,0.07)");
-      kerb(0.3);
-      tufts(p, r, 8, 16, 20, 6); tufts(p, r, 40, 30, 22, 6); tufts(p, r, 14, 50, 40, 8);
-    } else if (v <= 2) {
-      // the turf cut back and the earth going down: the far wall of the pit shows its strata
-      fill(Y0, Y1, EARTH[v === 1 ? 2 : 1], EARTH[3], EARTH[0]);
-      const wall = v === 1 ? 3 : 8;
-      p.r(X0, Y0, X1 - X0, wall, EARTH[2]); p.r(X0, Y0, X1 - X0, 1, "#241a12");
-      for (let y = Y0 + 2; y < Y0 + wall; y += 2) for (let x = X0; x < X1; x++) if (r() < 0.55) p.p(x, y, EARTH[3]);
-      p.r(X0, Y0 + wall, X1 - X0, 1, "#241a12");
-      if (v === 2) { p.r(X0, Y0 + wall, 3, Y1 - Y0 - wall, "rgba(0,0,0,0.28)"); p.r(X1 - 3, Y0 + wall, 3, Y1 - Y0 - wall, "rgba(0,0,0,0.28)"); for (const [x, y] of [[20, 40], [44, 33], [52, 48]] as [number, number][]) { p.r(x, y, 3, 2, S.m); p.p(x, y, S.h); } }
-      for (let x = X0; x < X1; x++) if (r() < 0.5) p.p(x, Y1 - 1, MOSS[(r() * 3) | 0]);
-      kerb(v === 1 ? 0.6 : 0.85);
-    } else if (v === 3) {
-      heap(false);
-      kerb(1);
-    } else if (v === 4) {
-      well(0.6);
-      heap(true);
-      kerb(1);
-    } else {
-      well(1);
-      // what the digging left: crumbs of earth on the upper steps
-      for (const [x, y] of [[18, 52], [47, 47], [33, 55], [26, 41]] as [number, number][]) { p.r(x, y, 2, 1, EARTH[2]); p.p(x, y, EARTH[3]); }
-      kerb(1);
-      p.r(X0, Y0, X1 - X0, 1, "#141016");
-    }
-    // the ward glyph cut in the lintel: what is left of the upper hall's magic. Dark while the stair lies buried
-    // (nothing up here glows but the rune); it wakes when the stair is open.
-    for (const [x, y] of [[34, 10], [37, 10], [35, 11], [36, 11], [34, 12], [37, 12]] as [number, number][]) { if (v >= 5) p.gp(x, y, "#d8c4ff"); else p.p(x, y, "#4a4458"); }
-    if (v >= 5) { p.gp(32, 11, "#8a6ae0"); p.gp(39, 11, "#8a6ae0"); }
-  }),
+  // The head of the old stair, by how far it has been dug (the variant is its dig stage, content/digging.ts;
+  // the pictures are art/fall.ts).
+  buriedgate: (v, _alt, M) => M(72, 58, (p, r) => paintStairHead(p, r, v)),
   // ---------- surface overgrowth
   bush: (v, _alt, M) => M(22, 17, (p, r) => {
     const pal = [[MOSS[0], "#2e5226", "#3e6a30", "#5a8a40"], ["#24361a", "#365022", "#4a6a2c", "#6a8a3e"], ["#1a3226", "#284a34", "#386442", "#4e8456"], ["#22381c", "#335026", "#466a30", "#628a3c"]][v & 3];
@@ -317,13 +213,5 @@ export const SURFACE_PROP_ART: Record<string, PropArt> = {
     tufts(p, r, 0, 9, 16, 4);
   }),
   // ---------- dungeon: the collapsed surface gate
-  rockpile: (v, _alt, M) => M(26, 26, (p, r) => {
-    p.r(2, 22, 22, 4, "rgba(0,0,0,0.45)");
-    for (let i = 0; i < 6; i++) { const x = (r() * 20) | 0; p.r(x, 18 + ((r() * 5) | 0), 4, 2, r() < 0.5 ? "#4e3c2a" : "#5a4630"); }
-    stoneBlob(p, 0, 12, 13, 11, r); stoneBlob(p, 12, 13, 13, 10, r);
-    if (v % 3 === 0) { p.o(6, 6, 12, 8, "#5e5850", "#141016"); p.r(7, 7, 10, 1, "#7a7268"); p.r(11, 8, 1, 5, "#3e3a36"); }
-    else stoneBlob(p, 5, 4 + (v & 1), 15, 12, r);
-    stoneBlob(p, 3 + (v & 1) * 10, 1, 8, 6, r);
-    for (let i = 0; i < 3; i++) { let x = 4 + ((r() * 18) | 0), y = 6 + ((r() * 8) | 0); for (let k = 0; k < 6; k++) { p.p(x, y, "#3e2c1a"); x += ((r() * 3) | 0) - 1; y += 1; } }
-  }),
+  rockpile: (v, _alt, M) => M(26, 26, (p) => paintRockPile(p, v)),
 };

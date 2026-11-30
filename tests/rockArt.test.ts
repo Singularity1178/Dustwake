@@ -19,16 +19,21 @@ import { Pen, mulberry, hex, makeCanvas, type Sprite } from "../src/game/util";
 import { FS, T, TS } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { HARVEST } from "../src/game/content/harvest";
-import { DIG_SITES, digStage, digTotal } from "../src/game/content/digging";
+import { DIG_SITES, digStage, digTotal, digOpenStage } from "../src/game/content/digging";
 import { buildSurface } from "../src/game/surface";
 import { buildDungeon } from "../src/game/map";
-import { GATE_HALL, GATE_STAIR, STAIR_CHEEK } from "../src/game/content/geography";
+import { GATE_HALL, GATE_STAIR, STAIR_CHEEK, GATE_PASSAGE, inGateFall, ENTRANCES } from "../src/game/content/geography";
+import { gateRubbleSprite, gateEarthSprite, GATE_RUBBLE_VARIANTS, HEAD_ROCKS, CLEARED, stairRow, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../src/game/art/fall";
 import { SAVE_VERSION } from "../src/game/world/save";
 
 // stair: moved deliberately when the stair below was redrawn with depth (docs/ARCHITECTURE.md: "The stair below, with
 // depth"): the list it hashes lost `stairfoot` (the three steps that stood out in the Vestibule are gone) and gained
 // the two `stairpost`s. The stair head's six stages in it are pixel for pixel as they were (was "e6925303").
-const GOLDEN = { rocks: "9fc9a08c", stair: "5bef3221" };
+// stair: moved again for the buried stair retexture (docs/art/stair-fall.md): all six stages of the stair head are
+// redrawn (was "5bef3221"); the posts are as they were, and so is `rocks`.
+// stair: moved again when the stair head went from six looks to twelve, with the fall laid on the steps' perspective
+// (was "68b1feea"); the posts are as they were, and so is `rocks`.
+const GOLDEN = { rocks: "9fc9a08c", stair: "86b8a155" };
 const KINDS = Object.keys(ROCK_SEEDS);
 
 /** One pass of one prop sprite with real pixels (the seed is art/props.ts makeProp's). */
@@ -62,7 +67,7 @@ test("the retextured sprites are pixel-stable", () => {
   assert.equal(traceHash(), GOLDEN.rocks);
   resetTrace();
   propSprite("stairpost", 0, false); propSprite("stairpost", 1, false);
-  for (let v = 0; v <= 5; v++) propSprite("buriedgate", v, false);
+  for (let v = 0; v <= 11; v++) propSprite("buriedgate", v, false);
   assert.equal(traceHash(), GOLDEN.stair);
 });
 
@@ -266,11 +271,13 @@ test("one stair in the halls: a baked run is the flight's own pixels, nothing of
   assert.equal(STAIR_CHEEK.post.w, flightSteps(GATE_STAIR.h * TS)[0].inset + 1, "a post covers the face beside the lowest step, and its edge");
 });
 
-test("the head goes down into the dark, and the fall above is the fall below: boulders, never courses", () => {
-  const site = DIG_SITES.buriedgate, total = digTotal(site);
-  assert.deepEqual([0, 2, 6, 8, 13].map((dmg) => digStage(site, dmg, false)).concat(digStage(site, total, true)), [0, 1, 2, 3, 4, 5], "the stages are as they were");
+test("the head goes down into the dark; the fill sinks to it and is cleared from the top step down", () => {
+  const site = DIG_SITES.buriedgate, total = digTotal(site), OPEN = digOpenStage(site);
+  assert.deepEqual(Array.from({ length: total }, (_, d) => digStage(site, d, false)), [0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(OPEN, 11);
+  assert.equal(CLEARED.length, site.layers[1].looks - 2, "after two courses above the stair, a depth to clear to for each stone look");
   // open: the top step in daylight, each lower one darker, lost under the lintel
-  const open = raster("buriedgate", 5);
+  const open = raster("buriedgate", OPEN);
   const near = lum(open, 10, 50, 61, 57), mid = lum(open, 10, 34, 61, 42), far = lum(open, 10, 15, 61, 22);
   assert.ok(near > mid * 1.5 && mid > far * 2 && far < 25, `near ${near | 0}, mid ${mid | 0}, far ${far | 0}`);
   // its top step is a step of the flight below: the same lip over the same tread, a little lighter than the halls' last
@@ -281,23 +288,72 @@ test("the head goes down into the dark, and the fall above is the fall below: bo
   assert.ok(litW(51) > litW(37) + 4, `${litW(51)} px wide at the top step, ${litW(37)} three steps down`);
   // the glyph on the lintel wakes only when the stair is open
   const glow = (v: number) => { const e = raster("buriedgate", v, false, true); let n = 0; for (let i = 0; i < e.data.length; i += 4) if (e.data[i] + e.data[i + 1] + e.data[i + 2] > 0) n++; return n; };
-  assert.deepEqual([0, 1, 2, 3, 4].map(glow), [0, 0, 0, 0, 0]);
-  assert.ok(glow(5) > 0);
+  assert.deepEqual(Array.from({ length: OPEN }, (_, v) => glow(v)), new Array(OPEN).fill(0));
+  assert.ok(glow(OPEN) > 0);
 
-  // the fall: stone in the halls' ramp, heaped. A wall has courses, and a course is a joint running the width of
-  // the pit (the old sprite's did, every seventh row); no row of a heap is all joint.
-  const stone = STONE.slice(1, 5).map(key), line = key(STONE[0]);
-  const read = (v: number) => {
-    const c = raster("buriedgate", v); let n = 0, worst = 0;
-    for (let y = 22; y < 58; y++) { let o = 0; for (let x = 7; x < 65; x++) { const k = at(c, x, y); if (stone.includes(k)) n++; if (k === line) o++; } worst = Math.max(worst, o / 58); }
-    return { stone: n, worst };
+  // the first course: stone in the halls' ramp, heaped to the kerb and right up under the lintel (no bank of earth
+  // across the back of the pit)
+  const stone = STONE.slice(1, 5).map(key);
+  const count = (v: number, y0: number, y1: number) => { const c = raster("buriedgate", v); let n = 0; for (let y = y0; y < y1; y++) for (let x = 7; x < 65; x++) if (stone.includes(at(c, x, y))) n++; return n; };
+  assert.ok(count(3, 22, 58) > 800, `the fall fills the pit (${count(3, 22, 58)} px of stone)`);
+  assert.ok(count(3, 15, 21) > 60, `stone against the lintel (${count(3, 15, 21)} px)`);
+  for (let v = 3; v < OPEN; v++) {
+    const c = raster("buriedgate", v);
+    for (let y = 15; y < 25; y++) {
+      let run = 0, widest = 0;
+      for (let x = 7; x < 65; x++) { const [r, , blue] = (at(c, x, y) || "0,0,0").split(",").map(Number); run = r > blue + 8 ? run + 1 : 0; widest = Math.max(widest, run); }
+      assert.ok(widest <= 24, `look ${v}, row ${y}: no bar of earth under the lintel (${widest} px unbroken)`);
+    }
+  }
+
+  // on the stair (looks 5 on): nothing of the flight shows behind or between the stones north of the pile's front,
+  // so none of them can look to hang in the air over it; south of the front the steps are clear
+  const same = (a: RCanvas, x: number, y: number) => at(a, x, y) === at(open, x, y);
+  const inset = (y: number) => { let i = 0; while (i < 7 && y < stairRow(i + 1)) i++; return 3 + Math.round(i * 1.5); };
+  const share = (v: number, y0: number, y1: number, want: boolean) => {
+    const c = raster("buriedgate", v); let n = 0, all = 0;
+    for (let y = y0; y <= y1; y++) for (let x = 6 + inset(y) + 4; x < 66 - inset(y) - 4; x++) { all++; if (same(c, x, y) === want) n++; }
+    return all ? n / all : 1;
   };
-  const laid = read(3), broken = read(4), clear = read(5);
-  assert.ok(laid.stone > 800, `the fall fills the pit (${laid.stone} px of stone)`);
-  assert.ok(laid.worst < 0.8 && broken.worst < 0.8, `no course: at most ${Math.round(Math.max(laid.worst, broken.worst) * 100)}% of a row is outline`);
-  assert.ok(broken.stone < laid.stone - 80 && broken.stone > laid.stone * 0.6, "broken through: a breach, most of the fall still there");
-  assert.equal(clear.stone, 0, "open: the fall is gone");
-  // through the breach the stair shows: the breach's rows carry the open well's steps, dimmed
-  const br = raster("buriedgate", 4);
-  assert.ok(lum(br, 30, 40, 44, 46) > 20 && lum(br, 30, 40, 44, 46) < lum(open, 30, 40, 44, 46), "steps in the breach, darker than by day");
+  let left = Infinity;
+  CLEARED.forEach((depth, i) => {
+    const v = 5 + i, front = Math.round(stairRow(depth));
+    const hidden = share(v, 22, front - 6, false);
+    assert.ok(hidden > 0.93, `look ${v}: the pile is solid back to the lintel (${Math.round(hidden * 100)}%)`);
+    if (front + 4 <= 57) { const clear = share(v, front + 4, 57, true); assert.ok(clear > 0.85, `look ${v}: the steps in front are clear (${Math.round(clear * 100)}%)`); }
+    const c = raster("buriedgate", v); let n = 0;
+    for (let y = 15; y < 58; y++) for (let x = 7; x < 65; x++) if (!same(c, x, y)) n++;
+    assert.ok(n < left, `look ${v}: less of the stair is covered than before`);
+    left = n;
+  });
+
+  // the earth thins out with depth: packed in the cap, less between each course, little on the stair
+  const earth = (v: number) => { const c = raster("buriedgate", v); let n = 0; for (let y = 15; y < 58; y++) for (let x = 7; x < 65; x++) { const [r, , b] = (at(c, x, y) || "0,0,0").split(",").map(Number); if (r > b + 8) n++; } return n; };
+  const e = [1, 2, 3, 4, 5, 7].map(earth);
+  for (let i = 1; i < e.length; i++) assert.ok(e[i] < e[i - 1], `earth by look: ${e.join(", ")}`);
+});
+
+test("the fall below is rock bedded in earth, and only the stair's own rubble is drawn that way", () => {
+  const d = buildDungeon(), P = GATE_PASSAGE, clear = ENTRANCES.surface_stair.below.clear;
+  let gate = 0, other = 0;
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+    if (d.grid[y * d.w + x] !== T.RUBBLE) continue;
+    const inside = x >= P.x && x < P.x + P.w && y >= clear.y && y < clear.y + clear.h;
+    if (inside) assert.ok(inGateFall(x, y), `${x},${y} is under the fall`);
+    if (inGateFall(x, y)) gate++; else other++;
+  }
+  assert.equal(gate, P.w * P.h + 2, "the passage and the two tiles at its mouth");
+  assert.ok(other > 0, "the halls' other falls keep their rubble");
+  for (let v = 0; v < GATE_RUBBLE_VARIANTS; v++) { const s = gateRubbleSprite(v); assert.deepEqual([s.w, s.h, s.ax, s.ay], [22, 26, 11, 24], "stands as the other rubble does"); }
+  // the earth bed is anchored to its tile, whichever of its sides are open
+  for (const open of [0, EARTH_N, EARTH_E | EARTH_S, EARTH_N | EARTH_E | EARTH_S | EARTH_W]) {
+    const s = gateEarthSprite(open, 0);
+    assert.deepEqual([s.w, s.h, s.ax, s.ay], [24, 24, 12, 20]);
+  }
+  // the stair head's rocks lie inside its pit, back to front
+  for (let i = 0; i < HEAD_ROCKS.length; i++) {
+    const k = HEAD_ROCKS[i];
+    assert.ok(k.x - k.rx >= 4 && k.x + k.rx <= 68 && k.y + k.ry <= 59, `rock ${k.seed} lies in the pit`);
+    if (i) assert.ok(k.y >= HEAD_ROCKS[i - 1].y);
+  }
 });

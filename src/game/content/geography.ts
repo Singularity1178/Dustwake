@@ -34,6 +34,16 @@ export const GATE_HALL = { x: GATE_PASSAGE.x, y: GATE_PASSAGE.y, w: GATE_PASSAGE
  */
 export const GATE_STAIR = { x: GATE_PASSAGE.x, y: GATE_HALL.y + GATE_HALL.h, w: GATE_PASSAGE.w, h: GATE_PASSAGE.h - GATE_HALL.h } as const;
 /**
+ * Is dungeon tile (x, y) part of the fall that buries the stair: the passage, and the two tiles it spilled onto
+ * at its mouth? Rubble there is drawn as rock bedded in earth (art/fall.ts), not as the halls' other rubble.
+ */
+export function inGateFall(x: number, y: number) {
+  const P = GATE_PASSAGE;
+  if (x >= P.x && x < P.x + P.w && y >= P.y && y < P.y + P.h) return true;
+  return y === P.y - 1 && (x === P.x || x === P.x + P.w - 1);
+}
+
+/**
  * The stair's stonework that stands in the way (px from the passage's west or
  * east wall, and from the flight's north edge): a newel post at the foot of
  * each cheek wall, then the cheek itself up the side of the flight. The

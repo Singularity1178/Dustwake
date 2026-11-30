@@ -6,6 +6,7 @@ import type { DecalDef } from "../map";
 import { hash2, Pen, Rng, mulberry } from "../util";
 import { S, WD, IR, CL, GD, BN } from "./palette";
 import { drawTownDecal, townDecalExtent } from "./town";
+import { soilColor } from "./fall";
 
 /**
  * Pixel bounds [left, top, right, bottom] of a decal relative to its (x, y),
@@ -400,14 +401,13 @@ function drawWildDecal(p: Pen, dc: DecalDef, x: number, y: number, r: Rng) {
     }
     // ---- dungeon: the collapsed surface gate
     case "earthspill": {
-      // a fan of earth that poured in when the gate fell; it thins toward the room
+      // a fan of earth that poured in when the gate fell, the same clods as lie under the fall (art/fall.ts);
+      // it thins toward the room
       const rx = Math.min(38, (dc.w ?? 48) >> 1), ry = Math.min(30, (dc.h ?? 24) >> 1);
       ellipseFill(p, x, y, rx, ry, (ex, ey) => {
         const wx = x + ex, wy = y + ey, d = hash2(wx, wy, 130), v = (ex * ex) / (rx * rx) + (ey * ey) / (ry * ry);
         if (d < v * 0.9 - 0.15) return null;
-        if (d < 0.05) return "#8a8478";
-        if (d > 0.97) return "#2a2018";
-        return hash2(wx >> 1, wy >> 1, 131) < 0.4 ? "#5a4630" : ey < 0 ? "#6a5440" : "#4e3c2a";
+        return soilColor(wx, wy, v > 0.55 ? 2 : 3, 300, 0, true);
       });
       break;
     }

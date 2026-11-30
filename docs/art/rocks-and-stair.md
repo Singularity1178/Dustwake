@@ -44,4 +44,6 @@ Two hashes moved, each checked against the tree as it was. Sprite by sprite (tra
 
 `node scripts/rockPreview.mjs` (`tests/support/rockSnapshot.ts`) renders it all through the real art and the real host: a labelled sheet of every rock sprite and dig stage, the surface at noon where veins stand among rocks, the stair head by stage, and the flight below choked and open, as lit in play and full-bright.
 
+*(The buried stair has since been retextured: the fall at both ends is now cut rock bedded in earth. See [The buried stair, retextured](stair-fall.md).)*
+
 **Left alone on purpose.** `rockpile`, `stairfall`, the rubble tile sprites and the `cairn` (round stone, above). The three stones showing in the earth at dig stage 2. The iron ore item icon. A fitted tool head still does not show on the golem.

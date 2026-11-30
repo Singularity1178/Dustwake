@@ -2,7 +2,7 @@
 // is drawn by the real art, and the in-game frames by the real host on the pixel canvas:
 //   sprites.png            every rock sprite and each dig stage of the stair head, labelled, on the ground it stands on
 //   surface-N.png          the surface at noon where ore veins stand among rocks and boulders
-//   stairhead-stages.png   the stair head at each dig stage (buried, earth, earth, rock, rock broken through, open)
+//   stairhead-stages.png   the stair head at each dig stage (buried, two of earth, eight of stone, open)
 //   stair-above.png        the open stair head with the golem beside it
 //   stair-below-*.png      the hall and the flight in the halls: choked and open, lit as in play and full-bright,
 //                          and close up (clear, and with the golem against a cheek wall)
@@ -20,7 +20,7 @@ import { teleportTo } from "../../src/game/sim/debug";
 import { stepPlayer } from "../../src/game/sim/step";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { openEntrance } from "../../src/game/sim/digging";
-import { DIG_SITES, digTotal } from "../../src/game/content/digging";
+import { DIG_SITES, digTotal, digStage, digOpenStage } from "../../src/game/content/digging";
 import { FLAGS } from "../../src/game/content/flags";
 import { GATE_PASSAGE } from "../../src/game/content/geography";
 import { TS } from "../../src/game/content/tiles";
@@ -75,7 +75,7 @@ const ROWS: [string, string, Cell[]][] = [
   ["IRON VEIN (HARVESTED FOR ORE)", GRASS, [["ironore", 0, false, "V0"], ["ironore", 1, false, "V1"], ["ironore", 2, false, "V2"], ["ironore", 0, true, "BROKEN"], ["ironore", 1, true, "BROKEN"]]],
   ["BOULDER, OUTCROP, CAIRN (SCENERY)", GRASS, [["boulder", 0, false, "V0"], ["boulder", 1, false, "V1"], ["boulder", 2, false, "V2"], ["outcrop", 0, false, "V0"], ["outcrop", 1, false, "V1"], ["cairn", 0, false, "CAIRN"], ["cairn", 1, false, "CAIRN"]]],
   ["THE FALL ON THE STAIR BELOW", FLOOR, [["rockpile", 0, false, "V0"], ["rockpile", 1, false, "V1"], ["rockpile", 2, false, "V2"], ["stairfall", 0, false, "FALL"], ["stairpost", 0, false, "POST"], ["stairpost", 1, false, "BROKEN"]]],
-  ["STAIR HEAD BY DIG STAGE", GRASS, [0, 1, 2, 3, 4, 5].map((v) => ["buriedgate", v, false, `STAGE ${v}`] as Cell)],
+  ...[0, 1].map((half): [string, string, Cell[]] => ["STAIR HEAD BY DIG STAGE", GRASS, Array.from({ length: 6 }, (_, i) => half * 6 + i).map((v) => ["buriedgate", v, false, `STAGE ${v}`] as Cell)]),
 ];
 function spriteSheet(): RCanvas {
   const pad = 6, size = (c: Cell) => { const s = propSprite(c[0], c[1], c[2])!.a as unknown as RCanvas; return [s.width, s.height]; };
@@ -154,12 +154,15 @@ export function run(dir = ".preview/rocks", only: string[] = []): number {
     const { g, w } = host(12), pl = player(w), surface = getArea(w, "surface"), gate = surface.prop(GATE)!;
     enterArea(w, pl, "surface", gate.x - 52, gate.y + 12);
     steps(g, 60);
-    const sheet = mk(3 * 130 - 2, 2 * 100 - 2), sc = cx(sheet);
+    // one cell a look, in digging order: the first stroke that shows it
+    const def = DIG_SITES.buriedgate, total = digTotal(def), open = digOpenStage(def);
+    const strokes = Array.from({ length: open }, (_, v) => Array.from({ length: total }, (_, d) => d).find((d) => digStage(def, d, false) === v)!);
+    const sheet = mk(3 * 130 - 2, Math.ceil((open + 1) / 3) * 100 - 2), sc = cx(sheet);
     const cell = (i: number) => { const f = frame(g), cam = (g as any).cam; sc.drawImage(f, Math.round(gate.x - 64 - cam.x), Math.round(gate.y - 78 - cam.y), 128, 98, (i % 3) * 130, Math.floor(i / 3) * 100, 128, 98); };
-    [0, 2, 6, 8, 13].forEach((dmg, i) => { surface.setPropState(GATE, { dmg }); steps(g, 40); cell(i); });
+    strokes.forEach((dmg, i) => { surface.setPropState(GATE, { dmg }); steps(g, 40); cell(i); });
     dug(w, pl);
     pl.x = gate.x - 46; pl.y = gate.y - 8; pl.facing = "right";
-    steps(g, 40); cell(5);
+    steps(g, 40); cell(open);
     if (want("stages")) save("stairhead-stages", sheet, 4);
     if (want("above")) {
       const f = frame(g), cam = (g as any).cam, c = mk(160, 110);

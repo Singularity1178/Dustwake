@@ -6,7 +6,7 @@ import { preOverworld } from "./support/preOverworld";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { player, currentArea, hasFlag, getArea, enterArea, actorById, type World } from "../src/game/world/world";
-import { DIG_SITES, DIG_MATERIALS, GROUND_COLUMN, digLayerAt, digStage, digTotal, propLook } from "../src/game/content/digging";
+import { DIG_SITES, DIG_MATERIALS, GROUND_COLUMN, digLayerAt, digStage, digOpenStage, digTotal, propLook } from "../src/game/content/digging";
 import { ENTRANCES, GATE_CORRIDOR, GATE_HALL, GATE_PASSAGE, GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, SURFACE_GATE, SURFACE_GATE_ZONE } from "../src/game/content/geography";
 import { FS, T, TS } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
@@ -59,14 +59,21 @@ test("dig data: earth over stone, the shovel for one and the pickaxe for the oth
   assert.equal(digLayerAt(SITE, total), null);
   const stages = Array.from({ length: total + 1 }, (_, i) => digStage(SITE, i, false));
   assert.equal(stages[0], 0); assert.deepEqual([...stages].sort((a, b) => a - b), stages, "never goes back");
-  assert.deepEqual([...new Set(stages)], [0, 1, 2, 3, 4]);
-  assert.equal(digStage(SITE, total, true), 5);
+  assert.deepEqual([...new Set(stages)], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(digOpenStage(SITE), 11);
+  assert.equal(digStage(SITE, total, true), 11);
+  // every stroke into the stone shows; rebalanced work spreads the same looks over it, in order
+  assert.deepEqual(stages.slice(d, total), [3, 4, 5, 6, 7, 8, 9, 10]);
+  const longer = { ...SITE, layers: [SITE.layers[0], { ...SITE.layers[1], work: 20 }] };
+  const spread = Array.from({ length: 20 }, (_, i) => digStage(longer, d + i, false));
+  assert.deepEqual([...new Set(spread)], [3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual([...spread].sort((a, b) => a - b), spread);
   assert.equal(propLook({ kind: "buriedgate", v: 0, dmg: d, open: false }), 3, "the stone shows once the earth is out");
   assert.equal(propLook({ kind: "tree", v: 2, dmg: 3 }), 2, "anything else keeps its authored variant");
   // every stage is drawn (and differs from the one before)
   installFakeCanvas();
   assert.ok(PROP_ART.buriedgate);
-  for (let v = 0; v <= 5; v++) assert.ok(propSprite("buriedgate", v, v === 5), `stage ${v}`);
+  for (let v = 0; v <= 11; v++) assert.ok(propSprite("buriedgate", v, v === 11), `stage ${v}`);
 });
 
 // ------------------------------------------------------------------ digging
@@ -114,7 +121,7 @@ test("the stone takes a pickaxe head and comes out as stone; a fine head works t
   assert.equal(countItem(pl, "stone"), 3);
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w)))), pl2 = player(w2), gate2 = getArea(w2, "surface").prop(GATE)!;
   assert.equal(gate2.dmg, SITE.layers[0].work + 3); assert.ok(!gate2.open);
-  assert.equal(propLook(gate2), 3);
+  assert.equal(propLook(gate2), 6, "three strokes into the stone, three looks on");
   dig(w2, SITE.layers[1].work - 3);
   assert.equal(countItem(pl2, "stone"), SITE.layers[1].work);
   assert.ok(gate2.open && entranceOpen(w2, "surface_stair"));
@@ -134,7 +141,7 @@ test("dug through, the stair is open: the stair head is a hole with a lip, the f
   assert.equal(countItem(pl, "dirt"), SITE.layers[0].work); assert.equal(countItem(pl, "stone"), SITE.layers[1].work);
   // the surface end
   assert.ok(gate.open && gate.lit, "open, and the ward glyph on its lintel awake");
-  assert.equal(propLook(gate), 5);
+  assert.equal(propLook(gate), digOpenStage(SITE));
   assert.ok(propBlocks(gate) && !boxFree(surface, gate.x, gate.y - 20), "a hole now: nobody walks across it");
   assert.ok(boxFree(surface, pl.x, pl.y), "the golem was set down clear of it");
   assert.ok(pl.y > gate.y && Math.abs(pl.x - gate.x) < 26, "on its south lip");

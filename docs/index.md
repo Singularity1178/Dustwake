@@ -58,6 +58,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 ### Content and art
 
 - [Rocks and the stair, redrawn](art/rocks-and-stair.md)
+- [The buried stair, retextured](art/stair-fall.md)
 - [Trees and stumps, redrawn](art/trees-and-stumps.md)
 - [The market square, retextured](art/market-square.md)
 - [The stair below (v15, v16)](art/stair-depth.md)

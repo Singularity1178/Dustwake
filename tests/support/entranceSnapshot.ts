@@ -1,6 +1,6 @@
 // Developer preview for the entrance update (run by scripts/entrancePreview.mjs, no browser): through the real
 // host on the pixel canvas,
-//   stairhead-stages.png  the surface's stair head at each dig stage (buried, earth, earth, stone, stone, open)
+//   stairhead-stages.png  the surface's stair head at each dig stage (buried, two of earth, eight of stone, open)
 //   stair-open.png        the stair below once it is dug out, the sky coming down it
 //   screen-*.png          the smelter's screen and the anvil's (its FORGE and RUNES tabs)
 //   sprites.png           every sprite and icon the update added or redrew
@@ -13,7 +13,7 @@ import { createWorld, enterArea, getArea, player, setFlag } from "../../src/game
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { openEntrance } from "../../src/game/sim/digging";
 import { addItems } from "../../src/game/sim/inventory";
-import { DIG_SITES, digTotal } from "../../src/game/content/digging";
+import { DIG_SITES, digTotal, digStage, digOpenStage } from "../../src/game/content/digging";
 import { FLAGS } from "../../src/game/content/flags";
 import { GATE_PASSAGE } from "../../src/game/content/geography";
 import { TS } from "../../src/game/content/tiles";
@@ -43,13 +43,15 @@ export function run(dir = ".preview/entrance"): number {
   // ---- the stair head, stage by stage (noon, the game's own light)
   const surface = getArea(w, "surface"), gate = surface.prop(GATE)!, total = digTotal(DIG_SITES.buriedgate);
   enterArea(w, pl, "surface", gate.x - 52, gate.y + 12);
-  const sheet = mk(3 * 130 - 2, 2 * 100 - 2), sc = cx(sheet);
+  const def = DIG_SITES.buriedgate, open = digOpenStage(def);
+  const strokes = Array.from({ length: open }, (_, v) => Array.from({ length: total }, (_, d) => d).find((d) => digStage(def, d, false) === v)!);
+  const sheet = mk(3 * 130 - 2, Math.ceil((open + 1) / 3) * 100 - 2), sc = cx(sheet);
   const cell = (i: number) => { const f = frame(), cam = (g as any).cam; sc.drawImage(f, Math.round(gate.x - 64 - cam.x), Math.round(gate.y - 78 - cam.y), 128, 98, (i % 3) * 130, Math.floor(i / 3) * 100, 128, 98); };
-  [0, 2, 6, 8, 13].forEach((dmg, i) => { surface.setPropState(GATE, { dmg }); run(40); cell(i); });
+  strokes.forEach((dmg, i) => { surface.setPropState(GATE, { dmg }); run(40); cell(i); });
   surface.setPropState(GATE, { dmg: total, open: true, lit: true }); surface.touch("layout");
   openEntrance(w, pl, "surface_stair");
   pl.x = gate.x; pl.y = gate.y + 7; pl.facing = "up";
-  run(40); cell(5);
+  run(40); cell(open);
   save("stairhead-stages", sheet, 3);
 
   // ---- the stair below, open
