@@ -7,9 +7,11 @@
 // - Every carved pixel has an inscription key in (0, 1). At progress t a pixel
 //   is written if key <= t, so the drawing is monotonic, t = 0 is bare ground
 //   and t = 1 is the whole circle.
-// - The order reads as a drawing, from the middle out: the two inner rings, the
-//   spokes shooting outward, the diamond, the middle ring, the two outer rings,
-//   and last the glyphs between them, stamped one at a time around the circle.
+// - The order reads as a drawing from the inside out round an empty middle: the
+//   ring about it, the spokes shooting outward, the diamond, the middle ring,
+//   the two outer rings and the glyphs between them, stamped one at a time round
+//   the circle. Only then, with the ground proven, the middle itself: the base a
+//   traveller stands on (SURROUND is where the pen waits before it).
 // - A pixel written within the last PEN of progress is still under the pen:
 //   white-hot, and the place sparks come from.
 
@@ -24,8 +26,10 @@ export interface RuneModel { pixels: RunePixel[] }
 
 /** Where along the drawing each kind of stroke is written: [from, to]. */
 export const STROKES: Record<RuneStroke, readonly [number, number]> = {
-  core: [0.03, 0.13], ring: [0.08, 0.2], spoke: [0.2, 0.36], diamond: [0.34, 0.48], middle: [0.46, 0.62], outer: [0.6, 0.82], glyph: [0.8, 0.99],
+  ring: [0.03, 0.11], spoke: [0.11, 0.27], diamond: [0.25, 0.39], middle: [0.37, 0.53], outer: [0.51, 0.72], glyph: [0.7, 0.85], core: [0.9, 0.995],
 };
+/** Progress at which everything round the middle is written and none of it still under the pen; the middle is not begun. */
+export const SURROUND = 0.88;
 
 /** Glyphs between the outer and middle rings (circle.ts draws this many). */
 const GLYPHS = 24;

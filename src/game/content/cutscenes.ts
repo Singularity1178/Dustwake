@@ -89,9 +89,9 @@ export interface CrossingSite {
   reach: number;
 }
 export const CROSSING_SITES: readonly CrossingSite[] = [
-  { arrive: "surface", fail: "overgrown", tile: { x: 31, y: 26 }, reach: 0.86 }, // long grass
-  { arrive: "stony ground", fail: "stone", tile: { x: 35, y: 51 }, reach: 0.66 }, // boulders and outcrops
-  { arrive: "the wood", fail: "timber", tile: { x: 64, y: 22 }, reach: 0.56 }, // standing trees
+  { arrive: "surface", fail: "overgrown", tile: { x: 31, y: 26 }, reach: 0.78 }, // long grass
+  { arrive: "stony ground", fail: "stone", tile: { x: 35, y: 51 }, reach: 0.58 }, // boulders and outcrops
+  { arrive: "the wood", fail: "timber", tile: { x: 64, y: 22 }, reach: 0.48 }, // standing trees
 ];
 
 /** The timings inside the surface acts, seconds. Beat times (CROSSING) set when each starts. */
@@ -102,6 +102,8 @@ export const STAGE = {
   gutter: 0.5, scatter: 0.45,
   /** The view flies on to the next site over the last `pan` seconds before its beat; the last leg is slower. */
   pan: 0.75, lastPan: 0.85,
+  /** On clear ground the pen has everything round the middle written this long before the ground is declared good. */
+  hold: 0.15,
   /** The clear ground is sounded out (a ring of light across it) over this long. */
   probe: 0.9,
   /** The finished circle surges to full power over the end of the inscription. */
@@ -130,7 +132,9 @@ export interface CrossingScript extends BeatScript {
  *               it finds nothing to take hold of. It will have to make an anchor of its own.
  *   search      the surface, from the ground: the nearest places are tried, a rune half drawn on each and broken by
  *               what grows or stands there (CROSSING_SITES).
- *   inscribe    clear ground. It is sounded out, and a new rune is written on it, whole.
+ *   inscribe    clear ground. The pen starts as it did everywhere else, and this time nothing stops it: everything
+ *               round the middle is written. Only then is the ground declared good (the ring that sounds it out), and
+ *               the middle, the base a traveller stands on, is made last.
  *   arrival     the new rune gives the golem back: motes rise from the carvings and build its body.
  *   first light it looks about; what it has on record is not what is there. The night ends while it stands there.
  *               A chapter card (the run so far) closes it, and waits a while for a key.
@@ -157,10 +161,11 @@ export const CROSSING: CrossingScript = {
     { wait: 1.5, label: "the wood", cues: ["attempt"] },
     { wait: 1.25, label: "timber", think: "cross.timber", cues: ["fault"] },
     // ---- inscribe
-    { wait: 1.9, label: "clear ground", think: "cross.clear", cues: ["probe"] },
-    { wait: 1.1, label: "inscribe", think: "cross.rewrite", cues: ["inscribe"] },
+    { wait: 1.9, label: "open ground", cues: ["attempt"] },
+    { wait: 2.6, label: "clear ground", think: "cross.clear", cues: ["probe"] },
+    { wait: 1.0, label: "inscribe", think: "cross.rewrite", cues: ["inscribe"] },
     // ---- arrival
-    { wait: 3.8, label: "summon", cues: ["summon"] },
+    { wait: 2.3, label: "summon", cues: ["summon"] },
     { wait: 2.7, label: "formed", cues: ["formed"] },
     { wait: 0.7, label: "arrived", think: "cross.arrived" },
     { wait: 1.5, label: "look left", cues: ["faceLeft"] },

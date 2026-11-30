@@ -13,7 +13,7 @@ import { SLAM_RULES } from "../content/interactions";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
-import { checkRune, deactivate } from "./ritual";
+import { checkRune, deactivate, stepCoreSlot } from "./ritual";
 import { addItems, countItem, dropSpot, giveItem, removeItems, spawnLoose } from "./inventory";
 import { travel } from "./runes";
 import { applyBuild, applyDeconstruct } from "./build";
@@ -58,6 +58,7 @@ export function tickTask(w: World, a: Actor, dt: number) {
   if (task.area && task.area !== a.area) { a.task = null; return; }
   task.t += dt;
   emit(w, { t: "taskTick", actor: a.id, task, dt });
+  if (task.lead && task.t - dt < task.lead) stepCoreSlot(w, a, areaOf(w, a), task, dt);
   if (!task.fired && task.t >= TASK_KINDS[task.kind].fire(task.dur)) {
     task.fired = true;
     const ok = task.effect ? applyEffect(w, a, task.effect, task.target) : true;

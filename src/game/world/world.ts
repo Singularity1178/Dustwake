@@ -82,6 +82,9 @@ export type SimEvent =
   | { t: "doorUnlocked"; x: number; y: number }
   | { t: "wallBroken"; x: number; y: number }
   | { t: "corePlaced" }
+  /** The first jump opens: the aether core rises over the socket at (x, y), then goes home in it. */
+  | { t: "coreStirred"; x: number; y: number }
+  | { t: "coreSeated"; x: number; y: number }
   | { t: "carved" }
   | { t: "glyphPlaced"; socket: number }
   | { t: "runeActivated" }

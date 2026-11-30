@@ -32,6 +32,8 @@ import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
+import { coreSeated } from "./sim/ritual";
+import { SURGE_DUR } from "./view/coreSocket";
 import { SurfaceRuneArt } from "./surfaceRune";
 import { RUNE_NODES } from "./content/runes";
 import { runeState } from "./sim/runes";
@@ -179,6 +181,8 @@ export class Game {
   /** Stepping through a doorway or along a road into the next area: a short fade up from dark. */
   doorFade = 0;
   hideGolem = false;
+  /** Seconds left of the surge through the halls' circle as the aether core lands in its socket (view/coreSocket.ts). */
+  coreSurge = 0;
   /**
    * Surface rune override during the crossing cutscene (null: follow its flag).
    * t: drawing progress 0..1 (0: bare ground), glow: emissive level (>1 = overdriven pulse), column: summon beam 0..1.
@@ -328,6 +332,7 @@ export class Game {
     this.particles = [];
     this.toast = null;
     this.fizzT = 0;
+    this.coreSurge = 0;
     this.shudder = null;
     this.uiTimers = [];
     this.rumbleT = 45 + Math.random() * 30;
@@ -960,6 +965,16 @@ export class Game {
     } else if (cl) {
       cl.cur = cl.int * (0.8 + 0.2 * Math.sin(et * 1.3)) + (this.fizzT > 0 ? Math.random() * 0.6 : 0);
     }
+    // the aether core's light: over the socket while it floats, down in it once it is home, flaring as it lands
+    const core = this.view.byId("core");
+    if (core && r) {
+      const home = coreSeated(this.world, area), y = area.ritualPos.y - (home ? 0 : 6);
+      if (core.y !== y) { core.y = y; computeVis(core, area); }
+      const surge = this.coreSurge / SURGE_DUR;
+      core.cur = core.int * ((home ? 0.75 : 0.95 + 0.05 * Math.sin(et * 9)) + 1.1 * surge);
+      if (cl) cl.cur *= 1 + 0.5 * surge;
+    }
+    this.coreSurge = Math.max(0, this.coreSurge - edt);
     this.fizzT = Math.max(0, this.fizzT - edt);
     // a rune that refused: its sputter runs its course, spitting sparks off the carvings while it gutters
     if (this.runeDud) {

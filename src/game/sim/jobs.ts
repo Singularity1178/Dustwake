@@ -9,7 +9,7 @@ import { RUNE_NODES } from "../content/runes";
 import { propDef, propReach } from "../content/props";
 import { actorById, areaOf, emit, getArea, type Actor, type World } from "../world/world";
 import type { Destination, Job, JobOrder, Json, PropRef } from "../world/jobs";
-import { RUNE_PASSAGE, reformFrom, type TaskSpec, type Target } from "../content/tasks";
+import { RUNE_PASSAGE, channelProgress, reformFrom, type TaskSpec, type Target } from "../content/tasks";
 import { reform } from "./runes";
 import { AREAS } from "../world/areas";
 import { beginTask, faceTo } from "./tasks";
@@ -111,7 +111,7 @@ export function cancelJob(w: World, a: Actor) {
   if (task?.jobId === a.job.id) {
     a.task = null;
     // called off part way into a rune: what had already left is given back
-    if (task.kind === "channel" && task.target && task.t > task.dur * RUNE_PASSAGE.charge) reform(a, task.target, reformFrom(task.t / task.dur));
+    if (task.kind === "channel" && task.target && channelProgress(task) > RUNE_PASSAGE.charge) reform(a, task.target, reformFrom(channelProgress(task)));
   }
   a.queue = a.queue.filter((t) => t.jobId !== a.job!.id);
   a.job = null; stop(a);

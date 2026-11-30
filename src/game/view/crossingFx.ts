@@ -9,7 +9,7 @@ import { TS } from "../content/tiles";
 import { CROSSING_SITES } from "../content/cutscenes";
 import { SITE_AT } from "../content/places";
 import { RUNE_NODES } from "../content/runes";
-import { carvingVisible, underPen, obstaclesAt, blockedBy, type Obstacle } from "../runeReveal";
+import { SURROUND, carvingVisible, underPen, obstaclesAt, blockedBy, type Obstacle } from "../runeReveal";
 import { makeLight, computeVis } from "../light";
 import { clamp } from "../util";
 import { stageAt, type CrossingStage, type StagePlan, type Spot } from "./crossingStage";
@@ -68,7 +68,9 @@ export class CrossingFx {
     const lk = g.look;
     lk.eye = 1; lk.core = 1; lk.dormant = 0;
     const a = s.attempt, site = a && this.sites[a.site];
-    this.light(SITE_LIGHT, site ?? plan.clear, 92, a && a.failed >= 0 ? [1, 0.32, 0.42] : [0.65, 0.45, 1], a ? 0.6 * Math.min(1, a.glow) * (1 - a.scatter) : 0);
+    // (the pen on clear ground is lit as it is anywhere else; from the ground's being declared good, the rune lights itself)
+    const trying = t < at["clear ground"] && s.rune.t > 0;
+    this.light(SITE_LIGHT, site ?? plan.clear, 92, a && a.failed >= 0 ? [1, 0.32, 0.42] : [0.65, 0.45, 1], a ? 0.6 * Math.min(1, a.glow) * (1 - a.scatter) : trying ? 0.6 * s.rune.glow : 0);
     const w = s.wisp;
     this.light(WISP_LIGHT, w ? { x: w.x, y: w.y + 14 } : plan.clear, 60, [0.55, 0.65, 1], w ? 0.6 * w.alpha : 0);
     if (dt > 0) this.effects(s, t, dt, at);
@@ -119,14 +121,21 @@ export class CrossingFx {
       hum = 0.2 + 0.4 * s.attempt.t;
       this.penSparks(site, s.attempt.t, site.blocked, dt);
     }
+    // clear ground, before it is known to be: the pen sounds and sparks just as on the other sites
+    if (t >= at["open ground"] && t < at["clear ground"] && s.rune.t > 0) {
+      hum = 0.2 + 0.4 * s.rune.t;
+      this.penSparks(clear, s.rune.t, null, dt);
+    }
+    // the middle being made
     if (t >= at.inscribe && t < at.summon) {
-      hum = 0.25 + 0.75 * s.rune.t;
+      const made = clamp((s.rune.t - SURROUND) / (1 - SURROUND), 0, 1);
+      hum = 0.55 + 0.45 * made;
       this.penSparks(clear, s.rune.t, null, dt);
       if (s.rune.t < 1) {
-        g.shake(0.1, 0.25 + s.rune.t * 0.7);
-        // grit thrown out of the grooves
-        for (let n = this.rolls(14, dt); n > 0; n--) {
-          const a = Math.random() * Math.PI * 2, r = 10 + 46 * s.rune.t;
+        g.shake(0.1, 0.25 + made * 0.7);
+        // grit thrown out of the ground as the base fuses
+        for (let n = this.rolls(22, dt); n > 0; n--) {
+          const a = Math.random() * Math.PI * 2, r = 3 + 10 * made;
           g.spawn({ x: clear.x + Math.cos(a) * r, y: clear.y + Math.sin(a) * r, z: 1, vx: Math.cos(a) * 18, vy: Math.sin(a) * 10, vz: 10 + Math.random() * 16, life: 0.6, kind: "debris", col: Math.random() < 0.5 ? "#5a4630" : "#3e5e2a", g: 90 });
         }
       }

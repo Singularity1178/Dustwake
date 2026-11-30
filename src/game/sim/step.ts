@@ -67,8 +67,9 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (!pl.task && !ui && input.core) coreKey(w, pl, area);
   // The attack is separate from interacting: available whenever the golem could act, target or not.
   if (!pl.task && !ui && input.attack) startSlam(pl);
-  // Tutorial beat (one-shot): standing on the freshly charged circle starts the
-  // first jump through the rune network. Afterwards runes are used with E.
+  // Tutorial beat (one-shot): stepping up to the middle of the freshly charged
+  // circle starts the first jump through the rune network (the core goes into its
+  // socket, then the golem goes). Afterwards runes are used with E.
   const r = area.ritual;
   if (r && r.active && r.actT > RITUAL_SPOTS.teleport.delay && !pl.task && !hasFlag(w, FLAGS.tutorialDone)) {
     const c = area.ritualPos;

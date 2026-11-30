@@ -68,7 +68,7 @@ export interface LinkView {
 }
 
 /** The card's layout: the circle left behind, the one it is bound for, where the pattern gathers; circles seen at a slant. */
-export const LINK = { src: { x: 72, y: 122 }, dst: { x: 242, y: 66 }, gather: { x: 160, y: 112 }, sx: 0.84, sy: 0.38, motes: 150 } as const;
+export const LINK = { src: { x: 72, y: 122 }, dst: { x: 242, y: 66 }, gather: { x: 160, y: 112 }, sx: 0.84, sy: 0.38, motes: 220, merge: 0.38 } as const;
 
 /** Fraction of the far rune's carvings that outlived the years. */
 export const FAR_SURVIVE = 0.22;
@@ -86,6 +86,12 @@ export function farRune() {
 }
 
 const ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+
+/** Where mote `i` of the pattern comes off the circle left behind (card px): one of its carvings, anywhere on it. */
+export function linkSource(i: number) {
+  const px = farRune(), p = px[Math.floor(hash2(i, 10, 64) * px.length)];
+  return { x: LINK.src.x + p.x * LINK.sx, y: LINK.src.y + p.y * LINK.sy };
+}
 
 /** How far along the link (0 the circle left behind .. 1 the far rune) the head of the pattern is. */
 export function linkHead(v: Pick<LinkView, "et" | "strikeAt" | "againAt">): number {
@@ -155,10 +161,18 @@ export function renderLink(ctx: CanvasRenderingContext2D, t: number, v: LinkView
   const pull = ease((et - againAt - 0.3) / (searchAt - againAt - 0.1)); // off the link, into a knot
   if (pull < 1 && et > 0.3) {
     for (let i = 0; i < L.motes; i++) {
-      const lag = (i / L.motes) * 0.6, u = head - lag;
-      if (u <= 0) continue;
-      const p = bez(u), wide = 1.5 + 6 * lag, ph = t * 9 + i * 2.4;
-      let x = p.x + Math.cos(ph) * wide * hash2(i, 5, 64), y = p.y + Math.sin(ph * 1.3) * wide * hash2(i, 6, 64);
+      const lag = (i / L.motes) * 0.6, u = head - lag, from = linkSource(i);
+      if (u <= 0) {
+        // not yet away: its carving kindles where it lies, all round the circle
+        const near = et < strikeAt ? clamp(1 + u / 0.25, 0, 1) : 0;
+        if (near > 0) dot(from.x, from.y, mote(i), near * (0.6 + 0.4 * Math.sin(t * 13 + i)));
+        continue;
+      }
+      // it lifts off its own place on the circle and is drawn into the stream (all of it has joined by the first blow)
+      const apart = 1 - ease((et < strikeAt ? u : 1 - lag) / L.merge);
+      const p = bez(u), wide = 1.5 + 6 * lag, ph = t * 9 + i * 2.4, start = bez(0);
+      let x = p.x + Math.cos(ph) * wide * hash2(i, 5, 64) * (1 - apart) + (from.x - start.x) * apart;
+      let y = p.y + Math.sin(ph * 1.3) * wide * hash2(i, 6, 64) * (1 - apart) + (from.y - start.y) * apart - Math.sin(Math.PI * apart) * 12 * hash2(i, 11, 64);
       // a blow throws the leading motes off in a spray
       if (since >= 0 && since < 0.5 && lag < 0.2) {
         const ang = hash2(i, 7, 64) * 6.283, d = 30 * since * (1 - lag * 4);
@@ -168,7 +182,7 @@ export function renderLink(ctx: CanvasRenderingContext2D, t: number, v: LinkView
       x += (kx - x) * pull; y += (ky - y) * pull;
       const hot = since >= 0 && since < 0.3 && lag < 0.25;
       const col = hot ? "#ff7a90" : i < 12 ? "#ffffff" : mote(i);
-      dot(x, y, col, 0.95 - lag * 0.9, i < 8 ? 2 : 1, i < 8 ? 2 : 1);
+      dot(x, y, col, Math.max(0.95 - lag * 0.9, 0.9 * apart), i < 8 ? 2 : 1, i < 8 ? 2 : 1);
     }
   }
   // ---- gathered: for a moment the motes remember a shape, then streak away upward to look for ground

@@ -19,6 +19,10 @@ import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
 import { Light, lightOpts } from "../light";
 import { CR } from "../circle";
+import { CORE_SLOT } from "../content/tasks";
+import { RUNE_NODES } from "../content/runes";
+import { coreSeated, slotWalking } from "../sim/ritual";
+import { corePose, drawLooseCore, drawSeatedCore, SURGE_DUR } from "./coreSocket";
 import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
 import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
@@ -188,6 +192,8 @@ export class WorldRenderer {
           ec.globalCompositeOperation = "source-over";
         }
         ec.globalAlpha = 1;
+        // the core, once it is home in the socket: part of the floor, stood on like the rest of the dais
+        if (coreSeated(this.g.world, area)) drawSeatedCore(sc, ec, Math.round(c.x - camX), Math.round(c.y - camY), this.g.envT, this.g.coreSurge / SURGE_DUR, this.g.circle.pixels);
         if (held.beam > 0) this.drawSummonColumn(c.x - camX, c.y - camY, held.beam * 0.9);
       }
     }
@@ -293,6 +299,12 @@ export class WorldRenderer {
         else if (t === T.LOCKED) { const s = doorSprite(); list.push({ y, f: () => spr(s, x, y) }); }
         else if (t === T.BARS) { const s = barsSprite(); list.push({ y, f: () => spr(s, x, y) }); }
       }
+    // the aether core before it is home: floating over the socket, or on its way down into it
+    if (r?.core && !coreSeated(this.g.world, area)) {
+      const c = area.ritualPos, task = this.g.pl.area === area.id ? this.g.pl.task : null;
+      const going = task?.lead && task.target?.propId === RUNE_NODES.dungeon.prop ? task.t : null;
+      if (drawn(c.x, c.y)) list.push({ y: c.y, f: () => drawLooseCore(sc, ec, itemIcon("core"), Math.round(c.x - camX), Math.round(c.y - camY), corePose(going, this.g.envT, r.active), this.g.envT) });
+    }
     // the motes of bodies going through runes: light in the air, drawn over everything that stands
     const motes: (() => void)[] = [];
     /** A body part way through a rune: what still stands of it in the depth order, the rest in the air. */
@@ -582,12 +594,6 @@ export class WorldRenderer {
       glyphPattern(pen, r.solution[i], Math.round(p.x - camX) - 3, Math.round(topY - camY) - 16 + bob - (g >= 0 ? 4 : 0), GLYPHS[r.solution[i]].color, true);
       ec.globalAlpha = 1;
     }
-    if (i === 0 && r.core) {
-      // core floating above center
-      const c = area.ritualPos;
-      const bob = Math.round(Math.sin(this.g.envT * 2) * 1.5) + (r.active ? -3 : 0);
-      spr(itemIcon("core"), c.x, c.y - 4 + bob);
-    }
   }
 
   /** The golem's pose this frame (drawn by drawPlayer; its exact shadow is thrown from it too). */
@@ -604,10 +610,16 @@ export class WorldRenderer {
       if (a.kind === "attach") reach = 0.3;
       if (a.kind === "punch") { const k2 = a.t / a.dur; raise = k2 < 0.35 ? k2 / 0.35 : k2 < 0.5 ? lerp(1, -1, (k2 - 0.35) / 0.15) : lerp(-1, 0, clamp((k2 - 0.5) / 0.4, 0, 1)); }
       if (a.kind === "channel") reach = 0.2;
+      // the first jump's opening: arms down while it steps about, raised toward the core as that goes in
+      if (a.lead && a.t < a.lead) {
+        const into = clamp((a.t - CORE_SLOT.lift) / (CORE_SLOT.seat + 0.35 - CORE_SLOT.lift), 0, 1);
+        reach = this.g.area.ritual?.core ? 0.7 * Math.sin(Math.PI * into) : 0;
+      }
       if (a.kind === "slam") ({ lift: slam, dip } = slamPose(k));
     }
+    const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
-      facing: this.g.gaze ?? pl.facing, phase: pl.phase, moving: pl.moving && !a, hasArm: this.g.hasArm, dormant: lk.dormant,
+      facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
       eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip,
     };

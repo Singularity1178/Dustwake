@@ -6,8 +6,10 @@
 //                has eroded to nothing and cannot take hold of it.
 //   search       the world, with no one in it. The nearest ground is tried: a
 //                rune half drawn in long grass, among boulders, between trees,
-//                and broken each time by what is there.
-//   inscribe     clear ground: it is sounded out and a new rune written on it.
+//                and broken each time by what is there. The fourth try starts
+//                no differently, and nothing breaks it.
+//   inscribe     everything round its middle written, the ground is declared
+//                good, and the middle is made last.
 //   arrival      the new rune gives the golem back, mote by mote.
 //   first light  the golem looks about, the clock runs on to morning (the real
 //                calendar clock: the dawn it sees is the day the player then
@@ -78,7 +80,7 @@ export const CROSSING_CUES: Record<string, (g: CrossingHost) => void> = {
   attempt: (g) => g.sfx.attempt(),
   fault: (g) => g.stageFault(),
   probe: (g) => g.sfx.probe(),
-  inscribe: (g) => { g.sfx.tone(110, 2.8, "sine", 0.05, 220); g.sfx.chirp(); },
+  inscribe: (g) => { g.sfx.tone(110, 2.0, "sine", 0.05, 220); g.sfx.chirp(); },
   summon: (g) => g.sfx.reform(2.6),
   formed: (g) => g.formedFx(),
   faceLeft: (g) => { g.gaze = "left"; },
@@ -103,7 +105,7 @@ export class CrossingCutscene {
   constructor(private g: CrossingHost, readonly script: CrossingScript = CROSSING) {
     this.screen = { id: "crossing", opaque: true, t: 0, update: (dt) => this.update(dt), render: () => this.render() };
     this.at = Object.fromEntries(timeline(script).map((b) => [b.label, b.at]));
-    for (const need of ["strike", "strike again", "search", "surface", "overgrown", "stony ground", "stone", "the wood", "timber", "clear ground", "inscribe", "summon", "formed", "look right", "first light", "chapter"])
+    for (const need of ["strike", "strike again", "search", "surface", "overgrown", "stony ground", "stone", "the wood", "timber", "open ground", "clear ground", "inscribe", "summon", "formed", "look right", "first light", "chapter"])
       if (!(need in this.at)) throw new Error(`crossing script: no "${need}" beat`);
   }
 

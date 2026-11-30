@@ -34,9 +34,10 @@ export interface RuneLink {
 export interface RuneHop { node: RuneNode; link: RuneLink; wakes: boolean }
 
 export const RUNE_NODES: Record<string, RuneNode> = {
-  // The tutorial's translocation circle. Arrivals land just south of the
-  // circle, well outside the stand-on radius, so arriving can't re-trigger it.
-  dungeon: { id: "dungeon", area: "dungeon", prop: "rune.dungeon", flag: "rune.dungeon.active", arrive: { dx: 0, dy: 30, facing: "down" }, name: "TRANSLOCATION ROOM" },
+  // The tutorial's translocation circle. Arrivals stand on its middle, over the
+  // seated aether core, as on any rune (the stand-on first jump is one-shot, so
+  // arriving can't re-trigger it).
+  dungeon: { id: "dungeon", area: "dungeon", prop: "rune.dungeon", flag: "rune.dungeon.active", arrive: { dx: 0, dy: 4, facing: "down" }, name: "TRANSLOCATION ROOM" },
   surface: { id: "surface", area: "surface", prop: "rune.surface", flag: "rune.surface.active", arrive: { dx: 0, dy: 4, facing: "down" }, name: "THE SURFACE" },
 };
 

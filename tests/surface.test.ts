@@ -222,7 +222,7 @@ test("round trip: back to the dungeon circle without re-triggering the tutorial,
   let g = 0; while ((pl.area as string) !== "dungeon" && g++ < 400) frame(w);
   assert.equal(pl.area, "dungeon");
   const c = getArea(w, "dungeon").ritualPos;
-  assert.ok(Math.abs(pl.x - c.x) < 4 && pl.y > c.y + 20, "arrived just south of the circle");
+  assert.deepEqual([pl.x, pl.y], [c.x, c.y + RUNE_NODES.dungeon.arrive.dy], "arrived on the middle of the circle");
   frames(w, 400);
   const ev = events(w);
   assert.ok(!ev.some((e) => e.t === "teleport" && e.first), "no first-jump cinematic again");

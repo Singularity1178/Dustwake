@@ -64,6 +64,17 @@ export class Sfx {
   scrape() { this.noise(0.25, 0.12, "bandpass", 1400, 3, 0, 700); }
   pickup() { this.tone(520, 0.25, "triangle", 0.15); this.tone(780, 0.4, "triangle", 0.12, undefined, 0.09); }
   place() { this.tone(140, 0.15, "square", 0.08, 70); this.noise(0.1, 0.15, "bandpass", 2200, 2); }
+  /** The aether core gathers itself over its socket: a climbing shimmer, as long as it takes to go in. */
+  coreStir() {
+    this.tone(220, 0.95, "sine", 0.06, 740); this.tone(440, 0.9, "triangle", 0.025, 1480, 0.08);
+    this.noise(0.95, 0.04, "bandpass", 900, 3, 0, 4200);
+  }
+  /** It lands home: a heavy seat, then the power running out of it. */
+  coreSeat() {
+    this.tone(90, 0.7, "sine", 0.35, 38); this.noise(0.2, 0.2, "lowpass", 700, 1, 0, 150);
+    [523, 784, 1046].forEach((f, i) => this.tone(f, 1.1, "sine", 0.055, undefined, 0.05 + i * 0.09));
+    this.noise(1.0, 0.07, "bandpass", 300, 2, 0.05, 2600);
+  }
   open() { this.noise(0.35, 0.1, "bandpass", 500, 4, 0, 250); this.tone(90, 0.3, "sawtooth", 0.04, 60); }
   unlock() { [0, 0.12, 0.3].forEach((d, i) => this.tone(1800 + i * 300, 0.06, "square", 0.05, 900, d)); this.noise(0.5, 0.1, "bandpass", 300, 3, 0.35, 150); }
   clank() { this.tone(330, 0.3, "square", 0.06, 120); this.tone(660, 0.5, "triangle", 0.06, 400, 0.05); this.noise(0.15, 0.12, "highpass", 3000, 1); }

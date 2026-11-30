@@ -10,7 +10,7 @@ import { SITE_AT } from "../src/game/content/places";
 import { TS } from "../src/game/content/tiles";
 import { RUNE_NODES } from "../src/game/content/runes";
 import { circlePixels } from "../src/game/circle";
-import { runeModel, obstaclesAt, blockedBy, carvingVisible, RUNE_HALF } from "../src/game/runeReveal";
+import { runeModel, obstaclesAt, blockedBy, carvingVisible, RUNE_HALF, STROKES, SURROUND } from "../src/game/runeReveal";
 import { stageAt, FRAME_DY, type StagePlan } from "../src/game/view/crossingStage";
 import { viewSize, ZOOM_DEFAULT } from "../src/game/view/zoom";
 import { timeline } from "../src/game/ui/cutscene";
@@ -46,6 +46,15 @@ test("the search stays in the ruins' wild: no view of it reaches Westwake, and t
   for (let i = 0; i < sites.length; i++) for (const other of [...sites.slice(i + 1), rune]) assert.ok(Math.hypot(sites[i].x - other.x, sites[i].y - other.y) > RUNE_HALF * 2, "no two circles overlap");
 });
 
+test("the middle is the last thing written, on every drawing: no failed try gets near it", () => {
+  assert.ok(Object.entries(STROKES).every(([name, [from]]) => name === "core" || from < SURROUND));
+  assert.ok(STROKES.core[0] >= SURROUND && Object.entries(STROKES).every(([name, [, to]]) => name === "core" || to <= SURROUND));
+  const middle = model.pixels.filter((p) => p.stroke === "core");
+  assert.ok(middle.length > 0);
+  for (const s of CROSSING_SITES) assert.ok(middle.every((p) => !carvingVisible(p, s.reach)), s.fail);
+  assert.ok(middle.every((p) => !carvingVisible(p, SURROUND)) && middle.every((p) => carvingVisible(p, 1)));
+});
+
 test("the staging: every site in turn, then the rune written, the golem given back, and the player's view returned", () => {
   const dt = 1 / 60, tried: number[] = [];
   let prev = stageAt(at.surface, plan()), rt = 0, gk = 0;
@@ -54,8 +63,10 @@ test("the staging: every site in turn, then the rune written, the golem given ba
     assert.ok(Math.hypot(s.focus.x - prev.focus.x, s.focus.y - prev.focus.y) < 24, `the view never jumps (${t.toFixed(2)})`);
     assert.ok(Math.abs(s.zoom - prev.zoom) < 0.03, `nor the zoom (${t.toFixed(2)})`);
     if (s.attempt && tried[tried.length - 1] !== s.attempt.site) tried.push(s.attempt.site);
-    if (t < at["clear ground"]) assert.ok(s.rune.t === 0 && s.hidden && s.golem === null);
+    if (t < at["open ground"]) assert.ok(s.rune.t === 0 && s.hidden && s.golem === null);
     else assert.equal(s.attempt, null);
+    if (t < at.inscribe) assert.ok(s.rune.t <= SURROUND, "the middle waits until the ground has been declared good");
+    if (t >= at["clear ground"] && t < at.inscribe) assert.equal(s.rune.t, SURROUND, "everything round it is already written");
     assert.ok(s.rune.t >= rt, "the new rune is only ever added to");
     rt = s.rune.t;
     if (t < at.summon) assert.ok(s.hidden, "unseen until the rune gives it back");

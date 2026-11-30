@@ -104,11 +104,11 @@ Testing: the debug menu's WORLD tab has TIME OF DAY (`E` steps the clock to the 
 
 ## The crossing (the first rune jump)
 
-Stepping onto the charged translocation circle for the first time, the golem comes apart into motes, the circle takes them in, and a cutscene plays (`Esc` skips it at any point):
+Stepping onto the charged translocation circle for the first time, the golem stands back from the middle; the aether core floating there rises and drives down into the socket, powering the circle, and stays in it for good. The golem takes the middle, comes apart into motes, the circle takes them in, and a cutscene plays (`Esc` skips it at any point):
 
 1. **Link.** Between runes. The golem's pattern runs out to the rune it is bound for, which has eroded to fragments. It strikes twice; the far rune cannot take hold and falls to dust. DESTINATION ANCHOR: ERODED. NO LINK. The pattern gathers itself and goes looking for the nearest open ground.
 2. **Search.** The surface, with nobody on it. A new circle is begun three times and broken each time by what is in its way: long grass, then boulders, then trees. The obstruction lights up red and the half-drawn lines burn out.
-3. **Inscription.** Clear ground. It is sounded out, and a whole new rune is written on it.
+3. **Inscription.** Clear ground. The pen starts as it did everywhere else, and everything round the middle is written. Only then is the ground declared good, and the middle is made last: the base a traveller stands on.
 4. **Arrival.** The new rune gives the golem back, mote by mote, from the feet up.
 5. **First light.** It looks about (ON RECORD: THE UPPER HALLS. OBSERVED: FOREST.), and the night ends while it stands there. This is the real clock: the first crossing always comes up at 04:00, the cutscene runs it on to about 06:40, and that dawn is the morning you then play in. A chapter card (title, time, relics) closes it: any key to walk on, `R` to wake again; left alone it hands over by itself.
 

@@ -12,6 +12,7 @@ import { learnedText } from "../content/flags";
 import { portalById } from "../sim/portals";
 import { itemIcon } from "../art/items";
 import { SLAM_HIT } from "../content/tasks";
+import { SURGE_DUR } from "./coreSocket";
 import { RUNE_NODES } from "../content/runes";
 import { actorById, type SimEvent } from "../world/world";
 import { ZOOM_DEFAULT } from "./zoom";
@@ -325,6 +326,17 @@ export class EventReactions {
         break;
       }
       case "corePlaced": this.g.sfx.place(); this.g.sfx.tone(660, 1, "sine", 0.06); break;
+      case "coreStirred": this.g.sfx.coreStir(); break;
+      case "coreSeated": {
+        this.g.coreSurge = SURGE_DUR;
+        this.g.sfx.coreSeat();
+        this.g.shake(0.45, 2.2);
+        for (let i = 0; i < 46; i++) {
+          const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 62;
+          this.g.spawn({ x: e.x + Math.cos(a) * 3, y: e.y + Math.sin(a) * 2, z: 1, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6, vz: 10 + Math.random() * 36, life: 0.35 + Math.random() * 0.55, kind: "spark", col: Math.random() < 0.6 ? "#8aeeff" : "#ffffff", emit: true, g: 90 });
+        }
+        break;
+      }
       case "carved": this.g.sfx.tone(392, 1.2, "sine", 0.07); break;
       case "glyphPlaced": this.g.sfx.place(); break;
       case "runeActivated": this.g.sfx.activate(); this.g.shake(1.5, 1.5); break;
@@ -343,7 +355,6 @@ export class EventReactions {
       case "teleport":
         this.g.tele = { x: e.x, y: e.y, dur: pl.task?.dur ?? 4.6, first: e.first, travelled: false };
         this.g.screens.set(this.g.S.tele);
-        if (e.first) this.g.sfx.teleport();
         // The first jump opens the crossing (screens/crossing.ts): bars in, and the golem's own account of it begins.
         if (e.first) { this.g.letterbox(true); this.g.monologue.pinned = true; playerThinks(this.g.world, "cross.engage"); }
         break;

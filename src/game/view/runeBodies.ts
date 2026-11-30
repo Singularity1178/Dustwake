@@ -5,8 +5,8 @@
 // view/runeTransit.ts does the rest. Presentation only.
 import type { Game } from "../game";
 import type { Actor } from "../world/world";
-import type { Task } from "../content/tasks";
-import { Pen, clamp } from "../util";
+import { channelProgress, type Task } from "../content/tasks";
+import { Pen } from "../util";
 import { drawGolem } from "../golemStyle";
 import { drawActor } from "./actors";
 import { captureBody, solidity, runeCharge, runeBeam, type Body, type TransitPhase, type TransitRune } from "./runeTransit";
@@ -44,7 +44,9 @@ export class RuneBodies {
     const t = a.task;
     if (!t?.target) return null;
     const phase: TransitPhase | null = t.kind === "materialise" ? "arrive" : t.kind === "channel" && t.effect?.op === "travel" ? "depart" : null;
-    return phase && { phase, k: clamp(t.t / t.dur, 0, 1), at: t.target, reach: REACH.hop };
+    // (in a channel's opening the body has not started through: it is simply standing, or walking)
+    if (!phase || t.t < (t.lead ?? 0)) return null;
+    return { phase, k: channelProgress(t), at: t.target, reach: REACH.hop };
   }
 
   /** The same, ready to draw. */
@@ -101,7 +103,9 @@ export class RuneBodies {
       if (!t || a.area !== g.area.id || (t.kind !== "channel" && t.kind !== "materialise") || this.heard.has(t) || !this.passage(a)) continue;
       this.heard.add(t);
       const v = a.id === g.world.playerId ? 1 : g.volAt(a.x, a.y) * 0.6;
-      if (t.kind === "channel") g.sfx.dissolve(t.dur * 0.8, v); else g.sfx.reform(t.dur, v);
+      if (t.kind !== "channel") { g.sfx.reform(t.dur, v); continue; }
+      g.sfx.dissolve((t.dur - (t.lead ?? 0)) * 0.8, v);
+      if (t.lead && a.id === g.world.playerId) g.sfx.teleport(); // the first jump's own swell, once the core has powered it
     }
   }
 }

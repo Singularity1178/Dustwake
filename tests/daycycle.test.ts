@@ -212,13 +212,14 @@ test("the crossing script: ordered beats, one hand-over, known cues and lines, a
   assert.ok(at("link") < at("strike") && at("strike") < at("strike again") && at("search") < at("surface"), "between runes: two tries at the far one, then off to look");
   // every site is arrived on, written long enough to be read, fails, and is left with time to come apart and fly on
   for (let i = 0; i < CROSSING_SITES.length; i++) {
-    const s = CROSSING_SITES[i], leave = i + 1 < CROSSING_SITES.length ? at(CROSSING_SITES[i + 1].arrive) : at("clear ground");
+    const s = CROSSING_SITES[i], leave = i + 1 < CROSSING_SITES.length ? at(CROSSING_SITES[i + 1].arrive) : at("open ground");
     assert.ok(at(s.fail) - at(s.arrive) >= STAGE.enter + 0.8, `${s.fail}: the pen has time`);
     assert.ok(leave - at(s.fail) >= STAGE.gutter + STAGE.scatter, `${s.fail}: it comes apart before the view has gone`);
     assert.ok(tl.find((b) => b.label === s.fail)!.cues?.includes("fault"));
   }
-  assert.ok(at("clear ground") + STAGE.probe <= at("inscribe"), "sounded out before it is written");
-  assert.ok(at("summon") - at("inscribe") - STAGE.pulse >= 2.5, "the whole circle is written at a pace the eye can follow");
+  assert.ok(at("clear ground") - STAGE.hold - at("open ground") - STAGE.enter >= 1.5, "everything round the middle is written at a pace the eye can follow");
+  assert.ok(at("clear ground") + STAGE.probe <= at("inscribe"), "sounded out before the middle is made");
+  assert.ok(at("summon") - at("inscribe") - STAGE.pulse >= 1.2, "and the middle is seen being made");
   assert.ok(at("formed") - at("summon") >= 2 && at("arrived") > at("formed") && at("first light") > at("observed"));
   assert.ok(at("chapter") > at("first light") + CROSSING.lapse - 1, "the chapter card comes as the morning does");
   assert.ok(controlAt(CROSSING) - at("chapter") >= 8, "left alone, the card holds a good while before handing over");

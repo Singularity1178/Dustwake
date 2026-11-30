@@ -31,6 +31,8 @@ export interface RitualState {
   solution: number[];
   sockets: number[];
   core: boolean;
+  /** The core has gone into the socket in the middle (the first jump's opening); it stays there. Absent until then. */
+  seated?: boolean;
   carved: boolean;
   active: boolean;
   actT: number;

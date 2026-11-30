@@ -26,6 +26,21 @@ export const SLAM_RADIUS = 20;
  * view/runeTransit.ts.
  */
 export const RUNE_PASSAGE = { charge: 0.16, spread: 0.45, land: 0.34, build: 0.42 } as const;
+/**
+ * The first jump opens with the aether core going into the socket, the black hole at the middle of the halls' circle,
+ * to power it; only then does the body start to come apart. Times are seconds into that channel (sim/ritual.ts:
+ * stepCoreSlot moves the golem and seats the core; the view draws the core from the same clock).
+ */
+export const CORE_SLOT = {
+  /** The golem stands at least this far (px) from the middle to watch, stepping back to it by `back` if it is nearer. */
+  standR: 30, back: 0.55,
+  /** The floating core rises from `lift`, drives down into the socket from `drop`, and is home at `seat`. */
+  lift: 0.7, drop: 1.2, seat: 1.65,
+  /** The golem steps up onto the middle of the circle between these. */
+  walk: 2.15, arrive: 2.95,
+  /** The body begins to come apart: the length of the opening. */
+  lead: 3.15,
+} as const;
 /** How long a rune takes to give a body back (sim/runes.ts). */
 export const MATERIALISE_DUR = 1.2;
 /**
@@ -156,7 +171,16 @@ export interface Target {
   npc?: string;
 }
 
-export interface TaskSpec { kind: TaskKind; dur: number; effect?: Effect }
+/**
+ * How far through its passage a `channel` is, 0..1: the share of it after any opening (`lead` seconds in which the body
+ * has not begun to come apart).
+ */
+export function channelProgress(t: { t: number; dur: number; lead?: number }): number {
+  const lead = t.lead ?? 0;
+  return Math.max(0, Math.min(1, (t.t - lead) / (t.dur - lead)));
+}
+
+export interface TaskSpec { kind: TaskKind; dur: number; effect?: Effect; /** A channel's opening, seconds, before the body starts through (CORE_SLOT). */ lead?: number }
 
 export interface Task extends TaskSpec {
   /** Ownership prevents a replaced order from receiving an old task's result. */
@@ -164,6 +188,8 @@ export interface Task extends TaskSpec {
   t: number;
   fired: boolean;
   target?: Target;
+  /** Where the body stood as a channel's opening began (sim/ritual.ts: stepCoreSlot). */
+  from?: { x: number; y: number };
   /** Area the task was started in. A task never fires in a different area (see enterArea / tickTask). */
   area?: string;
 }

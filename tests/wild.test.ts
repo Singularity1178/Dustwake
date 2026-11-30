@@ -178,7 +178,7 @@ test("before it is drawn there is no rune at all; drawn, it is the whole circle,
   assert.deepEqual(model, runeModel(circlePixels()), "deterministic");
 });
 
-test("the pen only ever adds, writing from the middle out, and what it has just written is under it", () => {
+test("the pen only ever adds, writing outward round the middle and making the middle last, and what it has just written is under it", () => {
   let prev = visibleSet(0);
   for (let k = 1; k <= 50; k++) {
     const t = k / 50, cur = visibleSet(t);
@@ -191,8 +191,8 @@ test("the pen only ever adds, writing from the middle out, and what it has just 
     assert.ok(p.key >= from - 1e-9 && p.key <= to + 1e-9, p.stroke);
     assert.ok(!underPen(p, 0) && !underPen(p, 1));
   }
-  // the further out a stroke lies, the later it starts
-  const order = ["core", "spoke", "middle", "outer", "glyph"] as const;
+  // the further out a stroke lies, the later it starts; the middle, the base a traveller stands on, comes after them all
+  const order = ["ring", "spoke", "middle", "outer", "glyph", "core"] as const;
   for (let i = 1; i < order.length; i++) assert.ok(STROKES[order[i]][0] > STROKES[order[i - 1]][0], order[i]);
 });
 

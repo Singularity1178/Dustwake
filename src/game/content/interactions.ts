@@ -4,7 +4,7 @@
 // rule set depends on that rune's own flag) pick a rule list in
 // sim/interact.ts; everything else is described here.
 import type { ItemId } from "./items";
-import type { Effect, TaskSpec } from "./tasks";
+import { CORE_SLOT, type Effect, type TaskSpec } from "./tasks";
 import type { ToolType } from "./tools";
 import { FLAGS } from "./flags";
 import { DIG_DUR } from "./digging";
@@ -47,10 +47,10 @@ export const RULES: Record<string, Rule[]> = {
   socketFilled: [{ task: { kind: "reach", dur: 0.45, effect: { op: "takeGlyph" } } }],
   socketEmpty: [{ task: { kind: "reach", dur: 0.4, effect: { op: "cue", cue: "scrape" } } }],
   // ---- rune network
-  /** An active rune: channel, then travel. The first jump (end of tutorial) is the long cinematic one. */
+  /** An active rune: channel, then travel. The first jump (end of tutorial) is the long cinematic one, and opens with the core going into its socket. */
   rune: [
     { when: { flags: [FLAGS.tutorialDone] }, task: { kind: "channel", dur: 2.2, effect: { op: "travel" } } },
-    { task: { kind: "channel", dur: 4.6, effect: { op: "travel" } } },
+    { task: { kind: "channel", dur: CORE_SLOT.lead + 4.6, lead: CORE_SLOT.lead, effect: { op: "travel" } } },
   ],
   // A rune that will not carry (sim/runes.ts: runeState). Either way nothing is channelled: the golem reaches, the
   // rune refuses (`runeDud`: the host plays its sputter, view/runeFx.ts) and the golem is told why.

@@ -14,6 +14,7 @@ import { actorBoxes, propBlocks } from "./collision";
 import type { Box } from "./reach";
 import { learnPlans, recipeKnown } from "./analysis";
 import { capable } from "../content/actors";
+import { socketPositions } from "../content/ritual";
 import { powered } from "./actorStats";
 
 export type BuildBlock = "unknown" | "cost" | "reach" | "solid" | "occupied" | "noWall" | "wallFace";
@@ -93,7 +94,8 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
   }
   if (area.ritual) {
     const c = area.ritualPos;
-    if (Math.hypot(c.x - (tx * TS + 8), c.y - (ty * TS + 8)) < 64) return { ok: false, reason: "occupied" };
+    const mx = tx * TS + 8, my = ty * TS + 8;
+    if (Math.hypot(c.x - mx, c.y - my) < 64 || socketPositions(c).some((s) => Math.hypot(s.x - mx, s.y - my) < 20)) return { ok: false, reason: "occupied" };
   }
   // not on top of anyone (the builder included)
   for (const b of actorBoxes(w, area.id)) if (overlaps(b, fp)) return { ok: false, reason: "occupied" };

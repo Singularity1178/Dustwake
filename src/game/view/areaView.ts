@@ -336,7 +336,8 @@ export class AreaView {
     const r = a.ritual;
     if (r) {
       const c = a.ritualPos;
-      if (r.core) out.push({ key: "core", make: () => makeLight(c.x, c.y - 6, 54, [0.4, 0.85, 1], 0.8, 0.08) });
+      // (over the socket; the host brings it down into it with the core: game.ts, updateWorldFx)
+      if (r.core) out.push({ key: "core", make: () => makeLight(c.x, c.y - 6, 54, [0.4, 0.85, 1], 0.8, 0.08, "core") });
       const sp = socketPositions(c);
       r.sockets.forEach((g, i) => {
         if (g >= 0) out.push({ key: `socket${i}:${g}`, make: () => makeLight(sp[i].x, sp[i].y - 4, 30, hexToCol(GLYPHS[g].color), 0.5, 0.05) });

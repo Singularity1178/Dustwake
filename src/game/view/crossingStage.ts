@@ -6,6 +6,7 @@
 // own copies. Timings: content/cutscenes.ts (CROSSING's beats and STAGE).
 import { CROSSING_SITES, STAGE } from "../content/cutscenes";
 import { RUNE_DUD } from "./runeFx";
+import { SURROUND } from "../runeReveal";
 import { clamp, lerp } from "../util";
 
 export interface Spot { x: number; y: number }
@@ -72,14 +73,14 @@ function gutterGlow(f: number): number {
 export function stageAt(t: number, plan: StagePlan): CrossingStage {
   const A = plan.at, S = CROSSING_SITES, framed = (p: Spot): Spot => ({ x: p.x, y: p.y + FRAME_DY });
   const out: CrossingStage = { focus: framed(plan.clear), zoom: 1, attempt: null, wisp: null, rune: { t: 0, glow: 0, column: 0 }, probe: -1, golem: null, hidden: true };
-  const clearAt = A["clear ground"];
+  const open = A["open ground"], clearAt = A["clear ground"];
 
-  if (t < clearAt) {
+  if (t < open) {
     // ---- the search: arrive, draw, fail, gather up, fly on
     let i = 0;
     while (i + 1 < S.length && t >= A[S[i + 1].arrive]) i++;
     const site = S[i], here = plan.sites[i], last = i + 1 >= S.length;
-    const next = last ? plan.clear : plan.sites[i + 1], leave = last ? clearAt : A[S[i + 1].arrive];
+    const next = last ? plan.clear : plan.sites[i + 1], leave = last ? open : A[S[i + 1].arrive];
     const panFrom = leave - (last ? STAGE.lastPan : STAGE.pan);
     const start = A[site.arrive], pen = start + STAGE.enter, fail = A[site.fail];
     const pan = smooth(between(t, panFrom, leave));
@@ -108,18 +109,24 @@ export function stageAt(t: number, plan: StagePlan): CrossingStage {
 
   // ---- clear ground
   const inscribe = A.inscribe, summon = A.summon, formed = A.formed;
-  const drawn = summon - STAGE.pulse;
-  if (t < inscribe) {
-    out.probe = t - clearAt < STAGE.probe ? between(t, clearAt, clearAt + STAGE.probe) : -1;
+  const drawn = summon - STAGE.pulse, pen = open + STAGE.enter, held = clearAt - STAGE.hold;
+  if (t < pen) {
+    // the wisp comes down onto it just as it did on every other site
+    const k = smooth(between(t, open, pen));
+    out.wisp = { x: plan.clear.x, y: plan.clear.y - HIGH * (1 - k), spread: lerp(20, 5, k), alpha: 1, vx: 0, vy: HIGH / STAGE.enter };
+  } else if (t >= clearAt && t < inscribe) {
+    // the ground is good: the pattern gathers over the middle, ready to make it
     const settle = smooth(between(t, clearAt, inscribe));
-    out.wisp = { x: plan.clear.x, y: plan.clear.y - HIGH * (1 - settle) - 4, spread: lerp(16, 6, settle), alpha: 1, vx: 0, vy: 0 };
+    out.wisp = { x: plan.clear.x, y: plan.clear.y - HIGH * 0.6 * (1 - settle) - 4, spread: lerp(16, 6, settle), alpha: smooth(between(t, clearAt, clearAt + 0.3)), vx: 0, vy: 0 };
   }
-  // the inscription, its surge, the golem given back, then the steady pulse
-  const draw = between(t, inscribe, drawn);
-  // (eased only at its ends: the pen keeps a readable pace through the middle strokes)
-  out.rune.t = draw * 0.55 + smooth(draw) * 0.45;
-  if (t < inscribe) out.rune.glow = 0;
-  else if (t < drawn) out.rune.glow = 0.5 + 0.25 * draw + 0.05 * Math.sin(t * 13);
+  out.probe = t >= clearAt && t - clearAt < STAGE.probe ? between(t, clearAt, clearAt + STAGE.probe) : -1;
+  // everything round the middle first, at the pen's own pace; then, once the ground is declared good, the middle
+  const middle = between(t, inscribe, drawn);
+  out.rune.t = t < inscribe ? SURROUND * Math.pow(between(t, pen, held), 0.85) : middle >= 1 ? 1 : SURROUND + (1 - SURROUND) * middle;
+  if (t < pen) out.rune.glow = 0;
+  else if (t < clearAt) out.rune.glow = 0.62 + 0.12 * Math.sin(t * 19);
+  else if (t < inscribe) out.rune.glow = 0.65 + 0.6 * Math.sin(Math.PI * between(t, clearAt, clearAt + STAGE.probe));
+  else if (t < drawn) out.rune.glow = 0.65 + 0.1 * middle + 0.05 * Math.sin(t * 13);
   else if (t < summon) out.rune.glow = 0.75 + 0.9 * Math.sin(Math.PI * between(t, drawn, summon));
   else out.rune.glow = 0.8 + 0.18 * Math.sin(t * 5);
   if (t >= summon) {
@@ -128,8 +135,9 @@ export function stageAt(t: number, plan: StagePlan): CrossingStage {
     out.golem = t < formed ? k : null;
     out.rune.column = t < formed ? 0.9 * smooth(k / 0.08) * (1 - 0.55 * smooth((k - 0.2) / 0.6)) : 0.4 * (1 - between(t, formed, formed + STAGE.settle));
   } else if (t >= drawn) out.rune.column = smooth(between(t, drawn + 0.2, summon)) * 0.9;
-  // pull back to see the whole circle written, close in as the body forms, and give the player their own view back
-  const wide = smooth(between(t, inscribe, inscribe + 2.2)) * (1 - smooth(between(t, summon - 0.2, summon + 1.4)));
+  // pull back as the ground is found, to see the whole circle, close in on the middle as it is made and the body
+  // forms on it, and give the player their own view back
+  const wide = smooth(between(t, clearAt, clearAt + 0.8)) * (1 - smooth(between(t, inscribe, summon + 0.4)));
   out.zoom = lerp(1, STAGE.wide, wide);
   if (t >= A["look right"]) out.zoom = lerp(1, plan.zoom, smooth(between(t, A["look right"], A["first light"])));
   return out;
