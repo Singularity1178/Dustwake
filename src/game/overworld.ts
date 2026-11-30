@@ -2,7 +2,7 @@
 //
 // Westwake, the old road and the ruins used to be reached through a fade
 // between separate maps. They are one area now: you walk out of the East Gate,
-// along the road and into the wood over the keep without a screen in between,
+// along the hunters' path and into the wood over the keep without a screen in between,
 // and so does anyone else. Rooms behind doors and the halls underground stay
 // areas of their own (they really are somewhere else: under a roof, under the
 // ground), joined to the overworld by portals and runes as before.
@@ -22,6 +22,7 @@ import { buildSurface } from "./surface";
 import { buildTown } from "./town";
 import { composeArea, type ComposeDef, type SiteDef } from "./world/compose";
 import { openWoodGap } from "./woodGap";
+import { trailAnchor, wearHuntersTrail } from "./huntersTrail";
 
 /**
  * A site's own build is pure data that the compositor copies, so it is made once and kept: composing the overworld
@@ -54,6 +55,8 @@ export const SITES: readonly SiteDef[] = [
   {
     zone: ZONE.oldroad, name: "THE OLD ROAD", kind: "road", at: SITE_AT.oldroad, build: once(buildOldRoad), ids: `${ZONE.oldroad}/`,
     label: "THE OLD ROAD",
+    // "go to the old road" arrives on the path itself
+    anchor: trailAnchor("oldroad"),
   },
   {
     // The wild over the sunken keep: the rune circle, the buried stair, the hunters' camp. Its ids stay bare, as
@@ -67,10 +70,13 @@ export const SITES: readonly SiteDef[] = [
 
 export const OVERWORLD: ComposeDef = {
   id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
-  // The ruins' builder cuts its road through the thicket up to, not through, its own first column (that was the
-  // edge of its map, and the portal's box). The road goes on, so that column is opened.
-  seams: [{ x: SITE_AT.ruins.x, y: WEST_ROAD.surface.y0, w: 1, h: WEST_ROAD.surface.y1 - WEST_ROAD.surface.y0 + 1, style: FS.EARTH }],
+  // The ruins' builder opens the thicket up to, not through, its own first column (that was the edge of its map,
+  // and the portal's box). The land goes on, so that column is opened.
+  seams: [{ x: SITE_AT.ruins.x, y: WEST_ROAD.surface.y0, w: 1, h: WEST_ROAD.surface.y1 - WEST_ROAD.surface.y0 + 1, style: FS.GRASS }],
 };
 
-/** The sites set down side by side, then the band of thicket that stood between the old road and the ruins opened (woodGap.ts). */
-export const buildOverworld = (): AreaData => openWoodGap(composeArea(OVERWORLD));
+/**
+ * The sites set down side by side, then the band of thicket that stood between the old road and the ruins opened
+ * (woodGap.ts), then the hunters' path worn across the result (huntersTrail.ts).
+ */
+export const buildOverworld = (): AreaData => wearHuntersTrail(openWoodGap(composeArea(OVERWORLD)));

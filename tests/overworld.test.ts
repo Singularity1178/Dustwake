@@ -3,13 +3,14 @@
 // near sleeps, and a worker far away walks and works abstractly. Docs: docs/world/overworld.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { T, TS, isSolidT } from "../src/game/content/tiles";
+import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
 import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, ZONE } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
+import { CAMP } from "../src/game/surface";
 import { HARVEST } from "../src/game/content/harvest";
 import { buildOverworld, OVERWORLD, SITES } from "../src/game/overworld";
 import { composeArea } from "../src/game/world/compose";
-import { WOOD_GAP } from "../src/game/woodGap";
+import { WOOD_GAP, openWoodGap } from "../src/game/woodGap";
 import { buildTown } from "../src/game/town";
 import { buildSurface } from "../src/game/surface";
 import { buildOldRoad } from "../src/game/oldRoad";
@@ -80,7 +81,7 @@ test("the overworld is one area made of sites: each set down whole at its place,
 });
 
 test("the old road and the ruins are one country: no band of thicket between them, and nothing else is changed", () => {
-  const base = composeArea(OVERWORLD), o = buildOverworld(), a = new Area(o);
+  const base = composeArea(OVERWORLD), o = openWoodGap(composeArea(OVERWORLD)), a = new Area(o);
   // only thicket in the band's columns became ground; every other tile is as the sites laid it
   let opened = 0;
   for (let i = 0; i < o.grid.length; i++) {
@@ -118,9 +119,8 @@ test("nothing is crossed between the ruins and Westwake: no portal, one road, ev
   assert.deepEqual(o.portals!.map((p) => p.id).sort(), ["stair_down", ...["armory", "guild", "jeweler", "smithy", "tailor", "tavern"].map((e) => `westwake/door.${e}`)].sort());
   assert.ok(o.portals!.every((p) => p.to.area !== OVERWORLD_ID), "every portal left leads somewhere else: a room, the halls");
   for (const id of Object.keys(AREAS)) for (const p of AREAS[id]().portals ?? []) if (p.to.area === OVERWORLD_ID) assert.ok(o.portals!.some((q) => q.id === p.to.portal), `${id}.${p.id} comes out at ${p.to.portal}`);
-  // the road: open ground on its rows from the East Gate to the ruins' clearing
-  const town = zoneById(o, "westwake")!, mid = WEST_ROAD.surface.y0 + 1;
-  for (let x = Math.floor(town.anchor.x / TS); x < SITE_AT.ruins.x + 8; x++) assert.ok(!isSolidT(o.grid[mid * o.w + x]), `road tile ${x},${mid}`);
+  // the old road: open ground all along the hunters' path
+  for (const p of o.trails![0].pts) assert.ok(!isSolidT(o.grid[Math.floor(p.y / TS) * o.w + Math.floor(p.x / TS)]), `path at ${p.x},${p.y}`);
   // on foot from the rune: every zone's arrival place, every door, every standing place of the town and the camp
   const boxes: Box[] = a.props.filter(propBlocks).map((p) => p.box as Box);
   const r = flood(a, boxes, o.start);
@@ -151,6 +151,66 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   assert.ok(tendedAt(o, door.x, door.y) && !tendedAt(o, o.start.x, o.start.y) && !tendedAt(o, road.anchor.x, road.anchor.y));
   assert.deepEqual(zonesOf(o).map((z) => z.wake), ["bubble", "whole", "bubble", "bubble", "whole"]);
   assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS"]);
+});
+
+// ------------------------------------------------------------------ the old road
+test("the old road is the hunters' path: from the Throne Road to their camp, walkable all the way, nothing standing in it", () => {
+  const o = buildOverworld(), a = new Area(o), path = o.trails![0].pts, from = path[0], to = path[path.length - 1];
+  // it leaves the paving of the main road and ends at the fire
+  const cross = zoneById(o, "throneroad")!, ruins = zoneById(o, "ruins")!;
+  assert.ok(inZone(cross, from.x, from.y));
+  assert.equal(o.style[Math.floor(from.y / TS) * o.w + Math.floor(from.x / TS)], FS.ROAD, "it starts on the Throne Road");
+  assert.ok(Math.hypot(to.x - ruins.ox - CAMP.x, to.y - ruins.oy - CAMP.y) < 3 * TS, "it ends at the camp's fire");
+  // one unbroken line that never turns back west, and the golem fits at every point of it
+  for (let i = 0; i < path.length; i++) {
+    if (i) assert.ok(Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y) < 10 && path[i].x >= path[i - 1].x, `point ${i}`);
+    assert.ok(boxFree(a, path[i].x, path[i].y + 2), `blocked at ${path[i].x},${path[i].y}`);
+  }
+  // "go to the old road" arrives on it
+  const z = zoneById(o, "oldroad")!;
+  assert.ok(path.some((p) => Math.hypot(p.x - z.anchor.x, p.y - z.anchor.y) < TS));
+  // only plants and loose rock were trodden out: the camp, the remains and the iron are all there
+  const before = openWoodGap(composeArea(OVERWORLD)), ids = new Set(o.props.map((p) => p.id));
+  const gone = before.props.filter((p) => !ids.has(p.id));
+  assert.ok(gone.every((p) => ["tree", "bush", "sapling", "stump", "log", "rock", "boulder", "fern", "tallgrass"].includes(p.kind)), gone.map((p) => p.id).join());
+});
+
+test("where the straight track ran, the land is whole again: no worn ground, no ruts, and things grow there", () => {
+  const o = buildOverworld(), { y0, y1 } = WEST_ROAD.surface, x0 = SITE_AT.oldroad.x, x1 = SITE_AT.ruins.x + 8;
+  assert.ok(!o.decals.some((d) => d.kind === "ruts" && d.x >= x0 * TS && d.x < x1 * TS && d.y >= y0 * TS && d.y < (y1 + 1) * TS), "no ruts");
+  // the three rows are no barer of grass than the rows above and below them
+  const grassy = (from: number, to: number) => {
+    let n = 0, all = 0;
+    for (let y = from; y <= to; y++) for (let x = x0; x < x1; x++) { all++; const s = o.style[y * o.w + x]; if (s !== FS.EARTH && s !== FS.DIRT) n++; }
+    return n / all;
+  };
+  assert.ok(grassy(y0, y1) > grassy(y0 - 4, y1 + 4) - 0.1, `${grassy(y0, y1)}`);
+  const planted = o.props.filter((p) => p.id.includes("heal."));
+  assert.ok(planted.some((p) => p.kind === "tree"));
+  // and none of it seals anything in
+  const a = new Area(o), r = flood(a, a.props.filter(propBlocks).map((p) => p.box as Box), o.start);
+  for (let y = y0 - 2; y <= y1 + 2; y++) for (let x = x0; x < x1; x++)
+    if (boxFree(a, x * TS + 8, y * TS + 12)) assert.ok(r[y * o.w + x], `${x},${y}`);
+});
+
+test("save v24: a body saved where a new tree stands is set down beside it, and what the player built there stays", () => {
+  const w = createWorld(5), a = over(w);
+  const tree = a.props.find((p) => p.id.includes("heal.tree"))!;
+  const raw = JSON.parse(JSON.stringify(serialize(w)));
+  raw.version = 23;
+  const pl = raw.actors.find((x: any) => x.id === raw.playerId);
+  Object.assign(pl, { area: OVERWORLD_ID, x: tree.x, y: tree.y - 1 });
+  const loaded = deserialize(raw), g = player(loaded);
+  assert.ok(boxFree(getArea(loaded, OVERWORLD_ID), g.x, g.y), `set down on open ground (${g.x},${g.y})`);
+  assert.ok(Math.hypot(g.x - tree.x, g.y - tree.y) <= 40, "a step aside");
+  // built where the tree now grows: the tree goes, the chest stays
+  a.removeProp(tree.id);
+  const chest = a.addProp("storage_chest", tree.x, tree.y);
+  const built = JSON.parse(JSON.stringify(serialize(w)));
+  built.version = 23;
+  built.areas[OVERWORLD_ID].propsRemoved = []; // (a v23 save knew nothing of the tree)
+  const b = getArea(deserialize(built), OVERWORLD_ID);
+  assert.ok(b.prop(chest.id) && !b.prop(tree.id));
 });
 
 // ------------------------------------------------------------------ performance: collision and navigation
@@ -333,7 +393,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 23);
+  assert.equal(SAVE_VERSION, 24);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -373,5 +433,5 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 23);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 24);
 });

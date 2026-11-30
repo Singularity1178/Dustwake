@@ -12,10 +12,11 @@ import { BUILDINGS, DOOR, FRONT_H, doorPx } from "../content/town";
 import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
+import { trailPix, trailsNear } from "./trail";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<MapData, "tvar">>;
+export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<MapData, "tvar" | "trails">>;
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
@@ -329,6 +330,8 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
       const town = bakeStyle.townBlend && !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
       const ground = !town && t === T.FLOOR && isGroundFS(st) && groundBorder(m, st, tx, ty);
+      // worn paths lie over natural ground only: paving, boards and stairs are never worn through
+      const trail = m.trails && t === T.FLOOR && !town && st !== FS.ROAD && isGroundFS(st) ? trailsNear(m.trails, tx, ty) : null;
       for (let ly = 0; ly < TS; ly++)
         for (let lx = 0; lx < TS; lx++) {
           let c: C3;
@@ -336,6 +339,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           else if (wall) c = face ? (st >= WS.PLASTER ? townWallFacePix(st, tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
+            if (trail) c = trailPix(trail, groundTexture, c, tx * TS + lx, ty * TS + ly);
             let f = 1;
             // the foot of a wall is in its own shade: deep at the wall, easing out over most of half a tile
             if (aoU && ly < shade.foot.length) f *= shade.foot[ly];

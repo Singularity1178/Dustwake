@@ -7,8 +7,8 @@
 // It is nowhere near the ruins. The carts have rolled past the wood over the sunken keep for as long as the wall has
 // stood, and none of them has ever gone in, which is why the rune is still only a rumour.
 //
-// The hunters' track is the other thing that happens here: it leaves the road's east verge as nothing more than
-// trodden earth, a few tiles of it, and is the old road's own from the strip's last column (oldRoad.ts).
+// The hunters' path is the other thing that happens here: it leaves the road's east verge, opposite the gate. It is
+// not laid by this builder: it runs on across two more sites to their camp (huntersTrail.ts).
 import { TS, T, FS } from "./content/tiles";
 import { CROSS_LANE, CROSS_W, WEST_ROAD } from "./content/geography";
 import { hash2 } from "./core/rng";
@@ -35,11 +35,9 @@ export function buildThroneRoad(): AreaData {
     style[I(x, y)] = isLane(x, y) ? FS.ROAD : pn > 0.8 ? FS.DIRT : pn < 0.14 ? FS.MOSS : FS.GRASS;
   }
   verge(style, grid, W, H, isLane, SEED + 20);
-  // the hunters' track leaves the east verge: trodden earth on the old road's rows (it is bare ground, not a road: no kerb, no verge)
-  for (let y = y0; y <= y1; y++) for (let x = lx1 + 1; x < W; x++) style[I(x, y)] = y === mid || hash2(x, y, SEED + 30) < 0.4 ? FS.EARTH : FS.DIRT;
 
   // ---- furniture. Rune lamps stand on the verges, alternating sides, so the road is lit from the gate out into the dark;
-  // a new milestone stands at the crossing, on the north-east corner, where the track leaves. The old wooden waymark
+  // a new milestone stands at the crossing, on the north-east corner, where the path leaves. The old wooden waymark
   // stands on the north-west corner, where the gate's spur meets the paving, to tell travellers which way is which.
   const lamps: [number, number][] = [[1, 12], [6, 21], [1, 30], [6, 38], [1, 47], [6, 56], [1, 65]];
   for (const [x, y] of lamps) Pt("rune_lamp", x, y);

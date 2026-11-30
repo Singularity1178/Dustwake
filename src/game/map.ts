@@ -121,6 +121,16 @@ export interface Zone {
 }
 
 /** Static definition of an area. Builders must be deterministic. */
+/**
+ * A line of ground worn bare by feet (a desire path). Drawn into the floor pixel by pixel over whatever lies there
+ * (art/trail.ts), so it runs at any angle and fades into the land instead of following tile edges. Looks only: it
+ * changes no tile, blocks nothing and is not saved.
+ */
+export interface Trail {
+  /** Points along the line in px, close together, each with the half width (px) of the bare earth there. */
+  pts: { x: number; y: number; r: number }[];
+}
+
 export interface AreaData {
   id: string;
   w: number;
@@ -132,6 +142,8 @@ export interface AreaData {
   rooms: Room[];
   props: PropDef[];
   decals: DecalDef[];
+  /** Paths worn into the ground. */
+  trails?: Trail[];
   lights: LightDef[];
   loose: LooseItem[];
   /** Translocation circle centre, if the area has one. */

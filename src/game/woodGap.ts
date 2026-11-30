@@ -25,7 +25,7 @@ const SEED = 9407;
 type Land = "meadow" | "woods" | "rocky" | "hollow";
 
 /** What grows at an overworld tile: the old road's rules west of the join, the wild's east of it, the line between them ragged. */
-function landAt(x: number, y: number): { land: Land; style: number } {
+export function landAt(x: number, y: number): { land: Land; style: number } {
   const wild = x + (vnoise(x, y, 4, SEED) - 0.5) * 6 >= SITE_AT.ruins.x;
   const lx = x - (wild ? SITE_AT.ruins.x : SITE_AT.oldroad.x);
   if (!wild) {

@@ -127,8 +127,12 @@ import { rleEncode, rleDecode } from "./rle";
   *      tasks, jobs, the people's goals and paths, scheduled builds, a dug floor's way up, built props, dropped
   *      stacks, decals and edited tiles (re-indexed for the wider grid). Ids do not change (they are site-local).
   *      A surface saved as a whole grid (thousands of edited tiles, which nothing in play does) is dropped.
-  */
-export const SAVE_VERSION = 23;
+  * v24: the old road. The straight track west of the ruins is gone and its ground planted; the hunters' path runs
+ *      from the Throne Road to their camp instead (huntersTrail.ts). No field changed shape. A body saved where one
+ *      of the new trees, rocks, bushes or saplings stands is set down beside it, and one of those under something the
+ *      player built there is removed. What a save held of a plant that is gone is simply ignored on load.
+ */
+export const SAVE_VERSION = 24;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -154,7 +158,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 23;
+  version: 24;
   seed: number;
   rng: number;
   time: number;
@@ -404,6 +408,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   21: (s) => toDiscovery(s),
   // v23: the Throne's roads (see toWiderOverworld below).
   22: (s) => toWiderOverworld(s),
+  // v24: the old straight track is planted over (see toPlantedRoad below).
+  23: (s) => toPlantedRoad(s),
 };
 
 /**
@@ -481,6 +487,31 @@ function toDiscovery(s: any): any {
   const discovered: Record<string, string[]> = {};
   for (const id of [...found.keys()].sort()) discovered[id] = [...found.get(id)!].sort();
   return { ...s, version: 22, discovered };
+}
+
+/**
+ * The solid props v24 planted where the old straight track ran, frozen as they were placed then: id and collision
+ * footprint [x0, y0, x1, y1] (px) on the surface.
+ */
+const V24_PLANTED: [string, number, number, number, number][] = [
+  ["oldroad/heal.tree@162,34", 2592, 552, 2602, 558], ["oldroad/heal.tree@169,33", 2710, 536, 2720, 542], ["oldroad/heal.bush@141,34", 2260, 555, 2272, 560], ["oldroad/heal.bush@175,34", 2799, 554, 2811, 559],
+  ["oldroad/heal.tree@157,36", 2516, 584, 2526, 590], ["oldroad/heal.tree@156,34", 2500, 552, 2510, 558], ["oldroad/heal.bush@158,32", 2528, 522, 2540, 527], ["oldroad/heal.tree@167,34", 2676, 554, 2686, 560],
+  ["oldroad/heal.tree@156,32", 2496, 522, 2506, 528], ["oldroad/heal.tree@133,36", 2131, 584, 2141, 590], ["oldroad/heal.bush@132,34", 2114, 554, 2126, 559], ["oldroad/heal.tree@142,36", 2272, 586, 2282, 592],
+  ["oldroad/heal.tree@163,36", 2609, 584, 2619, 590], ["heal.bush@177,36", 2835, 585, 2847, 590], ["oldroad/heal.tree@147,32", 2355, 520, 2365, 526], ["heal.tree@182,35", 2912, 570, 2922, 576],
+  ["oldroad/heal.rock@137,36", 2189, 583, 2205, 591], ["heal.bush@180,34", 2882, 554, 2894, 559], ["oldroad/heal.tree@165,35", 2646, 569, 2656, 575], ["oldroad/heal.bush@130,36", 2082, 585, 2094, 590],
+  ["oldroad/heal.tree@163,32", 2614, 522, 2624, 528], ["oldroad/heal.sapling@171,36", 2744, 589, 2748, 592], ["oldroad/heal.tree@167,36", 2675, 584, 2685, 590], ["oldroad/heal.sapling@171,32", 2739, 524, 2743, 527],
+  ["oldroad/heal.rock@166,32", 2656, 519, 2672, 527], ["oldroad/heal.tree@149,35", 2388, 568, 2398, 574],
+];
+
+function toPlantedRoad(s: any): any {
+  const solid = { surface: V24_PLANTED.map(([, ...box]) => box as Rect) };
+  const actors = (s.actors ?? []).map((a: any) => setDown(a, solid, {}));
+  const surface = s.areas?.surface;
+  // what the player built stays: a new plant standing in it (or hard against it) goes
+  const built: { x: number; y: number }[] = surface?.propsAdded ?? [];
+  const under = V24_PLANTED.filter(([, x0, y0, x1, y1]) => built.some((p) => p.x > x0 - 8 && p.x < x1 + 8 && p.y > y0 - 4 && p.y < y1 + 12)).map(([id]) => id);
+  const areas = under.length ? { ...s.areas, surface: { ...surface, propsRemoved: [...(surface.propsRemoved ?? []), ...under] } } : s.areas;
+  return { ...s, version: 24, actors, ...(areas ? { areas } : {}) };
 }
 
 /**

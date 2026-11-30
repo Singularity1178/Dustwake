@@ -3,6 +3,7 @@
 // surface tile (x + dx, y + dy). Both builders read this one constant, so the
 // surface's buried entrance and the dungeon's choked SURFACE GATE corridor
 // always agree. Pure; no DOM.
+import type { SiteId } from "./places";
 
 /** Dungeon tile -> surface tile offset. */
 export const DUNGEON_TO_SURFACE = { dx: 12, dy: 6 } as const;
@@ -100,11 +101,30 @@ export const AREA_NAMES: Record<string, string> = {
 };
 
 /**
- * The old road west. On the surface it leaves through the thicket at these rows
- * (tiles); in the town it comes in under the east gate. Both builders read this,
- * so the two ends of the road always agree.
+ * The way west. These rows (tiles) are the High Street's: the Throne's roads run
+ * on them, the East Gate lets out onto them, and the wild opens west on them.
+ * (The old road no longer follows them past the Throne Road: HUNTERS_TRAIL.)
  */
 export const WEST_ROAD = { surface: { y0: 33, y1: 35 }, portal: "west_road" } as const;
+
+/**
+ * The old road as it is walked: a desire path the hunters have worn from the Throne Road, opposite the East Gate, to
+ * their camp in the north-west wood. Waypoints in each site's own tiles, in order from the road to the camp
+ * (huntersTrail.ts bends a smooth line through them, so the first and last are its two ends). It weaves between what
+ * grows there; whatever small thing still stands in the line is trodden out.
+ */
+export const HUNTERS_TRAIL: readonly { site: SiteId; x: number; y: number }[] = [
+  { site: "throneroad", x: 5.8, y: 34.2 },
+  { site: "oldroad", x: 2.5, y: 33.4 }, { site: "oldroad", x: 7, y: 30.6 }, { site: "oldroad", x: 12, y: 29.4 },
+  { site: "oldroad", x: 18, y: 26.2 }, { site: "oldroad", x: 24, y: 25.6 }, { site: "oldroad", x: 31, y: 22.1 },
+  { site: "oldroad", x: 38, y: 20.6 }, { site: "oldroad", x: 44, y: 18 },
+  { site: "ruins", x: 2, y: 17.9 }, { site: "ruins", x: 8, y: 15.6 }, { site: "ruins", x: 13, y: 15.2 },
+  { site: "ruins", x: 17, y: 13.5 }, { site: "ruins", x: 19.6, y: 13.4 }, { site: "ruins", x: 21.4, y: 12.7 },
+];
+/** The ground trodden bare round the camp's fire, where the path ends (ruins' own tiles). */
+export const CAMP_WEAR: readonly { site: SiteId; x: number; y: number }[] = [
+  { site: "ruins", x: 21.4, y: 12.7 }, { site: "ruins", x: 22.2, y: 11.8 }, { site: "ruins", x: 23.8, y: 11.7 },
+];
 
 /**
  * The Throne's roads, which are not the old road. Westwake is a rich market town of an empire that makes golems, and
@@ -114,10 +134,10 @@ export const WEST_ROAD = { surface: { y0: 33, y1: 35 }, portal: "west_road" } as
  *
  *   - WEST: out of the West Bar, straight away west (a site of its own: `westroad`, `WEST_PAD` tiles wide);
  *   - EAST: out of the East Gate a short spur runs to the Throne Road, which crosses it north and south (the site
- *     `throneroad`, `CROSS_W` tiles wide, `CROSS_LANE` its paved columns). The hunters' old track is not part of
- *     this: it leaves the Throne Road's east verge as a trodden path and goes on east, to the wood.
+ *     `throneroad`, `CROSS_W` tiles wide, `CROSS_LANE` its paved columns). The hunters' old path is not part of
+ *     this: it leaves the Throne Road's east verge and goes north-east to their camp (HUNTERS_TRAIL).
  *
- * Every road leaves at the High Street's rows (WEST_ROAD.surface), so that all of them meet end to end.
+ * The Throne's roads leave at the High Street's rows (WEST_ROAD.surface), so that all of them meet end to end.
  */
 export const WEST_PAD = 24;
 export const CROSS_W = 8;

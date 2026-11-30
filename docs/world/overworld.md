@@ -1,10 +1,10 @@
 # The overworld: one surface, sites, zones, discovery, and simulation by distance (v21, v22)
 
-> Index: [docs/index.md](../index.md). Code: `content/places.ts`, `overworld.ts`, `oldRoad.ts`, `world/compose.ts`, `world/zones.ts`, `world/presence.ts`, `world/area.ts` (buckets, sectors), `sim/navigation.ts`, `sim/lod.ts`, `sim/folk.ts`, `sim/jobs.ts`, `sim/orders.ts`, `world/save.ts` (v21), `world/discovery.ts` (v22), `view/areaView.ts` (the chunk cache). Tests: `tests/overworld.test.ts`, `tests/discovery.test.ts`, `tests/chunkView.test.ts`, and the town, folk, shops, routes, timestep and soak suites, which now run on the overworld.
+> Index: [docs/index.md](../index.md). Code: `content/places.ts`, `overworld.ts`, `oldRoad.ts`, `huntersTrail.ts`, `art/trail.ts`, `world/compose.ts`, `world/zones.ts`, `world/presence.ts`, `world/area.ts` (buckets, sectors), `sim/navigation.ts`, `sim/lod.ts`, `sim/folk.ts`, `sim/jobs.ts`, `sim/orders.ts`, `world/save.ts` (v21), `world/discovery.ts` (v22), `view/areaView.ts` (the chunk cache). Tests: `tests/overworld.test.ts`, `tests/discovery.test.ts`, `tests/chunkView.test.ts`, and the town, folk, shops, routes, timestep and soak suites, which now run on the overworld.
 
 ## What changed, and why
 
-Westwake used to be an area of its own, reached through a portal at the west edge of the surface: a fade, a new map. The surface is now **one continuous area** (`surface`, the overworld). You walk out of the ruins, west along the old road and in through Westwake's East Gate, and nothing loads. So does everyone else.
+Westwake used to be an area of its own, reached through a portal at the west edge of the surface: a fade, a new map. The surface is now **one continuous area** (`surface`, the overworld). You walk from the hunters' camp in the ruins, down the old road and in through Westwake's East Gate, and nothing loads. So does everyone else.
 
 The surface is meant to grow into a land with many settlements a long walk apart. Nothing below assumes there are three places, or that the map is 240 tiles wide.
 
@@ -25,6 +25,13 @@ Ids. Prop, loose item, light and portal ids must be unique in an area, and two s
 A site's build is pure data that the compositor copies, so it is built once and kept (`overworld.ts: once`). Composing the overworld again (a load, a route query, a test) costs a copy.
 
 **The ground between the old road and the ruins** (`woodGap.ts`). Each of those two sites closes its own side with thicket, and set side by side they made a solid band from north to south with the road the only way past. `buildOverworld` opens that band after composing: thicket in the columns of `WOOD_GAP`, inside the rim that closes the north and south, becomes open country grown by each side's land rules. It is a step over the composed area, not a change to either builder, so their rng streams, prop ids and the sites built alone are as before, and no save needs migrating (new ground simply appears under the old diffs). New props are named `oldroad/gap.<kind>@x,y` or `gap.<kind>@x,y`. Tests: `tests/overworld.test.ts`.
+
+**The old road** (v24; `huntersTrail.ts`, `art/trail.ts`). It is a desire path worn by the hunters from the Throne Road, opposite the East Gate, north-east to their camp. It crosses three sites, so no builder lays it: after `openWoodGap`, `wearHuntersTrail` runs on the composed area.
+
+- The course is data: `content/geography.ts: HUNTERS_TRAIL` (waypoints in each site's own tiles) and `CAMP_WEAR` (the ground round the fire). A smooth line is bent through them.
+- It is drawn into the floor pixel by pixel over whatever ground lies there (`AreaData.trails`, `art/trail.ts`): packed earth, a scuffed margin, grass thinning out in clumps. No tile or floor style changes for it, so it has no tile edges.
+- Plants and loose rock in the line are removed (nothing built, mined or lived in is). It blocks nothing and nothing about it is saved. Routes do not prefer it (see Limits).
+- The straight track it replaces ran on the `WEST_ROAD` rows. The builders still skip those rows when planting, so every older prop and id is where it was, and `huntersTrail.ts` plants them (`heal.<kind>@x,y`). `MIGRATIONS[23]` sets down any saved body standing where a new plant grows.
 
 ## Zones: what "a place" means inside a big area
 

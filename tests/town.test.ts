@@ -144,18 +144,24 @@ test("portals pair up both ways and let out onto free, reachable ground", () => 
   assert.equal(portalsOf(areaOf(TOWN_ID)).length, ESTABLISHMENTS.length + 1, "six doors and the road");
 });
 
-test("walking: down the old road into Westwake with nothing crossed, in and out of all six doors", () => {
+test("walking: from the hunters' camp down the old road into Westwake with nothing crossed, in and out of all six doors", () => {
   const w = newWorld(), pl = player(w);
-  const over = getArea(w, "surface"), ruins = zoneById(over, "ruins")!, town = zoneById(over, "westwake")!;
-  // on the road, just inside the ruins' western edge (where the road used to run off the map)
-  enterArea(w, pl, "surface", ruins.ox + 3 * TS, (WEST_ROAD.surface.y0 + 1) * TS + 12);
+  const over = getArea(w, "surface"), town = zoneById(over, "westwake")!;
+  // the path, walked backwards from the camp to the Throne Road, then straight on in at the East Gate
+  const way = [...over.base.trails![0].pts].reverse().filter((_, i) => i % 3 === 0);
+  way.push({ ...way[way.length - 1], x: over.base.trails![0].pts[0].x, y: over.base.trails![0].pts[0].y + 2 }, { x: town.anchor.x, y: town.anchor.y, r: 0 });
+  enterArea(w, pl, "surface", way[0].x, way[0].y);
   for (let i = 0; i < 5; i++) frame(w);
   events(w);
   const seen: string[] = [];
-  for (let i = 0; i < 14000 && !(pl.x < town.anchor.x + 30); i++) {
-    frame(w, { ix: -1, iy: 0, use: false });
+  for (let i = 0, k = 0; i < 14000 && !(pl.x < town.anchor.x + 30); i++) {
+    while (k + 1 < way.length && Math.hypot(way[k].x - pl.x, way[k].y - pl.y) < 8) k++;
+    const dx = way[k].x - pl.x, dy = way[k].y - pl.y, step = (d: number) => (Math.abs(d) > 2 ? Math.sign(d) : 0);
+    frame(w, { ix: step(dx), iy: step(dy), use: false });
     for (const e of events(w)) { if (e.t === "portal" || e.t === "areaEntered") seen.push(e.t); else if (e.t === "zoneEntered") seen.push(`${e.zone}${e.walked ? "" : "!"}`); }
   }
+  // (the last stretch is due west, in through the gate)
+  for (let i = 0; i < 900 && !(pl.x < town.anchor.x + 30); i++) frame(w, { ix: -1, iy: 0, use: false });
   assert.ok(pl.x < town.anchor.x + 30, `west along the whole road and in through the East Gate (stopped at ${pl.x.toFixed(0)}, ${pl.y.toFixed(0)})`);
   assert.equal(pl.area, "surface", "one area all the way");
   assert.equal(pl.facing, "left");
