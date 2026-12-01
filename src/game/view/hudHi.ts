@@ -1,12 +1,13 @@
 // The high-resolution HUD (drawn on the 2x UI layer through ui/gui.ts): the game
-// speed bar, the notification feed, and the mouse in the world: hover tooltips,
+// speed bar, the management rail on the left (view/menuRail.ts), the notification
+// feed, and the mouse in the world: hover tooltips,
 // click to use what E would use, click or drag to select actors, right-click for
 // a context menu, an inspector panel for whatever was picked, and the
 // performance readout. Presentation only: it acts through the host (a press of
 // E on the next tick, the speed, the selection), never on the World directly.
 import type { Game } from "../game";
 import { BASE_W, BASE_H } from "./zoom";
-import { THEME, type Rect } from "../ui/gui";
+import { THEME, inside, type Rect } from "../ui/gui";
 import { drawText2, textWidth2, clipText2, LINE_H2 } from "../ui/font2";
 import { GAME_SPEEDS, speedLabel } from "../core/clock";
 import { actorName } from "../ui/notify";
@@ -17,6 +18,7 @@ import { ITEM_NAMES, type ItemId } from "../content/items";
 import { hasFlag, type Actor } from "../world/world";
 import { FLAGS } from "../content/flags";
 import { hasItem } from "../sim/inventory";
+import { MenuRail, HUD_LEFT } from "./menuRail";
 import type { PropInst } from "../world/area";
 
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
@@ -32,13 +34,16 @@ export class HiHud {
   menu: { x: number; y: number; items: { label: string; run: () => void }[] } | null = null;
   private drag: { x0: number; y0: number; x1: number; y1: number; moved: boolean } | null = null;
   private selRow = -1;
+  /** The management rail and its windows. It stays as it is when the golem changes areas (Game.reset clears it). */
+  readonly rail: MenuRail;
 
-  constructor(private g: Game) {}
+  constructor(private g: Game) { this.rail = new MenuRail(g); }
 
   reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; }
-  /** Esc on the play screen: close the menu / inspector / selection first. True if there was one. */
+  /** Esc on the play screen: close the menu / management window / inspector / selection first. True if there was one. */
   dismiss(): boolean {
     if (this.menu) { this.menu = null; return true; }
+    if (this.rail.close()) return true;
     if (this.inspect) { this.inspect = null; return true; }
     if (this.selection.length) { this.selection = []; return true; }
     return false;
@@ -48,8 +53,16 @@ export class HiHud {
     const g = this.g, play = g.screens.is("play"), sys = g.screens.is("system");
     if (play) this.worldMarks();
     if (play || sys) { this.speedBar(); this.feed(); }
-    if (play) { this.selectionPanel(); this.inspectPanel(); this.contextMenu(); this.worldPointer(); }
-    if (g.settings.bool("perf") && (play || sys)) this.perfReadout();
+    // (under the system menu there is no rail: the readout goes back to the edge)
+    if (g.settings.bool("perf") && (play || sys)) this.perfReadout(play ? HUD_LEFT : 3);
+    if (play) {
+      const inp = g.gui.input, overMenu = this.overContextMenu(inp.mx, inp.my);
+      // the rail is drawn over these two, so where it covers them they do not feel the pointer
+      g.gui.masked(this.rail.covers(inp.mx, inp.my), () => { this.selectionPanel(); this.inspectPanel(); });
+      this.rail.render(overMenu || !!this.drag?.moved);
+      this.contextMenu();
+      this.worldPointer();
+    }
   }
 
   // ------------------------------------------------------------ speed and feed
@@ -167,7 +180,7 @@ export class HiHud {
   private menuFor(hit: Pick | null): { label: string; run: () => void }[] {
     const g = this.g, out: { label: string; run: () => void }[] = [];
     if (hit) {
-      if (hit.kind !== "loose") out.push({ label: "Inspect", run: () => { this.inspect = hit.kind === "actor" ? { kind: "actor", id: hit.a.id } : { kind: "prop", id: hit.p.id }; } });
+      if (hit.kind !== "loose") out.push({ label: "Inspect", run: () => this.showInspect(hit.kind === "actor" ? { kind: "actor", id: hit.a.id } : { kind: "prop", id: hit.p.id }) });
       if (this.isTarget(hit)) out.push({ label: "Use (E)", run: () => { g.mouseUse = true; } });
       if (hit.kind === "actor" && hit.a.id !== g.world.playerId) {
         const on = this.selection.includes(hit.a.id);
@@ -189,12 +202,22 @@ export class HiHud {
     return out;
   }
 
+  /** The inspector and a management window share the left side: opening either puts the other away. */
+  private showInspect(what: NonNullable<HiHud["inspect"]>) { this.rail.close(); this.inspect = what; }
+
+  private contextRect(): Rect | null {
+    const m = this.menu;
+    if (!m) return null;
+    const L = this.g.hiLayout(), w = 110, h = m.items.length * 13 + 6;
+    return { x: Math.min(m.x, L.lw - w - 2), y: Math.min(m.y, L.lh - h - 2), w, h };
+  }
+  private overContextMenu(x: number, y: number) { const r = this.contextRect(); return !!r && inside(r, x, y); }
+
   private contextMenu() {
-    const g = this.g, gui = g.gui, m = this.menu;
-    if (!m) return;
-    const L = g.hiLayout(), w = 110, h = m.items.length * 13 + 6;
-    const x = Math.min(m.x, L.lw - w - 2), y = Math.min(m.y, L.lh - h - 2);
-    gui.panel({ x, y, w, h });
+    const g = this.g, gui = g.gui, m = this.menu, box = this.contextRect();
+    if (!m || !box) return;
+    const { x, y, w, h } = box;
+    gui.panel(box);
     let picked = false;
     m.items.forEach((it, i) => { if (gui.button(`ctx.${i}.${it.label}`, { x: x + 3, y: y + 3 + i * 13, w: w - 6, h: 12 }, it.label)) { it.run(); picked = true; } });
     const inp = gui.input, outside = Number.isFinite(inp.mx) && (inp.mx < x || inp.my < y || inp.mx > x + w || inp.my > y + h);
@@ -227,9 +250,11 @@ export class HiHud {
     const g = this.g, gui = g.gui, L = g.hiLayout();
     const sel = this.selection.map((id) => g.world.actors.find((a) => a.id === id)).filter((a): a is Actor => !!a);
     if (sel.length !== this.selection.length) this.selection = sel.map((a) => a.id);
-    if (!sel.length) return;
-    const rows = Math.min(6, sel.length), w = Math.min(200, L.lw * 0.4), h = 22 + rows * 12 + 4;
-    const r = { x: 4, y: L.lh - h - 26, w, h };
+    // (kept, but not shown, while a management window is up)
+    if (!sel.length || this.rail.current) return;
+    // (it starts right of the rail and ends where it always did, short of the notice at the foot of the screen)
+    const rows = Math.min(6, sel.length), w = Math.min(200, L.lw * 0.4) - (HUD_LEFT - 4), h = 22 + rows * 12 + 4;
+    const r = { x: HUD_LEFT, y: L.lh - h - 26, w, h };
     gui.panel(r, `Selected (${sel.length})`);
     const res = gui.list("hud.sel", { x: r.x + 3, y: r.y + 18, w: r.w - 6, h: rows * 12 + 2 }, sel.length, 12, this.selRow, (i, row) => {
       const p: Pick = { kind: "actor", a: sel[i] };
@@ -237,7 +262,7 @@ export class HiHud {
       gui.textIn(this.status(p), row.x + row.w * 0.57, row.y + 2, row.w * 0.42, THEME.dim);
     });
     this.selRow = res.sel;
-    if (res.clicked >= 0) this.inspect = { kind: "actor", id: sel[res.clicked].id };
+    if (res.clicked >= 0) this.showInspect({ kind: "actor", id: sel[res.clicked].id });
   }
 
   private inspectPanel() {
@@ -267,17 +292,17 @@ export class HiHud {
       const inv = (p.inventory ?? []).filter(Boolean).map((s) => `${titled(ITEM_NAMES[s!.item])} x${s!.n}`);
       if (inv.length) lines.push(`Contents: ${inv.slice(0, 6).join(", ")}${inv.length > 6 ? "..." : ""}`);
     }
-    const w = 210, h = 22 + lines.length * LINE_H2 + 6, r = { x: 4, y: 40, w, h };
+    const w = 210, h = 22 + lines.length * LINE_H2 + 6, r = { x: HUD_LEFT, y: 40, w, h };
     gui.panel(r, clipText2(title, w - 30));
     if (gui.button("hud.inspect.close", { x: r.x + w - 16, y: r.y + 3, w: 12, h: 11 }, "x", { tip: "Close (Esc)" })) this.inspect = null;
     lines.forEach((l, i) => gui.textIn(l, r.x + 6, r.y + 20 + i * LINE_H2, w - 12, i < 2 ? THEME.dim : THEME.text));
   }
 
-  private perfReadout() {
+  private perfReadout(x: number) {
     const g = this.g, gui = g.gui, p = g.perf, lod = g.world.lod, here = g.area.id;
     let near = 0, far = 0;
     for (const a of g.world.actors) if (a.area !== here) far++; else near++;
-    const r: Rect = { x: 3, y: 24, w: 150, h: 56 };
+    const r: Rect = { x, y: 24, w: 150, h: 56 };
     gui.panel(r);
     gui.text(`${Math.round(p.fps)} fps  ${p.ticks} tick/f  sim ${p.simMs.toFixed(2)} ms`, r.x + 4, r.y + 3, THEME.text);
     gui.text(lod ? `LOD a${lod.counts.active} n${lod.counts.near} f${lod.counts.far}  here ${near} away ${far}` : `LOD off  here ${near} away ${far}`, r.x + 4, r.y + 13, THEME.dim);

@@ -151,6 +151,17 @@ export class Gui {
 
   private tip(hover: boolean, tip?: string) { if (hover && tip) this.tipText = tip; }
 
+  /** A mouse-only target the caller draws itself: the pointer's state on `r`. It never takes the keyboard focus. */
+  hit(id: string, r: Rect) { return this.reg(id, r, false); }
+
+  /** Run `draw` with the pointer taken away if `on`: for widgets lying under something drawn over them later. */
+  masked(on: boolean, draw: () => void) {
+    if (!on) return draw();
+    const was = this.input;
+    this.input = { ...was, mx: NaN, my: NaN, pressed: false, released: false, rpressed: false, wheel: 0 };
+    try { draw(); } finally { this.input = was; }
+  }
+
   button(id: string, r: Rect, label: string, o: { tip?: string; disabled?: boolean; selected?: boolean; color?: string; noFocus?: boolean } = {}): boolean {
     // noFocus: mouse only. Up / Down never land on it and Enter / E / Space never press it (the speed bar uses this).
     const s = this.reg(id, r, !o.disabled && !o.noFocus);
