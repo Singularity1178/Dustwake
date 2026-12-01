@@ -19,6 +19,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 ### World
 
 - [Areas](world/areas.md)
+- [Player zones: painted, named and typed tiles (v25)](world/player-zones.md)
 - [The overworld: one surface made of sites, zones, discovery (v22), navigation and the view at scale, simulation by distance](world/overworld.md)
 - [The dungeon audit](world/dungeon-audit.md)
 - [AreaSpec: areas made at runtime, links, compressed grids (0.3)](world/dynamic-areas.md)

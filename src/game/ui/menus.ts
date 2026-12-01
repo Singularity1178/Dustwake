@@ -30,7 +30,7 @@ export interface MenuDef {
   icon: readonly string[];
   color: string;
   shade: string;
-  /** The window's category tabs, each with the placeholder it shows. */
+  /** The window's category tabs, each with the placeholder it shows. None: the menu is built, with a body of its own. */
   tabs: readonly { label: string; body: MenuBody }[];
 }
 
@@ -73,11 +73,8 @@ export const MENUS: readonly MenuDef[] = [
       "#.........#",
       "###.###.###",
     ],
-    tabs: [
-      { label: "Storage", body: { kind: "table", cols: [["Zone", 0.6], ["Holds", 0.4]] } },
-      { label: "Growing", body: { kind: "table", cols: [["Zone", 0.6], ["Crop", 0.4]] } },
-      { label: "Areas", body: { kind: "table", cols: [["Area", 0.6], ["Allowed", 0.4]] } },
-    ],
+    // built out: its window is drawn by view/zoneUi.ts
+    tabs: [],
   },
   {
     id: "people", label: "People", group: 0, color: "#e8c498", shade: "#8a7ab8",

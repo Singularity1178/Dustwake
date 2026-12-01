@@ -36,6 +36,7 @@ import { ambientAt, lampGain, sunLevel, twilight, type RGB } from "../content/da
 import type { EpicFx } from "../light";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
+import { drawZoneGround, drawZoneMarks } from "./zoneOverlay";
 import { gfx } from "./gfx";
 import { GpuLighting, type GpuEpic, type GpuFrame, type GpuInfo } from "./gpu/gpuLighting";
 
@@ -89,6 +90,9 @@ export class WorldRenderer {
   readonly shadows = new ShadowPass();
   constructor(private g: Game) {}
 
+  /** The camera's top-left (rounded, shaken) the last frame was drawn from: what the mouse is pointing into. */
+  lastView = { x: 0, y: 0 };
+
   // ---- which engine lights the frame (Settings > Display > Graphics > Lighting > Renderer; docs/view/gpu-lighting.md)
   /** The engine that lit the last frame: the GPU pass (view/gpu/gpuLighting.ts) or the CPU engine (light.ts). */
   backend: "cpu" | "gpu" = "cpu";
@@ -133,6 +137,7 @@ export class WorldRenderer {
   renderWorld() {
     const sc = this.g.scene.ctx, ec = this.g.emit.ctx, area = this.g.area;
     const { x: camX, y: camY } = this.g.cam.view();
+    this.lastView = { x: camX, y: camY };
     const W = this.g.vw, H = this.g.vh; // the world layer is view-sized (zoom)
     const hour = worldHour(this.g.world);
     sc.fillStyle = "#000"; sc.fillRect(0, 0, W, H);
@@ -214,6 +219,8 @@ export class WorldRenderer {
           spr(gateEarthSprite(open, (tx + ty * 2) % 3), tx * TS + 8, ty * TS + 16);
         }
     }
+    // ---- player zones: a wash on the ground, under everything that stands (view/zoneOverlay.ts)
+    drawZoneGround(this.g, sc, ec, camX, camY);
     // Enhanced lighting (Settings > Display > Graphics): the shadow pass runs. Classic lighting is the plain compose, which
     // reads no shadow masks, so nothing is gathered for it.
     const fx = gfx.enhanced;
@@ -489,6 +496,8 @@ export class WorldRenderer {
     if (gpu) gpu.blit(this.g.wctx); else this.g.wctx.putImageData(this.g.outImg, 0, 0);
     this.backend = gpu ? "gpu" : "cpu";
     if (this.bare) return;
+    // the picked zone's outline and a zone drag's preview, over the lit frame
+    drawZoneMarks(this.g, this.g.wctx, camX, camY);
     const eye = this.g.eyeSpot();
     this.g.vision.draw(this.g.wctx, this.g.pl, camX, camY, W, H, this.g.t, eye && { x: eye.x + eye.w / 2 - 1, y: eye.y, w: eye.w, show: eye.show });
   }

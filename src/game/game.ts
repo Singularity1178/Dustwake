@@ -737,6 +737,12 @@ export class Game {
   updatePlay(dt: number) {
     const w = this.world, pl = this.pl, lk = this.look;
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
+    // Typing in a zone field (view/zoneUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
+    const typing = this.hud.zones.typing;
+    if (typing) {
+      this.hud.zones.keys(this.typed, this.hit("enter"), this.hit("escape"));
+      this.pressed.clear(); this.uiPressed = new Set();
+    }
     if (this.act("save")) this.saveGame();
     if (this.act("load") && this.loadGame()) return;
     // Esc: the HUD's context menu, management window, inspector or selection closes first; else the system menu (screens/system.ts)
@@ -757,10 +763,12 @@ export class Game {
       if (this.manageUi.pending) { this.manageUi.resume(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
     }
     let ix = 0, iy = 0;
-    if (this.held("left")) ix -= 1;
-    if (this.held("right")) ix += 1;
-    if (this.held("up")) iy -= 1;
-    if (this.held("down")) iy += 1;
+    if (!typing) {
+      if (this.held("left")) ix -= 1;
+      if (this.held("right")) ix += 1;
+      if (this.held("up")) iy -= 1;
+      if (this.held("down")) iy += 1;
+    }
     // E / Enter interact, Space attacks (the two-arm slam): separate actions, both usable next to anything.
     // Edge actions wait in the latch for the next tick (core/clock.ts), so a press on a frame that runs no tick still
     // lands; while paused they are dropped. The keys are the player's own (settings: Controls).

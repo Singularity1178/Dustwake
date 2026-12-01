@@ -123,12 +123,12 @@ test("tabs: each window's categories switch, and each menu remembers its own", (
   const win = rail.windowRect(), tab = (i: number) => click(g, win.x + 4 + ((win.w - 8) / 3) * (i + 0.5), win.y + 24);
   tab(2);
   assert.equal(rail.tab("people"), 2);
-  openMenu(g, "zones");
-  assert.equal(rail.tab("zones"), 0);
-  tab(1);
+  openMenu(g, "work");
+  assert.equal(rail.tab("work"), 0);
+  click(g, win.x + 4 + ((win.w - 8) / 2) * 1.5, win.y + 24);
   openMenu(g, "people");
   assert.equal(rail.tab("people"), 2);
-  assert.equal(rail.tab("zones"), 1);
+  assert.equal(rail.tab("work"), 1);
 });
 
 test("Esc closes the window first, then opens the system menu; a new session starts with nothing open", () => {

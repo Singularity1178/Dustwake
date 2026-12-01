@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v25** (player zones): the save gains `zoning` (the zones, their tiles as row runs, the type labels, the next id, and whether the overlay is hidden; [player-zones.md](player-zones.md)). `MIGRATIONS[24]` gives an older save no zones and the three preset labels. A later change to an area's width or layout must move zone tiles with the ground, as it does props.
+
 **v24** (the old road): no field changed shape. The straight track was planted over and the hunters' path worn from the Throne Road to their camp ([overworld.md](overworld.md)). `MIGRATIONS[23]` (`toPlantedRoad`) sets down a body saved inside one of the new plants' footprints (a frozen list), and removes a new plant where the player had built. Diffs naming a plant that is gone are ignored on load.
 
 Player-facing save/load is deliberately minimal: `K` on the play screen writes the one localStorage slot (`saveToStorage`), and `L` on the play or title screen loads it (`loadFromStorage` -> `Game.resume`). It is the same format and the same functions as the debug hooks; no slots, no autosave, no menu. Open the game with `?debug` to get `window.dustwake.save() / load() / serialize()`.

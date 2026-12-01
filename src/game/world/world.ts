@@ -20,6 +20,7 @@ import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpe
 import type { LodState } from "../sim/lod";
 import { presenceChanged } from "./presence";
 import { discover, discoverAt, type Discovered } from "./discovery";
+import { newZoning, type Zoning } from "./playerZones";
 
 /** Gear worn on the body, by slot (Actor.gear). */
 export type Gear = Partial<Record<GearSlot, ItemId>>;
@@ -181,6 +182,8 @@ export interface World {
    * an order screen may name is read from this, never from which areas happen to be loaded.
    */
   discovered: Discovered;
+  /** The zones the keeper has painted, and their type labels (world/playerZones.ts). Saved (v25). */
+  zoning: Zoning;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -189,7 +192,7 @@ export function createWorld(seed: number): World {
   const w: World = {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
-    specs: new Map(), lod: null, discovered: new Map(),
+    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(),
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

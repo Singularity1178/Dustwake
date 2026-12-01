@@ -9,6 +9,7 @@
 // long as stable ids are kept. Each schema change bumps SAVE_VERSION and adds a
 // migration from the previous version.
 import { discoveredFromJson, discoveredToJson } from "./discovery";
+import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { populateFolk } from "../sim/folk";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
@@ -131,8 +132,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      from the Throne Road to their camp instead (huntersTrail.ts). No field changed shape. A body saved where one
  *      of the new trees, rocks, bushes or saplings stands is set down beside it, and one of those under something the
  *      player built there is removed. What a save held of a plant that is gone is simply ignored on load.
- */
-export const SAVE_VERSION = 24;
+  * v25: player zones (world/playerZones.ts). `zoning`: the zones the keeper has painted, their type labels and
+ *      whether the overlay is hidden. Older saves have no zones and the preset labels; nothing else changes.
+*/
+export const SAVE_VERSION = 25;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -158,7 +161,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 24;
+  version: 25;
   seed: number;
   rng: number;
   time: number;
@@ -175,6 +178,8 @@ export interface SaveData {
   specs: AreaSpec[];
   /** v22: where the golem has been (world/discovery.ts): area id -> the zones of it entered. Keys and lists sorted. */
   discovered: Record<string, string[]>;
+  /** v25: the player's zones (world/playerZones.ts). */
+  zoning: ZoningSave;
 }
 
 type Migration = (s: any) => any;
@@ -410,6 +415,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   22: (s) => toWiderOverworld(s),
   // v24: the old straight track is planted over (see toPlantedRoad below).
   23: (s) => toPlantedRoad(s),
+  // v25: player zones. An older save has painted none; it starts with the preset type labels.
+  24: (s) => ({ ...s, version: 25, zoning: s.zoning ?? { zones: [], types: ["Storage", "Farm", "Room"], nextId: 1, hidden: false } }),
 };
 
 /**
@@ -762,7 +769,7 @@ export function serialize(w: World): SaveData {
   return clone({
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
-    specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered),
+    specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
   } as SaveData);
 }
 
@@ -774,7 +781,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     seed: s.seed, rng, time: s.time, playTime: s.playTime, day: s.day, flags: new Set(s.flags),
     areas: new Map(), actors: clone(s.actors), playerId: s.playerId, scheduled: clone(s.scheduled),
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
-    specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered),
+    specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)

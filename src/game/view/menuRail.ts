@@ -6,13 +6,15 @@
 // At rest it is narrow and see-through. Under the pointer it turns solid and slides out to name every icon. With a
 // window open it stays narrow (it would cover the window) and names just the icon pointed at.
 //
-// The windows are placeholders (ui/menus.ts): their category tabs switch, nothing else does anything yet.
+// The Zones window is built (view/zoneUi.ts). The others are placeholders (ui/menus.ts): their category tabs switch,
+// nothing else does anything yet.
 import type { Game } from "../game";
 import { THEME, inside, type Rect } from "../ui/gui";
 import { drawText2, textWidth2, CELL_H2 } from "../ui/font2";
 import { MENUS, menuDef, ICON_SIZE, type MenuDef, type MenuId, type MenuBody } from "../ui/menus";
 import { MONO } from "../ui/monologue";
 import { BASE_H } from "./zoom";
+import { PAGE_TITLES, ZONE_MENU_H } from "./zoneUi";
 
 export const RAIL = {
   /** Gap to the screen's left edge, and the rail's width at rest and slid out (logical px of the hi layer). */
@@ -41,9 +43,12 @@ export class MenuRail {
   constructor(private g: Game) {}
 
   /** A new session: nothing open. */
-  reset() { this.current = null; this.tabOf.clear(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
+  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
 
   open(id: MenuId) {
+    // a window puts zone drawing away, and the zone menu starts at its first page
+    this.g.hud.zones.stopPaint(false);
+    this.g.hud.zones.closed();
     this.current = id;
     this.k = 0; this.want = false;
     // the window takes the inspector's place
@@ -52,6 +57,7 @@ export class MenuRail {
   /** Close the window. True if one was up. */
   close(): boolean {
     if (!this.current) return false;
+    this.g.hud.zones.closed();
     this.current = null;
     this.overT = 0;
     return true;
@@ -94,7 +100,9 @@ export class MenuRail {
     const L = this.g.hiLayout(), y = this.rect().y;
     const w = Math.min(210, Math.round(L.lw / 2) - HUD_LEFT - 42);
     const bottom = Math.floor((L.lh * (BASE_H - 44)) / BASE_H);
-    return { x: HUD_LEFT, y, w, h: Math.min(180, bottom - y) };
+    // (the zone menu's first page is just its buttons: no taller than they need)
+    const max = this.current === "zones" && this.g.hud.zones.page === "main" ? ZONE_MENU_H : 180;
+    return { x: HUD_LEFT, y, w, h: Math.min(max, bottom - y) };
   }
 
   /** Is the point (logical px) on the rail or its window? */
@@ -156,7 +164,8 @@ export class MenuRail {
       // the name appears once there is room for the whole of it
       const lx = r.x + 21;
       if (this.k > 0 && lx + textWidth2(def.label) <= r.x + r.w - 1) drawText2(ctx, def.label, lx, r.y + Math.round((r.h - CELL_H2) / 2) + 1, s.hover ? THEME.text : "#cfc8b8");
-      if (s.hover && this.current) tag = { text: def.label, r };
+      // (not for the open window's own icon: its title says it, and the tag would lie over the window's first row)
+      if (s.hover && this.current && !on) tag = { text: def.label, r };
       if (s.clicked) picked = def.id;
     }
     if (tag) {
@@ -185,13 +194,17 @@ export class MenuRail {
     const gui = this.g.gui, r = this.windowRect();
     gui.panel(r);
     // title bar: the menu's icon and name, and the close button
+    const zones = def.id === "zones" ? this.g.hud.zones : null;
     gui.fill({ x: r.x + 1, y: r.y + 2, w: r.w - 2, h: HEAD - 2 }, THEME.panel2);
-    this.icon(def, r.x + 5, r.y + 4);
-    gui.text(def.label, r.x + 20, r.y + 6, THEME.accent);
+    // a page inside a menu has a way back where the menu's icon is
+    if (zones && zones.page !== "main") zones.backButton({ x: r.x + 4, y: r.y + 4, w: 13, h: 11 });
+    else this.icon(def, r.x + 5, r.y + 4);
+    gui.text(zones ? PAGE_TITLES[zones.page] : def.label, r.x + 20, r.y + 6, THEME.accent);
     if (gui.button("menu.close", { x: r.x + r.w - 15, y: r.y + 4, w: 11, h: 11 }, "x", { tip: "Close (Esc)", noFocus: true })) {
       this.close(); this.g.sfx.tone(340, 0.05, "triangle", 0.03);
       return;
     }
+    if (zones) return zones.drawWindow(r);
     // category tabs
     const at = this.tab(def.id), tw = (r.w - 8) / def.tabs.length;
     def.tabs.forEach((t, i) => {

@@ -142,7 +142,8 @@ export class Gui {
   private reg(id: string, r: Rect, focusable = true) {
     const inp = this.input, live = this.live() && !(this.inModal && this.modalFresh);
     if (focusable && live) this.order.push(id);
-    const hover = live && inside(r, inp.mx, inp.my) && (this.active === null || this.active === id);
+    // (on the press itself a widget drawn later takes it from one under it: a button in a list's row)
+    const hover = live && inside(r, inp.mx, inp.my) && (this.active === null || this.active === id || inp.pressed);
     if (hover) { this.hot = id; this.over = true; if (inp.pressed) this.active = id; }
     const clicked = hover && inp.released && this.active === id;
     const focused = live && this.focus === id;
@@ -255,8 +256,9 @@ export class Gui {
   }
 
   /** A scrolling list of `count` rows `rowH` high; `draw` paints one row. Clicked / activated are row indices or -1. */
-  list(id: string, r: Rect, count: number, rowH: number, sel: number, draw: (i: number, row: Rect, selected: boolean, hover: boolean) => void): ListResult {
-    const s = this.reg(id, r);
+  list(id: string, r: Rect, count: number, rowH: number, sel: number, draw: (i: number, row: Rect, selected: boolean, hover: boolean) => void, o: { noFocus?: boolean } = {}): ListResult {
+    // noFocus: mouse only, as a button's (lists on the play screen, where the movement keys are the golem's).
+    const s = this.reg(id, r, !o.noFocus);
     const inp = this.input, visible = Math.max(1, Math.floor(r.h / rowH)), maxScroll = Math.max(0, count - visible);
     let scroll = Math.min(this.scrolls.get(id) ?? 0, maxScroll);
     if (s.hover || (s.live && inside(r, inp.mx, inp.my))) { this.over = true; if (count > visible) this.wantsWheel = true; }
@@ -294,6 +296,13 @@ export class Gui {
     }
     this.scrolls.set(id, scroll);
     return { sel: out, clicked, activated };
+  }
+
+  /** Scroll list `id`, showing `visible` rows, so that row `i` is in view. */
+  reveal(id: string, i: number, visible: number) {
+    const s = this.scrolls.get(id) ?? 0;
+    if (i < s) this.scrolls.set(id, i);
+    else if (i >= s + visible) this.scrolls.set(id, i - visible + 1);
   }
 
   /** A table: a header (click a column to sort by it, again to reverse) over a list. Indices are into `rows`. */

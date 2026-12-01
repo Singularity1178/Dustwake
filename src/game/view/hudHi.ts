@@ -19,6 +19,7 @@ import { hasFlag, type Actor } from "../world/world";
 import { FLAGS } from "../content/flags";
 import { hasItem } from "../sim/inventory";
 import { MenuRail, HUD_LEFT } from "./menuRail";
+import { ZoneUi } from "./zoneUi";
 import type { PropInst } from "../world/area";
 
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
@@ -37,14 +38,20 @@ export class HiHud {
   /** The management rail and its windows. It stays as it is when the golem changes areas (Game.reset clears it). */
   readonly rail: MenuRail;
 
-  constructor(private g: Game) { this.rail = new MenuRail(g); }
+  /** Player zones: their window on the rail, drawing them, picking one (view/zoneUi.ts). */
+  readonly zones: ZoneUi;
 
-  reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; }
-  /** Esc on the play screen: close the menu / management window / inspector / selection first. True if there was one. */
+  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); }
+
+  reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; this.zones?.areaChanged(); }
+  /** Esc on the play screen: close the menu / zone drawing / management window / inspector / selection first. True if there was one. */
   dismiss(): boolean {
     if (this.menu) { this.menu = null; return true; }
+    if (this.zones.dismiss()) return true;
+    if (this.rail.current === "zones" && this.zones.back()) return true;
     if (this.rail.close()) return true;
     if (this.inspect) { this.inspect = null; return true; }
+    if (this.zones.zone) { this.zones.select(null); return true; }
     if (this.selection.length) { this.selection = []; return true; }
     return false;
   }
@@ -56,13 +63,16 @@ export class HiHud {
     // (under the system menu there is no rail: the readout goes back to the edge)
     if (g.settings.bool("perf") && (play || sys)) this.perfReadout(play ? HUD_LEFT : 3);
     if (play) {
-      const inp = g.gui.input, overMenu = this.overContextMenu(inp.mx, inp.my);
-      // the rail is drawn over these two, so where it covers them they do not feel the pointer
-      g.gui.masked(this.rail.covers(inp.mx, inp.my), () => { this.selectionPanel(); this.inspectPanel(); });
-      this.rail.render(overMenu || !!this.drag?.moved);
+      const inp = g.gui.input, zones = this.zones, overMenu = this.overContextMenu(inp.mx, inp.my), overDrop = zones.covers(inp.mx, inp.my);
+      // the rail is drawn over these, so where it covers them they do not feel the pointer (nor under a drop-down)
+      g.gui.masked(this.rail.covers(inp.mx, inp.my) || overDrop, () => { this.selectionPanel(); this.inspectPanel(); zones.drawPanel(); });
+      this.rail.render(overMenu || overDrop || !!this.drag?.moved || zones.dragging);
+      zones.drawDrop();
       this.contextMenu();
-      this.worldPointer();
-    }
+      if (zones.painting) { this.drag = null; this.menu = null; zones.paintPointer(); zones.drawPaintHud(); }
+      else this.worldPointer();
+      zones.endFrame();
+    } else this.zones.leave();
   }
 
   // ------------------------------------------------------------ speed and feed
@@ -152,7 +162,7 @@ export class HiHud {
     const overUi = gui.pointerOver || !!this.menu;
     const wp = g.cam.toWorld(m.x, m.y, g.vw, g.vh, BASE_W, BASE_H);
     const hit = this.pick(wp.x, wp.y);
-    if (inp.pressed && !overUi) this.drag = { x0: wp.x, y0: wp.y, x1: wp.x, y1: wp.y, moved: false };
+    if (inp.pressed && !overUi && !this.zones.swallow) this.drag = { x0: wp.x, y0: wp.y, x1: wp.x, y1: wp.y, moved: false };
     if (this.drag && inp.down) {
       this.drag.x1 = wp.x; this.drag.y1 = wp.y;
       if (Math.hypot(wp.x - this.drag.x0, wp.y - this.drag.y0) > 4) this.drag.moved = true;
@@ -162,9 +172,17 @@ export class HiHud {
       if (d.moved) {
         const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
         this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
+        this.zones.select(null);
       } else if (hit && this.isTarget(hit)) g.mouseUse = true;
-      else if (hit?.kind === "actor" && hit.a.id !== g.world.playerId) this.selection = [hit.a.id];
-      else if (!hit) this.selection = [];
+      else {
+        // someone else is picked ahead of the zone they stand in; a second click on them goes through to the zone
+        const other = hit?.kind === "actor" && hit.a.id !== g.world.playerId ? hit.a.id : null;
+        const again = !!other && this.selection.length === 1 && this.selection[0] === other;
+        const zone = !other || again ? this.zones.pickAt(m.x, m.y) : null;
+        this.zones.select(zone?.id ?? null);
+        if (!zone && other) this.selection = [other];
+        else if (!zone && !hit) this.selection = [];
+      }
       this.drag = null;
     }
     if (inp.rpressed && !gui.pointerOver) {
@@ -184,7 +202,7 @@ export class HiHud {
       if (this.isTarget(hit)) out.push({ label: "Use (E)", run: () => { g.mouseUse = true; } });
       if (hit.kind === "actor" && hit.a.id !== g.world.playerId) {
         const on = this.selection.includes(hit.a.id);
-        out.push({ label: on ? "Deselect" : "Add to selection", run: () => { this.selection = on ? this.selection.filter((x) => x !== hit.a.id) : [...this.selection, hit.a.id]; } });
+        out.push({ label: on ? "Deselect" : "Add to selection", run: () => { this.zones.select(null); this.selection = on ? this.selection.filter((x) => x !== hit.a.id) : [...this.selection, hit.a.id]; } });
       }
     }
     if (this.selection.length) out.push({ label: "Clear selection", run: () => { this.selection = []; } });
@@ -203,7 +221,7 @@ export class HiHud {
   }
 
   /** The inspector and a management window share the left side: opening either puts the other away. */
-  private showInspect(what: NonNullable<HiHud["inspect"]>) { this.rail.close(); this.inspect = what; }
+  private showInspect(what: NonNullable<HiHud["inspect"]>) { this.rail.close(); this.zones.select(null); this.inspect = what; }
 
   private contextRect(): Rect | null {
     const m = this.menu;

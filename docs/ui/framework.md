@@ -36,13 +36,13 @@ The widget kit handles the mouse for what it draws (the system menu, the HUD). T
 Anything new that a key does on a screen should get a spot or a button too. `tests/mouseScreens.test.ts` drives each screen through the real `Game` with the mouse alone.
 
 ## The management rail
-`view/menuRail.ts` (drawing and behaviour), `ui/menus.ts` (the menus as data): Build, Zones, People, Work, Research, Relations, Factions, Log, in a column on the left edge of the play screen. **The windows are placeholders**: the category tabs switch and nothing else does anything.
+`view/menuRail.ts` (drawing and behaviour), `ui/menus.ts` (the menus as data): Build, Zones, People, Work, Research, Relations, Factions, Log, in a column on the left edge of the play screen. **Zones is built** ([zones](../world/player-zones.md)); the other windows are placeholders: their category tabs switch and nothing else does anything.
 
 - At rest it is `RAIL.w` wide with a see-through backdrop; under the pointer it turns solid and slides out to `RAIL.open` with every name. With a window open it stays narrow and names only the icon pointed at.
 - A click opens a window beside it; the same icon, the corner x, a right-click on it or Esc closes it. The world keeps running and the golem keeps walking.
-- Mouse only: nothing on it joins the focus order (`Gui.hit`, `noFocus`), so the walk, use and slam keys are untouched.
+- Mouse only: nothing on it joins the focus order (`Gui.hit`, `noFocus`), so the walk, use and slam keys are untouched. The one exception is a zone text field (search, rename, new type) while it is focused: `Game.updatePlay` gives it the whole keyboard.
 - It starts below the monologue's corner, and the window ends above the notice and toast at the foot of the screen. Other HUD panels on that side start at `HUD_LEFT`. The inspector and a window replace each other; the selection panel is hidden while a window is up. Where the rail or window covers a panel drawn before it, that panel is drawn `Gui.masked`.
-- To build a menu out: keep its row in `MENUS` and draw its body in `MenuRail.drawWindow` in place of `placeholder`.
+- To build a menu out: keep its row in `MENUS`, empty its `tabs`, and draw its body from `MenuRail.drawWindow` (as `view/zoneUi.ts` does).
 
 ## The v2 font
 `ui/font2.ts`: mixed case and proportional (a 9-row cell: 7-row caps, descenders), with typographic marks mapped onto its glyphs. Drawing goes through a per-colour glyph atlas (one `drawImage` per character); measuring, wrapping and clipping are pure. There is a bold weight for headings (`drawText2B`, `textWidth2B`): each glyph struck twice, never closing a one-pixel counter, with M, W, m and w drawn by hand.

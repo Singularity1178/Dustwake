@@ -100,7 +100,15 @@ export default function App() {
       const r = hi.getBoundingClientRect();
       return { x: ((e.clientX - r.left) / Math.max(1, r.width)) * W, y: ((e.clientY - r.top) / Math.max(1, r.height)) * H };
     };
-    const pm = (e: PointerEvent) => { const p = toBase(e); game.pointerMove(p.x, p.y); };
+    const pm = (e: PointerEvent) => {
+      const p = toBase(e);
+      game.pointerMove(p.x, p.y);
+      // A second button pressed or let go while another is held arrives as a move, not as pointerdown / up.
+      if (e.button === 0 || e.button === 2) {
+        if (e.buttons & (e.button === 2 ? 2 : 1)) game.pointerDown(e.button, p.x, p.y);
+        else game.pointerUp(e.button, p.x, p.y);
+      }
+    };
     const pd = (e: PointerEvent) => { const p = toBase(e); hi.focus(); game.sfx.init(); game.pointerDown(e.button, p.x, p.y); };
     const pu = (e: PointerEvent) => { const p = toBase(e); game.pointerUp(e.button, p.x, p.y); };
     const pl = () => game.pointerLeave();
