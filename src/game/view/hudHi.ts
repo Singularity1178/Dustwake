@@ -55,12 +55,12 @@ export class HiHud {
   // ------------------------------------------------------------ speed and feed
   private speedBar() {
     const g = this.g, gui = g.gui, L = g.hiLayout(), pauseKeys = g.keysFor("pause").map(keyLabel).join("/");
-    // Bottom left corner. Mouse only: W / S / E / Enter / Space never move onto or press these (they are the walk, pick up and slam keys).
-    const y0 = L.lh - 21;
-    gui.panel({ x: 3, y: y0, w: 5 * 21 + 5, h: 18 });
+    // Bottom right corner (the clock sits just above it, game.ts renderClock). Mouse only: W / S / E / Enter / Space never move onto or press these (they are the walk, pick up and slam keys).
+    const y0 = L.lh - 21, pw = 5 * 21 + 5, x0 = L.lw - 3 - pw;
+    gui.panel({ x: x0, y: y0, w: pw, h: 18 });
     GAME_SPEEDS.forEach((s, i) => {
       const hot = i + 1, tip = s === 0 ? `Pause (${hot} or ${pauseKeys})` : `${speedLabel(s)} speed (${hot})`;
-      if (gui.button(`speed.${s}`, { x: 6 + i * 21, y: y0 + 3, w: 19, h: 12 }, s === 0 ? "||" : `${s}x`, { selected: g.speed === s, tip, noFocus: true })) g.setSpeed(s);
+      if (gui.button(`speed.${s}`, { x: x0 + 3 + i * 21, y: y0 + 3, w: 19, h: 12 }, s === 0 ? "||" : `${s}x`, { selected: g.speed === s, tip, noFocus: true })) g.setSpeed(s);
     });
   }
 

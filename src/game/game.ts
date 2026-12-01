@@ -1367,7 +1367,7 @@ export class Game {
         ...(this.debugHud ? [`${pl.area.toUpperCase()}  X ${Math.round(pl.x)}  Y ${Math.round(pl.y)}  TILE ${Math.floor(pl.x / TS)},${Math.floor((pl.y - 3) / TS)}`] : []),
         ...(modes ? [`DEBUG: ${modes}`] : []),
       ];
-      // above the speed bar, which has the corner
+      // (the bottom left is clear now: the speed bar has moved to the bottom right)
       lines.forEach((l, i) => labelS(ui, l, e.l + 4, e.b - 20 - (lines.length - 1 - i) * 7, "#ff9a5a", "left", "#000"));
     }
     // toast (the dialogue box draws it above itself)
@@ -1375,12 +1375,13 @@ export class Game {
   }
 
   /**
-   * The hour, bottom right: the sun, the moon, or the sun on the horizon, and the clock. Shown under the open sky, and
+   * The hour, bottom right, just above the speed bar (view/hudHi.ts: 14 base px tall at the corner, so the clock is lifted
+   * clear of it): the sun, the moon, or the sun on the horizon, and the clock. Shown under the open sky, and
    * anywhere once the golem has been up to see it (it keeps count from then on; before that it has no way to know).
    */
   renderClock() {
     if (!this.area.base.outdoor && !hasFlag(this.world, FLAGS.tutorialDone)) return;
-    const ctx = this.ctx, hour = worldHour(this.world), ph = phaseAt(hour), e = edge(), x = e.r - 35, y = e.b - 11;
+    const ctx = this.ctx, hour = worldHour(this.world), ph = phaseAt(hour), e = edge(), x = e.r - 35, y = e.b - 25;
     ctx.fillStyle = "rgba(6,5,9,0.6)"; ctx.fillRect(x - 3, y - 2, 36, 11);
     const px = (c: string, cells: number[][]) => { ctx.fillStyle = c; for (const [cx, cy, w = 1, h = 1] of cells) ctx.fillRect(x + cx, y + cy, w, h); };
     if (ph === "day") {

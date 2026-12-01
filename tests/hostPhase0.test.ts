@@ -87,16 +87,16 @@ test("the mouse: clicking the speed bar on the hi-res layer sets the speed", () 
   const g = host();
   g.settings.set("uiScale", "normal");
   g.render();
-  // the 8x button, bottom left: logical (90..109, 342..354) on the 640x360 layer = base px (45..54, 171..177)
-  g.pointerMove(49.5, 174); g.pointerDown(0, 49.5, 174); g.update(1 / 60); g.render();
-  g.pointerUp(0, 49.5, 174); g.update(1 / 60); g.render();
+  // the 8x button, bottom right: logical (614..633, 342..354) on the 640x360 layer = base px (307..316.5, 171..177)
+  g.pointerMove(311.5, 174); g.pointerDown(0, 311.5, 174); g.update(1 / 60); g.render();
+  g.pointerUp(0, 311.5, 174); g.update(1 / 60); g.render();
   assert.equal(g.speed, 8);
   // at Large (the default) the layer is 480x270 logical: the same button, 1.5 logical px per base px
   g.setSpeed(1);
   g.settings.set("uiScale", "large");
   g.render();
-  g.pointerMove(66, 172); g.pointerDown(0, 66, 172); g.update(1 / 60); g.render();
-  g.pointerUp(0, 66, 172); g.update(1 / 60); g.render();
+  g.pointerMove(309, 172); g.pointerDown(0, 309, 172); g.update(1 / 60); g.render();
+  g.pointerUp(0, 309, 172); g.update(1 / 60); g.render();
   assert.equal(g.speed, 8, "Large: the speed bar is where the layer puts it");
   // a click on the world elsewhere is not the UI's
   g.pointerMove(160, 120); g.pointerDown(0, 160, 120); g.update(1 / 60); g.render(); g.pointerUp(0, 160, 120); g.update(1 / 60); g.render();

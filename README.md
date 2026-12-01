@@ -46,7 +46,7 @@
 | `K` | Quick save (the quick slot of the save store: IndexedDB in the browser) |
 | `L` | Continue: load the newest save of any slot (also on the title screen) |
 | `Esc` (play screen) | System menu: GAME (resume, quick save, continue, dev tools for generated floors and caves, timing graphs), SAVES (every slot: save, load, export to a file, import, delete), SETTINGS, CONTROLS (remap keys), LOG (notification history). Closes a context menu, the inspector or the selection first |
-| `P` / `1`-`5` | `P` pauses and resumes. `1`-`5` set the game speed directly: `1` pause, `2` 1x, `3` 2x, `4` 4x, `5` 8x (also the speed bar at the bottom left, mouse only: `W` / `S` / `E` never touch it). Each speed has a look so you can tell at a glance: a hush and a "Paused" label in the middle of the screen when paused, faint edge streaks at 2x, a darker, streakier screen at 4x and a strong one at 8x (none of them tint the picture) (Settings > Display > Time speed effects, on by default; `src/game/view/timeFx.ts`) |
+| `P` / `1`-`5` | `P` pauses and resumes. `1`-`5` set the game speed directly: `1` pause, `2` 1x, `3` 2x, `4` 4x, `5` 8x (also the speed bar at the bottom right, mouse only: `W` / `S` / `E` never touch it). Each speed has a look so you can tell at a glance: a hush and a "Paused" label in the middle of the screen when paused, faint edge streaks at 2x, a darker, streakier screen at 4x and a strong one at 8x (none of them tint the picture) (Settings > Display > Time speed effects, on by default; `src/game/view/timeFx.ts`) |
 | Mouse | Hover anything for a tooltip; click what `E` would use to use it; click an actor to select it, drag a box to select several; right-click for a context menu (inspect, use, select, pack, build, place again, schematic, pause, menu); the wheel zooms, or scrolls the list under the pointer. Every menu and screen takes the mouse as well as the keyboard (see [Mouse in menus](#mouse-in-menus)) |
 | Gamepad | Stick / D-pad move (and move the menu focus), A use, B back, X slam, Y pack, LB / RB tabs, LT / RT speed, Start menu |
 | `Esc` (during a cutscene) | Skip it: the opening, and the first jump through the translocation rune (any time from the moment the golem starts to come apart to the chapter card). The hint sits in the lower black bar. The world ends up the same as if you had watched: the same hour, the same thoughts on record |
@@ -100,7 +100,7 @@ Rock and stair preview: `node scripts/rockPreview.mjs` renders a labelled sheet 
 
 ## Day and night
 
-The world keeps a clock. A full day is 12 minutes of play (30 seconds to the hour): night until 05:00, dawn to 07:00, day to 19:00, dusk to 21:00. The golem wakes at 22:30. The clock runs whenever the world does (it stops behind the pack, menus and the debug menu) and is saved with the game. The hour shows bottom right, with a sun, a moon or the sun on the horizon, whenever the golem is under the open sky, and everywhere once it has first been up (before that it has no way to know).
+The world keeps a clock. A full day is 12 minutes of play (30 seconds to the hour): night until 05:00, dawn to 07:00, day to 19:00, dusk to 21:00. The golem wakes at 22:30. The clock runs whenever the world does (it stops behind the pack, menus and the debug menu) and is saved with the game. The hour shows bottom right, just above the speed bar, with a sun, a moon or the sun on the horizon, whenever the golem is under the open sky, and everywhere once it has first been up (before that it has no way to know).
 
 What follows the hour:
 

@@ -273,9 +273,10 @@ test("the HUD through the real host: notices, the item toast and the clock are i
     assert.ok(b.some((x) => x.v2 && /^\d\d:\d\d$/.test(x.shown)), `${scale}: the clock`);
     assert.deepEqual(b.filter((x) => !x.v2).map((x) => x.text), [], `${scale}: nothing on the HUD is left in the capital font`);
     for (const x of b) assert.ok(x.x0 >= 0 && x.x1 <= UI_SCALES[scale].uw && x.y0 >= 0 && x.y1 <= UI_SCALES[scale].uh + 1, `${scale}: "${x.shown}" is on screen`);
-    // anchored to the screen's own edges: the clock at the foot, at the right
+    // anchored to the screen's own edges: the clock at the right, just above the speed bar that holds the corner (14 UI px tall)
     const clock = b.find((x) => x.v2 && /^\d\d:\d\d$/.test(x.shown))!;
-    assert.ok(clock.x1 > UI_SCALES[scale].uw - 40 && clock.y1 > UI_SCALES[scale].uh - 14, `${scale}: the clock sits in the corner`);
+    assert.ok(clock.x1 > UI_SCALES[scale].uw - 40 && clock.y1 > UI_SCALES[scale].uh - 28, `${scale}: the clock sits in the corner`);
+    assert.ok(clock.y1 <= UI_SCALES[scale].uh - 14, `${scale}: the clock is clear of the speed bar`);
     save(`${scale}-hud`);
     // an overlay over the play screen: its panel hides the HUD's text, its own text is drawn after
     g.packUi.open("view");
