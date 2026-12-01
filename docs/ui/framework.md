@@ -12,7 +12,7 @@ Layers, bottom to top, all stretched to one display rect (`App.tsx`):
 | world | W x H times the zoom | the pixel-perfect world |
 | fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue box, the letterbox, the title, the monologue |
 | UI (`Game.ctx`) | 320x180 (Large), 427x240 (Normal), 640x360 (Compact) UI px, drawn 1:1 | the HUD (notice, item toast, clock, scan readout) and the pack, storage, transfer, orders, crafting, build and debug screens, with their frames and sprites |
-| hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, feed, tooltips, selection and inspector, context menus, the system menu). It takes the mouse |
+| hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, management rail, feed, tooltips, selection and inspector, context menus, the system menu). It takes the mouse |
 
 A **UI px** is the unit screens are laid out in. A font pixel is a constant 2/3 of a UI px at every scale, so a layout that fits at Large fits at all three: the scale only changes how many UI px the screen has across. On the hi layer a font pixel (the kit's logical px) is 4 (Large), 3 (Normal) or 2 (Compact) canvas px, so the kit's layout is 480, 640 or 960 logical px across. Text on the fixed layer is always drawn at the Large size.
 
@@ -34,6 +34,15 @@ The widget kit handles the mouse for what it draws (the system menu, the HUD). T
 - A host with no `uiMouse` (most headless tests) gets no mouse input. `Game.pointerDown` also sends "click" as a key press, so a screen that reacts to any key must ignore a click that landed on one of its own buttons.
 
 Anything new that a key does on a screen should get a spot or a button too. `tests/mouseScreens.test.ts` drives each screen through the real `Game` with the mouse alone.
+
+## The management rail
+`view/menuRail.ts` (drawing and behaviour), `ui/menus.ts` (the menus as data): Build, Zones, People, Work, Research, Relations, Factions, Log, in a column on the left edge of the play screen. **The windows are placeholders**: the category tabs switch and nothing else does anything.
+
+- At rest it is `RAIL.w` wide with a see-through backdrop; under the pointer it turns solid and slides out to `RAIL.open` with every name. With a window open it stays narrow and names only the icon pointed at.
+- A click opens a window beside it; the same icon, the corner x, a right-click on it or Esc closes it. The world keeps running and the golem keeps walking.
+- Mouse only: nothing on it joins the focus order (`Gui.hit`, `noFocus`), so the walk, use and slam keys are untouched.
+- It starts below the monologue's corner, and the window ends above the notice and toast at the foot of the screen. Other HUD panels on that side start at `HUD_LEFT`. The inspector and a window replace each other; the selection panel is hidden while a window is up. Where the rail or window covers a panel drawn before it, that panel is drawn `Gui.masked`.
+- To build a menu out: keep its row in `MENUS` and draw its body in `MenuRail.drawWindow` in place of `placeholder`.
 
 ## The v2 font
 `ui/font2.ts`: mixed case and proportional (a 9-row cell: 7-row caps, descenders), with typographic marks mapped onto its glyphs. Drawing goes through a per-colour glyph atlas (one `drawImage` per character); measuring, wrapping and clipping are pure. There is a bold weight for headings (`drawText2B`, `textWidth2B`): each glyph struck twice, never closing a one-pixel counter, with M, W, m and w drawn by hand.

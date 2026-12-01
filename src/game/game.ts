@@ -78,6 +78,7 @@ import { EventReactions } from "./view/reactions";
 import { Interpolator } from "./view/interp";
 import { TimeFx } from "./view/timeFx";
 import { HiHud } from "./view/hudHi";
+import { HUD_LEFT } from "./view/menuRail";
 import { downloadText, pickTextFile } from "./view/files";
 import { SimClock, TICK, GAME_SPEEDS, stepSpeed, type GameSpeed } from "./core/clock";
 import { enableLod } from "./sim/lod";
@@ -318,6 +319,7 @@ export class Game {
     this.clock.reset(); this.interp.clear(); this.mouseUse = false;
     this.latch = { use: false, attack: false, core: false, toggleScan: false };
     this.hud?.reset();
+    this.hud?.rail.reset();
     this.view?.dispose();
     const area = currentArea(world);
     this.view = new AreaView(area);
@@ -737,7 +739,7 @@ export class Game {
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
     if (this.act("save")) this.saveGame();
     if (this.act("load") && this.loadGame()) return;
-    // Esc: the HUD's context menu, inspector or selection closes first; else the system menu (screens/system.ts)
+    // Esc: the HUD's context menu, management window, inspector or selection closes first; else the system menu (screens/system.ts)
     if (this.hit("escape") && !this.hud.dismiss()) { this.systemMenu.open(); return this.presentFrame(dt); }
     this.speedKeys();
     this.stepAutosave(dt);
@@ -1367,8 +1369,9 @@ export class Game {
         ...(this.debugHud ? [`${pl.area.toUpperCase()}  X ${Math.round(pl.x)}  Y ${Math.round(pl.y)}  TILE ${Math.floor(pl.x / TS)},${Math.floor((pl.y - 3) / TS)}`] : []),
         ...(modes ? [`DEBUG: ${modes}`] : []),
       ];
-      // (the bottom left is clear now: the speed bar has moved to the bottom right)
-      lines.forEach((l, i) => labelS(ui, l, e.l + 4, e.b - 20 - (lines.length - 1 - i) * 7, "#ff9a5a", "left", "#000"));
+      // (bottom left, clear of the management rail on the play screen; the speed bar is bottom right)
+      const left = this.screens.is("play") ? e.l + (HUD_LEFT * e.r) / this.hiLayout().lw : e.l + 4;
+      lines.forEach((l, i) => labelS(ui, l, left, e.b - 20 - (lines.length - 1 - i) * 7, "#ff9a5a", "left", "#000"));
     }
     // toast (the dialogue box draws it above itself)
     if (!this.screens.is("schem") && !this.screens.is("dialogue")) this.renderToast(e.b - 26);
