@@ -47,10 +47,28 @@
 | `L` | Continue: load the newest save of any slot (also on the title screen) |
 | `Esc` (play screen) | System menu: GAME (resume, quick save, continue, dev tools for generated floors and caves, timing graphs), SAVES (every slot: save, load, export to a file, import, delete), SETTINGS, CONTROLS (remap keys), LOG (notification history). Closes a context menu, the inspector or the selection first |
 | `P` / `1`-`5` | `P` pauses and resumes. `1`-`5` set the game speed directly: `1` pause, `2` 1x, `3` 2x, `4` 4x, `5` 8x (also the speed bar at the bottom left, mouse only: `W` / `S` / `E` never touch it). Each speed has a look so you can tell at a glance: a hush and a "Paused" label in the middle of the screen when paused, faint edge streaks at 2x, a darker, streakier screen at 4x and a strong one at 8x (none of them tint the picture) (Settings > Display > Time speed effects, on by default; `src/game/view/timeFx.ts`) |
-| Mouse | Hover anything for a tooltip; click what `E` would use to use it; click an actor to select it, drag a box to select several; right-click for a context menu (inspect, use, select, pause, menu); the wheel zooms, or scrolls the list under the pointer. Every menu of the v2 interface is mouse-driven, with keyboard and gamepad parity |
+| Mouse | Hover anything for a tooltip; click what `E` would use to use it; click an actor to select it, drag a box to select several; right-click for a context menu (inspect, use, select, pack, build, place again, schematic, pause, menu); the wheel zooms, or scrolls the list under the pointer. Every menu and screen takes the mouse as well as the keyboard (see [Mouse in menus](#mouse-in-menus)) |
 | Gamepad | Stick / D-pad move (and move the menu focus), A use, B back, X slam, Y pack, LB / RB tabs, LT / RT speed, Start menu |
 | `Esc` (during a cutscene) | Skip it: the opening, and the first jump through the translocation rune (any time from the moment the golem starts to come apart to the chapter card). The hint sits in the lower black bar. The world ends up the same as if you had watched: the same hour, the same thoughts on record |
 | `R` | Wake again (restart): at the chapter card that closes the first crossing to the surface |
+
+### Mouse in menus
+
+On every screen the thing under the pointer is outlined if a click does something to it, the key hints are buttons, and an **x** in the corner closes the screen.
+
+| Screen | Mouse |
+| --- | --- |
+| Pack | Click selects a slot (pack or paper doll); double-click or right-click does what `E` does (read, wear, take off, place). Drop is the `Q` button only |
+| Storage chest | Click selects; double-click moves the stack; right-click moves one. Click the chest's name to rename it |
+| Worker golem | Open it by clicking the golem when it is the thing `E` would use (or right-click it, then **Use**). Click a row to run it; in a form, `<` / `>` or the wheel change a value (right-click steps back). Click the name to rename |
+| Worker transfer | Click selects; double-click gives or takes the stack; right-click moves one. `F` Equip is a button |
+| Bench, smelter, anvil | Click a tab or a recipe; double-click or the **Craft** button makes it; the wheel scrolls the list |
+| Build menu | Click a tab, a plan, search, sort or the filter; double-click a plan to place it; right-click it (or click **Favorite**) to mark it; the wheel scrolls |
+| Placement / take apart | The ghost follows the pointer; click builds or takes apart; right-click goes back to the build menu; the bar's hints are buttons |
+| Debug menu | Click tabs, rows and `<` / `>`; double-click applies; the wheel scrolls the list or changes the quantity |
+| Books | Click the right half of the page (or wheel down) for the next page, the left half (or wheel up) to go back |
+| Dialogue | Click to finish the line or go on; click **Leave** to leave |
+| Title, cutscenes | Click **Continue** on the title screen to load; click the skip hint, or the chapter card's buttons |
 
 Click or press any key on the title screen to begin. The opening plays by itself: the golem wakes, runs its diagnostics and reports. You have control once the black bars slide away (about 12 seconds in). `Esc` skips it.
 

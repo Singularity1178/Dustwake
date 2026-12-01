@@ -19,10 +19,14 @@
 // stay carried. Rows come from content/crafting.ts; a row that works on a piece
 // (CraftRecipe.work) is listed only while that piece is at hand.
 //
+// Mouse: click a tab or a plan, click the action button (or double-click the
+// plan) to make it, wheel over the list to scroll, x or the ESC hint to close.
+//
 // Until the golem knows the craft (StationDef.requires) the same layout opens
 // greyed out: no plans are listed or readable and the button is dead.
 import type { Screen } from "../ui/screens";
-import { type UiHost, UI, frame, panel, selEdge, clipText, nav, tabStep } from "../ui/kit";
+import { type UiHost, UI, frame, panel, selEdge, clipText, nav, tabStep, hintButtons, closeButton, type HintButton } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { ITEM_NAMES } from "../content/items";
 import { STATIONS, isStation, type StationDef, type StationTab } from "../content/crafting";
 import { craftList, craftLocked, craftReason, orderCraft, type CraftEntry } from "../sim/crafting";
@@ -53,6 +57,7 @@ export class CraftingUi {
   /** The golem doesn't know the craft: the screen is greyed out and lists nothing. */
   locked = false;
   private list: CraftEntry[] = [];
+  private readonly spots = new HotSpots();
 
   constructor(private g: UiHost) {
     this.screen = { id: "crafting", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
@@ -75,6 +80,7 @@ export class CraftingUi {
       const i = this.tabs.findIndex((t) => craftList(this.g.world, this.g.pl, this.station, this.propId, t.id).some((e) => e.status === "ok"));
       if (i > 0) { this.tab = i; this.refresh(); }
     }
+    this.spots.reset();
     this.g.screens.push(this.screen);
     this.g.sfx.open();
   }
@@ -84,6 +90,7 @@ export class CraftingUi {
     this.pending = false;
     if (!this.propId || !this.g.area.prop(this.propId)) return;
     this.refresh();
+    this.spots.reset();
     this.g.screens.push(this.screen);
   }
 
@@ -114,9 +121,10 @@ export class CraftingUi {
     const g = this.g;
     this.refresh();
     if (g.hit("escape", "i", "tab", "b")) { g.screens.popToBase(); return; }
+    if (this.spots.update(g)) { if (g.screens.is("crafting")) this.refresh(); return; }
     if (this.locked) {
       // Nothing to choose. Using it again just says why it is dark.
-      if (g.hit("e", "enter", " ")) { orderCraft(g.world, g.pl, this.station, ""); g.sfx.thud(); g.drainEvents(); }
+      if (g.hit("e", "enter", " ")) this.refuseLocked();
       return;
     }
     if (this.tabs.length) {
@@ -130,16 +138,41 @@ export class CraftingUi {
     if (g.hit("arrowleft", "a")) this.focus = "list";
     if (this.cursor !== c) { g.sfx.tone(500, 0.04, "square", 0.02); this.refresh(); }
     if (g.hit("e", "enter", " ")) {
-      const e = this.list[this.cursor];
-      if (!e) { g.sfx.thud(); return; }
-      if (this.focus === "list") { this.focus = "button"; g.sfx.tone(420, 0.05, "triangle", 0.04); return; }
-      if (orderCraft(g.world, g.pl, this.station, e.recipe.id, this.propId)) {
-        // The golem works at the station with the world running; the host reopens this screen after.
-        this.pending = true;
-        g.screens.popToBase();
-      } else g.sfx.thud();
-      g.drainEvents();
+      if (this.list[this.cursor] && this.focus === "list") { this.focus = "button"; g.sfx.tone(420, 0.05, "triangle", 0.04); return; }
+      this.craft();
     }
+  }
+
+  private refuseLocked() {
+    const g = this.g;
+    orderCraft(g.world, g.pl, this.station, ""); g.sfx.thud(); g.drainEvents();
+  }
+
+  /** Order the chosen plan. */
+  private craft() {
+    const g = this.g, e = this.list[this.cursor];
+    if (!e) { g.sfx.thud(); return; }
+    if (orderCraft(g.world, g.pl, this.station, e.recipe.id, this.propId)) {
+      // The golem works at the station with the world running; the host reopens this screen after.
+      this.pending = true;
+      g.screens.popToBase();
+    } else g.sfx.thud();
+    g.drainEvents();
+  }
+
+  /** The mouse puts the cursor on a plan. */
+  private point(i: number) {
+    if (i !== this.cursor) this.g.sfx.tone(500, 0.04, "square", 0.02);
+    this.cursor = i; this.focus = "list";
+  }
+
+  /** The wheel scrolls the list, taking the cursor along so it stays in view. */
+  private wheelList(d: number) {
+    const max = Math.max(0, this.list.length - this.rows), next = clamp(this.scroll + d, 0, max);
+    if (next === this.scroll) return;
+    this.scroll = next;
+    this.cursor = clamp(this.cursor, next, next + this.rows - 1);
+    this.focus = "list";
   }
 
   private render() {
@@ -148,12 +181,13 @@ export class CraftingUi {
     const locked = this.locked, def = this.def, tabs = this.tabs, rows = this.rows;
     // With tabs the lists start lower and are a row shorter; the detail's lower half closes up to fit.
     const top = LY + (tabs.length ? TAB_H + TAB_GAP : 0), DH = rows * ROW + 6, DY = top, tight = tabs.length ? 1 : 0;
+    this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
     const art = propSprite(def.prop, 0, false);
     if (art) { ctx.globalAlpha = locked ? 0.4 : 1; ctx.drawImage(art.a, PX + 8, PY + 3, 16, 15); ctx.globalAlpha = 1; }
     label(ctx, def.name, PX + 28, PY + 8, locked ? UI.mid : def.accent, "left", { case: "title", bold: true });
-    label(ctx, "PACK + NEARBY STORAGE", PX + PW - 8, PY + 8, UI.dim, "right");
+    label(ctx, "PACK + NEARBY STORAGE", PX + PW - 17, PY + 8, UI.dim, "right");
     // the station's colour under the header: steady for the bench and the anvil, breathing like a fire for the smelter
     ctx.globalAlpha = locked ? 0.12 : this.station === "smelting" ? 0.4 + 0.2 * Math.sin(t * 5) : 0.3;
     ctx.fillStyle = def.accent; ctx.fillRect(PX + 8, PY + 19, PW - 16, 1);
@@ -166,10 +200,12 @@ export class CraftingUi {
         const n = locked ? 0 : craftList(g.world, g.pl, this.station, this.propId, tb.id).length;
         frame(ctx, x, LY, tw - 2, TAB_H, on ? "#221d26" : "#0e0c10", on ? def.accent : "#2a2630", on ? "#3a3540" : "#1c1a20");
         hints(ctx, [[String(i + 1), tb.name]], x + (tw - 2) / 2, LY + 3, on ? UI.title : n ? UI.text : UI.dim, "center", tw - 6, { alpha: on ? 1 : 0.6 });
+        if (!locked) this.spots.add(`tab:${i}`, { x, y: LY, w: tw - 2, h: TAB_H }, { click: () => this.setTab(i) });
       });
     }
     // recipe list
     frame(ctx, LX, top, LW, DH, "#0e0c10");
+    if (!locked) this.spots.add("list", { x: LX, y: top, w: LW, h: DH }, { wheel: (d) => this.wheelList(d) });
     for (let i = 0; i < rows; i++) {
       const idx = this.scroll + i, e = this.list[idx];
       if (!e) continue;
@@ -177,6 +213,9 @@ export class CraftingUi {
       if (sel) frame(ctx, LX + 2, y, LW - 4, ROW - 1, "#221d26", this.focus === "list" ? selEdge(t) : "#5a5040", "#3a3540");
       const col = e.status === "ok" ? UI.text : e.status === "unknown" ? UI.lock : UI.mid;
       label(ctx, e.status === "unknown" ? "???" : clipLabel(e.recipe.name, LW - 12, { case: "title" }), LX + 6, y + 2, sel ? UI.title : col, "left", { case: "raw" });
+      if (!locked) this.spots.add(`row:${idx}`, { x: LX + 2, y, w: LW - 4, h: ROW }, {
+        click: () => this.point(idx), double: () => { this.point(idx); this.focus = "button"; this.craft(); }, wheel: (d) => this.wheelList(d),
+      });
     }
     if (this.list.length > rows) {
       // more above / below
@@ -223,6 +262,7 @@ export class CraftingUi {
       label(ctx, this.verb(e), bx + bw / 2, by + 4, can ? UI.ok : UI.dim, "center", { bold: true });
       const why = !e ? "LOCKED" : e.status === "ok" ? "READY" : craftReason(e);
       label(ctx, clipText(why, DW - bw - 14), bx + bw + 5, by + 4, can ? UI.ok : UI.mid);
+      this.spots.add("make", { x: bx, y: by, w: bw, h: 12 }, { click: () => { if (this.locked) this.refuseLocked(); else { this.focus = "button"; this.craft(); } } });
     }
     if (locked) {
       // Grey the whole station over, then say why on top of it.
@@ -231,8 +271,14 @@ export class CraftingUi {
       label(ctx, clipText(def.lockedText, DW - 8), DX + DW / 2, DY + 30, UI.mid, "center");
       label(ctx, clipText(def.lockedHint, DW - 8), DX + DW / 2, DY + 40, UI.dim, "center");
     }
-    const keys = locked ? "ESC CLOSE" : `${tabs.length ? "Q/R TAB   " : ""}W/S CHOOSE   D/E TO BUTTON   E ${this.verb(e)}   ESC CLOSE`;
-    hints(ctx, keys, 160, PY + PH - 10, UI.dim, "center", PW - 16);
+    const close = () => g.screens.popToBase();
+    const esc: HintButton = ["ESC", "CLOSE", close];
+    const keys: HintButton[] = locked ? [esc] : [
+      ...(tabs.length ? [["Q/R", "TAB"] as HintButton] : []), ["W/S", "CHOOSE"], ["D/E", "TO BUTTON"], ["E", this.verb(e), () => { this.focus = "button"; this.craft(); }], esc,
+    ];
+    hintButtons(ctx, this.spots, "keys", keys, 160, PY + PH - 10, UI.dim, "center", PW - 16);
+    closeButton(ctx, this.spots, PX + PW - 13, PY + 5, close);
+    this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 6);
   }
 }

@@ -13,6 +13,10 @@
 //   E / Enter  do it                   C       slot the core in / take it out
 //   Esc        back from a form, then close      I / Tab   close
 //
+// Mouse: click a row to do it. On a choice row, "<" and ">" (or the value) step
+// it, as do right-click (back) and the wheel. A click on the name renames, the
+// key hints are buttons, and the x closes.
+//
 // Presentation only. Orders go through sim/commands.ts: giveWorkerOrder
 // (setWorkerOrder, its refusals said in words), controlWorker (pause / resume /
 // cancel) and the old orderCoreSwap for the core. Everything a form offers is
@@ -23,7 +27,8 @@
 // world running, like the crafting bench: the screen closes, the work happens,
 // and the host reopens it (`pending` / `resume`) when the reach is done.
 import type { Screen } from "../ui/screens";
-import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav } from "../ui/kit";
+import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, hintButtons, closeButton, type HintButton } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { actorDef } from "../content/actors";
 import { ITEM_NAMES } from "../content/items";
 import { slotDef } from "../content/gear";
@@ -42,7 +47,7 @@ import {
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { BODY_ART, workerPose, workerState } from "../workerArt";
-import { label, labelS, clipLabel, flow, hints, titled, shade } from "../ui/text";
+import { label, labelS, labelW, clipLabel, flow, titled, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
 export type ManageView = "main" | "gather" | "craft" | "walk";
@@ -87,6 +92,7 @@ export class ManageUi {
   private list: Row[] = [];
   private fresh = false;
   private fig: ReturnType<typeof makeCanvas> | null = null;
+  private readonly spots = new HotSpots();
 
   constructor(private g: UiHost) {
     this.screen = { id: "manage", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
@@ -106,6 +112,7 @@ export class ManageUi {
     this.targetId = targetId; this.view = "main"; this.pending = false;
     this.nameField.active = false; this.nameField.clear();
     this.refresh();
+    this.spots.reset();
     this.g.screens.push(this.screen);
     this.g.sfx.open();
   }
@@ -116,6 +123,7 @@ export class ManageUi {
     if (!this.targetId || workerRefusal(this.g.world, this.g.pl, this.targetId)) return;
     this.view = "main";
     this.refresh();
+    this.spots.reset();
     this.g.screens.push(this.screen);
   }
 
@@ -283,14 +291,16 @@ export class ManageUi {
       // Typing mode: letters go to the field, never to the rows or the core key.
       if (!a) { this.cancelRename(); g.screens.popToBase(); return; }
       if (this.nameField.feed(g.typed)) g.sfx.tone(620, 0.02, "square", 0.015);
+      if (this.spots.update(g)) return;
       if (g.hit("enter")) this.commitRename();
       else if (g.hit("escape")) this.cancelRename();
       return;
     }
     if (g.hit("i", "tab")) { g.screens.popToBase(); return; }
     if (!a) { g.screens.popToBase(); return; }
-    if (g.hit("escape")) { if (this.view === "main") g.screens.popToBase(); else { this.go("main"); g.sfx.tone(400, 0.04, "square", 0.02); } return; }
+    if (g.hit("escape")) { this.back(); return; }
     this.refresh();
+    if (this.spots.update(g)) return;
     const before = `${this.view}:${this.row}`;
     if (nav(g, "arrowup", "w")) this.rows[this.view] = Math.max(0, this.row - 1);
     if (nav(g, "arrowdown", "s")) this.rows[this.view] = Math.min(this.list.length - 1, this.row + 1);
@@ -300,18 +310,39 @@ export class ManageUi {
     if (this.view === "main" && g.hit("r")) { this.startRename(); return; }
     if (!r) return;
     const d = nav(g, "arrowleft", "a") ? -1 : nav(g, "arrowright", "d") ? 1 : 0;
-    if (d && r.step) { r.step(d); g.sfx.tone(480, 0.04, "square", 0.02); this.refresh(); return; }
-    if (g.hit("e", "enter", " ")) {
-      if (r.act && r.ok) r.act();
-      else if (r.step) { r.step(1); g.sfx.tone(480, 0.04, "square", 0.02); this.refresh(); }
-      else { g.say(r.note[0].replace(/\.$/, "")); g.sfx.thud(); }
-    }
+    if (d && r.step) { this.stepRow(r, d); return; }
+    if (g.hit("e", "enter", " ")) this.choose(r);
+  }
+
+  /** E on a row: do it, take its next value, or say why not. */
+  private choose(r: Row) {
+    const g = this.g;
+    if (r.act && r.ok) r.act();
+    else if (r.step) this.stepRow(r, 1);
+    else { g.say(r.note[0].replace(/\.$/, "")); g.sfx.thud(); }
+  }
+  private stepRow(r: Row, d: number) {
+    r.step!(d); this.g.sfx.tone(480, 0.04, "square", 0.02); this.refresh();
+  }
+  /** Esc: back from a form, then close. */
+  private back() {
+    const g = this.g;
+    if (this.view === "main") g.screens.popToBase(); else { this.go("main"); g.sfx.tone(400, 0.04, "square", 0.02); }
+  }
+  /** The mouse puts the cursor on a row; returns the row as it now stands. */
+  private point(i: number): Row | undefined {
+    if (i !== this.row) this.g.sfx.tone(500, 0.04, "square", 0.02);
+    this.rows[this.view] = i;
+    this.refresh();
+    return this.current;
   }
 
   // ---------------------------------------------------------------- drawing
   private render() {
     const g = this.g, ctx = g.ctx, a = this.target;
     if (!this.fresh || this.view !== "walk") this.refresh();
+    const over = this.spots.over(g);
+    this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
     if (!a) return;
@@ -319,11 +350,14 @@ export class ManageUi {
     if (this.nameField.active) this.nameField.draw(ctx, LX - 1, PY + 3, 150, g.t, "NAME");
     else {
       label(ctx, clipLabel(actorLabel(a), 150, { case: "title", bold: true }), LX, PY + 6, UI.title, "left", { case: "raw", bold: true });
-      label(ctx, clipText(st.text, 130), PX + PW - 8, PY + 6, TONE[st.tone], "right");
+      label(ctx, clipText(st.text, 130), PX + PW - 17, PY + 6, TONE[st.tone], "right");
+      if (this.view === "main") this.spots.add("name", { x: LX - 2, y: PY + 3, w: 152, h: 11 }, { click: () => this.startRename() });
     }
     this.renderWorker(a);
-    this.renderRows();
+    this.renderRows(over);
     this.renderNotes();
+    closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => { this.cancelRename(); g.screens.popToBase(); });
+    this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 1);
   }
 
@@ -376,19 +410,34 @@ export class ManageUi {
     if (!slots.length) label(ctx, "NOTHING", LX + 84, 99, UI.dim);
   }
 
-  private renderRows() {
+  private renderRows(under: string | null) {
     const g = this.g, ctx = g.ctx, t = g.t;
     const title = this.view === "main" ? "ORDERS" : this.view === "gather" ? "GATHER ORDER" : this.view === "craft" ? "CRAFT ORDER" : "GO TO ORDER";
     label(ctx, title, RX + 2, 18, UI.title, "left", { bold: true });
     ctx.fillStyle = "#26222c"; ctx.fillRect(RX - 4, 16, 1, 114);
+    const over = this.nameField.active ? null : under;
     this.list.forEach((r, i) => {
-      const y = RY + i * ROW, sel = i === this.row;
+      const y = RY + i * ROW, sel = i === this.row, box = { x: RX, y: y - 2, w: RW, h: ROW };
       if (sel) frame(ctx, RX, y - 2, RW, ROW, "#221d26", selEdge(t), "#3a3540");
       const col = sel ? UI.title : r.ok ? UI.text : UI.lock;
       label(ctx, clipText(r.label, r.value !== undefined ? 36 : RW - 10), RX + 5, y + 1, col);
+      const mouse = !this.nameField.active;
+      const step = (d: number) => { const row = this.point(i); if (row?.step) this.stepRow(row, d); };
+      if (mouse) this.spots.add(`row:${i}`, box, r.step
+        ? { click: () => this.point(i), right: () => step(-1), wheel: step }
+        : { click: () => { const row = this.point(i); if (row) this.choose(row); } });
       if (r.value !== undefined) {
-        const arrows = sel && r.step ? ["<", ">"] : [" ", " "];
-        label(ctx, `${arrows[0]} ${clipText(r.value, 88)} ${arrows[1]}`.replace(/^ {1,2}/, ""), RX + RW - 5, y + 1, r.ok ? (sel ? UI.title : UI.amber) : UI.lock, "right");
+        // the arrows show on the chosen row and on the one under the mouse
+        const hovered = !!over && (over === `row:${i}` || over.endsWith(`@${i}`));
+        const arrows = (sel || hovered) && r.step ? ["<", ">"] : [" ", " "];
+        const value = clipText(r.value, 88), shown = `${arrows[0]} ${value} ${arrows[1]}`.replace(/^ {1,2}/, "");
+        label(ctx, shown, RX + RW - 5, y + 1, r.ok ? (sel ? UI.title : UI.amber) : UI.lock, "right");
+        if (mouse && r.step) {
+          const right = RX + RW - 5, left = right - labelW(`< ${value} >`);
+          this.spots.add(`value@${i}`, { x: left + 5, y: box.y, w: right - left - 10, h: ROW }, { click: () => step(1), right: () => step(-1), wheel: step });
+          this.spots.add(`prev@${i}`, { x: left - 3, y: box.y, w: 8, h: ROW }, { click: () => step(-1), wheel: step });
+          this.spots.add(`next@${i}`, { x: right - 5, y: box.y, w: 9, h: ROW }, { click: () => step(1), wheel: step });
+        }
       }
     });
   }
@@ -399,7 +448,12 @@ export class ManageUi {
     frame(ctx, bx, by, bw, bh, "#0e0c10", "#2a2630", "#3a3540");
     const r = this.current;
     flow(r?.note ?? [], bw - 12, 3).forEach((l, i) => label(ctx, l, bx + 6, by + 5 + i * 7, r!.ok ? "#b8ac90" : UI.mid, "left", { case: "raw" }));
-    const keys = this.nameField.active ? "TYPE A NAME   ENTER KEEP   ESC CANCEL   EMPTY: NO NAME" : this.view === "main" ? "W/S CHOOSE   E SELECT   R RENAME   C CORE   ESC CLOSE" : "W/S CHOOSE   A/D CHANGE   E CONFIRM   C CORE   ESC BACK";
-    hints(ctx, keys, bx + 6, by + bh - 9, UI.dim, "left", bw - 12);
+    const core: HintButton = ["C", "CORE", () => this.swapCore()];
+    const enter: HintButton = ["E", this.view === "main" ? "SELECT" : "CONFIRM", () => { const row = this.current; if (row) this.choose(row); }];
+    const keys: HintButton[] = this.nameField.active
+      ? [["", "TYPE A NAME"], ["ENTER", "KEEP", () => this.commitRename()], ["ESC", "CANCEL", () => this.cancelRename()], ["", "EMPTY: NO NAME"]]
+      : this.view === "main" ? [["W/S", "CHOOSE"], enter, ["R", "RENAME", () => this.startRename()], core, ["ESC", "CLOSE", () => this.back()]]
+      : [["W/S", "CHOOSE"], ["A/D", "CHANGE"], enter, core, ["ESC", "BACK", () => this.back()]];
+    hintButtons(ctx, this.spots, "keys", keys, bx + 6, by + bh - 9, UI.dim, "left", bw - 12);
   }
 }

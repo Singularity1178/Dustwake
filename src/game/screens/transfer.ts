@@ -14,12 +14,17 @@
 //                     into its rune slot; from your pack it crosses over first)
 //   Esc               back to the worker's screen        I / Tab   close
 //
+// Mouse: click puts the cursor on a slot, double-click moves the stack (or takes
+// a worn item off), right-click moves one. The key hints are buttons (EQUIP
+// among them), and the x closes.
+//
 // Presentation only. Every change is sim/commands.ts (transferWithActor,
 // equipActor, unequipActor): applied at once, saved, deterministic and testable
 // headless. As much as fits moves; a full side, an empty slot, a body that can't
 // wear the item and the tutorial's undroppable items are refused with a message.
 import type { Screen } from "../ui/screens";
-import { type UiHost, UI, frame, panel, selEdge, describe, nav } from "../ui/kit";
+import { type UiHost, UI, frame, panel, selEdge, describe, nav, hintButtons, closeButton, type HintButton } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { ITEMS, effectLines, isDroppable, type ItemId } from "../content/items";
 import { actorDef } from "../content/actors";
 import { slotDef } from "../content/gear";
@@ -31,7 +36,7 @@ import { workerRefusal } from "../sim/jobs";
 import { equipActor, transferWithActor, unequipActor } from "../sim/commands";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
-import { label, labelS, clipLabel, hints, shade } from "../ui/text";
+import { label, labelS, clipLabel, shade } from "../ui/text";
 import { clamp } from "../util";
 
 export type TransferPane = "pack" | "carry" | "worn";
@@ -56,6 +61,7 @@ export class TransferUi {
   pane: TransferPane = "pack";
   /** Cursor memory per pane. */
   cursors: Record<TransferPane, number> = { pack: 0, carry: 0, worn: 0 };
+  private readonly spots = new HotSpots();
 
   /** `back` reopens the worker's management screen, which stepped aside for this one. */
   constructor(private g: UiHost, private back: (targetId: string) => void) {
@@ -72,6 +78,7 @@ export class TransferUi {
     if (targetId !== this.targetId) this.cursors = { pack: 0, carry: 0, worn: 0 };
     this.targetId = targetId; this.pane = "pack";
     this.clampCursors();
+    this.spots.reset();
     if (this.g.screens.is("manage")) this.g.screens.pop();
     this.g.screens.push(this.screen);
     this.g.sfx.open();
@@ -154,9 +161,10 @@ export class TransferUi {
     const g = this.g, a = this.target;
     if (g.hit("i", "tab")) { g.screens.popToBase(); return; }
     if (!a) { g.screens.popToBase(); return; }
-    if (g.hit("escape")) { g.screens.pop(); this.back(a.id); return; }
+    if (g.hit("escape")) { this.leave(); return; }
     const gone = workerRefusal(g.world, g.pl, a.id);
     if (gone) { g.say(gone); g.screens.popToBase(); return; }
+    if (this.spots.update(g)) return;
     this.clampCursors();
     const before = `${this.pane}:${this.cursor}`;
     if (nav(g, "arrowleft", "a")) this.move("left");
@@ -169,18 +177,33 @@ export class TransferUi {
     else if (g.hit("f")) this.equip();
   }
 
+  /** Esc: back to the worker's own screen. */
+  private leave() {
+    const a = this.target;
+    this.g.screens.pop();
+    if (a) this.back(a.id);
+  }
+
+  /** The mouse puts the cursor on a slot. */
+  private point(pane: TransferPane, i: number) {
+    const before = `${this.pane}:${this.cursor}`;
+    this.pane = pane; this.cursors[pane] = i;
+    if (`${this.pane}:${this.cursor}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
+  }
+
   // ---------------------------------------------------------------- drawing
   private render() {
     const g = this.g, ctx = g.ctx, a = this.target;
     this.clampCursors();
+    this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
     if (!a) return;
     for (const k of ["pack", "carry"] as const) {
       const { slots, cap } = this.slots(k), used = slots.slice(0, cap).filter(Boolean).length;
       const head = k === "pack" ? "PACK" : actorLabel(a), on = this.pane === k, col = on ? UI.title : UI.mid;
-      label(ctx, clipLabel(head, PANE[k].w - 34, { case: "title", bold: on }), PANE[k].x + 2, PY + 6, col, "left", { case: "raw", bold: on });
-      label(ctx, `${used}/${cap}`, PANE[k].x + PANE[k].w - 2, PY + 6, used >= cap ? UI.amber : UI.dim, "right");
+      label(ctx, clipLabel(head, PANE[k].w - (k === "carry" ? 44 : 34), { case: "title", bold: on }), PANE[k].x + 2, PY + 6, col, "left", { case: "raw", bold: on });
+      label(ctx, `${used}/${cap}`, PANE[k].x + PANE[k].w - (k === "carry" ? 12 : 2), PY + 6, used >= cap ? UI.amber : UI.dim, "right");
       this.grid(k, slots, cap);
     }
     // what the worker wears, under its pack
@@ -191,9 +214,16 @@ export class TransferUi {
     if (!worn.length) label(ctx, "NOTHING", PANE.worn.x + 6, wy + 12, UI.dim);
     // the keys, under the worn slots
     const ky = wy + 9 + WORN_CELL + 3;
-    const keys: [string, number, number, string][] = [["E GIVE / TAKE", 0, 0, UI.mid], ["F EQUIP", 1, 0, UI.mid], ["Q ONE ITEM", 0, 1, UI.mid], ["A/D OTHER SIDE", 1, 1, UI.dim], ["ESC BACK", 0, 2, UI.dim], ["TAB CLOSE", 1, 2, UI.dim]];
-    for (const [t, c, r, col] of keys) hints(ctx, t, PANE.carry.x + 4 + c * 76, ky + r * 8, col);
+    const close = () => g.screens.popToBase();
+    const keys: [HintButton, number, number, string][] = [
+      [["E", "GIVE / TAKE", () => this.act(Infinity)], 0, 0, UI.mid], [["F", "EQUIP", () => this.equip()], 1, 0, UI.mid],
+      [["Q", "ONE ITEM", () => this.act(1)], 0, 1, UI.mid], [["A/D", "OTHER SIDE"], 1, 1, UI.dim],
+      [["ESC", "BACK", () => this.leave()], 0, 2, UI.dim], [["TAB", "CLOSE", close], 1, 2, UI.dim],
+    ];
+    keys.forEach(([h, c, r, col], i) => hintButtons(ctx, this.spots, `key${i}`, [h], PANE.carry.x + 4 + c * 76, ky + r * 8, col));
     this.description(a);
+    closeButton(ctx, this.spots, PX + PW - 12, PY + 4, close);
+    this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 1);
   }
 
@@ -203,6 +233,8 @@ export class TransferUi {
     if (item) ctx.drawImage(itemIcon(item).a, x + 4, y + 4);
     else { ctx.globalAlpha = 0.28; ctx.drawImage(slotIcon(slotDef(id).kind).a, x + 4, y + 4); ctx.globalAlpha = 1; }
     if (sel) this.ticks(x, y, WORN_CELL);
+    const off = () => { this.point("worn", i); this.act(Infinity); };
+    this.spots.add(`worn:${i}`, { x, y, w: WORN_CELL, h: WORN_CELL }, { click: () => this.point("worn", i), double: off, right: off });
   }
 
   private grid(k: "pack" | "carry", slots: readonly Slot[], cap: number) {
@@ -216,6 +248,9 @@ export class TransferUi {
         if (s.n > 1) labelS(ctx, String(s.n), x + L.cell - 2, y + L.cell - 7, "#f0e8d0", "right", "#000");
       }
       if (sel) this.ticks(x, y, L.cell);
+      this.spots.add(`${k}:${i}`, { x, y, w: L.cell, h: L.cell }, {
+        click: () => this.point(k, i), double: () => { this.point(k, i); this.act(Infinity); }, right: () => { this.point(k, i); this.act(1); },
+      });
     }
   }
 
@@ -254,6 +289,8 @@ export class TransferUi {
     const keys = this.pane === "worn" ? ["E TAKE OFF"]
       : this.pane === "pack" && !isDroppable(item.item) ? ["CAN'T GIVE THIS"]
       : [this.pane === "pack" ? "E GIVE STACK" : "E TAKE STACK", this.pane === "pack" ? "Q GIVE ONE" : "Q TAKE ONE", ...(this.wearable(item.item) ? ["F EQUIP"] : [])];
-    describe(ctx, bx + 31, by, bx + bw - 5, { name, sub: def.tags.join(", "), lines: def.desc ?? [], facts: effectLines(item.item), keys });
+    const one = () => this.act(1), all = () => this.act(Infinity);
+    const acts = this.pane === "worn" ? [all] : this.pane === "pack" && !isDroppable(item.item) ? [] : [all, one, () => this.equip()];
+    describe(ctx, bx + 31, by, bx + bw - 5, { name, sub: def.tags.join(", "), lines: def.desc ?? [], facts: effectLines(item.item), keys, acts, spots: this.spots });
   }
 }

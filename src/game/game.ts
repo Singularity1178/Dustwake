@@ -41,6 +41,7 @@ import { RUNE_DUD, linkedGlow, runeDudGlow, severedGlow } from "./view/runeFx";
 import { drawTextS } from "./font";
 import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled } from "./ui/text";
 import { uiMetrics, HI_W, HI_H } from "./ui/scale";
+import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
 import type { PropInst } from "./world/area";
 import { stepPlayer, stepWorld, addPlayTime } from "./sim/step";
@@ -269,6 +270,14 @@ export class Game {
   systemMenu!: SystemMenu;
   /** The mouse (App.tsx): base-layer px (NaN off the canvas), buttons held, and this frame's edges. */
   mouse = { x: NaN, y: NaN, down: false, rdown: false, pressed: false, released: false, rpressed: false, wheel: 0 };
+  /** The mouse as the base-grid screens see it (ui/spots.ts). */
+  get uiMouse(): UiMouse {
+    const m = this.mouse, L = this.hiLayout();
+    return { x: (m.x * L.uw) / W, y: (m.y * L.uh) / H, bx: m.x, by: m.y, down: m.down, pressed: m.pressed, released: m.released, rpressed: m.rpressed, wheel: m.wheel };
+  }
+  /** The clickable hints on the fixed layer: the cutscenes' "Esc Skip", the title's "L Continue". */
+  private skipSpots = new HotSpots();
+  private titleSpots = new HotSpots();
   /** Keys pressed this frame, kept for the UI layer (it reads them while drawing, after update has cleared `pressed`). */
   uiPressed = new Set<string>();
   /** Menu key auto-repeat (ui/keyRepeat.ts): the held key that repeats, and the key that repeated this frame (the UI layer keeps its copy, as with `uiPressed`). */
@@ -594,16 +603,17 @@ export class Game {
     this.screens.drawWith = (sc, draw) => (FRAMED_SCREENS.has(sc.id) ? inFrame(this.ctx, draw) : draw());
     this.S = {
       title: scr("title", true, (dt) => {
-        if (g.hit("l") && g.loadGame()) { g.sfx.init(); return; }
-        if (g.pressed.size) { g.sfx.init(); g.introUi.start(); }
+        if ((g.titleSpots.update(g) === "continue" || g.hit("l")) && g.loadGame()) { g.sfx.init(); return; }
+        // any key or click wakes the golem; a click on "Continue" is Continue's
+        if (g.pressed.size && !(g.hit("click") && g.titleSpots.over(g) === "continue")) { g.sfx.init(); g.introUi.start(); }
         if (Math.random() < 0.3) g.spawn({ x: Math.random() * W, y: H + 2, vy: -10 - Math.random() * 12, vx: (Math.random() - 0.5) * 4, life: 6, kind: "ember", col: Math.random() < 0.5 ? "#ff8a3a" : "#c84a10", emit: true });
         g.updateParticles(dt);
-      }, () => renderTitle(g.fctx, g.t, g.particles)),
+      }, () => g.renderTitleScreen()),
       intro: this.introUi.screen,
       play: scr("play", true, (dt) => g.updatePlay(dt), () => g.renderWorldScene()),
       tele: scr("tele", true, (dt) => {
         // the first jump is a cutscene (it runs on into the crossing): Esc skips the whole of it
-        if (g.tele.first && g.S.tele.t > 0.2 && g.hit("escape")) { g.skipCrossing(); return; }
+        if (g.tele.first && g.S.tele.t > 0.2 && (g.hit("escape") || g.skipClicked())) { g.skipCrossing(); return; }
         if (g.teleOver()) return;
         g.teleEffects();
         g.simulate(dt, 1, () => ({ ix: 0, iy: 0, use: false }));
@@ -909,8 +919,22 @@ export class Game {
   renderSkipHint(t: number) {
     const ctx = this.fctx;
     ctx.globalAlpha = clamp((t - 0.6) * 1.5, 0, 1) * 0.85;
-    hints(ctx, [["Esc", "Skip"]], W - 5, H - 9, "#8a8392", "right");
+    const rects = hints(ctx, [["Esc", "Skip"]], W - 5, H - 9, "#8a8392", "right");
     ctx.globalAlpha = 1;
+    this.skipSpots.begin();
+    if (t > 0.6) for (const r of rects) this.skipSpots.add("skip", r, { click: () => {}, fixed: true });
+    this.skipSpots.glow(ctx, this);
+  }
+  /** The mouse clicked "Esc Skip" this frame. */
+  skipClicked(): boolean { return this.skipSpots.update(this) === "skip"; }
+
+  /** The title card, and under it "L Continue" once there is a save to go back to. */
+  renderTitleScreen() {
+    renderTitle(this.fctx, this.t, this.particles);
+    this.titleSpots.begin();
+    if (!this.store.any()) return;
+    for (const r of hints(this.fctx, [["L", "Continue"]], W / 2, 151, "#a8a0b0", "center")) this.titleSpots.add("continue", r, { click: () => {}, fixed: true });
+    this.titleSpots.glow(this.fctx, this);
   }
 
   /** Presentation that follows the world each simulated frame. */

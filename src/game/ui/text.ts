@@ -358,22 +358,28 @@ export function hintsW(h: string | readonly Hint[]): number {
 /** Key cap colours (legend, face, the lit top edge, the dark lower lip) and an overall alpha. */
 export interface HintOpts { key?: string; cap?: string; rim?: string; lip?: string; alpha?: number }
 
+/** Where one hint of a line landed, in the coordinates it was drawn in (`i`: its place in the list given). */
+export interface HintRect { i: number; x: number; y: number; w: number; h: number }
+
 /**
  * A line of key hints at (x, y) on the base grid: each key on a small key cap, what it does beside it. Takes the
  * pairs, or a hint line as the capital font had it ("W/S CHOOSE   E CONFIRM"). Cut from the right to `maxW`.
+ * Returns where each hint shown landed, for the screens that make them clickable (none without a layer).
  */
-export function hints(ctx: Ctx, h: string | readonly Hint[], x: number, y: number, color: string, align: Align = "left", maxW = Infinity, o: HintOpts = {}) {
-  if (!on(ctx)) { const s = hintString(h); if (s) drawCaps(ctx, s, x, y, color, 1, align); return; }
+export function hints(ctx: Ctx, h: string | readonly Hint[], x: number, y: number, color: string, align: Align = "left", maxW = Infinity, o: HintOpts = {}): HintRect[] {
+  if (!on(ctx)) { const s = hintString(h); if (s) drawCaps(ctx, s, x, y, color, 1, align); return []; }
   let list = [...hintList(h)];
   const u = fontUnit();
   while (list.length > 1 && hintPx(list) * u > maxW) list = list.slice(0, -1);
-  if (!list.length) return;
+  if (!list.length) return [];
+  const rects: HintRect[] = [];
   const w = hintPx(list) * u, top = y + lift(), a = (o.alpha ?? 1) * ctx.globalAlpha;
   let cx = align === "left" ? x : align === "center" ? x - w / 2 : x - w;
   cx = Math.round(cx / u) * u;
   if (textTap.fn) textTap.fn({ text: hintString(list), raw: hintString(list), x0: cx, x1: cx + w, y0: top - u, y1: top + cellH() });
   list.forEach(([k, t], i) => {
     if (i) cx += HINT_GAP * u;
+    const from = cx;
     if (k) {
       const lg = legend(k), kw = (textWidth2(lg) + KEY_PAD * 2) * u;
       hiRect(ctx, cx, top - u, kw, 9 * u, o.cap ?? "#2c2733", a);
@@ -383,5 +389,7 @@ export function hints(ctx: Ctx, h: string | readonly Hint[], x: number, y: numbe
       cx += kw + (t ? KEY_GAP * u : 0);
     }
     if (t) { const s = sentence(t); put(ctx, s, cx, y, color, "left"); cx += textWidth2(s) * u; }
+    rects.push({ i, x: from - 1, y: top - u - 1, w: cx - from + 2, h: 9 * u + 2 });
   });
+  return rects;
 }
