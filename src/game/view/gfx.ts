@@ -43,7 +43,7 @@ export interface Gfx {
    * their foot), exact actor silhouettes, soft light blocking (light.ts: lightOpts.soft, set here), surface relief,
    * the sky / sun split, the wide bloom halo and the doorway daylight.
    */
-  richContact: boolean; roofShadows: boolean; actorShadows: boolean; softBlock: boolean; relief: boolean; skySplit: boolean; bloomWide: boolean; doorLight: boolean;
+  richContact: boolean; roofShadows: boolean; actorShadows: boolean; softShadows: boolean; softBlock: boolean; relief: boolean; skySplit: boolean; bloomWide: boolean; doorLight: boolean;
 }
 
 export const GFX_DEFAULTS: Readonly<Gfx> = {
@@ -51,7 +51,7 @@ export const GFX_DEFAULTS: Readonly<Gfx> = {
   enhanced: true, steps: 10, ambient: 1, lamps: 1, bloom: 1, vignette: true,
   contact: true, sun: true, walls: true, lampShadows: true, shadowK: 1, painted: false,
   sway: true, flicker: 1, particles: 1,
-  richContact: false, roofShadows: false, actorShadows: false, softBlock: false, relief: false, skySplit: false, bloomWide: false, doorLight: false,
+  richContact: false, roofShadows: false, actorShadows: false, softShadows: false, softBlock: false, relief: false, skySplit: false, bloomWide: false, doorLight: false,
 };
 
 /** The live values (the defaults until a Game applies its settings). */
@@ -79,6 +79,7 @@ export function applyGfx(s: Settings): boolean {
   gfx.richContact = s.bool("gfxContactRich");
   gfx.roofShadows = s.bool("gfxRoofSh");
   gfx.actorShadows = s.bool("gfxActorSh");
+  gfx.softShadows = s.bool("gfxSoftSh") && gfx.enhanced && gfx.lampShadows;
   gfx.softBlock = s.bool("gfxSoftBlock");
   gfx.relief = s.bool("gfxRelief");
   gfx.skySplit = s.bool("gfxSkySplit");

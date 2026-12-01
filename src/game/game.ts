@@ -960,6 +960,7 @@ export class Game {
     // golem light
     const gl = this.glight;
     gl.x = pl.x; gl.y = pl.y - 6;
+    gl.gy = pl.y; gl.src = pl.id;
     // The glow is the sim's (sim/gear.ts: golemGlow: the standard glow, or what a worn rune of glow makes of it); the light system applies it.
     applyGlow(gl, golemGlow(this.world, pl));
     if (Math.abs(gl.x - gl.vx) > 2 || Math.abs(gl.y - gl.vy) > 2) computeVis(gl, area);
@@ -1279,6 +1280,7 @@ export class Game {
       const el = def.eyeLight;
       if (el) {
         const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x + el.dx, a.y + el.dy, el.rad, el.col, 0, 0.05, "npc:" + a.id));
+        lt.src = a.id; lt.gy = a.y;
         lt.int = L.eye * 0.42 + L.flare * 0.5 + (L.reach > 0.8 ? 0.25 : 0);
       }
     }
@@ -1300,7 +1302,7 @@ export class Game {
     L.flare = Math.max(0, L.flare - dt * 0.8);
     // its core and lamp light the floor round it
     const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x, a.y - 9, 38, [1, 0.38, 0.34], 0, 0.07, "npc:" + a.id));
-    lt.x = a.x; lt.y = a.y - 9;
+    lt.x = a.x; lt.y = a.y - 9; lt.src = a.id; lt.gy = a.y;
     if (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2) computeVis(lt, this.area);
     lt.int = (L.worker.out.core * 0.2 + L.worker.out.eye * 0.1 + (a.task?.kind === "channel" ? 0.3 : 0)) * this.bodies.solidity(a);
   }
@@ -1312,7 +1314,7 @@ export class Game {
     const side = a.facing === "left" ? -1 : a.facing === "right" ? 1 : -4 / 3;
     const lx = a.x + side * 4, ly = a.y - 6;
     const lt = this.view.dynamicLight("folk:" + a.id, () => makeLight(lx, ly, 70, [1, 0.7, 0.38], 0, 0.14, "folk:" + a.id));
-    lt.x = lx; lt.y = ly;
+    lt.x = lx; lt.y = ly; lt.src = a.id; lt.gy = a.y;
     if (on && (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2)) computeVis(lt, this.area);
     lt.int = on ? 0.62 : 0;
   }

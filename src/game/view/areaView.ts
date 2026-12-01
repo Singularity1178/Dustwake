@@ -36,7 +36,7 @@ import { socketPositions } from "../content/ritual";
 import { GLYPHS } from "../content/glyphs";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
-import { computeVis, makeLight, lightOpts, type Light } from "../light";
+import { computeVis, makeLight, lightOpts, LAMP_OVERRUN, type Light } from "../light";
 import type { Area, TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
@@ -142,9 +142,10 @@ export class AreaView {
     this.lastCam = { x: camX, y: camY };
     this.seen = v;
     this.evict();
-    for (const L of this.lightsNear(camX - 32, camY - 32, camX + w + 32, camY + h + 32)) {
+    const m = LAMP_OVERRUN;
+    for (const L of this.lightsNear(camX - m, camY - m, camX + w + m, camY + h + m)) {
       if (L.n > 0) continue;
-      if (L.x + L.rad < camX - 32 || L.x - L.rad > camX + w + 32 || L.y + L.rad < camY - 32 || L.y - L.rad > camY + h + 32) continue;
+      if (L.x + L.rad < camX - m || L.x - L.rad > camX + w + m || L.y + L.rad < camY - m || L.y - L.rad > camY + h + m) continue;
       computeVis(L, this.area); this.stats.visTraced++;
     }
   }
@@ -324,6 +325,8 @@ export class AreaView {
         make: () => {
           const L = makeLight(l.x, l.y, l.rad, l.col, l.int, l.flick, l.id);
           if (habit) { L.owner = l.owner; L.habit = habit; }
+          const p = l.owner ? a.prop(l.owner) : undefined;
+          if (p) { L.src = p.id; standOn(L, p.x, p.y); }
           if (l.sky) L.sky = [l.col[0], l.col[1], l.col[2]];
           return L;
         },
@@ -331,7 +334,7 @@ export class AreaView {
     });
     for (const p of a.props) {
       const g = p.item && !p.container && !p.taken ? ITEMS[p.item].glow : undefined;
-      if (g) out.push({ key: "item:" + p.id, make: () => makeLight(p.x, p.y - 8, g.rad, hexToCol(g.color), g.int, g.flick) });
+      if (g) out.push({ key: "item:" + p.id, make: () => held(makeLight(p.x, p.y - 8, g.rad, hexToCol(g.color), g.int, g.flick), p.id, p.x, p.y) });
     }
     const r = a.ritual;
     if (r) {
@@ -340,17 +343,28 @@ export class AreaView {
       if (r.core) out.push({ key: "core", make: () => makeLight(c.x, c.y - 6, 128, [0.4, 0.85, 1], 0.95, 0.08, "core") });
       const sp = socketPositions(c);
       r.sockets.forEach((g, i) => {
-        if (g >= 0) out.push({ key: `socket${i}:${g}`, make: () => makeLight(sp[i].x, sp[i].y - 4, 88, hexToCol(GLYPHS[g].color), 0.75, 0.05) });
+        if (g >= 0) out.push({ key: `socket${i}:${g}`, make: () => held(makeLight(sp[i].x, sp[i].y - 4, 88, hexToCol(GLYPHS[g].color), 0.75, 0.05), `ped${i}`, sp[i].x, sp[i].y) });
       });
     }
     // Props built during play emit their kind's light (torches), reconciled like everything else.
     for (const p of a.props) {
       if (!p.dyn) continue;
       const L = propDef(p.kind).light;
-      if (L && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id, make: () => makeLight(p.x + L.dx, p.y + L.dy, L.rad, L.col, L.int, L.flick) });
+      if (L && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id, make: () => held(makeLight(p.x + L.dx, p.y + L.dy, L.rad, L.col, L.int, L.flick), p.id, p.x, p.y) });
     }
     return out;
   }
 }
+
+/**
+ * A light held up over the thing at (x, y), its foot: it stands there on the ground, so shadows lean away from the foot
+ * of the post and not from the lamp's head. Only a light a little above its holder and over it; one that shines from
+ * below or beside it (a hearth's mouth, a wall lantern's pool, the glow of a far gate) stands where it shines.
+ */
+function standOn(L: Light, x: number, y: number) {
+  if (y > L.y && y - L.y <= 32 && Math.abs(L.x - x) <= 12) L.gy = y;
+}
+/** `L`, held by the thing `id` standing at (x, y). */
+function held(L: Light, id: string, x: number, y: number): Light { L.src = id; standOn(L, x, y); return L; }
 
 const lightKey = (cx: number, cy: number) => (cy + 0x8000) * 0x10000 + (cx + 0x8000);

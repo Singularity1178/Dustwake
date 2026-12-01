@@ -45,7 +45,7 @@ export interface GpuEpic {
   relief: boolean; roofs: readonly BuildingBox[];
 }
 
-/** Enhanced lighting: the shadow masks (ShadowPass) and their strengths. */
+/** Enhanced lighting: the shadow masks (ShadowPass; `lamp` is four values a pixel, the others one) and their strengths. */
 export interface GpuFx {
   /** The area's tiles (the receiver map reads the walls from them). */
   grid: Uint8Array; aw: number; ah: number;
@@ -401,7 +401,8 @@ export class GpuLighting {
     };
     alloc(U.recv, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
     for (const u of [U.light, U.dir, U.surf]) alloc(u, this.floatFmt, cw, ch, gl.RGBA, this.floatType);
-    for (const u of [U.sun, U.lamp, U.ao, U.wallSun]) alloc(u, gl.R32F, cw, ch, gl.RED, gl.FLOAT);
+    for (const u of [U.sun, U.ao, U.wallSun]) alloc(u, gl.R32F, cw, ch, gl.RED, gl.FLOAT);
+    alloc(U.lamp, gl.RGBA32F, cw, ch, gl.RGBA, gl.FLOAT);
     const bcapW = Math.max(2, ((cw + 2) >> 2) + 1), bcapH = Math.max(2, ((ch + 2) >> 2) + 1);
     for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, bcapW, bcapH, gl.RGBA, this.floatType);
     alloc(U.tiles, gl.R8, Math.ceil(cw / TS) + 1, Math.ceil(ch / TS) + 1, gl.RED, gl.UNSIGNED_BYTE);
@@ -422,10 +423,10 @@ export class GpuLighting {
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, src);
   }
 
-  private mask(unit: number, W: number, H: number, data: Float32Array) {
+  private mask(unit: number, W: number, H: number, data: Float32Array, format: number = this.gl.RED) {
     const gl = this.gl;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.FLOAT, data, 0);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, format, gl.FLOAT, data, 0);
   }
 
   // ---- the frame
@@ -526,7 +527,7 @@ export class GpuLighting {
 
       // ---- the shadow masks (ShadowPass rasterised them; only those that hold a shadow are sent)
       if (fx.any.sun) this.mask(U.sun, W, H, fx.sun);
-      if (fx.any.lamp) this.mask(U.lamp, W, H, fx.lamp);
+      if (fx.any.lamp) this.mask(U.lamp, W, H, fx.lamp, gl.RGBA);
       if (fx.any.ao) this.mask(U.ao, W, H, fx.ao);
 
       // ---- the sprites' building shadow and the relief

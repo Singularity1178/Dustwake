@@ -19,7 +19,7 @@ import { gateRubbleSprite, gateEarthSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH
 import { itemIcon, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
-import { Light, lightOpts } from "../light";
+import { Light, lightOpts, LAMP_OVERRUN } from "../light";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
@@ -31,7 +31,7 @@ import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
 import { drawTransitBody, drawTransitMotes } from "./runeTransit";
 import type { Transit } from "./runeBodies";
 import { drawAttemptGround, drawCrossingAir } from "./crossingDraw";
-import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyShadow, skyK, buildingBoxes, paintedMask, type ShadowMask, type BuildingBox } from "./shadows";
+import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyK, buildingBoxes, paintedMask, type ShadowMask, type BuildingBox } from "./shadows";
 import { ambientAt, lampGain, sunLevel, twilight, type RGB } from "../content/daycycle";
 import type { EpicFx } from "../light";
 import { worldHour, exposureOf } from "../sim/daytime";
@@ -48,7 +48,7 @@ const WALL_SHADOW_H = 30;
 
 /**
  * How far past the view (px) a thing is still registered as a shadow caster. Shadows are thrown a long way (a tall
- * thing at dawn or dusk casts one up to ~90 px, a lamp's reaches ~45), so a caster that is off screen but whose shadow
+ * thing at dawn or dusk casts one up to ~90 px, a lamp's reaches ~80), so a caster that is off screen but whose shadow
  * is not must still throw it; without this, long shadows grew in from the edge of the screen as it scrolled.
  */
 const CAST_X = 100, CAST_UP = 72, CAST_DOWN = 56;
@@ -67,6 +67,9 @@ const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling"]);
 /** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
  * pixels take less of them than the plain contact shadow gives (the crease at the foot does the grounding). */
 const RICH_AO_BY = new Float32Array([1, 0.2, 0.6, 0]);
+
+/** How much of a body part way into a rune still throws shadows, by its solidity: all of it nearly whole, none nearly gone. */
+const fadeOfBody = (solidity: number) => { const t = clamp((solidity - 0.15) / 0.7, 0, 1); return t * t * (3 - 2 * t); };
 
 /**
  * Sky and sun light (Graphics): the outdoor ambient split into the sky's cool light, which is all that shade gets,
@@ -228,12 +231,15 @@ export class WorldRenderer {
     // engine reads them back and lights them in loops. The shadow masks below are the same for both.
     const gpu = this.gpuPass();
     // what the ground looks like before anything stands on it (the shadow pass tells floor from sprite by it)
-    const ground = fx && !gpu ? sc.getImageData(0, 0, W, H).data : null;
-    if (fx && gpu) gpu.keepGround(this.g.scene.c);
+    // (read once the things lying flat on the floor are down too: see `floor` below)
+    let ground: Uint8ClampedArray | null = null;
     const sh = this.shadows;
     if (fx) sh.begin(W, H);
-    type CastOpts = { cast?: boolean; ao?: number; under?: number; bw?: number; self?: boolean };
-    const cast = (m: ShadowMask | null, x: number, y: number, depth: number, o?: CastOpts) => { if (fx && m) sh.add({ m, x, y, depth, cast: o?.cast, ao: o?.ao, under: o?.under, bw: o?.bw, self: o?.self }); };
+    type CastOpts = { id?: string; castK?: number; ao?: number; under?: number; bw?: number; self?: boolean };
+    const cast = (m: ShadowMask | null, x: number, y: number, depth: number, o?: CastOpts) => { if (fx && m) sh.add({ m, x, y, depth, ...o }); };
+    // what lies flat on the floor is part of the floor: drawn before anything stands, so shadows fall across it
+    // (drawn as a standing sprite, a shadow stopped dead at its edge)
+    const floor: { y: number; f: () => void }[] = [];
     // ---- sortables
     type D = { y: number; f: () => void };
     const list: D[] = [];
@@ -248,7 +254,7 @@ export class WorldRenderer {
       if (p.kind === "pedestal") {
         const i = Number(p.id.slice(3));
         if (seen) list.push({ y: p.y, f: () => this.drawPedestal(p, i, spr, camX, camY) });
-        cast(spriteMask(propSprite("pedestal", 0, false)!), p.x, p.y, 5);
+        cast(spriteMask(propSprite("pedestal", 0, false)!), p.x, p.y, 5, { id: p.id });
         continue;
       }
       const def = propDef(p.kind);
@@ -269,14 +275,21 @@ export class WorldRenderer {
       if (casts) {
         // (rich contact shadows: how deep its pools are, how wide its base, and whether its own light stands on it)
         const lamp = !!def.light && lvl > 0.2 && (def.light.when === "always" || !!p.lit);
-        cast(spriteMask(bare), p.x, p.y, def.box?.[1] ?? 4, { under: SOFT_FOLIAGE.has(p.kind) ? 0.32 : CANOPY_PROPS.has(p.kind) ? 0.62 : 0.54, bw: def.box?.[0], self: lamp && SELF_LIT.has(p.kind) });
+        cast(spriteMask(bare), p.x, p.y, def.box?.[1] ?? 4, { id: p.id, under: SOFT_FOLIAGE.has(p.kind) ? 0.32 : CANOPY_PROPS.has(p.kind) ? 0.62 : 0.54, bw: def.box?.[0], self: lamp && SELF_LIT.has(p.kind) });
       }
       if (!seen) continue;
+      const body = () => {
+        if (lvl < 1 && def.alt !== "lit") this.drawDimmed(s, p, lvl, def.habit === "window", camX, camY);
+        else if (def.sway && !alt && gfx.sway) this.drawSwaying(s, p, camX, camY); else spr(s, p.x, p.y);
+      };
+      // (flat and with nothing to bump into: it lies on the floor. A flat-drawn thing with a footprint, a stair's cheek
+      // wall or the buried gate, stands)
+      const lies = !!def.flat && !def.box && !def.openBox;
+      if (lies) floor.push({ y: p.y, f: body });
       list.push({
         y: def.wallMounted ? p.y - 0.5 : def.flat ? p.y - 16 : p.y,
         f: () => {
-          if (lvl < 1 && def.alt !== "lit") this.drawDimmed(s, p, lvl, def.habit === "window", camX, camY);
-          else if (def.sway && !alt && gfx.sway) this.drawSwaying(s, p, camX, camY); else spr(s, p.x, p.y);
+          if (!lies) body();
           if (p.lit && def.fire && lvl > 0.05) this.drawFlame(p, def.fire.big, camX, camY);
           if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
             const ic = itemIcon(p.item);
@@ -344,10 +357,11 @@ export class WorldRenderer {
       const tr = drawn(a.x, a.y) ? this.g.bodies.of(a) : null;
       if (tr) passing(tr, a.x, a.y);
       else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
-      // (a body mostly gone into a rune throws no shadow)
-      if (this.g.bodies.solidity(a) < 0.5) continue;
+      // (a body going into a rune: its shadows fade with it)
+      const there = fadeOfBody(this.g.bodies.solidity(a));
+      if (there <= 0) continue;
       // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
-      cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { bw: 10 });
+      cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { id: a.id, castK: there, ao: there, bw: 10 });
     }
     // a shop out of hours: a CLOSED card on the counter where the keeper would stand, sorted by its foot like any prop
     const shop = shopOfArea(area.id), counter = shop && !shopOpen(this.g.world, shop.id) ? area.base.spots?.find((s) => s.id === "keeper") : undefined;
@@ -359,12 +373,16 @@ export class WorldRenderer {
     const pl = this.g.pl;
     const through = this.g.hideGolem ? null : this.g.bodies.of(pl);
     if (through) { passing(through, pl.x, pl.y); this.g.selfPose = null; }
-    if (!this.g.hideGolem && this.g.bodies.solidity(pl) >= 0.5) {
-      if (!through) list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
-      // lifted off the ground (a slam's hop), its contact shadow shrinks and fades
-      const z = Math.max(0, this.g.look.z);
-      const m = fx && gfx.actorShadows ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
-      cast(m, Math.round(pl.x), Math.round(pl.y), 5, { ao: clamp(1 - z / 14, 0.25, 1), cast: z < 6, bw: 14 });
+    if (!this.g.hideGolem) {
+      if (!through && this.g.bodies.solidity(pl) >= 0.5) list.push({ y: pl.y, f: () => this.drawPlayer(camX, camY) });
+      const there = fadeOfBody(this.g.bodies.solidity(pl));
+      if (there > 0) {
+        // lifted off the ground (a slam's hop), its contact shadow shrinks and fades, and its cast shadows thin away
+        const z = Math.max(0, this.g.look.z);
+        const m = fx && gfx.actorShadows ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
+        const down = 1 - Math.min(1, Math.max(0, (z - 1) / 9));
+        cast(m, Math.round(pl.x), Math.round(pl.y), 5, { id: pl.id, ao: there * clamp(1 - z / 14, 0.25, 1), castK: there * down, bw: 14 });
+      }
     }
     // world particles
     for (const p of this.g.particles) {
@@ -372,6 +390,10 @@ export class WorldRenderer {
         list.push({ y: p.y, f: () => { sc.fillStyle = p.col; const s = p.size; sc.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); if (p.emit === false) { ec.fillStyle = "#000"; ec.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); } } });
       }
     }
+    floor.sort((a, b) => a.y - b.y);
+    for (const d of floor) d.f();
+    if (fx && gpu) gpu.keepGround(this.g.scene.c);
+    else if (fx) ground = sc.getImageData(0, 0, W, H).data;
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
     for (const f of motes) f();
@@ -460,15 +482,26 @@ export class WorldRenderer {
         // (split: a shadow takes the direct light, all of it at full strength: the sun's level, or the moon's share)
         splitK = Math.min(1, skyK(sky) / 0.52) * gfx.shadowK;
       }
-      if (gfx.lampShadows) sh.lamps(active, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY);
+      if (gfx.lampShadows) {
+        // (a lamp whose light stops just short of the view can still throw a shadow into it)
+        const casting: Light[] = this.g.hideGolem ? [] : [this.g.glight], m = LAMP_OVERRUN;
+        for (const L of this.g.view.lightsNear(camX - m, camY - m, camX + W + m, camY + H + m)) if (L.on) casting.push(L);
+        sh.lamps(casting, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY, { soft: lightOpts.soft, blur: gfx.softShadows });
+      }
       let epic: EpicFx | null = null, gEpic: GpuEpic | null = null;
       const split = epicOn && gfx.skySplit && outdoor ? skySplit(amb, hour, daylight) : null;
       if (epicOn) {
         const k = split ? Math.min(0.98, splitK) : Math.min(0.95, sunK);
         let sunDir: [number, number] = [0, 0];
         if (outdoor) {
-          const d = skyShadow(hour, daylight), len = Math.hypot(d.kx, d.ky) || 1, hz = len / Math.sqrt(len * len + 0.9);
-          sunDir = [(-d.kx / len) * hz, (-d.ky / len) * hz];
+          // (the sun's and the moon's, each as much as it lights the hour: at twilight it turns from one to the other
+          // a little at a time)
+          let sx = 0, sy = 0, sum = 0;
+          for (const d of skyShadows(hour, daylight)) {
+            const len = Math.hypot(d.kx, d.ky) || 1, hz = len / Math.sqrt(len * len + 0.9), w = d.k * d.k;
+            sx -= (d.kx / len) * hz * w; sy -= (d.ky / len) * hz * w; sum += w;
+          }
+          if (sum > 0) sunDir = [sx / sum, sy / sum];
         }
         if (gpu) gEpic = { split, sprK: k * 0.85, sunDir, wide: gfx.bloomWide, foot: traced && sh.wallAny, wallSun: sh.wallSun, relief: gfx.relief, roofs: boxes };
         else epic = {

@@ -342,13 +342,18 @@ void main() {
       if (sunN != 1.0) a *= 1.0 + (sunN - 1.0) * 0.5;
     }
     float lf = uGain;
-    if (uHasLamp && rc == 0) lf *= 1.0 - texelFetch(uLamp, p, 0).r * uLampK;
+    // (the lamps' shadows: uLamp is the light they keep off, r g b, and the least share they take; light.ts: unshadowed)
+    vec3 lamps = lit;
+    if (uHasLamp && rc == 0) {
+      vec4 sh = texelFetch(uLamp, p, 0);
+      lamps = lit - uLampK * max(min(sh.rgb, lit), sh.a * lit);
+    }
     // which way it faces the lamps
     if (uHasNorm && rc != 0) {
       float tot = lit.r + lit.g + lit.b;
       if (tot > 0.004) lf *= clamp(1.0 + 0.55 * (dot(nrm, texelFetch(uDir, p, 0).rg) / tot), 0.5, 1.45);
     }
-    vec3 l = a + lit * lf;
+    vec3 l = a + lamps * lf;
     float m = 1.0;
     if (uHasAo) m -= texelFetch(uAo, p, 0).r * uAoK * uAoBy[rc];
     if (uVignette) {

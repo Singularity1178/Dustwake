@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ShadowPass, bodyMask, spriteMask, skyShadows, skyK } from "../src/game/view/shadows";
-import { makeLight } from "../src/game/light";
+import { makeLight, computeVis, type Light } from "../src/game/light";
+import { T } from "../src/game/content/tiles";
 import type { Sprite } from "../src/game/util";
 
 /** A fake sprite: `rows` of text ("#" solid, "+" a faint painted shadow, "." empty), anchored at its bottom. */
@@ -15,11 +16,18 @@ function sprite(rows: string[], ax: number): Sprite {
   return { a, e: a, w, h, ax, ay: h };
 }
 
+/** `L` traced over an open floor (an untraced light lights nothing, so it casts nothing). */
+function lamp(x: number, y: number, rad: number): Light {
+  const L = makeLight(x, y, rad, [1, 1, 1], 1, 0);
+  computeVis(L, { grid: new Uint8Array(32 * 32).fill(T.FLOOR), w: 32, h: 32 });
+  return L;
+}
+
 test("a light passing level with a thing moves its shadow a little at a time, never in a jump", () => {
   const W = 200, H = 200, sp = new ShadowPass(), m = bodyMask(10, 24);
   let prev: Float32Array | null = null, worst = 0, sum = 0, n = 0;
   for (let i = 0; i <= 160; i++) {
-    const L = makeLight(60, 40 + i * 0.5, 120, [1, 1, 1], 1, 0);
+    const L = lamp(60, 40 + i * 0.5, 120);
     sp.begin(W, H);
     sp.add({ m, x: 100, y: 110, depth: 5 });
     sp.lamps([L], () => 1, 0, 0);
@@ -36,9 +44,9 @@ test("a shadow thrown level has the thing's depth, not a hairline", () => {
   const sp = new ShadowPass();
   sp.begin(120, 80);
   sp.add({ m: bodyMask(8, 20), x: 40, y: 60, depth: 6 });
-  sp.lamps([makeLight(10, 60, 100, [1, 1, 1], 1, 0)], () => 1, 0, 0); // a light level with its foot: the shadow runs east
+  sp.lamps([lamp(10, 60, 100)], () => 1, 0, 0); // a light level with its foot: the shadow runs east
   let rows = 0;
-  for (let y = 0; y < 80; y++) { let any = false; for (let x = 46; x < 56; x++) if (sp.lamp[y * 120 + x] > 0.05) any = true; if (any) rows++; }
+  for (let y = 0; y < 80; y++) { let any = false; for (let x = 46; x < 56; x++) if (sp.lamp[(y * 120 + x) * 4 + 3] > 0.05) any = true; if (any) rows++; }
   assert.ok(rows >= 3, `rows thick: ${rows}`);
 });
 

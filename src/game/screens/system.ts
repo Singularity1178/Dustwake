@@ -171,13 +171,12 @@ export class SystemMenu {
     this.cat = gui.tabs("sys.cat", { x: b.x, y: b.y, w: b.w, h: 13 }, SETTING_CATEGORIES.map((c) => c.label), this.cat, false);
     const cat = SETTING_CATEGORIES[this.cat].id;
     let y = b.y + 19;
-    // one option, as the widget its kind asks for
-    const row = (d: SettingDef) => {
-      const r = { x: b.x, y, w: b.w, h: 14 };
+    // one option, as the widget its kind asks for (`r`: where, when not the next full-width row)
+    const row = (d: SettingDef, r: Rect = { x: b.x, y, w: b.w, h: 14 }) => {
       if (d.kind === "slider") s.set(d.id, gui.slider(`set.${d.id}`, r, d.label, s.num(d.id), d.min ?? 0, d.max ?? 100, d.step ?? 1, (v) => `${Math.round(v)}${d.unit ?? (d.max === 100 ? "%" : "")}`, d.help));
       else if (d.kind === "toggle") s.set(d.id, gui.toggle(`set.${d.id}`, r, d.label, s.bool(d.id), d.help));
       else s.set(d.id, gui.choice(`set.${d.id}`, r, d.label, d.options ?? [], s.str(d.id), d.help));
-      y += 17;
+      y = r.y + 17;
     };
     const defs = settingDefs().filter((x) => x.category === cat);
     if (cat === "display") {
@@ -201,7 +200,7 @@ export class SystemMenu {
   }
 
   /** Display > Graphics: a preset, then the options a page at a time (lighting, shadows, world art, effects). */
-  private graphicsPage(b: Rect, defs: SettingDef[], getY: () => number, setY: (y: number) => void, row: (d: SettingDef) => void) {
+  private graphicsPage(b: Rect, defs: SettingDef[], getY: () => number, setY: (y: number) => void, row: (d: SettingDef, r?: Rect) => void) {
     const g = this.g, gui = g.gui, s = g.settings;
     let y = getY();
     const cur = s.graphicsPreset();
@@ -216,7 +215,13 @@ export class SystemMenu {
     y += 17;
     setY(y);
     const grp = GRAPHICS_GROUPS[this.gfxGroup];
-    for (const d of defs) if (d.group === grp.id && (!d.show || d.show((id) => s.get(id)))) row(d);
+    const shown = defs.filter((d) => d.group === grp.id && (!d.show || d.show((id) => s.get(id))));
+    // (a page of toggles too long to stand above the reset button, as Detail is at the Large UI scale, goes in two columns)
+    if (y + shown.length * 17 > b.y + b.h - 16 && shown.every((d) => d.kind === "toggle")) {
+      const per = Math.ceil(shown.length / 2), w = Math.floor((b.w - 6) / 2);
+      shown.forEach((d, i) => row(d, { x: i < per ? b.x : b.x + w + 6, y: y + (i % per) * 17, w, h: 14 }));
+      setY(y + per * 17);
+    } else for (const d of shown) row(d);
     const note = grp.note?.((id) => s.get(id));
     if (note) gui.textIn(note, b.x + 3, getY() + 2, b.w - 6, THEME.dim);
   }

@@ -53,6 +53,13 @@ export interface Light {
   glow?: number;
   /** The prop that emits this light and how its kind is tended (set only in `tended` areas): the host dims it by the hour. */
   owner?: string; habit?: LightHabit;
+  /** The prop or actor that holds this light (its caster id): it throws no shadow from it (view/shadows.ts: ShadowPass.lamps). */
+  src?: string;
+  /**
+   * Where the light stands on the ground (area px, y), when that is not where it shines from: a lamp's head is drawn
+   * above the foot of its post, and shadows lean away from the foot, not the head. Absent: `y`.
+   */
+  gy?: number;
   /** Sky light: the colour it was authored with (its night colour). The host recolours it by the hour. */
   sky?: [number, number, number];
   /** Strength multiplier from the time of day (a tended lamp put out, a sunbeam's gain). Absent: 1. */
@@ -107,7 +114,7 @@ export function computeVis(L: Light, area: TileGrid) {
       const pad = L.rad + 16;
       for (const p of area.propsIn(L.x - pad, L.y - pad, L.x + pad, L.y + pad)) {
         const tr = PROP_LIGHT_TRANS[p.kind];
-        if (tr === undefined || (L.owner && p.id === L.owner)) continue;
+        if (tr === undefined || p.id === (L.src ?? L.owner)) continue;
         const box = propDef(p.kind).box;
         if (!box) continue;
         const hw = box[0] * 0.46, hd = Math.max(4, box[1]);
@@ -159,12 +166,72 @@ export function computeVis(L: Light, area: TileGrid) {
 const SH = new Float32Array(4096).map((_, i) => 1.1 + 0.6 * (1 - Math.exp((-(i + 0.5) / 512) * 1.6667)));
 /** The 4x4 ordered dither the light bands are cut with (also read by the GPU compose: view/gpu/shaders.ts). */
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+/**
+ * The lamplight left of `lit` (one channel) under the lamps' shadows. `blocked` is the light the shadows keep off the
+ * pixel, each its own light's (the physical shadow: the other lights still fill it). `floor` is the least share of the
+ * lamplight the shadows there take whatever else shines on it (view/shadows.ts): a lamp far off adds little beside a
+ * near one, and taking exactly that little away is a shadow nobody sees, though the eye reads even a faint second
+ * shadow. The shadows take the larger of the two, so a lamp alone casts just what the throw drew, and light arriving
+ * from elsewhere never makes a shadow take less. `k`: how much a full shadow takes. The GPU compose does the same
+ * (view/gpu/shaders.ts).
+ */
+export const unshadowed = (lit: number, blocked: number, floor: number, k: number) => lit - k * Math.max(Math.min(blocked, lit), floor * lit);
+
 /** Contact shadow by receiver (floor, sprite, face, top): full on the floor, a touch on a sprite's foot, some up a wall's face. */
 export const AO_BY_RECV = new Float32Array([1, 0.4, 0.6, 0]);
 /** Emissive brightness (0..255) below which nothing blooms. */
 export const BLOOM_KNEE = 90;
 /** The most the bloom adds to a channel (0..255). */
 export const BLOOM_CAP = 84;
+
+/**
+ * How far past its own circle (px) a light's shadows can run into what is drawn: a thing lit near the edge throws its
+ * shadow on beyond it (view/shadows.ts: ShadowPass.lamps). Lights this near the view are traced and cast, so no shadow
+ * appears only when its lamp's light scrolls into sight.
+ */
+export const LAMP_OVERRUN = 64;
+
+/** A light's falloff times its traced visibility, per pixel of its reach (area px, its first pixel at `x0`, `y0`). */
+export interface FalloffMap {
+  x: number; y: number; rad: number; ver: number; vis: Float32Array; x0: number; y0: number; size: number;
+  /** The share of the light's strength that reaches each pixel, and that over distance (for surface relief). */
+  f: Float32Array; g: Float32Array;
+  /** Per row: the first and last pixel it lights (lo > hi: none). */
+  lo: Int16Array; hi: Int16Array;
+}
+
+const falloffs = new WeakMap<Light, FalloffMap>();
+/**
+ * The falloff map of `L` (soft: through its soft visibility), made again only when the light moves, changes reach or is
+ * traced again. The lamp sum (Lighting.accumulate) and the lamps' shadows (view/shadows.ts) read the same one, so a
+ * shadow takes from a pixel exactly what that light gave it.
+ */
+export function falloffMap(L: Light, soft: boolean): FalloffMap {
+  const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
+  const ver: number = (L as any).ver;
+  const old = falloffs.get(L);
+  if (old && old.x === L.x && old.y === L.y && old.rad === L.rad && old.ver === ver && old.vis === vis) return old;
+  const rad = L.rad, x0 = Math.floor(L.x - rad), y0 = Math.floor(L.y - rad), S = Math.ceil(rad * 2) + 2, n = L.n;
+  const m: FalloffMap = { x: L.x, y: L.y, rad, ver, vis, x0, y0, size: S, f: new Float32Array(S * S), g: new Float32Array(S * S), lo: new Int16Array(S).fill(S), hi: new Int16Array(S).fill(-1) };
+  for (let j = 0; j < S; j++) {
+    const dy = y0 + j - L.y, gy = (y0 + j) / TS - 0.5 - L.oy, gy0 = Math.floor(gy);
+    if (dy * dy >= rad * rad || gy0 < 0 || gy0 >= n - 1) continue;
+    const fy = gy - gy0, r0 = gy0 * n, r1 = r0 + n;
+    for (let i = 0; i < S; i++) {
+      const dx = x0 + i - L.x, d2 = dx * dx + dy * dy, gx = (x0 + i) / TS - 0.5 - L.ox, gx0 = Math.floor(gx);
+      if (d2 >= rad * rad || gx0 < 0 || gx0 >= n - 1) continue;
+      const fx = gx - gx0, a0 = vis[r0 + gx0], a1 = vis[r0 + gx0 + 1], b0 = vis[r1 + gx0], b1 = vis[r1 + gx0 + 1];
+      let v = (a0 + (a1 - a0) * fx) * (1 - fy) + (b0 + (b1 - b0) * fx) * fy;
+      if (v <= 0.001) continue;
+      v = v * v * (3 - 2 * v);
+      const d = Math.sqrt(d2); let f = 1 - d / rad; f = f * f * v;
+      m.f[j * S + i] = f; m.g[j * S + i] = f / (d + 4);
+      if (i < m.lo[j]) m.lo[j] = i; m.hi[j] = i;
+    }
+  }
+  falloffs.set(L, m);
+  return m;
+}
 
 export class Lighting {
   ar: Float32Array; ag: Float32Array; ab: Float32Array;
@@ -199,7 +266,7 @@ export class Lighting {
       const x0 = Math.max(0, Math.floor(L.x - rad - camX)), x1 = Math.min(W - 1, Math.ceil(L.x + rad - camX));
       const y0 = Math.max(0, Math.floor(L.y - rad - camY)), y1 = Math.min(H - 1, Math.ceil(L.y + rad - camY));
       if (x0 > x1 || y0 > y1) continue;
-      const m = this.falloff(L, soft), F = m.f, G = m.g, S = m.size;
+      const m = falloffMap(L, soft), F = m.f, G = m.g, S = m.size;
       const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb;
       for (let sy = y0; sy <= y1; sy++) {
         const my = sy + camY - m.y0;
@@ -215,33 +282,6 @@ export class Lighting {
         }
       }
     }
-  }
-
-  private maps = new WeakMap<Light, any>();
-  private falloff(L: Light, soft: boolean) {
-    const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
-    let m = this.maps.get(L);
-    if (m && m.x === L.x && m.y === L.y && m.rad === L.rad && m.ver === (L as any).ver && m.vis === vis) return m;
-    const rad = L.rad, x0 = Math.floor(L.x - rad), y0 = Math.floor(L.y - rad), S = Math.ceil(rad * 2) + 2, n = L.n;
-    m = { x: L.x, y: L.y, rad, ver: (L as any).ver, vis, x0, y0, size: S, f: new Float32Array(S * S), g: new Float32Array(S * S), lo: new Int16Array(S).fill(S), hi: new Int16Array(S).fill(-1) };
-    for (let j = 0; j < S; j++) {
-      const dy = y0 + j - L.y, gy = (y0 + j) / TS - 0.5 - L.oy, gy0 = Math.floor(gy);
-      if (dy * dy >= rad * rad || gy0 < 0 || gy0 >= n - 1) continue;
-      const fy = gy - gy0, r0 = gy0 * n, r1 = r0 + n;
-      for (let i = 0; i < S; i++) {
-        const dx = x0 + i - L.x, d2 = dx * dx + dy * dy, gx = (x0 + i) / TS - 0.5 - L.ox, gx0 = Math.floor(gx);
-        if (d2 >= rad * rad || gx0 < 0 || gx0 >= n - 1) continue;
-        const fx = gx - gx0, a0 = vis[r0 + gx0], a1 = vis[r0 + gx0 + 1], b0 = vis[r1 + gx0], b1 = vis[r1 + gx0 + 1];
-        let v = (a0 + (a1 - a0) * fx) * (1 - fy) + (b0 + (b1 - b0) * fx) * fy;
-        if (v <= 0.001) continue;
-        v = v * v * (3 - 2 * v);
-        const d = Math.sqrt(d2); let f = 1 - d / rad; f = f * f * v;
-        m.f[j * S + i] = f; m.g[j * S + i] = f / (d + 4);
-        if (i < m.lo[j]) m.lo[j] = i; m.hi[j] = i;
-      }
-    }
-    this.maps.set(L, m);
-    return m;
   }
 
   // ---- the bloom: the emissive layer, quartered, blurred, and laid back over the frame as a soft halo
@@ -398,7 +438,8 @@ export class Lighting {
 
   /**
    * The full compose (view/shadows.ts): the sky light less what the sun's shadows take (only on the floor, and
-   * a touch blue, as shade is lit by the sky), the lamplight less what the lamps' shadows take (on the floor), both
+   * a touch blue, as shade is lit by the sky), the lamplight less what each lamp's shadows take of its own light (on
+   * the floor: `fx.lamp`, r g b per pixel, through `unshadowed`), both
    * less the contact shadow, a soft shoulder instead of a hard clip at the bright end, finer
    * dithered steps, a faint vignette, and the emissive layer's bloom laid over the top.
    */
@@ -420,9 +461,12 @@ export class Lighting {
         const rc = recv[i];
         let aR = amb[0], aG = amb[1], aB = amb[2];
         if (sun && rc === 0) { const s = sun[i] * sunK; if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; } }
-        let lf = gain;
-        if (lamp && rc === 0) lf *= 1 - lamp[i] * lampK;
-        let lr = aR + ar[i] * lf, lg = aG + ag[i] * lf, lb = aB + ab[i] * lf;
+        let pr = ar[i], pg = ag[i], pb = ab[i];
+        if (lamp && rc === 0) {
+          const j = i * 4, least = lamp[j + 3];
+          if (least > 0 || lamp[j] + lamp[j + 1] + lamp[j + 2] > 0) { pr = unshadowed(pr, lamp[j], least, lampK); pg = unshadowed(pg, lamp[j + 1], least, lampK); pb = unshadowed(pb, lamp[j + 2], least, lampK); }
+        }
+        let lr = aR + pr * gain, lg = aG + pg * gain, lb = aB + pb * gain;
         let m = 1;
         if (ao) m -= ao[i] * aoK * AO_BY[rc];
         if (vig) m *= vig[i];
@@ -509,7 +553,11 @@ export class Lighting {
           if (sunN !== 1) { const q = 1 + (sunN - 1) * 0.5; aR *= q; aG *= q; aB *= q; }
         }
         let lf = gain;
-        if (lamp && rc === 0) lf *= 1 - lamp[i] * lampK;
+        let pr = ar[i], pg = ag[i], pb = ab[i];
+        if (lamp && rc === 0) {
+          const j = i * 4, least = lamp[j + 3];
+          if (least > 0 || lamp[j] + lamp[j + 1] + lamp[j + 2] > 0) { pr = unshadowed(pr, lamp[j], least, lampK); pg = unshadowed(pg, lamp[j + 1], least, lampK); pb = unshadowed(pb, lamp[j + 2], least, lampK); }
+        }
         // which way it faces the lamps
         if (dX !== null && rc !== 0) {
           const tot = ar[i] + ag[i] + ab[i];
@@ -519,7 +567,7 @@ export class Lighting {
             lf *= wv;
           }
         }
-        let lr = aR + ar[i] * lf, lg = aG + ag[i] * lf, lb = aB + ab[i] * lf;
+        let lr = aR + pr * lf, lg = aG + pg * lf, lb = aB + pb * lf;
         let m = 1;
         if (ao) m -= ao[i] * aoK * AO_BY[rc];
         if (vig) m *= vig[i];
@@ -553,7 +601,12 @@ export class Lighting {
 export interface ComposeFx {
   sun: Float32Array; lamp: Float32Array; ao: Float32Array; recv: Uint8Array;
   any: { sun: boolean; lamp: boolean; ao: boolean };
-  /** How much of the sky light a full sun shadow takes, how much of the lamplight a full lamp shadow takes, how dark a full contact shadow is. */
+  /**
+   * `sun` and `ao` are one value a pixel (the share taken). `lamp` is four: r g b, the light the lamps' shadows keep
+   * off, in the units of the lamp sum, each shadow adding only its own light's; and the least share of the lamplight
+   * they take (`unshadowed`).
+   */
+  /** How much of the sky light a full sun shadow takes, how much of its light a full lamp shadow takes, how dark a full contact shadow is. */
   sunK: number; lampK: number; aoK: number;
   /** Bloom strength (0: none). */
   bloomK: number;
