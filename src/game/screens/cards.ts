@@ -6,7 +6,7 @@
 import { relicCount } from "../sim/discovery";
 import type { World, Actor } from "../world/world";
 import { drawText, drawTextS } from "../font";
-import { label, labelS, hints } from "../ui/text";
+import { label, labelS, hints, type HintRect } from "../ui/text";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";
 import { hash2, clamp } from "../util";
 import { circlePixels } from "../circle";
@@ -213,7 +213,7 @@ const mote = (i: number) => ["#c0a0ff", "#80e0ff", "#e8e0ff", "#a070ff"][i % 4];
  * the run so far, and how to go on. `ct` is seconds since it appeared; keys are
  * taken from `promptAfter` (screens/crossing.ts).
  */
-export function renderChapter(ctx: CanvasRenderingContext2D, t: number, ct: number, promptAfter: number, world: World, pl: Actor) {
+export function renderChapter(ctx: CanvasRenderingContext2D, t: number, ct: number, promptAfter: number, world: World, pl: Actor, steady = false): HintRect[] {
   ctx.globalAlpha = clamp(ct / 1.4, 0, 1);
   drawTextS(ctx, "DUSTWAKE", W / 2, 112, "#f0e0c8", 3, "center", "#2a1a2a");
   if (ct > 0.9) {
@@ -224,5 +224,6 @@ export function renderChapter(ctx: CanvasRenderingContext2D, t: number, ct: numb
     labelS(ctx, `Relics ${relicCount(world, pl)} of 3`, W / 2, 144, "#d8c8b0", "center", "#2a1a2a");
   }
   ctx.globalAlpha = 1;
-  if (ct > promptAfter && Math.sin(t * 3) > -0.3) hints(ctx, [["Any key", "Walk on"], ["R", "Wake again"]], W / 2, H - 9, "#c8b8a0", "center");
+  if (ct > promptAfter && (steady || Math.sin(t * 3) > -0.3)) return hints(ctx, [["Any key", "Walk on"], ["R", "Wake again"]], W / 2, H - 9, "#c8b8a0", "center");
+  return [];
 }

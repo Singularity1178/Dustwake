@@ -146,6 +146,8 @@ export class SaveStore {
   }
 
   has(slot: string) { return this.cache.has(slot); }
+  /** Is anything stored at all? Cheap (nothing is parsed): the title asks every frame. */
+  any() { return this.cache.size > 0; }
   meta(slot: string): SlotMeta | null {
     const t = this.cache.get(slot);
     if (!t) return null;

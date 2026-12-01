@@ -8,15 +8,20 @@
 //   TELEPORT   any area, room, rune site or NPC
 //   WORLD      save / load / new game, the fixture, HUD, zoom, the clock, unlock everything
 //
+// Mouse: click tabs, the search field and rows; double-click a row to apply it
+// (right-click steps SUPER SPEED back); wheel over the list to scroll, over the
+// quantity to change it. The key hints are buttons, and the x closes.
+//
 // Layout (320x180, nothing here is bigger than the panel): a tab row, a
 // scrolling list on the left (with a search field on the tabs that have many
 // rows), a detail panel on the right, then a key line and a status line.
 import type { Screen } from "../ui/screens";
-import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, tabStep } from "../ui/kit";
+import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, tabStep, hintButtons, closeButton, type HintButton } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { ITEMS, ITEM_IDS, effectLines, maxStack, type ItemId } from "../content/items";
 import { FLAGS } from "../content/flags";
 import { itemIcon } from "../art/items";
-import { label, labelW, clipLabel, wrapLabel, flow, hints, shade } from "../ui/text";
+import { label, labelW, clipLabel, wrapLabel, flow, hints, parseHints, shade } from "../ui/text";
 import { clamp } from "../util";
 import type { Sprite } from "../util";
 import {
@@ -98,6 +103,7 @@ export class DebugUi {
   /** The rows shown now (built and filtered every frame). */
   rows: Row[] = [];
   status: { text: string; ok: boolean } | null = null;
+  private readonly spots = new HotSpots();
 
   constructor(private g: DebugHost) {
     this.screen = { id: "debug", opaque: false, t: 0, update: (dt) => this.update(dt), render: () => this.render() };
@@ -110,6 +116,7 @@ export class DebugUi {
     if (!g.screens.is("play")) return;
     this.search.active = false;
     this.status = null;
+    this.spots.reset();
     g.screens.push(this.screen);
     g.sfx.tone(440, 0.06, "triangle", 0.03);
     this.refresh();
@@ -228,13 +235,15 @@ export class DebugUi {
     g.animate(dt);
     if (this.search.active) {
       if (this.search.feed(g.typed)) { this.cursor[this.tab] = 0; this.scroll[this.tab] = 0; }
+      if (this.spots.update(g)) { this.refresh(); return; }
       if (g.hit("escape")) { this.search.clear(); this.search.active = false; }
       else if (g.hit("enter", "arrowdown", "arrowup")) this.search.active = false;
       this.refresh();
       return;
     }
     if (g.hit("tab")) { g.screens.popToBase(); return; }
-    if (g.hit("escape")) { if (this.search.value) { this.search.clear(); this.refresh(); } else g.screens.popToBase(); return; }
+    if (g.hit("escape")) { this.back(); return; }
+    if (this.spots.update(g)) { if (g.screens.is("debug")) this.refresh(); return; }
     // Tabs: Q / R step, 1-5 jump.
     const to = tabStep(g, this.tab, TABS.length);
     if (to !== this.tab) return this.setTab(to);
@@ -250,11 +259,10 @@ export class DebugUi {
     if (g.hit("end")) this.move(9999);
     const row = this.cur();
     if (!row) return;
-    const step = g.has("shift") ? 10 : 1;
     if (row.key === "item") {
-      if (nav(g, "arrowleft", "a")) this.qty = clamp(this.qty - step, 1, 99);
-      if (nav(g, "arrowright", "d")) this.qty = clamp(this.qty + step, 1, 99);
-      if (g.hit("m")) this.qty = Math.min(99, maxStack(row.item!));
+      if (nav(g, "arrowleft", "a")) this.stepQty(-1);
+      if (nav(g, "arrowright", "d")) this.stepQty(1);
+      if (g.hit("m")) this.maxQty(row);
       if (g.hit("e", "enter")) this.act(row, 0);
       if (g.hit("g")) this.act(row, 2);
       if (g.hit("x")) this.act(row, 3);
@@ -262,6 +270,34 @@ export class DebugUi {
     } else if (g.hit("e", "enter", "arrowright", "d")) this.act(row, 1);
     else if (g.hit("arrowleft", "a")) this.act(row, -1);
     this.refresh();
+  }
+
+  // ---------------------------------------------------------------- the mouse
+  /** Esc: clear the search, else close. */
+  private back() {
+    if (this.search.value || this.search.active) { this.search.clear(); this.search.active = false; this.refresh(); }
+    else this.g.screens.popToBase();
+  }
+  private stepQty(d: number) { this.qty = clamp(this.qty + d * (this.g.has("shift") ? 10 : 1), 1, 99); }
+  private maxQty(row: Row) { this.qty = Math.min(99, maxStack(row.item!)); }
+  /** Do to the chosen row what a key would (see `act`). */
+  private apply(how: number) {
+    this.search.active = false;
+    const row = this.cur();
+    if (row) this.act(row, how);
+  }
+  /** The mouse puts the cursor on a row. */
+  private point(i: number) {
+    this.search.active = false;
+    if (i !== this.cursor[this.tab]) this.g.sfx.tone(500, 0.03, "square", 0.015);
+    this.cursor[this.tab] = i;
+    this.refresh();
+  }
+  /** The wheel scrolls the list, taking the cursor along so it stays in view. */
+  private wheelList(d: number) {
+    const t = this.tab, vis = this.visible(), next = clamp(this.scroll[t] + d, 0, Math.max(0, this.rows.length - vis));
+    this.scroll[t] = next;
+    this.cursor[t] = clamp(this.cursor[t], next, Math.max(next, Math.min(this.rows.length - 1, next + vis - 1)));
   }
 
   // ---------------------------------------------------------------- actions
@@ -337,10 +373,13 @@ export class DebugUi {
   private render() {
     const g = this.g, ctx = g.ctx, t = g.t;
     this.refresh();
+    this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.72)");
     panel(ctx, PX, PY, PW, PH);
     label(ctx, "Debug menu", PX + 8, PY + 6, UI.gold, "left", { bold: true });
-    hints(ctx, [["Ctrl+0", ""], ["Tab", ""], ["Esc", "Close"]], PX + PW - 8, PY + 6, UI.dim, "right");
+    const close = () => g.screens.popToBase();
+    hintButtons(ctx, this.spots, "top", [["Ctrl+0", ""], ["Tab", "", close], ["Esc", "Close", () => this.back()]], PX + PW - 17, PY + 6, UI.dim, "right");
+    closeButton(ctx, this.spots, PX + PW - 13, PY + 4, close);
 
     // tabs
     const tw = Math.floor((PW - 16) / TABS.length);
@@ -348,14 +387,19 @@ export class DebugUi {
       const x = PX + 8 + i * tw, on = i === this.tab;
       frame(ctx, x, 16, tw - 3, 11, on ? "#2a2430" : "#141117", on ? selEdge(t) : "#2a2630", on ? "#e8d8a8" : "#3a3540");
       hints(ctx, [[String(i + 1), tb.name]], x + (tw - 3) / 2, 19, on ? UI.title : UI.mid, "center", tw - 7, { alpha: on ? 1 : 0.6 });
+      this.spots.add(`tab:${i}`, { x, y: 16, w: tw - 3, h: 11 }, { click: () => this.setTab(i) });
     });
 
     // list
     const tab = TABS[this.tab], top = this.top(), vis = this.visible();
-    if (tab.search) this.search.draw(ctx, LX, TOP, LW, t, "/ SEARCH");
+    if (tab.search) {
+      this.search.draw(ctx, LX, TOP, LW, t, "/ SEARCH");
+      this.spots.add("search", { x: LX, y: TOP, w: LW, h: 11 }, { click: () => { this.search.active = true; } });
+    }
     const cur = this.cursor[this.tab], sc = this.scroll[this.tab];
     frame(ctx, LX, top - 1, LW, BOTTOM - top + 2, "#0e0c10", "#2a2630", "#3a3540");
     if (!this.rows.length) label(ctx, "NOTHING MATCHES", LX + LW / 2, top + 10, UI.dim, "center");
+    this.spots.add("list", { x: LX, y: top - 1, w: LW, h: BOTTOM - top + 2 }, { wheel: (d) => this.wheelList(d) });
     for (let i = 0; i < vis; i++) {
       const idx = sc + i, r = this.rows[idx];
       if (!r) break;
@@ -367,6 +411,12 @@ export class DebugUi {
       // an item's row is its name; the rest are options and places, written as sentences
       label(ctx, clipLabel(r.label, LW - 17 - (tx - LX) - vw, { case: r.icon ? "title" : "sentence" }), tx, ty, sel ? UI.title : UI.text, "left", { case: "raw" });
       if (r.value) label(ctx, r.value, LX + LW - 11, ty, r.vcol ?? UI.amber, "right");
+      this.spots.add(`row:${idx}`, { x: LX + 2, y, w: LW - 8, h: rh - 1 }, {
+        click: () => this.point(idx),
+        double: () => { this.point(idx); this.apply(r.key === "item" ? 0 : 1); },
+        right: r.key === "speed" ? () => { this.point(idx); this.apply(-1); } : undefined,
+        wheel: (d) => this.wheelList(d),
+      });
     }
     if (this.rows.length > vis) {
       const h = BOTTOM - top, bh = Math.max(6, Math.round(h * vis / this.rows.length));
@@ -381,9 +431,19 @@ export class DebugUi {
     label(ctx, `${this.rows.length ? cur + 1 : 0}/${this.rows.length}`, DX + DW - 5, TOP + 4, UI.dim, "right");
 
     // key line and status
-    hints(ctx, tab.hint, PX + 8, 158, UI.mid, "left", PW - 16);
+    hintButtons(ctx, this.spots, "keys", this.keyLine(), PX + 8, 158, UI.mid, "left", PW - 16);
     hints(ctx, [["Q/R", "or"], ["1-5", "switch tabs"]], PX + 8, 166, UI.dim);
     if (this.status) label(ctx, clipText(this.status.text, PW - 110), PX + PW - 8, 166, this.status.ok ? UI.ok : UI.bad, "right");
+    this.spots.glow(ctx, g);
+  }
+
+  /** The tab's key line (DEBUG_TABS), with a button for each key that does something. */
+  private keyLine(): HintButton[] {
+    const item = this.tab === 0, slash = () => { this.search.active = true; };
+    const acts: Record<string, (() => void) | undefined> = item
+      ? { E: () => this.apply(0), G: () => this.apply(2), X: () => this.apply(3), F: () => this.apply(4), M: () => { const r = this.cur(); if (r) this.maxQty(r); } }
+      : { E: () => this.apply(1), A: () => { if (this.cur()?.key === "speed") this.apply(-1); }, "/": slash };
+    return parseHints(TABS[this.tab].hint).map(([k, t]): HintButton => [k, t, acts[k]]);
   }
 
   private detail(row: Row) {
@@ -406,8 +466,13 @@ export class DebugUi {
       const qy = BOTTOM - 19;
       frame(ctx, x, qy, DW - 10, 13, "#1c1820", "#3a3540", "#4e4856");
       label(ctx, "QTY", x + 5, qy + 4, UI.mid);
-      label(ctx, `< ${this.qty} >`, x + 50, qy + 4, UI.amber, "center");
-      hints(ctx, def.equip ? "E INSTALL" : "E GIVE", x + DW - 15, qy + 4, UI.ok, "right");
+      const qty = `< ${this.qty} >`, half = labelW(qty) / 2;
+      label(ctx, qty, x + 50, qy + 4, UI.amber, "center");
+      const wheel = (d: number) => this.stepQty(-d);
+      this.spots.add("qty", { x, y: qy, w: 80, h: 13 }, { wheel });
+      this.spots.add("less", { x: x + 50 - half - 3, y: qy + 2, w: 9, h: 9 }, { click: () => this.stepQty(-1), wheel });
+      this.spots.add("more", { x: x + 50 + half - 6, y: qy + 2, w: 9, h: 9 }, { click: () => this.stepQty(1), wheel });
+      hintButtons(ctx, this.spots, "give", [["E", def.equip ? "INSTALL" : "GIVE", () => this.apply(0)]], x + DW - 15, qy + 4, UI.ok, "right");
       return;
     }
     let y = TOP + 12;

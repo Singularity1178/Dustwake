@@ -31,6 +31,8 @@ export interface CutsceneHost extends UiHost {
   renderScene(): void;
   /** "ESC - SKIP" in the lower bar (`t`: seconds the cutscene has run). */
   renderSkipHint(t: number): void;
+  /** The mouse clicked that hint this frame. */
+  skipClicked?(): boolean;
 }
 
 /** A cutscene can be skipped once it has run this long (the key that started it is long up by then). */
@@ -85,7 +87,7 @@ export class IntroCutscene {
 
   private update(dt: number) {
     const g = this.g, c = this.script, t = this.screen.t, t0 = t - dt;
-    if (t > SKIP_AFTER && g.hit("escape")) { this.skip(dt); return; }
+    if (t > SKIP_AFTER && (g.hit("escape") || g.skipClicked?.())) { this.skip(dt); return; }
     for (const b of beatsCrossed(c, t0, t)) {
       for (const cue of b.cues ?? []) CUTSCENE_CUES[cue]?.(g);
       if (b.think) playerThinks(g.world, b.think);

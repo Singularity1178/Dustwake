@@ -6,7 +6,8 @@
 // Text is not: screens write through ui/text.ts (`label`, `hints`, `flow`),
 // which puts it on the hi-res layer in the mixed-case v2 face.
 import { FONT_GLYPHS } from "../font";
-import { label, labelW, clipLabel, clipLabelLeft, flow, hints, occlude, cellH, fontUnit, type Hint } from "./text";
+import { label, labelW, clipLabel, clipLabelLeft, flow, hints, occlude, cellH, fontUnit, type Hint, type HintOpts } from "./text";
+import type { HotSpots, UiMouse } from "./spots";
 import type { Sprite } from "../util";
 import type { Sfx } from "../audio";
 import type { ScreenStack } from "./screens";
@@ -34,6 +35,8 @@ export interface UiHost {
   readonly cam: { x: number; y: number };
   readonly vw: number;
   readonly vh: number;
+  /** The mouse, for the screens' clickable rects (ui/spots.ts). Optional: the tests' headless hosts need none. */
+  readonly uiMouse?: UiMouse;
   readonly sfx: Sfx;
   readonly screens: ScreenStack;
   /** Printable characters typed this frame (raw case), plus "\b" for Backspace. */
@@ -93,6 +96,25 @@ export function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
   for (const [cx, cy] of [[x + 3, y + 3], [x + w - 5, y + 3], [x + 3, y + h - 5], [x + w - 5, y + h - 5]]) { ctx.fillStyle = "#6a6372"; ctx.fillRect(cx, cy, 2, 2); }
 }
 
+/** A key hint that is also a button: [key, what it does, what a click does (absent: plain text)]. */
+export type HintButton = readonly [key: string, text: string, act?: () => void];
+
+/** A line of key hints (ui/text.ts `hints`) whose entries can be clicked. */
+export function hintButtons(ctx: CanvasRenderingContext2D, spots: HotSpots, id: string, list: readonly HintButton[], x: number, y: number, color: string, align: "left" | "center" | "right" = "left", maxW = Infinity, o: HintOpts = {}) {
+  for (const r of hints(ctx, list.map(([k, t]): Hint => [k, t]), x, y, color, align, maxW, o)) {
+    const act = list[r.i][2];
+    if (act) spots.add(`${id}:${r.i}`, r, { click: act });
+  }
+}
+
+/** The small x in a panel's top corner: closes the screen. */
+export function closeButton(ctx: CanvasRenderingContext2D, spots: HotSpots, x: number, y: number, act: () => void) {
+  frame(ctx, x, y, 9, 9, "#1a1210", "#5a3a2a", "#7a5a3a");
+  ctx.fillStyle = "#f0b050";
+  for (let i = 0; i < 5; i++) { ctx.fillRect(x + 2 + i, y + 2 + i, 1, 1); ctx.fillRect(x + 6 - i, y + 2 + i, 1, 1); }
+  spots.add("close", { x: x - 1, y: y - 1, w: 11, h: 11 }, { click: act });
+}
+
 /** A selection frame colour that pulses like the pack cursor. */
 export const selEdge = (t: number) => (Math.sin(t * 6) > 0 ? "#c8b88a" : "#9a8c66");
 
@@ -119,6 +141,8 @@ export interface Blurb {
   facts?: readonly string[];
   /** Up to three key hints at the right ("E TAKE OFF"), and the row they start on. */
   keys?: readonly (string | readonly Hint[])[]; keysY?: number;
+  /** What a click on each of those key hints does (absent entries are plain text), and the spots they are listed in. */
+  acts?: readonly ((() => void) | undefined)[]; spots?: HotSpots;
 }
 
 /** The description block: `x` is where its text starts, `y` the top of its box, `right` the edge the keys sit against. */
@@ -132,7 +156,11 @@ export function describe(ctx: CanvasRenderingContext2D, x: number, y: number, ri
   const text = flow(b.lines ?? [], room, Math.max(1, 3 - facts.length));
   text.forEach((l, i) => label(ctx, l, x, y + 13 + i * 6, b.linesCol ?? "#b8ac90", "left", { case: "raw" }));
   facts.forEach((l, i) => label(ctx, clipLabel(l, room), x, y + 13 + (text.length + i) * 6, UI.gold, "left", { case: "raw" }));
-  keys.forEach((k, i) => hints(ctx, k, right, y + (b.keysY ?? (keys.length > 2 ? 6 : 13)) + i * 8, i === 0 ? UI.text : UI.dim, "right", 98));
+  keys.forEach((k, i) => {
+    const rs = hints(ctx, k, right, y + (b.keysY ?? (keys.length > 2 ? 6 : 13)) + i * 8, i === 0 ? UI.text : UI.dim, "right", 98);
+    const act = b.acts?.[i];
+    if (act && rs.length) b.spots?.add(`desc:${i}`, rs[0], { click: act });
+  });
 }
 
 /** Text as the interface shows it (ui/text.ts), clipped to a width in base px. Measured, not counted. */

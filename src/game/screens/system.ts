@@ -75,7 +75,7 @@ export class SystemMenu {
     const r = { x: Math.round((L.lw - pw) / 2), y: Math.round((L.lh - ph) / 2), w: pw, h: ph };
     gui.fill({ x: 0, y: 0, w: L.lw, h: L.lh }, "rgba(4,3,6,0.45)");
     gui.panel(r, "Dustwake");
-    gui.text("Esc closes", r.x + r.w - 6, r.y + 4, THEME.dim, "right");
+    if (gui.button("sys.close", { x: r.x + r.w - 68, y: r.y + 3, w: 64, h: 12 }, "Close (Esc)", { noFocus: true })) this.close();
     this.tab = gui.tabs("sys.tabs", { x: r.x + 4, y: r.y + 18, w: r.w - 8, h: 14 }, TABS, this.tab, !this.capturing);
     const body = { x: r.x + 6, y: r.y + 38, w: r.w - 12, h: r.h - 44 };
     if (this.tab === 0) this.gameTab(body);
@@ -89,7 +89,7 @@ export class SystemMenu {
     }
     if (this.capturing) {
       const label = ACTIONS.find((a) => a.id === this.capturing)?.label ?? this.capturing;
-      gui.modalBox("sys.capture", "Remap key", [`Press a key for "${label}".`, "Esc cancels."], []);
+      if (gui.modalBox("sys.capture", "Remap key", [`Press a key for "${label}".`, "Esc cancels."], ["Cancel"]) === 0) this.capturing = null;
     }
   }
 

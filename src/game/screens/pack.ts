@@ -17,12 +17,16 @@
 //            first free usable slot of its kind: the basket on the back, a rune
 //            into a rune slot) and the cursor follows it; Q drops one. E on a
 //            worn slot takes the item off, if everything still fits.
+// Mouse: click puts the cursor on a slot; double-click or right-click does what
+// E does there (read, wear, take off, place). The key hints are buttons (that is
+// how to drop with the mouse), and the x closes.
 //   select - opened by the play screen when the golem uses an empty ritual
 //            socket: only glyphs are pickable, E places the selected one; the
 //            doll is dimmed and out of reach.
 // Presentation only: dropping, placing and wearing go through sim commands.
 import type { Screen } from "../ui/screens";
-import { type UiHost, UI, frame, panel, selEdge, describe, nav } from "../ui/kit";
+import { type UiHost, UI, frame, panel, selEdge, describe, nav, closeButton } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { ITEMS, effectLines, isGlyph, type GearSlot } from "../content/items";
 import { GEAR_SLOT_DEFS, slotDef, type GearSlotDef } from "../content/gear";
 import { FLAGS } from "../content/flags";
@@ -104,6 +108,7 @@ export class PackUi {
   /** The ritual socket being filled (select mode). */
   socket = -1;
   private fig: ReturnType<typeof makeCanvas> | null = null;
+  private readonly spots = new HotSpots();
 
   constructor(private g: UiHost) {
     this.screen = { id: "inv", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
@@ -117,6 +122,7 @@ export class PackUi {
   open(mode: PackMode, socket = -1) {
     const g = this.g;
     g.screens.push(this.screen);
+    this.spots.reset();
     this.mode = mode;
     this.socket = socket;
     if (mode === "select") {
@@ -167,6 +173,7 @@ export class PackUi {
   private update() {
     const g = this.g;
     if (g.hit("escape", "i", "tab")) { g.screens.popToBase(); return; }
+    if (this.spots.update(g)) return;
     const before = `${this.slot}:${this.cursor}`;
     if (nav(g, "arrowleft", "a")) this.move("left");
     if (nav(g, "arrowright", "d")) this.move("right");
@@ -174,32 +181,45 @@ export class PackUi {
     if (nav(g, "arrowdown", "s")) this.move("down");
     if (`${this.slot}:${this.cursor}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
     if (this.slot) { if (g.hit("e", "enter", " ")) this.useSlot(this.slot); return; }
-    const slot = g.pl.inventory[this.cursor];
-    if (g.hit("q") && this.mode === "view") {
-      if (!slot) return;
-      const r = dropFromSlot(g.world, g.pl, this.cursor, 1);
-      if (r !== "ok") g.sfx.thud();
-      g.drainEvents();
-      return;
-    }
-    if (g.hit("e", "enter", " ")) {
-      if (!slot) return;
-      const id = slot.item;
-      if (this.mode === "select") {
-        if (isGlyph(id)) {
-          g.screens.popToBase();
-          placeGlyph(g.world, g.pl, g.area, this.socket, ITEMS[id].glyph!);
-          g.drainEvents();
-        } else g.sfx.thud();
-      } else if (ITEMS[id].opens) g.read(id);
-      else if (ITEMS[id].wear) {
-        // Gear: onto the golem; the cursor follows it to the slot it went to.
-        const to = targetSlot(g.world, g.pl, id);
-        if (wearFromSlot(g.world, g.pl, this.cursor) === "ok") this.slot = to ?? null;
-        else g.sfx.thud();
+    if (g.hit("q") && this.mode === "view") { this.drop(); return; }
+    if (g.hit("e", "enter", " ")) this.use();
+  }
+
+  /** Q: drop one of the selected pack item. */
+  private drop() {
+    const g = this.g;
+    if (!g.pl.inventory[this.cursor]) return;
+    const r = dropFromSlot(g.world, g.pl, this.cursor, 1);
+    if (r !== "ok") g.sfx.thud();
+    g.drainEvents();
+  }
+
+  /** E on a pack slot: read it, wear it, or (select mode) place it. */
+  private use() {
+    const g = this.g, slot = g.pl.inventory[this.cursor];
+    if (!slot) return;
+    const id = slot.item;
+    if (this.mode === "select") {
+      if (isGlyph(id)) {
+        g.screens.popToBase();
+        placeGlyph(g.world, g.pl, g.area, this.socket, ITEMS[id].glyph!);
         g.drainEvents();
-      } else g.sfx.tone(180, 0.1, "square", 0.04);
-    }
+      } else g.sfx.thud();
+    } else if (ITEMS[id].opens) g.read(id);
+    else if (ITEMS[id].wear) {
+      // Gear: onto the golem; the cursor follows it to the slot it went to.
+      const to = targetSlot(g.world, g.pl, id);
+      if (wearFromSlot(g.world, g.pl, this.cursor) === "ok") this.slot = to ?? null;
+      else g.sfx.thud();
+      g.drainEvents();
+    } else g.sfx.tone(180, 0.1, "square", 0.04);
+  }
+
+  /** The mouse puts the cursor on a pack slot (`i`) or a doll slot. */
+  private point(i: number | GearSlot) {
+    const before = `${this.slot}:${this.cursor}`;
+    if (typeof i === "number") { this.slot = null; this.cursor = i; } else this.slot = i;
+    if (`${this.slot}:${this.cursor}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
   }
 
   /** E on a doll slot: take the worn item off (refused, with a message, if it wouldn't all fit); locked and empty slots only say so. */
@@ -218,21 +238,27 @@ export class PackUi {
     const g = this.g, ctx = g.ctx, pl = g.pl, inv = pl.inventory, cap = this.cap;
     const L = packLayout(cap);
     const select = this.mode === "select";
+    this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
     // ---- headers
     label(ctx, "Gear", DX, PY + 6, UI.title, "left", { bold: true });
     const used = inv.slice(0, cap).filter(Boolean).length;
     label(ctx, "Pack", L.gx, PY + 6, UI.title, "left", { bold: true });
-    label(ctx, `${used} of ${cap} slots`, L.gx + L.gw, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
+    label(ctx, `${used} of ${cap} slots`, Math.min(L.gx + L.gw, PX + PW - 17), PY + 6, used >= cap ? UI.amber : UI.mid, "right");
     if (select) {
-      ctx.drawImage(propSprite("pedestal", 0, false)!.a, PX + PW - 22, PY + 2);
-      label(ctx, "?", PX + PW - 24, PY + 4, "#a070ff");
+      ctx.drawImage(propSprite("pedestal", 0, false)!.a, PX + PW - 34, PY + 2);
+      label(ctx, "?", PX + PW - 36, PY + 4, "#a070ff");
     }
     // ---- the paper doll (dimmed while a ritual socket is being filled)
     ctx.globalAlpha = select ? 0.3 : 1;
     this.renderFigure();
-    for (const d of GEAR_SLOT_DEFS) this.renderSlot(d);
+    for (const d of GEAR_SLOT_DEFS) {
+      this.renderSlot(d);
+      if (select) continue;
+      const use = () => { this.point(d.id); this.useSlot(d.id); };
+      this.spots.add(`doll:${d.id}`, dollRect(d.id), { click: () => this.point(d.id), double: use, right: use });
+    }
     ctx.globalAlpha = 1;
     // ---- the pack grid
     for (let i = 0; i < cap; i++) {
@@ -240,6 +266,8 @@ export class PackUi {
       const sel = !this.slot && i === this.cursor;
       const slot = inv[i];
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : slot ? "#17141b" : "#100e12", sel ? selEdge(g.t) : slot ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : "#4a4552");
+      const use = () => { this.point(i); this.use(); };
+      this.spots.add(`pack:${i}`, r, { click: () => this.point(i), double: use, right: use });
       if (!slot) continue;
       const ic = itemIcon(slot.item);
       const dim = select && !isGlyph(slot.item);
@@ -251,6 +279,8 @@ export class PackUi {
       if (sel) this.ticks(r);
     }
     this.renderDescription();
+    closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => g.screens.popToBase());
+    this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 1);
   }
 
@@ -338,6 +368,7 @@ export class PackUi {
     let name = "", sub = "", subCol: string = UI.dim;
     // `lines` is running text (hand-wrapped for the capitals: it is flowed again), `facts` are lines of their own
     let lines: string[] = [], facts: string[] = [], keys: string[] = [];
+    let acts: ((() => void) | undefined)[] = [];
     let linesCol: string = "#b8ac90";
     if (this.slot) {
       const d = slotDef(this.slot), usable = slotUsable(w, pl, d.id), item = wornIn(pl, d.id);
@@ -348,6 +379,8 @@ export class PackUi {
         const def = ITEMS[item];
         icon = itemIcon(item).a; name = def.name; sub = `WORN: ${d.name}`; subCol = UI.gold;
         lines = def.desc ?? []; facts = effectLines(item); keys = ["E TAKE OFF"];
+        const slot = this.slot;
+        acts = [() => this.useSlot(slot)];
       } else {
         icon = slotIcon(d.kind).a; ghost = true;
         name = d.name; sub = "EMPTY"; lines = d.hint ?? []; keys = this.mode === "view" ? ["WEAR FROM THE PACK"] : [];
@@ -359,17 +392,19 @@ export class PackUi {
         icon = itemIcon(s.item).a; name = def.name + (s.n > 1 ? ` X${s.n}` : "");
         sub = def.tags.join(", ");
         lines = def.desc ?? []; facts = effectLines(s.item);
-        if (this.mode === "select") keys = isGlyph(s.item) ? ["E PLACE"] : [];
+        if (this.mode === "select") { keys = isGlyph(s.item) ? ["E PLACE"] : []; acts = [() => this.use()]; }
         else {
           if (def.opens) keys.push("E READ");
           else if (def.wear) keys.push(targetSlot(w, pl, s.item) ? `E WEAR (${slotDef(targetSlot(w, pl, s.item)!).name})` : "NO FREE SLOT YET");
+          if (keys.length) acts.push(() => this.use());
           keys.push(def.droppable === false ? "CAN'T DROP" : "Q DROP");
+          acts.push(() => this.drop());
         }
       } else { name = "EMPTY"; sub = `SLOT ${this.cursor + 1}`; ghost = false; lines = []; }
     }
     // icon box
     frame(ctx, bx + 4, by + 5, 22, 22, "#100e12", "#2a2630", "#3a3540");
     if (icon) { ctx.globalAlpha = ghost ? 0.35 : 1; ctx.drawImage(icon, bx + 7, by + 8); ctx.globalAlpha = 1; }
-    describe(ctx, bx + 31, by, bx + bw - 5, { name, sub, subCol, lines, linesCol, facts, keys });
+    describe(ctx, bx + 31, by, bx + bw - 5, { name, sub, subCol, lines, linesCol, facts, keys, acts, spots: this.spots });
   }
 }

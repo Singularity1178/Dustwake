@@ -14,7 +14,9 @@ import { keyLabel } from "../ui/settings";
 import { folkLabel } from "../sim/folk";
 import { keeperLabel } from "../sim/shops";
 import { ITEM_NAMES, type ItemId } from "../content/items";
-import type { Actor } from "../world/world";
+import { hasFlag, type Actor } from "../world/world";
+import { FLAGS } from "../content/flags";
+import { hasItem } from "../sim/inventory";
 import type { PropInst } from "../world/area";
 
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
@@ -173,6 +175,15 @@ export class HiHud {
       }
     }
     if (this.selection.length) out.push({ label: "Clear selection", run: () => { this.selection = []; } });
+    // the screens the keys open (not while the golem is busy, as with the keys)
+    if (!g.pl.task) {
+      out.push({ label: "Pack", run: () => g.packUi.open("view") });
+      if (hasFlag(g.world, FLAGS.knowBuild)) {
+        out.push({ label: "Build...", run: () => g.buildUi.open() });
+        if (g.buildUi.recipe) out.push({ label: "Place again", run: () => g.buildUi.quickPlace() });
+      }
+      if (hasItem(g.pl, "schematic")) out.push({ label: "Schematic", run: () => g.schemUi.open() });
+    }
     out.push({ label: g.speed === 0 ? "Resume" : "Pause", run: () => g.togglePause() });
     out.push({ label: "Menu...", run: () => g.systemMenu.open() });
     return out;

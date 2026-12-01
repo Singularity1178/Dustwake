@@ -24,6 +24,7 @@
 // hour, the same lines thought. The player is never stepped, so input does
 // nothing until control. R at the chapter card wakes the golem again.
 import type { Screen } from "../ui/screens";
+import { HotSpots } from "../ui/spots";
 import type { Facing } from "../golem";
 import { CROSSING, type CrossingScript } from "../content/cutscenes";
 import { FIRST_MORNING_HOUR } from "../content/daycycle";
@@ -64,6 +65,8 @@ export interface CrossingHost extends CutsceneHost {
   anyKey(): boolean;
   /** A fresh world and the opening again. */
   wakeAgain(): void;
+  /** The mouse clicked the "Esc Skip" hint this frame. */
+  skipClicked?(): boolean;
 }
 
 const smooth = (x: number) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
@@ -101,6 +104,8 @@ export class CrossingCutscene {
   private lapseFrom = -1;
   /** The golem as it was when it left, for the card. */
   private body: Body | null = null;
+  /** The chapter card's hints, for the mouse. */
+  private readonly spots = new HotSpots();
 
   constructor(private g: CrossingHost, readonly script: CrossingScript = CROSSING) {
     this.screen = { id: "crossing", opaque: true, t: 0, update: (dt) => this.update(dt), render: () => this.render() };
@@ -124,16 +129,19 @@ export class CrossingCutscene {
     g.gaze = null;
     this.lapseFrom = -1;
     this.body = g.golemBody();
+    this.spots.reset();
     // the world waits in its before state under the card: no rune up here yet, nobody anywhere
     g.stageBegin();
   }
 
   private update(dt: number) {
     const g = this.g, c = this.script, A = this.at, t = this.screen.t, t0 = t - dt;
-    if (t > 0.2 && g.hit("escape")) { this.finish(true); return; }
+    if (t > 0.2 && (g.hit("escape") || (t < A.chapter && g.skipClicked?.()))) { this.finish(true); return; }
     if (t >= A.chapter + c.promptAfter) {
-      if (g.hit("r")) { g.stageEnd(); g.wakeAgain(); return; }
-      if (g.anyKey()) { this.finish(false); return; }
+      // a click walks on, as any key does, except on "Wake again"
+      const wake = this.spots.update(g) === "wake";
+      if (wake || g.hit("r")) { g.stageEnd(); g.wakeAgain(); return; }
+      if (g.anyKey() && !(g.hit("click") && this.spots.over(g) === "wake")) { this.finish(false); return; }
     }
     for (const b of beatsCrossed(c, t0, t)) {
       if (b.label === "surface") g.clearParticles();
@@ -200,7 +208,15 @@ export class CrossingCutscene {
     } else {
       g.renderScene();
       g.stageOverlay(t, A);
-      if (t >= A.chapter) renderChapter(g.fctx, g.t, t - A.chapter, c.promptAfter, g.world, g.pl);
+      if (t >= A.chapter) {
+        // (the prompt blinks; it stays lit under the mouse, and its rects are kept while it is dark)
+        const keys = renderChapter(g.fctx, g.t, t - A.chapter, c.promptAfter, g.world, g.pl, this.spots.over(g) !== null);
+        if (keys.length) {
+          this.spots.begin();
+          for (const r of keys) this.spots.add(r.i === 1 ? "wake" : "walk", r, { click: () => {}, fixed: true });
+        }
+        this.spots.glow(g.fctx, g);
+      }
     }
     if (t < A.chapter) g.renderSkipHint(t);
   }

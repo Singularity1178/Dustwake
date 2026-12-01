@@ -1,6 +1,6 @@
 # UI framework v2 (Phase 0.5)
 
-> Index: [docs/index.md](../index.md). Code: `ui/gui.ts`, `ui/font2.ts`, `ui/notify.ts`, `view/hudHi.ts`, `screens/system.ts`, `view/gamepad.ts`, `App.tsx`. Tests: `tests/uiFramework.test.ts`, `tests/hostPhase0.test.ts`.
+> Index: [docs/index.md](../index.md). Code: `ui/gui.ts`, `ui/spots.ts`, `ui/font2.ts`, `ui/notify.ts`, `view/hudHi.ts`, `screens/system.ts`, `view/gamepad.ts`, `App.tsx`. Tests: `tests/uiFramework.test.ts`, `tests/mouseScreens.test.ts`, `tests/hostPhase0.test.ts`.
 
 ## UI scale and the layers
 **Large is the interface as designed and the default; Normal and Compact are that same interface, all of it (frames, slots, sprites and text), at 3/4 and 1/2 of the size.** `ui/scale.ts` holds the numbers.
@@ -23,7 +23,17 @@ Placing things:
 - Screens that are not interface (cutscenes, dialogue) draw on `g.fctx`, never on `g.ctx`.
 
 ## Mouse
-`App.tsx` reports pointer move / down / up / leave in base-layer pixels, right-click and the wheel. In the world (play screen, `view/hudHi.ts`): hover shows a tooltip (name, what it is doing, what a click does); a click on the thing E would use uses it (on the next tick); a click selects an actor; dragging selects every actor in the box; right-click opens a context menu (Inspect, Use, Add to / remove from selection, Clear selection, Pause, Menu); the inspector shows an actor's or a prop's details. The wheel zooms, unless a list or slider under the pointer takes it (`gui.wantsWheel`).
+`App.tsx` reports pointer move / down / up / leave in base-layer pixels, right-click and the wheel. In the world (play screen, `view/hudHi.ts`): hover shows a tooltip (name, what it is doing, what a click does); a click on the thing E would use uses it (on the next tick); a click selects an actor; dragging selects every actor in the box; right-click opens a context menu (Inspect, Use, Add to / remove from selection, Clear selection, Pause, Menu); the inspector shows an actor's or a prop's details. The wheel zooms, unless a list or slider under the pointer takes it (`gui.wantsWheel`). The context menu also opens the pack, the build menu, the last build and the schematic, when the keys for them would work.
+
+The widget kit handles the mouse for what it draws (the system menu, the HUD). The screens laid out by hand on the base grid use `ui/spots.ts` (`HotSpots`):
+
+- While rendering, a screen calls `spots.begin()`, then `spots.add(id, rect, { click, double, right, wheel })` where it draws each thing, so the layout is written once. At its next `update` it calls `spots.update(g)`, which runs what the mouse did and returns the id of the spot that acted. `spots.glow(ctx, g)`, last in `render`, outlines the spot under the pointer.
+- A click is a press and release on the same spot; a second within `DOUBLE_CLICK` (0.35 s) is a double-click; a right click fires on the press; the wheel goes to the top-most spot that wants it. Later spots are on top.
+- Rects are in the coordinates being drawn in (the frame offset is added). `fixed: true` puts a spot on the fixed 320x180 layer (dialogue, cutscene cards, the title).
+- `kit.hintButtons` makes key hints clickable, `kit.closeButton` draws the corner x, and `kit.describe` takes `acts` / `spots` for the keys listed in a description panel.
+- A host with no `uiMouse` (most headless tests) gets no mouse input. `Game.pointerDown` also sends "click" as a key press, so a screen that reacts to any key must ignore a click that landed on one of its own buttons.
+
+Anything new that a key does on a screen should get a spot or a button too. `tests/mouseScreens.test.ts` drives each screen through the real `Game` with the mouse alone.
 
 ## The v2 font
 `ui/font2.ts`: mixed case and proportional (a 9-row cell: 7-row caps, descenders), with typographic marks mapped onto its glyphs. Drawing goes through a per-colour glyph atlas (one `drawImage` per character); measuring, wrapping and clipping are pure. There is a bold weight for headings (`drawText2B`, `textWidth2B`): each glyph struck twice, never closing a one-pixel counter, with M, W, m and w drawn by hand.

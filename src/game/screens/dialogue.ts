@@ -6,14 +6,17 @@
 // width and split over as many screens as needed (ui/dialogueLayout.ts); the
 // cursor walks those screens, and beats ride on the first / last screen of the
 // page that declared them.
+// Mouse: a click does what E does; a click on "Esc Leave" leaves.
 import type { Screen } from "../ui/screens";
 import type { UiHost } from "../ui/kit";
+import { HotSpots } from "../ui/spots";
 import { DIALOGUE, type DialogueSegment } from "../content/dialogue";
 import { npcDef } from "../content/npcs";
 import { dialogueBeat, finishSegment, segmentPages, npcActor } from "../sim/dialogue";
 import { drawText, drawTextS, textWidth } from "../font";
 import { hints } from "../ui/text";
 import { DIALOGUE_BOX as BOX, layoutDialogue, type DialogueScreenPage } from "../ui/dialogueLayout";
+import { BASE_W, BASE_H } from "../view/zoom";
 
 /** Seconds a beat holds the page before its text starts typing (presentation timing only). */
 const BEAT_HOLD: Record<string, number> = { wake: 1.4, pause: 1.2, repairEye: 1.6, giveCore: 0.5 };
@@ -24,6 +27,7 @@ export class DialogueUi {
   dlg: { npc: string; seg: DialogueSegment; pages: DialogueScreenPage[]; page: number; chars: number; hold: number } | null = null;
   /** Show the zoom hint when the dialogue closes (set by the host after the eye repair). */
   zoomHint = false;
+  private readonly spots = new HotSpots();
 
   constructor(private g: UiHost) {
     this.screen = { id: "dialogue", opaque: false, t: 0, update: (dt) => this.update(dt), render: () => this.render() };
@@ -36,6 +40,7 @@ export class DialogueUi {
     const seg = DIALOGUE[script]?.segments.find((s) => s.id === segment);
     if (!seg) return;
     this.dlg = { npc, seg, pages: [], page: 0, chars: 0, hold: 0 };
+    this.spots.reset();
     this.g.screens.push(this.screen);
     this.startSegment(seg);
   }
@@ -79,6 +84,9 @@ export class DialogueUi {
     if (!d) { g.screens.popToBase(); return; }
     // Esc leaves; progress is in flags, so the next talk resumes at the first unfinished segment.
     if (g.hit("escape")) { this.close(); return; }
+    // (a click during a held beat does nothing, like E; leaving always works)
+    const clicked = this.spots.update(g);
+    if (clicked === "leave") return;
     if (d.hold > 0) { d.hold -= dt; return; }
     const p = d.pages[d.page];
     const total = p.lines.reduce((n, l) => n + l.length, 0);
@@ -88,7 +96,7 @@ export class DialogueUi {
       const flat = p.lines.join("");
       for (let i = before; i < Math.floor(d.chars); i++) if (flat[i] !== " " && i % 2 === 0) { g.sfx.blip(); break; }
     }
-    if (this.screen.t > 0.15 && g.hit("e", "enter", " ")) {
+    if (this.screen.t > 0.15 && (clicked === "next" || g.hit("e", "enter", " "))) {
       if (d.chars < total) { d.chars = total; return; }
       if (p.then) { dialogueBeat(g.world, g.pl, d.npc, d.seg.id, p.then); g.drainEvents(); }
       if (!this.dlg) return;
@@ -130,7 +138,11 @@ export class DialogueUi {
       // What is said stays in the speaker's capitals; the keys under it are the interface's.
       hints(ctx, [["E", last ? "Close" : "Next"]], bx + bw - 8, by + BOX.footerY, "#8a8392", "right");
     }
-    hints(ctx, [["Esc", "Leave"]], bx + BOX.padX, by + BOX.footerY, "#6a6372", "left", Infinity, { alpha: 0.75 });
+    const leave = hints(ctx, [["Esc", "Leave"]], bx + BOX.padX, by + BOX.footerY, "#6a6372", "left", Infinity, { alpha: 0.75 });
+    this.spots.begin();
+    this.spots.add("next", { x: 0, y: 0, w: BASE_W, h: BASE_H }, { click: () => {}, fixed: true, glow: false });
+    for (const r of leave) this.spots.add("leave", r, { click: () => this.close(), fixed: true });
+    this.spots.glow(ctx, g);
     g.renderNote(g.fromFixedY(by - 36));
   }
 }
