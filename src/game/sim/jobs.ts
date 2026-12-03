@@ -18,7 +18,7 @@ import { AREAS } from "../world/areas";
 import { beginTask, faceTo } from "./tasks";
 import { countItem, roomFor } from "./inventory";
 import { actorSpeed, powered } from "./actorStats";
-import { lineOfSight, navGrid, reachable, walkTo } from "./navigation";
+import { lineOfSight, navGrid, reachable, walkStraight, walkTo } from "./navigation";
 import { inZone, zoneById } from "../world/zones";
 import { firstHops, meansOf, type Hop } from "./routes";
 import { inPortal, portalById, portalStand, walkThrough } from "./portals";
@@ -382,6 +382,10 @@ function follow(w: World, a: Actor, j: Job, dt: number) {
   }
   if (w.time < j.retryAt) { stop(a); return; }
   j.phase = "follow";
+  // With a clear line to the leader it simply walks at them; a path is planned only to get round something.
+  // (stopping a hair inside FOLLOW_NEAR, so that arriving counts as near)
+  if (leader.area === a.area && walkStraight(w, a, leader, FOLLOW_NEAR - 0.5, dt)) { j.nav = null; j.aim = undefined; return; }
+  stop(a);
   if (!j.aim || j.aim.area !== leader.area || Math.hypot(j.aim.x - leader.x, j.aim.y - leader.y) > FOLLOW_REAIM) j.aim = { area: leader.area, x: leader.x, y: leader.y };
   const wait = () => { j.phase = "wait"; j.retryAt = w.time + FOLLOW_WAIT; j.nav = null; j.aim = undefined; stop(a); };
   if (approach(w, a, { ...j.aim, range: FOLLOW_NEAR }, dt, wait)) j.aim = undefined;

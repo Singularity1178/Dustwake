@@ -18,7 +18,9 @@ import { removePowerCore } from "../src/game/sim/power";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
 import { ITEM_NAMES, type ItemId } from "../src/game/content/items";
-import { TS } from "../src/game/content/tiles";
+import { T, TS } from "../src/game/content/tiles";
+import { AREAS } from "../src/game/world/areas";
+import { buildFoundationArea } from "../src/game/world/foundationAreas";
 import { clearFlag, enterArea, getArea, makeActor, setFlag, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
 import { frame, frames } from "./helpers";
@@ -130,7 +132,8 @@ test("FOLLOW ME toggles; it keeps up, stands when close, and stops when told", (
   const still = [wk.x, wk.y]; frames(w, 60);
   assert.deepEqual([wk.x, wk.y], still);
   // the player walks off: it comes after
-  enterArea(w, pl, WS, ...at(2, 8));
+  // (a row up from the south wall: there must be room to step up below the worker afterwards)
+  enterArea(w, pl, WS, ...at(2, 7));
   until(w, () => gap(wk, pl) <= FOLLOW_FAR && !wk.moving, 600);
   assert.equal(wk.job!.status, "running");
   beside(w, wk);
@@ -184,6 +187,54 @@ test("a follower gives way when pushed into, and a follow survives a save", () =
   for (let i = 0; i < 900; i++) { frames(w, 1); frames(loaded, 1); }
   assert.deepEqual(serialize(loaded), serialize(w));
   assert.equal(worker(loaded).area, YARD);
+});
+
+/** A walled yard of its own with a wall across part of it, the follower and the player beside each other left of it. */
+function field() {
+  const { w, pl, worker: wk } = fixture(), wide = 30, high = 20, grid = new Uint8Array(wide * high).fill(T.FLOOR);
+  for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) if (!x || !y || x === wide - 1 || y === high - 1 || (x === 14 && y >= 5 && y <= 14)) grid[y * wide + x] = T.WALL;
+  AREAS.follow_field = () => ({ ...buildFoundationArea("debug_yard"), id: "follow_field", w: wide, h: high, grid, plan: grid.slice(), style: new Uint8Array(wide * high), tvar: new Uint8Array(wide * high), props: [] });
+  enterArea(w, wk, "follow_field", ...at(8, 8)); enterArea(w, pl, "follow_field", ...at(8, 9));
+  assert.ok(toggleFollow(w, pl, wk.id).ok);
+  return { w, pl, wk };
+}
+
+test("a follower never turns back or flickers while the one it follows walks off", () => {
+  for (const [ix, iy] of [[1, 0], [0, 1], [1, 1], [-1, 0]]) {
+    const { w, pl, wk } = field();
+    let walked = 0, turns = 0, facing = wk.facing;
+    for (let i = 0; i < 150; i++) {
+      const x = wk.x, y = wk.y;
+      frame(w, { ix, iy, use: false });
+      // every step brings it toward the player, never back the way it came
+      assert.ok((wk.x - x) * ix + (wk.y - y) * iy >= -1e-6, `stepped back at frame ${i} walking ${ix},${iy}`);
+      walked += Math.hypot(wk.x - x, wk.y - y);
+      if (wk.facing !== facing) { turns++; facing = wk.facing; }
+    }
+    assert.ok(gap(wk, pl) > FOLLOW_FAR && walked > 10, `not walking after them (${ix},${iy}): gap ${gap(wk, pl)}, walked ${walked}`);
+    assert.ok(turns <= 1, `turned ${turns} times walking ${ix},${iy}`);
+  }
+});
+
+test("a follower plans round a wall without turning back, then walks straight up to the leader", () => {
+  const { w, pl, wk } = field();
+  pl.x = at(22, 9)[0]; pl.y = at(22, 9)[1];
+  let furthest = wk.x;
+  for (let i = 0; i < 3000 && !(gap(wk, pl) <= FOLLOW_FAR && !wk.moving); i++) {
+    // the leader shifts about on the far side, so the follower plans again and again on the way
+    frame(w, { ix: 0, iy: Math.floor(i / 40) % 2 ? 1 : -1, use: false });
+    assert.ok(wk.x >= furthest - 0.5, `turned back at frame ${i}`);
+    furthest = Math.max(furthest, wk.x);
+  }
+  assert.ok(gap(wk, pl) <= FOLLOW_FAR, "it got there");
+});
+
+test("a leader standing flush against a wall to the south can still be reached", () => {
+  const { w, pl, wk } = field();
+  pl.x = at(8, 18)[0]; pl.y = 19 * TS; // feet on the south wall's edge, as far down as a body goes
+  for (let i = 0; i < 1500; i++) frame(w);
+  assert.deepEqual([wk.job!.status, wk.job!.phase], ["running", "stay"]);
+  assert.ok(gap(wk, pl) <= FOLLOW_FAR);
 });
 
 test("follow refusals: nobody to follow, a leader that is gone, an unpowered follower waits", () => {
