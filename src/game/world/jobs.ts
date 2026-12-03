@@ -21,6 +21,8 @@ export interface Job extends JobOrder {
   transit: boolean;
   result: boolean | null;
   target: PropRef | null;
+  /** A spot the order has picked for itself and is making for (a place in a zone, where a followed body was). Saved. */
+  aim?: Point & { area: string };
   nav: Navigation | null;
   retryAt: number;
   failures: number;

@@ -1,26 +1,33 @@
 // The worker management screen: an overlay opened by E on a worker golem (the
-// `manageActor` effect emits an event; the host pushes this screen).
+// `manageActor` effect emits an event; the host pushes this screen). Nothing in
+// it is a golem's alone: what it offers is read from the body's definition (its
+// capabilities and slots), so any NPC that can be managed gets the same screen.
 //
-//   left   the worker: its power state, where it is, its order and the phase it
-//          is in, why it is blocked if it is, the eight slots it carries and
-//          what it wears
-//   right  what can be done with it: slot its core in / take it out, give a
-//          GATHER, CRAFT or GO TO order (each a small form), pause / resume /
-//          cancel the order it has
+//   left   the body: its power state, where it is, its order and the phase it
+//          is in, why it is blocked if it is, what it carries and has equipped
+//   right  buttons in groups: ORDERS (GATHER, CRAFT, GO TO, FOLLOW ME, and the
+//          CUSTOM ORDERS placeholder), CURRENT ORDER (pause / resume, cancel),
+//          MANAGE (MODIFY, TRANSFER, the SCHEDULE placeholder, RENAME)
 //   below  what the chosen row does (or why it can't), and the keys
 //
-//   W / S      choose a row            A / D   change a value in a form
-//   E / Enter  do it                   C       slot the core in / take it out
-//   Esc        back from a form, then close      I / Tab   close
+// The right side also holds the forms (each field a labelled value), the MODIFY
+// view (one field per equipment slot: sim/equipment.ts) and, over any of them,
+// the pick list of a field's values.
 //
-// Mouse: click a row to do it. On a choice row, "<" and ">" (or the value) step
-// it, as do right-click (back) and the wheel. A click on the name renames, the
-// key hints are buttons, and the x closes.
+//   W A S D    choose (buttons); in a form W / S choose, A / D change
+//   E / Enter  do it; on a field, open its list      C   slot the core in / take it out
+//   R          rename            Esc   back from a list or form, then close
+//   I / Tab    close
+//
+// Mouse: click a button to do it. On a field, "<" and ">" (or right-click, or
+// the wheel) step it and a click on the value opens its list. A click on the
+// name renames, the key hints are buttons, and the x closes.
 //
 // Presentation only. Orders go through sim/commands.ts: giveWorkerOrder
-// (setWorkerOrder, its refusals said in words), controlWorker (pause / resume /
-// cancel) and the old orderCoreSwap for the core. Everything a form offers is
-// derived from the World (sim/orders.ts), so only valid targets show; nothing
+// (setWorkerOrder, its refusals said in words), toggleFollow, controlWorker
+// (pause / resume / cancel), orderCoreSwap for the core and equipActor /
+// unequipActor for what it wears. Everything a form offers is derived from the
+// World (sim/orders.ts, sim/stations.ts), so only valid targets show; nothing
 // the screen holds is saved apart from the order the worker is given.
 //
 // The core goes in and out with the golem's own short reach (CORE_TASK) with the
@@ -30,37 +37,58 @@ import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, hintButtons, closeButton, type HintButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
 import { actorDef } from "../content/actors";
-import { ITEM_NAMES } from "../content/items";
-import { slotDef } from "../content/gear";
+import { STATIONS } from "../content/crafting";
+import { ITEM_NAMES, effectLines, type ItemId } from "../content/items";
 import { actorById, type Actor } from "../world/world";
 import { capacity } from "../sim/inventory";
 import { powered, actorLabel, ACTOR_NAME_MAX } from "../sim/actorStats";
-import { wornIn } from "../sim/gear";
-import { CORE_TEXT, coreActionFor } from "../sim/power";
+import { equipChoices, equipSlots, type EquipSlot } from "../sim/equipment";
+import { CORE_TEXT, coreActionFor, coreCheck } from "../sim/power";
 import { craftReason } from "../sim/crafting";
-import { gatherOrder, craftOrder, walkOrder, workerRefusal } from "../sim/jobs";
-import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor } from "../sim/commands";
+import { gatherOrder, craftOrder, walkOrder, zoneWalkOrder, isFollowing, workerRefusal } from "../sim/jobs";
+import { controlWorker, equipActor, giveWorkerOrder, orderCoreSwap, renameActor, toggleFollow, unequipActor } from "../sim/commands";
 import {
-  AMOUNTS, areaName, canTake, craftChoices, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, powerState, stationOptions,
-  walkOptions, workerStatus, type Tone,
+  AMOUNTS, areaName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
+  walkOptions, walkZones, workerStatus, type Tone,
 } from "../sim/orders";
+import { craftChoices, craftZones, kindOf, workstationChoices } from "../sim/stations";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { BODY_ART, workerPose, workerState } from "../workerArt";
 import { label, labelS, labelW, clipLabel, flow, titled, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
-export type ManageView = "main" | "gather" | "craft" | "walk";
+export type ManageView = "main" | "modify" | "gather" | "craft" | "walk";
 
 const PX = 5, PY = 2, PW = 310, PH = 172;
-/** Left column (the worker), right column (the rows). */
-const LX = 13, RX = 166, RW = 141, ROW = 11, RY = 27;
+/** Left column (the body), right column (buttons, fields, lists). */
+const LX = 13, RX = 166, RW = 141;
+/** Main view: the buttons' rows as indexes into the menu, where each row sits, and the headings over the groups. */
+export const MAIN_GRID: readonly (readonly number[])[] = [[0, 1], [2, 3], [4], [5, 6], [7, 8], [9, 10]];
+const GRID_Y = [25, 39, 53, 76, 99, 113], BH = 11;
+const HEADINGS: readonly (readonly [string, number])[] = [["ORDERS", 18], ["CURRENT ORDER", 69], ["MANAGE", 92]];
+/** Forms: one field every FIELD px from FY, as many as FIELDS on screen. */
+const FY = 26, FIELD = 21, FIELDS = 5;
+/** Pick lists. */
+const LY = 26, LINE = 9, LINES = 12;
 const TONE: Record<Tone, string> = { ok: UI.ok, warn: UI.amber, bad: UI.bad, dim: UI.mid };
 
-/** One line of a menu or form. A row with `step` is a choice (A / D change it, E takes the next); one with `act` is a button. */
+/** One entry of a field's pick list. */
+export interface PickItem {
+  label: string;
+  /** A quiet word at the right ("BENCH", "YOURS"). */
+  tag?: string;
+  /** Greyed: it can be picked, but would have to wait (a recipe without its materials). */
+  dim?: boolean;
+  /** What the field holds now. */
+  current: boolean;
+  note: string[];
+  pick: () => void;
+}
+
+/** A button (`act`), or a field: a labelled value with a list to pick from (`list`), maybe stepped with A / D (`step`). */
 interface Row {
   label: string;
-  /** The chosen value of a choice row. */
   value?: string;
   /** False: greyed out, and E says why instead. */
   ok: boolean;
@@ -68,9 +96,20 @@ interface Row {
   note: string[];
   act?: () => void;
   step?: (d: number) => void;
+  list?: () => PickItem[];
 }
 
 const wrap = (i: number, d: number, n: number) => (n ? (((i + d) % n) + n) % n : 0);
+
+/** A field over a fixed set of values: stepping and the list both come from the one description. */
+function choice<T>(name: string, all: readonly T[], at: number, set: (i: number) => void, show: (v: T) => Omit<PickItem, "current" | "pick">, note: string[], none = "NONE"): Row {
+  const v = all[at];
+  return {
+    label: name, value: v === undefined ? none : show(v).label, ok: v !== undefined, note,
+    step: (d) => set(wrap(at, d, all.length)),
+    list: () => all.map((x, i) => ({ ...show(x), current: i === at, pick: () => set(i) })),
+  };
+}
 
 export class ManageUi {
   readonly screen: Screen;
@@ -80,10 +119,13 @@ export class ManageUi {
   pending = false;
   view: ManageView = "main";
   /** Chosen row, per view (cursor memory). */
-  rows: Record<ManageView, number> = { main: 0, gather: 0, craft: 0, walk: 0 };
+  rows: Record<ManageView, number> = { main: 0, modify: 0, gather: 0, craft: 0, walk: 0 };
+  /** The open pick list, over the current view. */
+  picker: { title: string; items: PickItem[]; at: number } | null = null;
   /** Form choices: indexes into the lists derived from the world, clamped on every refresh. */
   gather = { res: 0, from: 0, to: 0, amt: 4 };
-  craft = { station: 0, recipe: 0, amt: 0 };
+  /** Where to craft: a player zone (null: anywhere), a workstation choice (sim/stations.ts) and a recipe. */
+  craft: { zone: number | null; station: string; recipe: string | null; amt: number } = { zone: null, station: "any", recipe: null, amt: 0 };
   walk = { where: 0 };
   /** The rename field: active while the worker's name is being typed. */
   readonly nameField = new TextField(ACTOR_NAME_MAX);
@@ -91,6 +133,8 @@ export class ManageUi {
   openTransfer: ((targetId: string) => void) | null = null;
   private list: Row[] = [];
   private fresh = false;
+  /** The view to come back to after a core swap. */
+  private returnTo: ManageView = "main";
   private fig: ReturnType<typeof makeCanvas> | null = null;
   private readonly spots = new HotSpots();
 
@@ -99,7 +143,11 @@ export class ManageUi {
   }
 
   /** New session (a world was loaded or restarted): nothing remembered, no swap pending. */
-  reset() { this.targetId = null; this.pending = false; this.nameField.active = false; this.nameField.clear(); this.view = "main"; this.rows = { main: 0, gather: 0, craft: 0, walk: 0 }; }
+  reset() {
+    this.targetId = null; this.pending = false; this.nameField.active = false; this.nameField.clear(); this.view = "main"; this.picker = null;
+    this.rows = { main: 0, modify: 0, gather: 0, craft: 0, walk: 0 };
+    this.craft = { zone: null, station: "any", recipe: null, amt: 0 };
+  }
 
   get target(): Actor | undefined { return this.targetId ? actorById(this.g.world, this.targetId) : undefined; }
   get row() { return this.rows[this.view]; }
@@ -108,8 +156,12 @@ export class ManageUi {
   get menu(): readonly Row[] { this.refresh(); return this.list; }
 
   open(targetId: string) {
-    if (targetId !== this.targetId) { this.rows = { main: 0, gather: 0, craft: 0, walk: 0 }; }
-    this.targetId = targetId; this.view = "main"; this.pending = false;
+    if (targetId !== this.targetId) {
+      this.rows = { main: 0, modify: 0, gather: 0, craft: 0, walk: 0 };
+      // (where it was last sent to craft was another body's business)
+      this.craft = { zone: null, station: "any", recipe: null, amt: 0 };
+    }
+    this.targetId = targetId; this.view = "main"; this.picker = null; this.pending = false;
     this.nameField.active = false; this.nameField.clear();
     this.refresh();
     this.spots.reset();
@@ -121,7 +173,7 @@ export class ManageUi {
   resume() {
     this.pending = false;
     if (!this.targetId || workerRefusal(this.g.world, this.g.pl, this.targetId)) return;
-    this.view = "main";
+    this.view = this.returnTo; this.picker = null;
     this.refresh();
     this.spots.reset();
     this.g.screens.push(this.screen);
@@ -132,44 +184,88 @@ export class ManageUi {
     const a = this.target;
     this.fresh = true;
     if (!a) { this.list = []; return; }
-    this.list = this.view === "main" ? this.mainRows(a) : this.view === "gather" ? this.gatherRows(a) : this.view === "craft" ? this.craftRows(a) : this.walkRows(a);
+    const make = { main: () => this.mainRows(a), modify: () => this.modifyRows(a), gather: () => this.gatherRows(a), craft: () => this.craftRows(a), walk: () => this.walkRows(a) };
+    this.list = make[this.view]();
     this.rows[this.view] = clamp(this.rows[this.view], 0, Math.max(0, this.list.length - 1));
   }
 
+  /** The main view's buttons, in the order MAIN_GRID places them. */
   private mainRows(a: Actor): Row[] {
-    const g = this.g, pl = g.pl, job = a.job;
-    const core = coreActionFor(pl, a), needs = !!actorDef(a).power;
-    const coreRow: Row = !needs
-      ? { label: "NEEDS NO CORE", ok: false, note: ["THIS BODY RUNS WITHOUT A POWER CORE."] }
-      : core.op === "remove"
-        ? { label: `TAKE OUT ${ITEM_NAMES[core.item]}`, ok: true, note: ["TAKE ITS CORE OUT. IT POWERS DOWN AND ITS ORDER", "WAITS UNTIL A CORE GOES BACK IN."], act: () => this.swapCore() }
-        : core.op === "insert"
-          ? { label: `SLOT IN ${ITEM_NAMES[core.item]}`, ok: true, note: ["SLOT A CORE FROM YOUR PACK INTO ITS CHEST.", "IT POWERS ON AND GETS BACK TO ITS ORDER."], act: () => this.swapCore() }
-          : { label: "NO CORE TO SLOT IN", ok: false, note: [CORE_TEXT.noCore + "."], act: () => this.swapCore() };
+    const job = a.job;
     const kindRow = (label: string, kind: string, view: ManageView, note: string[]): Row =>
       canTake(a, kind) ? { label, ok: true, note, act: () => this.go(view) } : { label, ok: false, note: ["IT CANNOT DO THAT WORK."] };
+    const following = isFollowing(a, this.g.pl.id);
     const live = !!job && job.status !== "done";
     const resume = !!job && (job.status === "blocked" || (job.status === "paused" && job.reason === "manual"));
+    const slots = equipSlots(this.g.world, a);
     return [
-      coreRow,
       kindRow("GATHER...", "gatherDeposit", "gather", ["SEND IT TO HARVEST A RESOURCE, INTO A STORAGE CHEST", "OR ITS OWN PACK, ONCE OR UNTIL TOLD TO STOP."]),
-      kindRow("CRAFT...", "craftAt", "craft", ["HAVE IT CRAFT AT A BENCH FROM ITS PACK AND THE", "STORAGE BESIDE THE BENCH, ONCE OR ON REPEAT."]),
-      kindRow("GO TO...", "walk", "walk", ["SEND IT SOMEWHERE AND LEAVE IT STANDING THERE."]),
-      { label: "TRANSFER...", ok: true, note: ["SEE YOUR PACK BESIDE ITS PACK: GIVE IT ITEMS, TAKE", "THEM BACK, OR PUT A RUNE ON IT."], act: () => this.openTransfer?.(a.id) },
-      { label: "RENAME...", ok: true, note: [a.name ? `IT IS CALLED ${actorLabel(a)}. GIVE IT A NEW NAME,` : "GIVE IT A NAME OF YOUR OWN. IT GOES BEFORE ITS KIND:", a.name ? "OR LEAVE IT EMPTY TO CLEAR IT." : `${actorDef(a).name} BECOMES BOB - ${actorDef(a).name}.`], act: () => this.startRename() },
+      kindRow("CRAFT...", "craftAt", "craft", ["HAVE IT CRAFT AT A WORKSTATION, FROM ITS PACK AND THE", "STORAGE BESIDE THE STATION, ONCE OR ON REPEAT."]),
+      kindRow("GO TO...", "walk", "walk", ["SEND IT SOMEWHERE, OR INTO ONE OF YOUR ZONES, AND", "LEAVE IT STANDING THERE."]),
+      { label: "CUSTOM ORDERS...", ok: false, note: ["CUSTOM ORDERS ARE NOT BUILT YET.", "YOU WILL MAKE ORDERS OF YOUR OWN HERE."] },
+      canTake(a, "follow")
+        ? following
+          ? { label: "STOP FOLLOWING ME", ok: true, note: ["IT STOPS AND STANDS WHERE IT IS."], act: () => this.follow() }
+          : { label: "FOLLOW ME", ok: true, note: ["IT KEEPS WITH YOU, THROUGH DOORS AND BY RUNE, UNTIL", "TOLD TO STOP. THIS REPLACES ITS ORDER."], act: () => this.follow() }
+        : { label: "FOLLOW ME", ok: false, note: ["IT CANNOT MOVE."] },
       resume
         ? { label: job!.status === "blocked" ? "RETRY ORDER" : "RESUME ORDER", ok: true, note: ["LET IT TRY AGAIN, FROM WHERE IT STANDS."], act: () => this.control("resume") }
         : { label: "PAUSE ORDER", ok: live, note: [live ? "HOLD ITS ORDER WHERE IT IS. NOTHING IS LOST." : "IT HAS NO ORDER TO PAUSE."], act: () => this.control("pause") },
       { label: "CANCEL ORDER", ok: !!job, note: [job ? "DROP ITS ORDER. WHAT IT CARRIES STAYS WITH IT." : "IT HAS NO ORDER TO CANCEL."], act: () => this.control("cancel") },
+      slots.length
+        ? { label: "MODIFY...", ok: true, note: ["SEE AND CHANGE WHAT IT HAS EQUIPPED:", `${slots.map((x) => x.name).join(", ")}.`], act: () => this.go("modify") }
+        : { label: "MODIFY...", ok: false, note: ["THERE IS NOTHING ABOUT IT TO CHANGE."] },
+      { label: "TRANSFER...", ok: true, note: ["SEE YOUR PACK BESIDE ITS PACK: GIVE IT ITEMS, TAKE", "THEM BACK, OR PUT A RUNE ON IT."], act: () => this.openTransfer?.(a.id) },
+      { label: "SCHEDULE...", ok: false, note: ["SCHEDULES ARE NOT BUILT YET.", "YOU WILL SET HOW IT SPENDS ITS DAY HERE."] },
+      { label: "RENAME...", ok: true, note: [a.name ? `IT IS CALLED ${actorLabel(a)}. GIVE IT A NEW NAME,` : "GIVE IT A NAME OF YOUR OWN. IT GOES BEFORE ITS KIND:", a.name ? "OR LEAVE IT EMPTY TO CLEAR IT." : `${actorDef(a).name} BECOMES BOB - ${actorDef(a).name}.`], act: () => this.startRename() },
     ];
+  }
+
+  /** One field per equipment slot of the body. */
+  private modifyRows(a: Actor): Row[] {
+    const w = this.g.world, pl = this.g.pl;
+    return equipSlots(w, a).map((slot): Row => {
+      if (slot.locked) return { label: slot.name, value: "LOCKED", ok: false, note: [...slot.locked] };
+      const choices = equipChoices(w, pl, a, slot.id), held = slot.item ? ITEM_NAMES[slot.item] : null;
+      if (!held && !choices.length) {
+        const none = slot.id === "power" ? `${CORE_TEXT.noCore}.` : "NOTHING YOU OR IT CARRIES FITS HERE.";
+        return { label: slot.name, value: "EMPTY", ok: false, note: [none] };
+      }
+      return {
+        label: slot.name, value: held ?? "EMPTY", ok: true,
+        note: [held ? `${held} IS IN IT.${effectLines(slot.item!).length ? ` ${effectLines(slot.item!).join(", ")}.` : ""}` : "NOTHING IS IN IT.", "E TO CHANGE IT."],
+        list: () => this.slotItems(a, slot),
+      };
+    });
+  }
+
+  /** What a slot's list offers: what is in it, what could go in, and taking it out. */
+  private slotItems(a: Actor, slot: EquipSlot): PickItem[] {
+    const core = slot.id === "power";
+    const items: PickItem[] = [];
+    if (slot.item) items.push({ label: ITEM_NAMES[slot.item], tag: "NOW", current: true, note: ["THIS IS WHAT IT HAS EQUIPPED."], pick: () => {} });
+    for (const c of equipChoices(this.g.world, this.g.pl, a, slot.id)) {
+      const mine = c.from === "pack";
+      const note = core
+        ? [coreCheck(a, c.item).sufficient ? "SLOT IT IN. IT POWERS ON AND GETS BACK TO ITS ORDER." : "IT FITS, BUT IS TOO WEAK TO POWER THIS BODY.", slot.item ? "THE CORE IN IT NOW COMES BACK TO YOU." : "IT COMES FROM YOUR PACK."]
+        : [`${effectLines(c.item).join(", ") || ITEM_NAMES[c.item]}.`, `FROM ${mine ? "YOUR" : "ITS"} PACK.${slot.item ? " WHAT IS IN THE SLOT GOES INTO ITS PACK." : ""}`];
+      items.push({
+        label: ITEM_NAMES[c.item], tag: mine ? "YOURS" : "ITS PACK", current: false, note,
+        pick: () => (core ? this.setCore(c.item) : this.report(equipActor(this.g.world, this.g.pl, a.id, c.from, c.index, slot.id as Exclude<EquipSlot["id"], "power">).ok)),
+      });
+    }
+    if (slot.item) items.push({
+      label: core ? "TAKE IT OUT" : "TAKE IT OFF", current: false,
+      note: core ? ["IT POWERS DOWN, AND ITS ORDER WAITS UNTIL A CORE", "GOES BACK IN. THE CORE COMES TO YOUR PACK."] : ["IT GOES INTO ITS PACK. TAKE IT FROM THERE WITH", "TRANSFER."],
+      pick: () => (core ? this.setCore(null) : this.report(unequipActor(this.g.world, this.g.pl, a.id, slot.id as Exclude<EquipSlot["id"], "power">).ok)),
+    });
+    return items;
   }
 
   private amountRow(st: { amt: number }): Row {
     const v = AMOUNTS[st.amt];
-    return {
-      label: "AMOUNT", value: String(v), ok: true, step: (d) => { st.amt = wrap(st.amt, d, AMOUNTS.length); },
-      note: v === "REPEAT" ? ["IT KEEPS AT IT UNTIL YOU CANCEL THE ORDER."] : [`IT STOPS AFTER ${v}.`],
-    };
+    return choice("AMOUNT", AMOUNTS, st.amt, (i) => { st.amt = i; }, (n) => ({ label: String(n), note: [n === "REPEAT" ? "IT KEEPS AT IT UNTIL YOU CANCEL THE ORDER." : `IT STOPS AFTER ${n}.`] }),
+      v === "REPEAT" ? ["IT KEEPS AT IT UNTIL YOU CANCEL THE ORDER."] : [`IT STOPS AFTER ${v}.`]);
   }
 
   private gatherRows(a: Actor): Row[] {
@@ -177,64 +273,103 @@ export class ManageUi {
     const resources = gatherResources();
     st.res = clamp(st.res, 0, resources.length - 1);
     const item = resources[st.res];
-    // TO: every chest it can get to, then INVENTORY (its own pack), which is always offered (sim/orders.ts: gatherTargets).
+    // TO: every chest it can get to, then any chest in a zone, then INVENTORY (its own pack), which is always offered.
     const sources = gatherSources(w, a, item), targets = gatherTargets(w, a);
     st.from = clamp(st.from, 0, Math.max(0, sources.length - 1));
     st.to = clamp(st.to, 0, targets.length - 1);
     const from = sources[st.from], to = targets[st.to];
     const why = gatherRefusal(w, a, item, from?.area, to.ref);
     const amount = AMOUNTS[st.amt], repeat = amount === "REPEAT";
+    const toNote = (ref: typeof to.ref, name: string) => !ref ? ["IT KEEPS WHAT IT GATHERS IN ITS OWN PACK.", "TAKE IT FROM THERE WITH TRANSFER."]
+      : "area" in ref ? [`IT STORES WHAT IT GATHERS IN ${name}.`] : ["IT STORES WHAT IT GATHERS IN THE NEAREST CHEST WITH", `ROOM IN THAT ZONE.`];
     return [
-      { label: "RESOURCE", value: ITEM_NAMES[item], ok: true, step: (d) => { st.res = wrap(st.res, d, resources.length); st.from = 0; }, note: [`WHAT TO GATHER: ${resources.map((i) => ITEM_NAMES[i]).join(", ")}.`] },
-      { label: "FROM", value: from ? from.label : "NONE", ok: !!from, step: (d) => { st.from = wrap(st.from, d, sources.length); }, note: from ? [`${from.count} SOURCES OF ${ITEM_NAMES[item]} LEFT IN ${from.label}.`] : [`NO ${ITEM_NAMES[item]} LEFT IN ANY AREA IT CAN REACH.`] },
-      {
-        label: "TO", value: to.label, ok: true, step: (d) => { st.to = wrap(st.to, d, targets.length); },
-        note: to.ref ? [`IT STORES WHAT IT GATHERS IN ${to.label}.`] : ["IT KEEPS WHAT IT GATHERS IN ITS OWN PACK.", "TAKE IT FROM THERE WITH TRANSFER."],
-      },
+      choice("RESOURCE", resources, st.res, (i) => { st.res = i; st.from = 0; }, (i) => ({ label: ITEM_NAMES[i], note: [`GATHER ${ITEM_NAMES[i]}.`] }), [`WHAT TO GATHER: ${resources.map((i) => ITEM_NAMES[i]).join(", ")}.`]),
+      choice("FROM", sources, st.from, (i) => { st.from = i; }, (x) => ({ label: x.label, tag: x.playerZone !== undefined ? "ZONE" : undefined, note: [`${x.count} SOURCES OF ${ITEM_NAMES[item]} LEFT IN ${x.label}.`] }),
+        from ? [`${from.count} SOURCES OF ${ITEM_NAMES[item]} LEFT IN ${from.label}.`] : [`NO ${ITEM_NAMES[item]} LEFT IN ANY AREA IT CAN REACH.`]),
+      choice("TO", targets, st.to, (i) => { st.to = i; }, (x) => ({ label: x.label, note: toNote(x.ref, x.label) }), toNote(to.ref, to.label)),
       this.amountRow(st),
       {
         label: "ISSUE ORDER", ok: !why, note: [why ? `${why}.` : `GATHER ${repeat ? "WITHOUT END" : String(amount)} ${ITEM_NAMES[item]} FROM ${from!.label}, TO ${to.label}.`],
-        act: () => this.issue(gatherOrder(item, from!.area, to.ref ? { ...to.ref } : null, repeat ? 1 : (amount as number), repeat, from!.zone)),
+        act: () => this.issue(gatherOrder(item, from!.area, to.ref ? { ...to.ref } : null, repeat ? 1 : (amount as number), repeat, from!.playerZone ?? from!.zone)),
       },
     ];
   }
 
   private craftRows(a: Actor): Row[] {
     const w = this.g.world, st = this.craft;
-    const stations = stationOptions(w, a);
-    st.station = clamp(st.station, 0, Math.max(0, stations.length - 1));
-    const station = stations[st.station], entries = craftChoices(w, a, station);
-    st.recipe = clamp(st.recipe, 0, Math.max(0, entries.length - 1));
-    const e = entries[st.recipe], amount = AMOUNTS[st.amt], repeat = amount === "REPEAT";
-    const why = !station ? "BUILD A CRAFTING BENCH FIRST" : !e ? "IT KNOWS NO RECIPE HERE" : null;
-    const r = e?.recipe;
-    const recipeNote = r ? [
-      `MAKES ${r.output.n} ${ITEM_NAMES[r.output.item]}. NEEDS ${r.inputs.map((c) => `${c.n} ${ITEM_NAMES[c.item]}`).join(", ")}.`,
-      e.status === "ok" ? "IT HAS WHAT IT NEEDS RIGHT NOW." : `NOW: ${craftReason(e)}. THE ORDER WAITS.`,
-    ] : ["NOTHING TO CRAFT."];
+    // ZONE narrows WORKSTATION, which decides what RECIPE offers.
+    const zones: ({ id: number; name: string } | null)[] = [null, ...craftZones(w, a).map((z) => ({ id: z.id, name: playerZoneName(w, z) }))];
+    const zi = Math.max(0, zones.findIndex((z) => (z?.id ?? null) === st.zone));
+    const zone = zones[zi];
+    st.zone = zone?.id ?? null;
+    const stations = workstationChoices(w, a, zone?.id);
+    const si = Math.max(0, stations.findIndex((x) => x.key === st.station));
+    const station = stations[si];
+    if (station) st.station = station.key;
+    const recipes = station ? craftChoices(w, a, station.stations) : [];
+    const ri = Math.max(0, recipes.findIndex((x) => x.recipe.id === st.recipe));
+    const e = recipes[ri];
+    st.recipe = e?.recipe.id ?? st.recipe;
+    const amount = AMOUNTS[st.amt], repeat = amount === "REPEAT";
+    const why = !station ? (zone ? `NO WORKSTATION IN ${zone.name}` : "BUILD A CRAFTING BENCH FIRST") : !e ? "IT KNOWS NO RECIPE HERE" : null;
+    // with several kinds of station on offer, a recipe says which it is made at
+    const mixed = !!station && new Set(station.stations.map(kindOf)).size > 1;
+    const recipeNote = (x: typeof e) => [
+      `MAKES ${x.recipe.output.n} ${ITEM_NAMES[x.recipe.output.item]}${mixed ? ` AT THE ${STATIONS[x.station].name}` : ""}. NEEDS ${x.recipe.inputs.map((c) => `${c.n} ${ITEM_NAMES[c.item]}`).join(", ")}.`,
+      x.status === "ok" ? "IT HAS WHAT IT NEEDS RIGHT NOW." : `NOW: ${craftReason(x)}. THE ORDER WAITS.`,
+    ];
+    const within = zone ? ` IN ${zone.name}` : "";
+    const stationNote = (x: (typeof stations)[number]) => x.query.station
+      ? [`IT CRAFTS AT ${x.label}, FROM ITS PACK AND THE STORAGE BESIDE IT.`]
+      : [`IT GOES TO THE NEAREST ${x.query.kind ? STATIONS[x.query.kind].name : "WORKSTATION FOR THE RECIPE"}${within}`, "THAT HAS WHAT IT NEEDS."];
+    const zoneNote = (z: (typeof zones)[number]) => z ? [`ONLY WORKSTATIONS STANDING IN ${z.name} ARE USED.`]
+      : zones.length > 1 ? ["NO LIMIT: ANY WORKSTATION IT CAN GET TO."] : ["NO LIMIT. PAINT A ZONE ROUND A WORKSTATION (ZONES,", "ON THE LEFT OF THE PLAY SCREEN) TO NARROW IT."];
+    const quantity = repeat ? 1 : (amount as number);
     return [
-      { label: "STATION", value: station ? station.label : "NONE", ok: !!station, step: (d) => { st.station = wrap(st.station, d, stations.length); st.recipe = 0; }, note: station ? [`IT CRAFTS AT ${station.label}, FROM ITS PACK AND THE STORAGE BESIDE IT.`] : ["NO STATION YET. BUILD A CRAFTING BENCH."] },
-      { label: "RECIPE", value: r ? r.name : "NONE", ok: !!e, step: (d) => { st.recipe = wrap(st.recipe, d, entries.length); }, note: recipeNote },
+      choice("ZONE", zones, zi, (i) => { st.zone = zones[i]?.id ?? null; }, (z) => ({ label: z?.name ?? "ANYWHERE", note: zoneNote(z) }), zoneNote(zone)),
+      choice("WORKSTATION", stations, si, (i) => { st.station = stations[i].key; }, (x) => ({ label: x.label, note: stationNote(x) }),
+        station ? stationNote(station) : [why ? `${why}.` : "NO WORKSTATION."]),
+      choice("RECIPE", recipes, ri, (i) => { st.recipe = recipes[i].recipe.id; }, (x) => ({ label: x.recipe.name, tag: mixed ? STATIONS[x.station].name.split(" ").pop() : undefined, dim: x.status !== "ok", note: recipeNote(x) }),
+        e ? recipeNote(e) : ["NOTHING TO CRAFT."]),
       this.amountRow(st),
       {
-        label: "ISSUE ORDER", ok: !why, note: [why ? `${why}.` : `CRAFT ${repeat ? "WITHOUT END" : String(amount)} ${r!.name} AT ${station!.label}.`],
-        act: () => this.issue(craftOrder({ ...station!.ref }, r!.id, repeat ? 1 : (amount as number), repeat)),
+        label: "ISSUE ORDER", ok: !why, note: [why ? `${why}.` : `CRAFT ${repeat ? "WITHOUT END" : String(amount)} ${e!.recipe.name} AT ${station!.label}${station!.query.station ? "" : within}.`],
+        act: () => {
+          const ref = station!.query.station;
+          this.issue(craftOrder(ref ? { ...ref } : null, e!.recipe.id, quantity, repeat, { kind: station!.query.kind, zone: zone?.id }));
+        },
       },
     ];
   }
 
   private walkRows(a: Actor): Row[] {
-    const st = this.walk, spots = walkOptions(this.g.world, a);
+    const w = this.g.world, st = this.walk;
+    // the keeper's zones first, then the places
+    const spots = [...walkZones(w, a), ...walkOptions(w, a)];
     st.where = clamp(st.where, 0, Math.max(0, spots.length - 1));
     const s = spots[st.where];
+    const note = (x: (typeof spots)[number]) => x.playerZone !== undefined
+      ? ["IT WALKS INTO THE ZONE AND STANDS NEAR ITS MIDDLE.", `IN ${areaName(x.area)}.`]
+      : ["IT WALKS THERE, BY ROAD, STAIR OR RUNE, AND STANDS.", `${areaName(x.area)} AT ${Math.round(x.x)},${Math.round(x.y)}.`];
     return [
-      { label: "WHERE", value: s ? s.label : "NONE", ok: !!s, step: (d) => { st.where = wrap(st.where, d, spots.length); }, note: s ? [`IT WALKS THERE, BY ROAD, STAIR OR RUNE, AND STANDS.`, `${areaName(s.area)} AT ${Math.round(s.x)},${Math.round(s.y)}.`] : ["THERE IS NOWHERE FOR IT TO GO."] },
-      { label: "ISSUE ORDER", ok: !!s, note: [s ? `SEND IT TO ${s.label}.` : "THERE IS NOWHERE FOR IT TO GO."], act: () => this.issue(walkOrder(s!.area, s!.x, s!.y)) },
+      choice("WHERE", spots, st.where, (i) => { st.where = i; }, (x) => ({ label: x.label, tag: x.playerZone !== undefined ? "ZONE" : undefined, note: note(x) }), s ? note(s) : ["THERE IS NOWHERE FOR IT TO GO."]),
+      { label: "ISSUE ORDER", ok: !!s, note: [s ? `SEND IT TO ${s.label}.` : "THERE IS NOWHERE FOR IT TO GO."], act: () => this.issue(s!.playerZone !== undefined ? zoneWalkOrder(s!.playerZone, s!.area, s!) : walkOrder(s!.area, s!.x, s!.y)) },
     ];
   }
 
   // ---------------------------------------------------------------- doing
-  private go(view: ManageView) { this.view = view; this.refresh(); }
+  private go(view: ManageView) { this.view = view; this.picker = null; this.refresh(); }
+
+  /** A change was asked of the sim: sound it, hear what it said, show the world as it now is. */
+  private report(ok: boolean) {
+    if (ok) this.g.sfx.tone(520, 0.05, "triangle", 0.04); else this.g.sfx.thud();
+    this.g.drainEvents();
+    this.refresh();
+  }
+
+  private follow() {
+    if (this.targetId) this.report(toggleFollow(this.g.world, this.g.pl, this.targetId).ok);
+  }
 
   private issue(order: ReturnType<typeof gatherOrder>) {
     const g = this.g;
@@ -274,14 +409,50 @@ export class ManageUi {
   }
   cancelRename() { this.nameField.active = false; this.nameField.clear(); }
 
-  /** Slot a core in or take it out: the same order the C key gives. The golem does it with the world running, then this screen comes back. */
+  /** C: take the core out if it has one, else slot in the first that fits (what C does on the play screen). */
   swapCore() {
     const g = this.g, a = this.target;
-    if (!a) return;
+    if (!a || !actorDef(a).power) return;
     const act = coreActionFor(g.pl, a);
     if (act.op === "none") { g.say(CORE_TEXT.noCore); g.sfx.thud(); return; }
-    if (orderCoreSwap(g.world, g.pl, a.id, act.op === "insert" ? act.item : null)) { this.pending = true; g.screens.popToBase(); } else g.sfx.thud();
+    this.setCore(act.op === "insert" ? act.item : null);
+  }
+
+  /** Slot `item` in (swapping out what is there), or take the core out. The golem does it with the world running, then this screen comes back. */
+  private setCore(item: ItemId | null) {
+    const g = this.g, a = this.target;
+    if (!a) return;
+    if (orderCoreSwap(g.world, g.pl, a.id, item)) { this.pending = true; this.returnTo = this.view; this.picker = null; g.screens.popToBase(); } else g.sfx.thud();
     g.drainEvents();
+  }
+
+  // ---------------------------------------------------------------- the pick list
+  private openList(r: Row) {
+    const items = r.list!();
+    if (!items.length) return;
+    this.picker = { title: r.label, items, at: Math.max(0, items.findIndex((x) => x.current)) };
+    this.g.sfx.tone(520, 0.04, "triangle", 0.03);
+  }
+  private closeList() { this.picker = null; this.g.sfx.tone(400, 0.04, "square", 0.02); }
+  private moveList(d: number) {
+    const p = this.picker!, at = clamp(p.at + d, 0, p.items.length - 1);
+    if (at !== p.at) this.g.sfx.tone(500, 0.04, "square", 0.02);
+    p.at = at;
+  }
+  private pickFrom(i: number) {
+    const item = this.picker?.items[i];
+    if (!item) return;
+    this.picker = null;
+    this.g.sfx.tone(480, 0.04, "square", 0.02);
+    item.pick();
+    this.refresh();
+  }
+
+  /** W A S D over the main view's buttons: up and down by row (keeping the column where there is one), left and right along it. */
+  private moveGrid(dx: number, dy: number) {
+    const row = MAIN_GRID.findIndex((r) => r.includes(this.row)), col = MAIN_GRID[row].indexOf(this.row);
+    const to = MAIN_GRID[clamp(row + dy, 0, MAIN_GRID.length - 1)];
+    this.rows.main = to[clamp(col + dx, 0, to.length - 1)];
   }
 
   private update() {
@@ -299,35 +470,45 @@ export class ManageUi {
     if (g.hit("i", "tab")) { g.screens.popToBase(); return; }
     if (!a) { g.screens.popToBase(); return; }
     if (g.hit("escape")) { this.back(); return; }
+    if (this.picker) {
+      if (this.spots.update(g)) return;
+      if (nav(g, "arrowup", "w")) this.moveList(-1);
+      if (nav(g, "arrowdown", "s")) this.moveList(1);
+      if (g.hit("e", "enter", " ")) this.pickFrom(this.picker.at);
+      return;
+    }
     this.refresh();
     if (this.spots.update(g)) return;
     const before = `${this.view}:${this.row}`;
-    if (nav(g, "arrowup", "w")) this.rows[this.view] = Math.max(0, this.row - 1);
-    if (nav(g, "arrowdown", "s")) this.rows[this.view] = Math.min(this.list.length - 1, this.row + 1);
+    const dy = nav(g, "arrowup", "w") ? -1 : nav(g, "arrowdown", "s") ? 1 : 0;
+    const dx = nav(g, "arrowleft", "a") ? -1 : nav(g, "arrowright", "d") ? 1 : 0;
+    if (this.view === "main") { if (dx || dy) this.moveGrid(dx, dy); }
+    else if (dy) this.rows[this.view] = clamp(this.row + dy, 0, Math.max(0, this.list.length - 1));
     if (`${this.view}:${this.row}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
     const r = this.current;
     if (g.hit("c")) { this.swapCore(); return; }
     if (this.view === "main" && g.hit("r")) { this.startRename(); return; }
     if (!r) return;
-    const d = nav(g, "arrowleft", "a") ? -1 : nav(g, "arrowright", "d") ? 1 : 0;
-    if (d && r.step) { this.stepRow(r, d); return; }
+    if (this.view !== "main" && dx && r.step && r.ok) { this.stepRow(r, dx); return; }
     if (g.hit("e", "enter", " ")) this.choose(r);
   }
 
-  /** E on a row: do it, take its next value, or say why not. */
+  /** E on a row: do it, open its list, or say why not. */
   private choose(r: Row) {
     const g = this.g;
-    if (r.act && r.ok) r.act();
-    else if (r.step) this.stepRow(r, 1);
+    if (r.ok && r.act) r.act();
+    else if (r.ok && r.list) this.openList(r);
     else { g.say(r.note[0].replace(/\.$/, "")); g.sfx.thud(); }
   }
   private stepRow(r: Row, d: number) {
     r.step!(d); this.g.sfx.tone(480, 0.04, "square", 0.02); this.refresh();
   }
-  /** Esc: back from a form, then close. */
+  /** Esc: back from a list, then from a form, then close. */
   private back() {
     const g = this.g;
-    if (this.view === "main") g.screens.popToBase(); else { this.go("main"); g.sfx.tone(400, 0.04, "square", 0.02); }
+    if (this.picker) this.closeList();
+    else if (this.view === "main") g.screens.popToBase();
+    else { this.go("main"); g.sfx.tone(400, 0.04, "square", 0.02); }
   }
   /** The mouse puts the cursor on a row; returns the row as it now stands. */
   private point(i: number): Row | undefined {
@@ -340,7 +521,8 @@ export class ManageUi {
   // ---------------------------------------------------------------- drawing
   private render() {
     const g = this.g, ctx = g.ctx, a = this.target;
-    if (!this.fresh || this.view !== "walk") this.refresh();
+    // (the go-to and craft forms walk a lot of the world to build their lists: the update just before has done it)
+    if (!this.fresh || (this.view !== "walk" && this.view !== "craft")) this.refresh();
     const over = this.spots.over(g);
     this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
@@ -351,10 +533,13 @@ export class ManageUi {
     else {
       label(ctx, clipLabel(actorLabel(a), 150, { case: "title", bold: true }), LX, PY + 6, UI.title, "left", { case: "raw", bold: true });
       label(ctx, clipText(st.text, 130), PX + PW - 17, PY + 6, TONE[st.tone], "right");
-      if (this.view === "main") this.spots.add("name", { x: LX - 2, y: PY + 3, w: 152, h: 11 }, { click: () => this.startRename() });
+      if (this.view === "main" && !this.picker) this.spots.add("name", { x: LX - 2, y: PY + 3, w: 152, h: 11 }, { click: () => this.startRename() });
     }
     this.renderWorker(a);
-    this.renderRows(over);
+    ctx.fillStyle = "#26222c"; ctx.fillRect(RX - 5, 16, 1, 117);
+    if (this.picker) this.renderList();
+    else if (this.view === "main") this.renderButtons();
+    else this.renderFields(over);
     this.renderNotes();
     closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => { this.cancelRename(); g.screens.popToBase(); });
     this.spots.glow(ctx, g);
@@ -374,14 +559,14 @@ export class ManageUi {
       ctx.drawImage(this.fig.c, LX + 2, 19, 42, 44);
     }
     // state, beside it
-    const x = LX + 52, tw = 100, pw = powerState(a), v = jobView(w, a);
+    const x = LX + 52, tw = 94, pw = powerState(a), v = jobView(w, a);
     label(ctx, clipText(`POWER: ${pw.text}`, tw), x, 20, TONE[pw.tone]);
     label(ctx, clipText(`At: ${titled(areaName(a.area))}`, tw), x, 29, UI.mid);
     if (v) {
       label(ctx, clipText(`${v.title}${v.progress ? ` ${v.progress}` : ""}`, tw), x, 38, UI.text);
       label(ctx, clipText(`PHASE: ${v.phase}`, tw), x, 47, UI.mid);
       label(ctx, clipText(v.status, tw), x, 56, TONE[v.tone]);
-      v.lines.slice(0, 2).forEach((l, i) => label(ctx, clipText(l, 148), LX, 69 + i * 8, UI.dim));
+      v.lines.slice(0, 2).forEach((l, i) => label(ctx, clipText(l, 146), LX, 69 + i * 8, UI.dim));
     } else {
       label(ctx, "NO ORDER", x, 38, UI.mid);
       label(ctx, powered(a) ? "IT STANDS AND WAITS" : "IT IS SWITCHED OFF", x, 47, UI.dim);
@@ -390,70 +575,118 @@ export class ManageUi {
     // what it carries
     const cap = capacity(w, a), used = a.inventory.slice(0, cap).filter(Boolean).length;
     label(ctx, `CARRIES ${used}/${cap}`, LX, 87, UI.mid);
-    for (let i = 0; i < cap; i++) {
+    for (let i = 0; i < Math.min(cap, 8); i++) {
       const cx = LX + (i % 4) * 19, cy = 95 + Math.floor(i / 4) * 19, s = a.inventory[i] ?? null;
       frame(ctx, cx, cy, 18, 18, s ? "#17141b" : "#100e12", s ? "#3a3540" : "#2a2630", "#4a4552");
       if (!s) continue;
       ctx.drawImage(itemIcon(s.item).a, cx + 1, cy + 1);
       if (s.n > 1) labelS(ctx, String(s.n), cx + 16, cy + 11, "#f0e8d0", "right");
     }
-    // what it wears
-    label(ctx, "WORN", LX + 84, 87, UI.mid);
-    const slots = actorDef(a).gearSlots.slice(0, 3);
-    slots.forEach((id, i) => {
-      const sx = LX + 84 + i * 24, item = wornIn(a, id);
+    // what it has equipped (the first three slots; MODIFY shows them all)
+    const slots = equipSlots(w, a);
+    label(ctx, "EQUIPPED", LX + 84, 87, UI.mid);
+    if (slots.length > 3) label(ctx, `+${slots.length - 3}`, LX + 146, 87, UI.dim, "right");
+    slots.slice(0, 3).forEach((slot, i) => {
+      const sx = LX + 84 + i * 21, item = slot.item;
       frame(ctx, sx, 95, 20, 20, item ? "#1c1722" : "#100e12", item ? "#6a5634" : "#2a2630", item ? "#a88a4c" : "#3a3540");
       if (item) ctx.drawImage(itemIcon(item).a, sx + 2, 97);
-      else { ctx.globalAlpha = 0.28; ctx.drawImage(slotIcon(slotDef(id).kind).a, sx + 2, 97); ctx.globalAlpha = 1; }
-      label(ctx, slotDef(id).name, sx + 10, 118, item ? UI.dim : UI.lock, "center", { case: "title" });
+      else { ctx.globalAlpha = 0.28; ctx.drawImage(slotIcon(slot.kind).a, sx + 2, 97); ctx.globalAlpha = 1; }
+      label(ctx, clipText(slot.name, 21), sx + 10, 118, item ? UI.dim : UI.lock, "center", { case: "title" });
     });
     if (!slots.length) label(ctx, "NOTHING", LX + 84, 99, UI.dim);
   }
 
-  private renderRows(under: string | null) {
-    const g = this.g, ctx = g.ctx, t = g.t;
-    const title = this.view === "main" ? "ORDERS" : this.view === "gather" ? "GATHER ORDER" : this.view === "craft" ? "CRAFT ORDER" : "GO TO ORDER";
-    label(ctx, title, RX + 2, 18, UI.title, "left", { bold: true });
-    ctx.fillStyle = "#26222c"; ctx.fillRect(RX - 4, 16, 1, 114);
-    const over = this.nameField.active ? null : under;
-    this.list.forEach((r, i) => {
-      const y = RY + i * ROW, sel = i === this.row, box = { x: RX, y: y - 2, w: RW, h: ROW };
-      if (sel) frame(ctx, RX, y - 2, RW, ROW, "#221d26", selEdge(t), "#3a3540");
-      const col = sel ? UI.title : r.ok ? UI.text : UI.lock;
-      label(ctx, clipText(r.label, r.value !== undefined ? 36 : RW - 10), RX + 5, y + 1, col);
-      const mouse = !this.nameField.active;
-      const step = (d: number) => { const row = this.point(i); if (row?.step) this.stepRow(row, d); };
-      if (mouse) this.spots.add(`row:${i}`, box, r.step
-        ? { click: () => this.point(i), right: () => step(-1), wheel: step }
-        : { click: () => { const row = this.point(i); if (row) this.choose(row); } });
-      if (r.value !== undefined) {
-        // the arrows show on the chosen row and on the one under the mouse
-        const hovered = !!over && (over === `row:${i}` || over.endsWith(`@${i}`));
-        const arrows = (sel || hovered) && r.step ? ["<", ">"] : [" ", " "];
-        const value = clipText(r.value, 88), shown = `${arrows[0]} ${value} ${arrows[1]}`.replace(/^ {1,2}/, "");
-        label(ctx, shown, RX + RW - 5, y + 1, r.ok ? (sel ? UI.title : UI.amber) : UI.lock, "right");
-        if (mouse && r.step) {
-          const right = RX + RW - 5, left = right - labelW(`< ${value} >`);
-          this.spots.add(`value@${i}`, { x: left + 5, y: box.y, w: right - left - 10, h: ROW }, { click: () => step(1), right: () => step(-1), wheel: step });
-          this.spots.add(`prev@${i}`, { x: left - 3, y: box.y, w: 8, h: ROW }, { click: () => step(-1), wheel: step });
-          this.spots.add(`next@${i}`, { x: right - 5, y: box.y, w: 9, h: ROW }, { click: () => step(1), wheel: step });
-        }
+  /** A button: framed, its words centred. */
+  private button(i: number, r: Row, x: number, y: number, w: number) {
+    const ctx = this.g.ctx, sel = i === this.row;
+    frame(ctx, x, y, w, BH, sel ? "#2a2230" : r.ok ? "#1b171f" : "#121014", sel ? selEdge(this.g.t) : r.ok ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : r.ok ? "#4e4856" : "#34303c");
+    label(ctx, clipText(r.label, w - 4), x + w / 2, y + 3, sel ? UI.title : r.ok ? UI.text : UI.lock, "center");
+    if (!this.nameField.active) this.spots.add(`row:${i}`, { x, y, w, h: BH }, { click: () => { const row = this.point(i); if (row) this.choose(row); } });
+  }
+
+  private renderButtons() {
+    const ctx = this.g.ctx;
+    for (const [text, y] of HEADINGS) {
+      label(ctx, text, RX + 1, y, UI.title, "left", { bold: true });
+    }
+    const half = Math.floor((RW - 3) / 2);
+    MAIN_GRID.forEach((cols, row) => cols.forEach((i, c) => {
+      const r = this.list[i];
+      if (r) this.button(i, r, RX + c * (half + 3), GRID_Y[row], cols.length > 1 ? half : half * 2 + 3);
+    }));
+  }
+
+  /** A form or the MODIFY view: each field its name over its value; a button last. */
+  private renderFields(under: string | null) {
+    const g = this.g, ctx = g.ctx;
+    const title = { main: "", modify: "MODIFY", gather: "GATHER ORDER", craft: "CRAFT ORDER", walk: "GO TO ORDER" }[this.view];
+    label(ctx, title, RX + 1, 18, UI.title, "left", { bold: true });
+    const top = clamp(this.row - FIELDS + 1, 0, Math.max(0, this.list.length - FIELDS));
+    if (this.list.length > FIELDS) label(ctx, `${this.row + 1}/${this.list.length}`, RX + RW - 1, 18, UI.dim, "right");
+    this.list.slice(top, top + FIELDS).forEach((r, n) => {
+      const i = top + n, y = FY + n * FIELD, sel = i === this.row;
+      if (r.value === undefined) { this.button(i, r, RX, y + 4, RW); return; }
+      label(ctx, r.label, RX + 1, y, sel ? UI.title : UI.mid);
+      const by = y + 7;
+      frame(ctx, RX, by, RW, BH, sel ? "#2a2230" : "#121014", sel ? selEdge(g.t) : "#2a2630", sel ? "#e8d8a8" : "#3a3540");
+      const value = clipText(r.value, RW - 24);
+      label(ctx, value, RX + RW / 2, by + 3, !r.ok ? UI.lock : sel ? UI.title : UI.amber, "center");
+      if (this.nameField.active) return;
+      const open = () => { const row = this.point(i); if (row) this.choose(row); };
+      const step = r.step && r.ok ? (d: number) => { const row = this.point(i); if (row?.step) this.stepRow(row, d); } : null;
+      // the arrows show on the chosen field and on the one under the mouse
+      const hovered = !!under && (under === `row:${i}` || under.endsWith(`@${i}`));
+      if (step && (sel || hovered)) { label(ctx, "<", RX + 5, by + 3, UI.title, "center"); label(ctx, ">", RX + RW - 5, by + 3, UI.title, "center"); }
+      // (the name is a spot of its own above the value: a click on it only chooses a field that steps)
+      this.spots.add(`row:${i}`, { x: RX, y, w: RW, h: by - y }, step ? { click: () => this.point(i), right: () => step(-1), wheel: step } : { click: open });
+      this.spots.add(`value@${i}`, { x: RX + 12, y: by, w: RW - 24, h: BH }, step ? { click: open, right: () => step(-1), wheel: step } : { click: open });
+      if (step) {
+        this.spots.add(`prev@${i}`, { x: RX, y: by, w: 11, h: BH }, { click: () => step(-1), wheel: step });
+        this.spots.add(`next@${i}`, { x: RX + RW - 11, y: by, w: 11, h: BH }, { click: () => step(1), wheel: step });
       }
     });
+  }
+
+  /** A field's values, as many as fit, scrolled to keep the cursor in view. */
+  private renderList() {
+    const g = this.g, ctx = g.ctx, p = this.picker!;
+    label(ctx, p.title, RX + 1, 18, UI.title, "left", { bold: true });
+    label(ctx, `${p.at + 1}/${p.items.length}`, RX + RW - 1, 18, UI.dim, "right");
+    const top = clamp(p.at - Math.floor(LINES / 2), 0, Math.max(0, p.items.length - LINES));
+    const more = p.items.length > LINES, w = more ? RW - 4 : RW;
+    p.items.slice(top, top + LINES).forEach((item, n) => {
+      const i = top + n, y = LY + n * LINE, sel = i === p.at;
+      if (sel) { ctx.fillStyle = "#2a2230"; ctx.fillRect(RX, y - 1, w, LINE); ctx.fillStyle = selEdge(g.t); ctx.fillRect(RX, y - 1, 1, LINE); }
+      if (item.current) { ctx.fillStyle = UI.amber; ctx.fillRect(RX + 2, y + 2, 2, 2); }
+      const tag = item.tag ? clipText(item.tag, 40) : "", tw = tag ? labelW(tag) + 5 : 0;
+      label(ctx, clipText(item.label, w - 10 - tw), RX + 7, y + 1, item.dim ? UI.mid : sel ? UI.title : UI.text);
+      if (tag) label(ctx, tag, RX + w - 2, y + 1, UI.dim, "right");
+      this.spots.add(`pick:${i}`, { x: RX, y: y - 1, w, h: LINE }, { click: () => this.pickFrom(i), right: () => this.closeList(), wheel: (d) => this.moveList(d) });
+    });
+    if (more) {
+      const h = LINES * LINE, knob = Math.max(6, Math.round((h * LINES) / p.items.length));
+      ctx.fillStyle = "#26222c"; ctx.fillRect(RX + RW - 2, LY - 1, 2, h);
+      ctx.fillStyle = "#6a6372"; ctx.fillRect(RX + RW - 2, LY - 1 + Math.round(((h - knob) * top) / (p.items.length - LINES)), 2, knob);
+    }
   }
 
   private renderNotes() {
     const g = this.g, ctx = g.ctx;
     const bx = PX + 4, by = PY + PH - 38, bw = PW - 8, bh = 34;
     frame(ctx, bx, by, bw, bh, "#0e0c10", "#2a2630", "#3a3540");
-    const r = this.current;
-    flow(r?.note ?? [], bw - 12, 3).forEach((l, i) => label(ctx, l, bx + 6, by + 5 + i * 7, r!.ok ? "#b8ac90" : UI.mid, "left", { case: "raw" }));
-    const core: HintButton = ["C", "CORE", () => this.swapCore()];
-    const enter: HintButton = ["E", this.view === "main" ? "SELECT" : "CONFIRM", () => { const row = this.current; if (row) this.choose(row); }];
+    const p = this.picker, r = this.current;
+    const note = p ? p.items[p.at]?.note ?? [] : r?.note ?? [], lit = p ? !p.items[p.at]?.dim : !!r?.ok;
+    flow(note, bw - 12, 3).forEach((l, i) => label(ctx, l, bx + 6, by + 5 + i * 7, lit ? "#b8ac90" : UI.mid, "left", { case: "raw" }));
+    // (only a body with a core socket has the C key)
+    const a = this.target, core: HintButton[] = a && actorDef(a).power ? [["C", "CORE", () => this.swapCore()]] : [];
+    const enter: HintButton = ["E", this.view === "main" ? "SELECT" : r?.list ? "LIST" : "CONFIRM", () => { const row = this.current; if (row) this.choose(row); }];
+    const esc: HintButton = ["ESC", this.view === "main" ? "CLOSE" : "BACK", () => this.back()];
     const keys: HintButton[] = this.nameField.active
       ? [["", "TYPE A NAME"], ["ENTER", "KEEP", () => this.commitRename()], ["ESC", "CANCEL", () => this.cancelRename()], ["", "EMPTY: NO NAME"]]
-      : this.view === "main" ? [["W/S", "CHOOSE"], enter, ["R", "RENAME", () => this.startRename()], core, ["ESC", "CLOSE", () => this.back()]]
-      : [["W/S", "CHOOSE"], ["A/D", "CHANGE"], enter, core, ["ESC", "BACK", () => this.back()]];
+      : p ? [["W/S", "CHOOSE"], ["E", "PICK", () => this.pickFrom(p.at)], ["ESC", "BACK", () => this.back()]]
+      : this.view === "main" ? [["WASD", "CHOOSE"], enter, ["R", "RENAME", () => this.startRename()], ...core, esc]
+      : this.view === "modify" ? [["W/S", "CHOOSE"], enter, ...core, esc]
+      : [["W/S", "CHOOSE"], ["A/D", "CHANGE"], enter, esc];
     hintButtons(ctx, this.spots, "keys", keys, bx + 6, by + bh - 9, UI.dim, "left", bw - 12);
   }
 }

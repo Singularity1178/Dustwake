@@ -13,6 +13,7 @@ import { createWorld, player, setFlag } from "../src/game/world/world";
 import type { World } from "../src/game/world/world";
 import { screenHost, assertTextFits, type ScreenHost } from "./support/screenHost";
 import { beside, fixture } from "./support/workerFixture";
+import { choose, gotoRow } from "./support/manageNav";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
 const typeInto = (sh: ScreenHost, ...chars: string[]) => { sh.host.typed = chars; sh.press(); sh.host.typed = []; };
@@ -52,7 +53,7 @@ test("the management screen renames through its keys and shows the full name", (
   const { sh, manage, worker: wk } = open();
   const row = manage.menu.findIndex((r) => r.label.startsWith("RENAME"));
   assert.ok(row > 0);
-  for (let i = 0; i < row; i++) sh.press("s");
+  gotoRow(sh, manage, row);
   sh.press("e"); assert.ok(manage.nameField.active);
   typeInto(sh, "b", "o", "b");
   sh.press("enter");
@@ -114,9 +115,7 @@ test("equip: a rune from your pack goes onto the worker, comes off into its pack
 test("the transfer screen through the keys: row on the management screen, cursor, give, equip, take off, Esc back", () => {
   const { w, pl, worker: wk, sh, manage, transfer } = open();
   addItems(w, pl, "wood", 5); addItems(w, pl, "rune_glow", 1);
-  const row = manage.menu.findIndex((r) => r.label.startsWith("TRANSFER"));
-  for (let i = 0; i < row; i++) sh.press("s");
-  sh.press("e");
+  choose(sh, manage, "TRANSFER");
   assert.ok(sh.host.screens.is("transfer")); assert.ok(!sh.host.screens.has("manage"), "the management screen steps aside");
   assertTextFits("transfer", sh.draw()); sh.save(".test-out/shots/transfer0.png");
   assert.equal(transfer.pane, "pack");

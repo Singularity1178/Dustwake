@@ -58,7 +58,7 @@ test("management through the keys: a gather order from the form, then the worker
   const { g, w, worker: wk } = host();
   beside(w, wk); tick(g); press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("manage"));
-  for (const k of ["s", "e", "s", "s", "s", "d", "s", "e"]) press(g, k); // GATHER, to AMOUNT (6), ISSUE
+  for (const k of ["e", "s", "s", "s", "d", "s", "e"]) press(g, k); // GATHER, to AMOUNT (6), ISSUE
   assert.equal(g.note?.text, "ORDER GIVEN");
   assert.deepEqual(wk.job && [wk.job.kind, wk.job.args.resource, wk.job.args.amount], ["gatherDeposit", "wood", 6]);
   const twin = fixture();
@@ -70,22 +70,25 @@ test("management through the keys: a gather order from the form, then the worker
   assert.ok(g.screens.is("play"), "the worker working never opened or closed a screen");
 });
 
-test("the core row hands the golem its reach, the world runs, and the screen comes back with the worker powered", () => {
+test("MODIFY hands the golem its reach, the world runs, and the screen comes back with the worker powered", () => {
   const { g, w, pl, worker: wk } = host();
   removePowerCore(w, pl, wk); w.events = [];
   beside(w, wk); tick(g); press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("manage") && !powered(wk));
-  press(g, "e"); // SLOT IN RUBY GOLEM CORE
+  for (const k of ["s", "s", "s", "s", "e", "e", "e"]) press(g, k); // MODIFY, the CORE slot, RUBY GOLEM CORE
   assert.ok(g.screens.is("play") && g.manageUi.pending, "the screen steps aside while the golem works");
   tick(g, 30); assert.ok(g.screens.is("play"), "still reaching");
   tick(g, 60);
   assert.ok(powered(wk)); assert.equal(g.note?.text, "RUBY GOLEM CORE SLOTTED - IT POWERS ON");
   assert.ok(g.screens.is("manage") && !g.manageUi.pending, "and back");
-  press(g, "e"); tick(g, 90); // TAKE OUT
+  assert.equal(g.manageUi.view, "modify");
+  for (const k of ["e", "s", "e"]) press(g, k); // the slot's list, TAKE IT OUT
+  tick(g, 90);
   assert.ok(!powered(wk)); assert.equal(countItem(pl, "ruby_core"), 1); assert.ok(g.screens.is("manage"));
   // the same through C inside the screen
   press(g, "c"); tick(g, 90);
   assert.ok(powered(wk) && g.screens.is("manage"));
+  press(g, "escape"); assert.equal(g.manageUi.view, "main", "Esc leaves MODIFY first");
   press(g, "escape"); assert.ok(g.screens.is("play"));
 });
 

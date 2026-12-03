@@ -62,8 +62,7 @@ export function craftReason(e: CraftEntry): string {
 export const craftLocked = (w: World, a: Actor, station: string) => !meets(w, a, STATION_REQUIRES[station]);
 
 /** Status of one recipe for a crafter (knowledge, then tools carried, then materials). */
-export function craftEntry(w: World, a: Actor, r: CraftRecipe, station?: PropInst): CraftEntry {
-  const sources = craftSources(w, a, station);
+export function craftEntry(w: World, a: Actor, r: CraftRecipe, station?: PropInst, sources = craftSources(w, a, station)): CraftEntry {
   const totals = new Map<ItemId, number>();
   for (const c of r.inputs) totals.set(c.item, (totals.get(c.item) ?? 0) + c.n);
   const lines = [...totals].map(([item, need]) => ({ item, need, have: sources.reduce((s, h) => s + countItem(h, item), 0) }));

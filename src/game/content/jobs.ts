@@ -4,4 +4,5 @@ export const JOB_KINDS: Record<string, JobKindDef> = {
   gatherDeposit: { phase: "gather", capabilities: ["move", "harvest", "travel"] },
   craftAt: { phase: "craft", capabilities: ["move", "craft", "travel"] },
   walk: { phase: "walk", capabilities: ["move"] },
+  follow: { phase: "follow", capabilities: ["move"] },
 };

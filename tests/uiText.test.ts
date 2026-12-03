@@ -145,7 +145,11 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
   open("pack", (sh) => new PackUi(sh.host).open("view"), (sh) => { for (const k of ["d", "s", "a", "a", "a", "w"]) { sh.press(k); each("pack moved", sh); } });
   open("storage", (sh) => { besideChest(w); new StorageUi(sh.host).open(CHEST.prop); }, (sh) => { sh.press("d"); sh.press("d"); each("storage chest side", sh); });
   open("manage", (sh) => { beside(w, worker(w)); new ManageUi(sh.host).open(worker(w).id); },
-    (sh) => { for (const k of ["s", "e", "s", "s"]) { sh.press(k); each("manage rows", sh); } });
+    (sh) => {
+      for (const k of ["e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage rows", sh); } // GATHER and a list in it
+      for (const k of ["d", "e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage craft", sh); }
+      for (const k of ["s", "s", "s", "s", "e", "e", "escape", "escape"]) { sh.press(k); each("manage modify", sh); }
+    });
   open("transfer", (sh) => {
     beside(w, worker(w));
     addItems(w, pl, "rune_swift", 1);

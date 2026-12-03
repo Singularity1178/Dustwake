@@ -20,6 +20,7 @@ import { serialize, deserialize } from "../src/game/world/save";
 import type { JobOrder } from "../src/game/world/jobs";
 import { frame, frames } from "./helpers";
 import { screenHost, assertTextFits, type ScreenHost, type TextBox } from "./support/screenHost";
+import { choose, goto, gotoRow, modify } from "./support/manageNav";
 import { BENCH, CHEST, beside, chestCount, fixture, finishTask, until, worker } from "./support/workerFixture";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
@@ -34,13 +35,6 @@ function open() {
   ui.open(f.worker.id);
   return { ...f, sh, ui };
 }
-/** Move to the row starting `label` with W / S, as a player would. */
-function goto(sh: ScreenHost, ui: ManageUi, label: string) {
-  const i = ui.menu.findIndex((r) => r.label.startsWith(label));
-  assert.ok(i >= 0, `no row "${label}" in ${ui.menu.map((r) => r.label).join(" | ")}`);
-  for (let d = i - ui.row; d !== 0; d += d > 0 ? -1 : 1) sh.press(d > 0 ? "s" : "w");
-}
-const choose = (sh: ScreenHost, ui: ManageUi, label: string) => { goto(sh, ui, label); sh.press("e"); };
 /** Turn a choice row until it shows `value`. */
 function pickValue(sh: ScreenHost, ui: ManageUi, label: string, value: string) {
   goto(sh, ui, label);
@@ -55,20 +49,22 @@ test("shows the worker as it is: switched off, idle, working, paused, blocked on
   // idle and powered
   let b = shot(sh, "manage idle", "manage-idle");
   has(b, "WORKER GOLEM"); has(b, "IDLE: NO ORDER"); has(b, "POWER: RUBY GOLEM CORE"); has(b, "AT: DEBUG WORKSHOP"); has(b, "NO ORDER"); has(b, "CARRIES 0/8");
-  assert.equal(ui.menu[0].label, "TAKE OUT RUBY GOLEM CORE");
+  assert.deepEqual(ui.menu.map((r) => r.label), ["GATHER...", "CRAFT...", "GO TO...", "CUSTOM ORDERS...", "FOLLOW ME", "PAUSE ORDER", "CANCEL ORDER", "MODIFY...", "TRANSFER...", "SCHEDULE...", "RENAME..."]);
+  ui.view = "modify";
+  assert.deepEqual(ui.menu.map((r) => [r.label, r.value]), [["CORE", "RUBY GOLEM CORE"], ["RUNE", "EMPTY"]]);
   // switched off: no core in it, none carried, then one carried
   removePowerCore(w, pl, wk); giveItem(w, pl, "ruby_core"); pl.inventory = pl.inventory.map((s) => (s?.item === "ruby_core" ? null : s));
   b = shot(sh, "manage off"); has(b, "OFF: NO POWER"); has(b, "POWER: NO CORE");
-  assert.equal(ui.menu[0].label, "NO CORE TO SLOT IN"); assert.ok(!ui.menu[0].ok);
+  assert.deepEqual([ui.menu[0].value, ui.menu[0].ok], ["EMPTY", false]);
   giveItem(w, pl, "ruby_core");
-  assert.equal(ui.menu[0].label, "SLOT IN RUBY GOLEM CORE"); assert.ok(ui.menu[0].ok);
-  wk.powerCore = "ruby_core";
+  assert.deepEqual([ui.menu[0].value, ui.menu[0].ok], ["EMPTY", true]);
+  wk.powerCore = "ruby_core"; ui.view = "main";
   // working, with something in its hands and a rune on it
   wk.gear.rune0 = "rune_swift";
   assert.ok(assignJob(w, wk, gatherOrder("wood", "debug_yard", { ...CHEST }, 6)));
   until(w, () => countItem(wk, "wood") > 0 && wk.job!.status === "running");
   b = shot(sh, "manage working", "manage-working");
-  has(b, "WORKING"); has(b, "GATHER WOOD 0/6"); has(b, "FROM DEBUG YARD"); has(b, "TO DEBUG WORKSHOP CHEST"); has(b, "RUNE 1");
+  has(b, "WORKING"); has(b, "GATHER WOOD 0/6"); has(b, "FROM DEBUG YARD"); has(b, "TO DEBUG WORKSHOP CHEST"); has(b, "RUNE");
   assert.ok(texts(b).some((t) => t.startsWith("PHASE: ")));
   assert.ok(texts(b).some((t) => /^CARRIES [1-8]\/8$/.test(t)));
   // paused by hand
@@ -80,7 +76,7 @@ test("shows the worker as it is: switched off, idle, working, paused, blocked on
   until(w, () => wk.job!.status === "blocked", 20000);
   assert.equal(wk.job!.reason, "storageFull");
   b = shot(sh, "manage blocked", "manage-blocked"); has(b, "BLOCKED: STORAGE FULL");
-  assert.equal(ui.menu[6].label, "RETRY ORDER");
+  assert.equal(ui.menu[5].label, "RETRY ORDER");
   // done
   getArea(w, CHEST.area).setInventory(CHEST.prop, []);
   resumeJob(w, wk);
@@ -103,10 +99,10 @@ for (const [name, setup, expect] of [
   ["slot in", (f: ReturnType<typeof fixture>) => { removePowerCore(f.w, f.pl, f.worker); }, (wk: ReturnType<typeof worker>) => wk.powerCore === "ruby_core"],
   ["take out into a full pack: it drops", (f: ReturnType<typeof fixture>) => { f.pl.inventory = Array.from({ length: 8 }, () => ({ item: "wood", n: 20 }) as Slot); }, (wk: ReturnType<typeof worker>) => !wk.powerCore],
 ] as const) {
-  test(`core, ${name}: the screen's row does exactly what orderCoreSwap does`, () => {
+  test(`core, ${name}: MODIFY does exactly what orderCoreSwap does`, () => {
     const { a, b } = twin(setup as never);
     // the screen
-    a.sh.press("e");
+    modify(a.sh, a.ui, "CORE", a.worker.powerCore ? "TAKE IT OUT" : "RUBY GOLEM CORE");
     assert.ok(a.ui.pending && a.sh.host.screens.is("play"), "the golem does the work with the world running; the screen steps aside");
     finishTask(a.w);
     // the command, on an identical world
@@ -122,6 +118,7 @@ for (const [name, setup, expect] of [
     // and the screen comes back, showing the new state
     a.ui.resume();
     assert.ok(a.sh.host.screens.is("manage"));
+    assert.equal(a.ui.view, "modify", "back where the change was made");
     const t = shot(a.sh, `manage core ${name}`);
     has(t, powered(worker(a.w)) ? "POWER: RUBY GOLEM CORE" : "POWER: NO CORE");
   });
@@ -134,13 +131,13 @@ test("core: from the reach that opened the screen; the guardian's C-style refusa
   for (let i = 0; i < 120 && !opened; i++) { frame(f.w, { ix: 0, iy: 0, use: true }); opened = f.w.events.some((e) => e.t === "manageActor"); }
   assert.ok(opened && f.pl.task?.fired, "the opening reach has fired and is still finishing");
   ui.open(f.worker.id);
-  sh.press("e");
+  sh.press("c");
   assert.ok(ui.pending, "the lingering reach does not count as busy");
   finishTask(f.w);
   assert.equal(f.worker.powerCore, null);
-  // nothing carried that fits: the row is greyed and says so
+  // nothing carried that fits: the slot is greyed and says so
   f.pl.inventory = f.pl.inventory.map((x) => (x?.item === "ruby_core" ? null : x));
-  ui.resume(); goto(sh, ui, "NO CORE");
+  ui.resume(); choose(sh, ui, "MODIFY"); goto(sh, ui, "CORE");
   sh.press("e"); assert.equal(last(sh.notes), "YOU CARRY NO CORE THAT FITS IT");
   sh.press("c"); assert.equal(last(sh.notes), "YOU CARRY NO CORE THAT FITS IT"); assert.ok(!ui.pending);
 });
@@ -177,8 +174,10 @@ test("a craft order from the screen is craftOrder's, and the worker crafts at th
   assert.ok(setWorkerOrder(bf.w, bf.pl, bf.worker.id, craftOrder({ ...BENCH }, "planks", 2)));
   choose(a.sh, a.ui, "CRAFT");
   const b = shot(a.sh, "manage craft form", "manage-craft"); has(b, "CRAFT ORDER");
-  assert.deepEqual(a.ui.menu.slice(0, 2).map((r) => r.value), ["DEBUG WORKSHOP BENCH", "PLANKS"]);
-  assert.equal(a.ui.menu[1].note[1], "IT HAS WHAT IT NEEDS RIGHT NOW.");
+  assert.deepEqual(a.ui.menu.map((r) => r.label), ["ZONE", "WORKSTATION", "RECIPE", "AMOUNT", "ISSUE ORDER"]);
+  assert.deepEqual(a.ui.menu.slice(0, 3).map((r) => r.value), ["ANYWHERE", "ANY WORKSTATION", "PLANKS"], "no limit unless one is chosen");
+  assert.equal(a.ui.menu[2].note[1], "IT HAS WHAT IT NEEDS RIGHT NOW.");
+  pickValue(a.sh, a.ui, "WORKSTATION", "DEBUG WORKSHOP BENCH");
   pickValue(a.sh, a.ui, "AMOUNT", "2");
   choose(a.sh, a.ui, "ISSUE ORDER");
   assert.equal(jobOf(a.w), jobOf(bf.w));
@@ -187,7 +186,7 @@ test("a craft order from the screen is craftOrder's, and the worker crafts at th
   assert.deepEqual(serialize(a.w), serialize(bf.w));
   // a recipe it can't make yet is offered with the reason, and its order waits
   choose(a.sh, a.ui, "CRAFT"); pickValue(a.sh, a.ui, "RECIPE", "RUNE OF SWIFT");
-  assert.equal(a.ui.menu[1].note[1], "NOW: NEED THE RUNE CHISEL. THE ORDER WAITS.");
+  assert.equal(a.ui.menu[2].note[1], "NOW: NEED THE RUNE CHISEL. THE ORDER WAITS.");
   shot(a.sh, "manage craft waits");
 });
 
@@ -207,15 +206,15 @@ test("a go-to order from the screen walks there and stands", () => {
 
 test("pause, resume and cancel go through the screen; a paused order holds still and loses nothing", () => {
   const { w, pl, worker: wk, sh, ui } = open();
-  assert.ok(!ui.menu[6].ok && ui.menu[6].label === "PAUSE ORDER" && !ui.menu[7].ok, "nothing to pause or cancel yet");
-  for (let i = 0; i < 6; i++) sh.press("s");
+  assert.ok(!ui.menu[5].ok && ui.menu[5].label === "PAUSE ORDER" && !ui.menu[6].ok, "nothing to pause or cancel yet");
+  gotoRow(sh, ui, 5);
   sh.press("e");
   assert.equal(last(sh.notes), "IT HAS NO ORDER TO PAUSE");
   assignJob(w, wk, gatherOrder("wood", "debug_yard", { ...CHEST }, 6));
   until(w, () => wk.moving); beside(w, wk);
   choose(sh, ui, "PAUSE ORDER");
   assert.deepEqual([wk.job!.status, wk.job!.reason, last(sh.notes)], ["paused", "manual", "ORDER PAUSED"]);
-  assert.equal(ui.menu[6].label, "RESUME ORDER");
+  assert.equal(ui.menu[5].label, "RESUME ORDER");
   const at = [wk.x, wk.y]; frames(w, 120);
   assert.deepEqual([wk.x, wk.y], at, "it stays where it is");
   choose(sh, ui, "RESUME ORDER");
@@ -325,8 +324,7 @@ test("an order given to a switched-off worker is kept, and starts when a core go
   assert.deepEqual([wk.job!.status, wk.job!.reason], ["paused", "power"]);
   frames(w, 60); assert.equal(wk.job!.status, "paused");
   assert.ok(sh.draw().some((b) => b.text === "WAITING FOR POWER"));
-  const pc = ui.menu[0]; assert.equal(pc.label, "SLOT IN RUBY GOLEM CORE");
-  sh.press("e"); finishTask(w); ui.resume();
+  sh.press("c"); finishTask(w); ui.resume();
   until(w, () => wk.job?.status === "done", 3000);
   assert.ok(powered(wk));
 });
@@ -353,9 +351,16 @@ test("a save in the middle of a screen-given order continues identically, and th
 test("every state and form draws font glyphs only, inside the panel, with no text over text", () => {
   const { w, pl, worker: wk, sh, ui } = open();
   const every = (name: string) => {
-    for (const view of ["main", "gather", "craft", "walk"] as const) {
+    for (const view of ["main", "modify", "gather", "craft", "walk"] as const) {
       ui.view = view; ui.menu;
-      for (let r = 0; r < ui.menu.length; r++) { ui.rows[view] = r; assertTextFits(`${name} ${view} row ${r}`, sh.draw()); }
+      for (let r = 0; r < ui.menu.length; r++) {
+        ui.rows[view] = r; assertTextFits(`${name} ${view} row ${r}`, sh.draw());
+        // and a field's list, with the cursor at each end of it
+        if (view === "main" || !ui.menu[r].list || !ui.menu[r].ok) continue;
+        sh.press("e"); assert.ok(ui.picker, `${name} ${view} row ${r} opens a list`);
+        for (const at of [0, ui.picker.items.length - 1]) { ui.picker.at = at; assertTextFits(`${name} ${view} list ${r} at ${at}`, sh.draw()); }
+        sh.press("escape"); assert.ok(!ui.picker && ui.view === view);
+      }
     }
     ui.view = "main";
   };

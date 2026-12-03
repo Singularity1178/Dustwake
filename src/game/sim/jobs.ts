@@ -4,17 +4,20 @@ import { JOB_KINDS } from "../content/jobs";
 import { actorDef, capable } from "../content/actors";
 import { HARVEST } from "../content/harvest";
 import { ITEMS, type ItemId } from "../content/items";
-import { CRAFT_RECIPES } from "../content/crafting";
+import { CRAFT_RECIPES, isStation, type StationId } from "../content/crafting";
 import { RUNE_NODES } from "../content/runes";
 import { propDef, propReach } from "../content/props";
 import { actorById, areaOf, emit, getArea, type Actor, type World } from "../world/world";
 import type { Destination, Job, JobOrder, Json, PropRef } from "../world/jobs";
 import { RUNE_PASSAGE, channelProgress, reformFrom, type TaskSpec, type Target } from "../content/tasks";
+import { chooseStation, matchingStations } from "./stations";
+import { zoneHolds, zoneMiddle, zoneSpot, zoneWithId } from "./places";
+import { actorBoxes, boxFree } from "./collision";
 import { reform } from "./runes";
 import { AREAS } from "../world/areas";
 import { beginTask, faceTo } from "./tasks";
 import { countItem, roomFor } from "./inventory";
-import { powered } from "./actorStats";
+import { actorSpeed, powered } from "./actorStats";
 import { lineOfSight, navGrid, reachable, walkTo } from "./navigation";
 import { inZone, zoneById } from "../world/zones";
 import { firstHops, meansOf, type Hop } from "./routes";
@@ -33,6 +36,15 @@ const text = (x: Json | undefined): x is string => typeof x === "string" && x.le
 const positive = (x: Json | undefined) => typeof x === "number" && Number.isSafeInteger(x) && x > 0;
 const refOf = (x: Json | undefined): PropRef | null => x && typeof x === "object" && !Array.isArray(x) && text(x.area) && text(x.prop) ? { area: x.area, prop: x.prop } : null;
 const validRef = (x: Json | undefined) => { const ref = refOf(x); return !!ref && !!AREAS[ref.area]; };
+/** A player zone's id as an order argument. */
+const zoneArg = (x: Json | undefined): number | undefined => (positive(x) ? (x as number) : undefined);
+const optionalZone = (x: Json | undefined) => x === undefined || positive(x);
+/** A gather's `storage` when it is "any chest in a zone": the zone's id. */
+export const storageZone = (x: Json | undefined): number | undefined => (x && typeof x === "object" && !Array.isArray(x) ? zoneArg(x.playerZone) : undefined);
+/** Every player zone an order names. */
+const zonesNamed = (p: Record<string, Json>): number[] => [p.playerZone, p.fromPlayerZone, storageZone(p.storage)].flatMap((x) => zoneArg(x) ?? []);
+/** Does the order name a zone that is not there? */
+const zoneGone = (w: World, order: JobOrder) => zonesNamed(order.args).some((id) => !zoneWithId(w.zoning, id));
 const quantity = (j: Job) => j.args.repeat === true ? Infinity : j.args.amount as number;
 const stop = (a: Actor) => { a.vx = 0; a.vy = 0; a.moving = false; };
 
@@ -41,7 +53,7 @@ const busy = (a: Actor) => !!a.task && a.task.jobId === undefined && a.task.kind
 
 export function assignJob(w: World, a: Actor, order: JobOrder): boolean {
   const def = JOB_KINDS[order.kind], handler = JOB_HANDLERS[order.kind];
-  if (!def || !handler || !handler.validate(order.args) || !def.capabilities.every((c) => capable(a, c))) return false;
+  if (!def || !handler || !handler.validate(order.args) || zoneGone(w, order) || !def.capabilities.every((c) => capable(a, c))) return false;
   if (busy(a)) return false;
   cancelJob(w, a);
   a.job = {
@@ -72,11 +84,12 @@ function argumentRefusal(order: JobOrder): string {
   if (order.kind === "gatherDeposit") {
     if (!text(p.resource) || !ITEMS[p.resource as ItemId]) return "NO SUCH RESOURCE";
     if (!text(p.fromArea) || !AREAS[p.fromArea]) return "NO SUCH SOURCE AREA";
-    if (p.storage !== null && !validRef(p.storage)) return "NO SUCH STORAGE";
+    if (p.storage !== null && !validRef(p.storage) && storageZone(p.storage) === undefined) return "NO SUCH STORAGE";
   } else if (order.kind === "craftAt") {
-    if (!validRef(p.station)) return "NO SUCH STATION";
+    if (p.station !== null && !validRef(p.station)) return "NO SUCH STATION";
     if (!CRAFT_RECIPES.some((r) => r.id === p.recipe)) return "NO SUCH RECIPE";
   } else if (order.kind === "walk") return "THERE IS NOWHERE TO GO";
+  else if (order.kind === "follow") return "THERE IS NO ONE TO FOLLOW";
   return p.repeat === true || positive(p.amount) ? "THAT ORDER IS NOT VALID" : "THE AMOUNT IS NOT VALID";
 }
 
@@ -91,6 +104,7 @@ export function orderRefusal(w: World, commander: Actor, targetId: string, order
   const target = actorById(w, targetId)!, def = JOB_KINDS[order.kind], handler = JOB_HANDLERS[order.kind];
   if (!def || !handler) return "THAT KIND OF ORDER IS UNKNOWN";
   if (!handler.validate(order.args)) return argumentRefusal(order);
+  if (zoneGone(w, order)) return "THAT ZONE IS GONE";
   if (!def.capabilities.every((c) => capable(target, c))) return "IT CANNOT DO THAT WORK";
   if (busy(target)) return "IT IS BUSY. TRY AGAIN IN A MOMENT";
   return null;
@@ -166,12 +180,12 @@ function wayIn(area: Area, a: Actor, hop: Hop): Way | null {
  * portal (a road, a door, the dug-out stair), whichever ways the route offers (sim/routes.ts). A body keeps to the
  * way it has set out on (its saved walk goal); choosing afresh, it takes the nearest one it can walk to.
  */
-function approach(w: World, a: Actor, goal: Destination, dt: number): boolean {
+function approach(w: World, a: Actor, goal: Destination, dt: number, fail: (reason: string) => void = (reason) => block(w, a, reason)): boolean {
   if (a.area !== goal.area) {
     const area = areaOf(w, a), hops = firstHops(w, meansOf(a), a.area, goal.area);
-    if (!hops.length) { block(w, a, capable(a, "travel") ? "noRoute" : "noTravel"); return false; }
+    if (!hops.length) { fail(capable(a, "travel") ? "noRoute" : "noTravel"); return false; }
     const ways = hops.flatMap((h) => wayIn(area, a, h) ?? []);
-    if (!ways.length) { block(w, a, hops[0].via === "rune" ? "missingRune" : "pathBlocked"); return false; }
+    if (!ways.length) { fail(hops[0].via === "rune" ? "missingRune" : "pathBlocked"); return false; }
     const heading = a.job!.nav?.goal;
     let way = ways.find((x) => `${a.area}:${x.x},${x.y}:${x.range}` === heading);
     if (!way) {
@@ -179,7 +193,7 @@ function approach(w: World, a: Actor, goal: Destination, dt: number): boolean {
       way = near.find((x) => reachable(w, a, x)) ?? near[0];
     }
     const result = walkTo(w, a, { area: a.area, x: way.x, y: way.y, range: way.range }, dt);
-    if (result === "stuck") block(w, a, "pathBlocked");
+    if (result === "stuck") fail("pathBlocked");
     if (result === "arrived") {
       if (way.hop.via === "rune" && way.rune) {
         beginTask(a, { kind: "channel", dur: 2.2, effect: { op: "travel", destination: way.hop.to } }, { kind: "rune", x: way.x, y: way.y, propId: way.rune });
@@ -189,21 +203,22 @@ function approach(w: World, a: Actor, goal: Destination, dt: number): boolean {
       } else if (way.hop.via === "portal") {
         // Nothing is channelled: with its feet in the box it steps through, as the maintainer does by pushing on.
         const p = portalById(area, way.hop.portal);
-        if (!p || !inPortal(p, a.x, a.y) || !walkThrough(w, a, area, p)) block(w, a, "arrivalBlocked");
+        if (!p || !inPortal(p, a.x, a.y) || !walkThrough(w, a, area, p)) fail("arrivalBlocked");
         else stop(a);
       }
     }
     return false;
   }
   const result = walkTo(w, a, goal, dt);
-  if (result === "stuck") block(w, a, "pathBlocked");
+  if (result === "stuck") fail("pathBlocked");
   return result === "arrived";
 }
 
 function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   // `storage` null: it keeps what it gathers in its own pack. There is no deposit phase then, and the harvest
   // effect counts what each blow paid (sim/tasks.ts), so `completed` is what it gathered, not what it stored.
-  const item = j.args.resource as ItemId, storage = refOf(j.args.storage);
+  // `storage` {playerZone}: any chest standing in that zone (the nearest with room).
+  const item = j.args.resource as ItemId, storage = refOf(j.args.storage), dropIn = storageZone(j.args.storage), stores = !!storage || dropIn !== undefined;
   if (j.waiting) {
     const failed = j.result === false;
     j.waiting = false; j.result = null;
@@ -213,29 +228,36 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   if (j.completed >= quantity(j)) { finish(w, a); return; }
   const stock = countItem(a, item), remaining = quantity(j) - j.completed;
   const resource = j.target && w.areas.get(j.target.area)?.prop(j.target.prop);
-  if (storage && stock > 0 && (stock >= remaining || roomFor(w, a, item) === 0 || resource?.taken)) { j.phase = "deposit"; j.target = null; }
-  if (storage && j.phase === "deposit") {
-    const area = getArea(w, storage.area), p = area.prop(storage.prop);
-    if (!p?.inventory) { block(w, a, "missingStorage"); return; }
+  if (stores && j.phase !== "deposit" && stock > 0 && (stock >= remaining || roomFor(w, a, item) === 0 || resource?.taken)) { j.phase = "deposit"; j.target = null; }
+  if (stores && j.phase === "deposit") {
     if (!stock) { j.phase = "gather"; j.target = null; return; }
+    const ref = storage ?? chestInZone(w, a, j, dropIn!, item);
+    if (!ref) return;
+    const area = getArea(w, ref.area), p = area.prop(ref.prop);
+    if (!p?.inventory) { block(w, a, "missingStorage"); return; }
     if (!approach(w, a, { area: area.id, x: p.x, y: p.y, range: propReach(p.kind) + 2 }, dt)) return;
     const h = inventoryHandle(w, storageRef(area.id, p.id));
     if (!h || !roomIn(h.inventory, h.capacity, item)) { block(w, a, "storageFull"); return; }
     work(a, { kind: "reach", dur: 0.45, effect: { op: "deposit", item, n: Math.min(stock, remaining) } }, { kind: "storage", propId: p.id, x: p.x, y: p.y });
     return;
   }
-  // `fromZone`: gather only within that zone of the source area (world/zones.ts): "from the old road", not "from the surface"
-  const source = getArea(w, j.args.fromArea as string), zone = zoneById(source, text(j.args.fromZone) ? j.args.fromZone : undefined);
-  if (a.area !== source.id) { approach(w, a, { area: source.id, ...(zone?.anchor ?? source.start), range: 1 }, dt); return; }
+  // Where to gather: a player zone (`fromPlayerZone`), a place of the source area (`fromZone`, world/zones.ts:
+  // "from the old road", not "from the surface"), or anywhere in `fromArea`.
+  const wanted = zoneArg(j.args.fromPlayerZone), pz = zoneWithId(w.zoning, wanted);
+  if (wanted !== undefined && !pz) { block(w, a, "missingZone"); return; }
+  const source = getArea(w, pz ? pz.area : (j.args.fromArea as string)), zone = zoneById(source, text(j.args.fromZone) ? j.args.fromZone : undefined);
+  if (a.area !== source.id) { approach(w, a, { area: source.id, ...(pz ? zoneMiddle(pz) : zone?.anchor ?? source.start), range: 1 }, dt); return; }
   if (!roomFor(w, a, item)) { block(w, a, "packFull"); return; }
+  const within = (p: { x: number; y: number }) => (!zone || inZone(zone, p.x, p.y)) && (!pz || zoneHolds(pz, source.id, p.x, p.y));
   let p = j.target ? source.prop(j.target.prop) : undefined;
-  if (!p || p.taken) {
-    const candidates = source.props.filter((p) => !p.taken && (HARVEST[p.kind]?.perHit.item === item || HARVEST[p.kind]?.final?.item === item) && (!zone || inZone(zone, p.x, p.y)))
+  // (a zone repainted under the order leaves its chosen source behind)
+  if (!p || p.taken || (pz && !within(p))) {
+    const candidates = source.props.filter((p) => !p.taken && (HARVEST[p.kind]?.perHit.item === item || HARVEST[p.kind]?.final?.item === item) && within(p))
       .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y) || (p.id < q.id ? -1 : 1));
     // (nearest first; whether it can be walked to is asked of the region graph, not by searching a path to each)
     p = candidates.find((p) => reachable(w, a, { x: p.x, y: p.y, range: propReach(p.kind) + 2 }));
     if (!p) {
-      if (stock && storage) { j.phase = "deposit"; return; }
+      if (stock && stores) { j.phase = "deposit"; j.target = null; return; }
       block(w, a, "noResource"); return;
     }
     j.target = { area: source.id, prop: p.id };
@@ -244,11 +266,30 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   const hit = harvestStep(a, p);
   if (!hit) { block(w, a, "cannotHarvest"); return; }
   if (hit.rewards.some((r) => roomFor(w, a, r.item) < r.n)) {
-    if (stock && storage) { j.phase = "deposit"; j.target = null; }
+    if (stock && stores) { j.phase = "deposit"; j.target = null; }
     else block(w, a, "packFull");
     return;
   }
   work(a, { kind: "punch", dur: 0.75, effect: { op: "harvest" } }, { kind: "harvest", propId: p.id, x: p.x, y: p.y });
+}
+
+/**
+ * The chest of a "any chest in this zone" gather: the one it is making for while that still stands in the zone with
+ * room, else the nearest that does. Null: it has blocked, saying why (the zone gone, no chest in it, all full).
+ */
+function chestInZone(w: World, a: Actor, j: Job, id: number, item: ItemId): PropRef | null {
+  const z = zoneWithId(w.zoning, id);
+  if (!z) { block(w, a, "missingZone"); return null; }
+  const area = getArea(w, z.area);
+  const chests = area.props.filter((p) => p.inventory && propDef(p.kind).storage && zoneHolds(z, area.id, p.x, p.y));
+  if (!chests.length) { block(w, a, "missingStorage"); return null; }
+  const room = chests.filter((p) => { const h = inventoryHandle(w, storageRef(area.id, p.id)); return !!h && roomIn(h.inventory, h.capacity, item) > 0; });
+  const held = j.target && room.find((p) => j.target!.area === area.id && p.id === j.target!.prop);
+  const near = [...room].sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y) || (p.id < q.id ? -1 : 1));
+  const pick = held || (a.area === area.id ? near.find((p) => reachable(w, a, { x: p.x, y: p.y, range: propReach(p.kind) + 2 })) : near[0]);
+  if (!pick) { block(w, a, room.length ? "pathBlocked" : "storageFull"); return null; }
+  j.target = { area: area.id, prop: pick.id };
+  return j.target;
 }
 
 function craftAt(w: World, a: Actor, j: Job, dt: number) {
@@ -259,9 +300,25 @@ function craftAt(w: World, a: Actor, j: Job, dt: number) {
     else { block(w, a, "craftChanged"); return; }
   }
   if (j.completed >= quantity(j)) { finish(w, a); return; }
-  const station = refOf(j.args.station)!, area = getArea(w, station.area), p = area.prop(station.prop);
   const recipe = CRAFT_RECIPES.find((r) => r.id === j.args.recipe);
-  if (!p || !recipe || propDef(p.kind).station !== recipe.station) { block(w, a, "missingStation"); return; }
+  if (!recipe) { block(w, a, "missingStation"); return; }
+  // `station` names one bench. Null: any station that will do, within `playerZone` and of `stationKind` if given.
+  const fixed = refOf(j.args.station), zone = zoneArg(j.args.playerZone);
+  if (zone !== undefined && !zoneWithId(w.zoning, zone)) { block(w, a, "missingZone"); return; }
+  let station = fixed;
+  if (fixed) {
+    if (zone !== undefined && !matchingStations(w, a, { station: fixed, zone }).length) { block(w, a, "missingStation"); return; }
+  } else {
+    const query = { kind: isStation(String(j.args.stationKind)) ? (j.args.stationKind as StationId) : undefined, zone };
+    // The choice holds while it is on its way there; setting out afresh (a new craft, after a block) chooses again,
+    // so it goes to whichever is nearest now and has what it needs.
+    const held = j.target && j.nav ? matchingStations(w, a, { ...query, station: j.target })[0] : undefined;
+    station = held ? held.ref : chooseStation(w, a, recipe, query)?.ref ?? null;
+    if (!station) { block(w, a, "missingStation"); return; }
+    j.target = { ...station };
+  }
+  const area = getArea(w, station!.area), p = area.prop(station!.prop);
+  if (!p || propDef(p.kind).station !== recipe.station) { block(w, a, "missingStation"); return; }
   if (!approach(w, a, { area: area.id, x: p.x, y: p.y, range: propReach(p.kind) + 2 }, dt)) return;
   const entry = craftEntry(w, a, recipe, p);
   if (craftLocked(w, a, recipe.station) || entry.status !== "ok") { block(w, a, entry.status === "ok" ? "unknown" : entry.status); return; }
@@ -270,20 +327,84 @@ function craftAt(w: World, a: Actor, j: Job, dt: number) {
   a.task!.jobId = j.id; j.waiting = true; j.result = null; stop(a);
 }
 
+function walk(w: World, a: Actor, j: Job, dt: number) {
+  const wanted = zoneArg(j.args.playerZone);
+  if (wanted === undefined) {
+    if (approach(w, a, { area: j.args.area as string, x: j.args.x as number, y: j.args.y as number, range: 1 }, dt)) finish(w, a);
+    return;
+  }
+  // Into a player zone: from elsewhere, head for its middle; once in its area, pick a spot in it and stand there.
+  const z = zoneWithId(w.zoning, wanted);
+  if (!z) { block(w, a, "missingZone"); return; }
+  if (a.area !== z.area) { approach(w, a, { area: z.area, ...zoneMiddle(z), range: 1 }, dt); return; }
+  if (!j.aim || !zoneHolds(z, j.aim.area, j.aim.x, j.aim.y)) {
+    const spot = zoneSpot(w, a, areaOf(w, a), z);
+    if (!spot) { block(w, a, "pathBlocked"); return; }
+    j.aim = { area: a.area, ...spot };
+  }
+  if (approach(w, a, { ...j.aim, range: 1 }, dt, (reason) => { j.aim = undefined; block(w, a, reason); })) finish(w, a);
+}
+
+// ---------------------------------------------------------------- following
+/** How close a follower comes before it stands, how far the other gets before it sets off again (px). */
+export const FOLLOW_NEAR = 28, FOLLOW_FAR = 40;
+/** How far the followed body moves before a follower re-aims, and how long it waits when it can't get there (s). */
+const FOLLOW_REAIM = 24, FOLLOW_WAIT = 2;
+/** Nearer than this, a follower pushed into gives way, so it can never hold anyone in a corner. */
+const FOLLOW_ROOM = 18;
+
+/** Step back from a body walking into it: straight away from them, else to one side. */
+function giveWay(w: World, a: Actor, other: Actor, dt: number) {
+  const dx = a.x - other.x, dy = a.y - other.y, d = Math.hypot(dx, dy) || 1;
+  if (d >= FOLLOW_ROOM || other.vx * dx + other.vy * dy <= d) return;
+  const area = areaOf(w, a), bodies = actorBoxes(w, area.id, a.id), box = actorDef(a).body.box, step = actorSpeed(w, a) * dt;
+  for (const [ux, uy] of [[dx / d, dy / d], [-dy / d, dx / d], [dy / d, -dx / d]]) {
+    const x = a.x + ux * step, y = a.y + uy * step;
+    if (!boxFree(area, x, y, bodies, box)) continue;
+    a.x = x; a.y = y; a.moving = true; a.phase += step * 0.2;
+    return;
+  }
+}
+
+/**
+ * Keep with `leader`, wherever it goes, until told otherwise. It never blocks for want of a way (that would end the
+ * order after a few tries, and raise an alert each time): it waits a moment and tries again.
+ */
+function follow(w: World, a: Actor, j: Job, dt: number) {
+  const leader = actorById(w, j.args.leader as string);
+  if (!leader || leader.id === a.id) { block(w, a, "noLeader"); return; }
+  const gap = leader.area === a.area ? Math.hypot(leader.x - a.x, leader.y - a.y) : Infinity;
+  if (gap <= (j.phase === "stay" ? FOLLOW_FAR : FOLLOW_NEAR) && lineOfSight(areaOf(w, a), a, leader)) {
+    j.phase = "stay"; j.nav = null; j.aim = undefined; stop(a);
+    faceTo(a, leader.x, leader.y);
+    giveWay(w, a, leader, dt);
+    return;
+  }
+  if (w.time < j.retryAt) { stop(a); return; }
+  j.phase = "follow";
+  if (!j.aim || j.aim.area !== leader.area || Math.hypot(j.aim.x - leader.x, j.aim.y - leader.y) > FOLLOW_REAIM) j.aim = { area: leader.area, x: leader.x, y: leader.y };
+  const wait = () => { j.phase = "wait"; j.retryAt = w.time + FOLLOW_WAIT; j.nav = null; j.aim = undefined; stop(a); };
+  if (approach(w, a, { ...j.aim, range: FOLLOW_NEAR }, dt, wait)) j.aim = undefined;
+}
+
 export const JOB_HANDLERS: Record<string, JobHandler> = {
   gatherDeposit: {
-    validate: (p) => text(p.resource) && !!ITEMS[p.resource as ItemId] && text(p.fromArea) && !!AREAS[p.fromArea] && (p.fromZone === undefined || text(p.fromZone)) && (p.storage === null || validRef(p.storage)) && (p.repeat === true || positive(p.amount)),
+    validate: (p) => text(p.resource) && !!ITEMS[p.resource as ItemId] && text(p.fromArea) && !!AREAS[p.fromArea] && (p.fromZone === undefined || text(p.fromZone)) && optionalZone(p.fromPlayerZone)
+      && (p.storage === null || validRef(p.storage) || storageZone(p.storage) !== undefined) && (p.repeat === true || positive(p.amount)),
     step: gatherDeposit,
   },
   craftAt: {
-    validate: (p) => validRef(p.station) && text(p.recipe) && CRAFT_RECIPES.some((r) => r.id === p.recipe) && (p.repeat === true || positive(p.amount)),
+    validate: (p) => (p.station === null || validRef(p.station)) && (p.stationKind === undefined || (text(p.stationKind) && isStation(p.stationKind))) && optionalZone(p.playerZone)
+      && text(p.recipe) && CRAFT_RECIPES.some((r) => r.id === p.recipe) && (p.repeat === true || positive(p.amount)),
     step: craftAt,
   },
   walk: {
-    validate: (p) => text(p.area) && !!AREAS[p.area] && typeof p.x === "number" && Number.isFinite(p.x) && typeof p.y === "number" && Number.isFinite(p.y),
-    step: (w, a, j, dt) => {
-      if (approach(w, a, { area: j.args.area as string, x: j.args.x as number, y: j.args.y as number, range: 1 }, dt)) finish(w, a);
-    },
+    validate: (p) => text(p.area) && !!AREAS[p.area] && typeof p.x === "number" && Number.isFinite(p.x) && typeof p.y === "number" && Number.isFinite(p.y) && optionalZone(p.playerZone),
+    step: walk,
+  },
+  follow: {
+    validate: (p) => text(p.leader),
+    step: follow,
   },
 };
 
@@ -310,12 +431,27 @@ export function tickJob(w: World, a: Actor, dt: number) {
   handler.step(w, a, job, dt);
 }
 
-/** `storage` null: the worker keeps what it gathers in its own pack (the order screen's INVENTORY), and the amount counts what it gathered. */
-export const gatherOrder = (resource: ItemId, fromArea: string, storage: PropRef | null, amount: number, repeat = false, fromZone?: string): JobOrder => ({
-  kind: "gatherDeposit", args: { resource, fromArea, ...(fromZone ? { fromZone } : {}), storage: storage ? { ...storage } : null, amount, repeat },
+/** Where a gather puts what it gets: one chest, any chest in a player zone, or null for the body's own pack. */
+export type GatherStore = PropRef | { playerZone: number } | null;
+/**
+ * `storage` null: the worker keeps what it gathers in its own pack (the order screen's INVENTORY), and the amount
+ * counts what it gathered. `from` gathers in one authored place of the area (`fromZone`, a world/zones.ts id) or in
+ * one of the keeper's zones (a number, World.zoning).
+ */
+export const gatherOrder = (resource: ItemId, fromArea: string, storage: GatherStore, amount: number, repeat = false, from?: string | number): JobOrder => ({
+  kind: "gatherDeposit",
+  args: { resource, fromArea, ...(typeof from === "number" ? { fromPlayerZone: from } : from ? { fromZone: from } : {}), storage: storage ? { ...storage } : null, amount, repeat },
 });
-export const craftOrder = (station: PropRef, recipe: string, amount: number, repeat = false): JobOrder => ({
-  kind: "craftAt", args: { station: { ...station }, recipe, amount, repeat },
+/** Craft at `station`, or (null) at any station that will do: of `kind` if given, and within player zone `zone` if given. */
+export const craftOrder = (station: PropRef | null, recipe: string, amount: number, repeat = false, where: { kind?: StationId; zone?: number } = {}): JobOrder => ({
+  kind: "craftAt",
+  args: { station: station ? { ...station } : null, ...(!station && where.kind ? { stationKind: where.kind } : {}), ...(where.zone !== undefined ? { playerZone: where.zone } : {}), recipe, amount, repeat },
 });
 /** Stand at a spot: the order screen's "go to". The spot should be free (sim/orders.ts: walkOptions picks one). */
 export const walkOrder = (area: string, x: number, y: number): JobOrder => ({ kind: "walk", args: { area, x, y } });
+/** Go into a player zone and stand there. The spot is chosen on arrival; `middle` only records where the zone was. */
+export const zoneWalkOrder = (zone: number, area: string, middle: { x: number; y: number }): JobOrder => ({ kind: "walk", args: { area, x: middle.x, y: middle.y, playerZone: zone } });
+/** Keep with the body `leader` until cancelled. */
+export const followOrder = (leader: string): JobOrder => ({ kind: "follow", args: { leader } });
+/** Is `a` under orders to follow `leader`? */
+export const isFollowing = (a: Actor, leader: string) => a.job?.kind === "follow" && a.job.status !== "done" && a.job.args.leader === leader;

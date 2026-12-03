@@ -119,7 +119,7 @@ test("worker orders: rows run on a click, choice rows step by arrow, value and w
   beside(f.w, worker(f.w));
   const m = g.manageUi;
   m.open(worker(f.w).id); step(g);
-  click(g, m, "row:1"); // GATHER...
+  click(g, m, "row:0"); // GATHER...
   assert.equal(m.view, "gather");
   const res = m.gather.res;
   click(g, m, "next@0");
@@ -148,7 +148,7 @@ test("worker transfer: reached by the mouse; give, take, and back", () => {
   beside(f.w, worker(f.w));
   addItems(f.w, f.pl, "planks", 5);
   g.manageUi.open(worker(f.w).id); step(g);
-  click(g, g.manageUi, "row:4"); // TRANSFER...
+  click(g, g.manageUi, "row:8"); // TRANSFER...
   assert.ok(g.screens.is("transfer"));
   step(g);
   const t = g.transferUi, at = f.pl.inventory.findIndex((s) => s?.item === "planks"), had = countItem(f.pl, "planks");

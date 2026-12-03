@@ -18,7 +18,7 @@ import { actorBoxes } from "./collision";
 import { faceTo } from "./tasks";
 import { wearCheck, takeOffCheck, gearRefusal, slotsFor } from "./gear";
 import { inventoryHandle, packRef, storageRef, transferSlot } from "./storage";
-import { orderRefusal, pauseJob, resumeJob, setWorkerOrder, workerRefusal } from "./jobs";
+import { followOrder, isFollowing, orderRefusal, pauseJob, resumeJob, setWorkerOrder, workerRefusal } from "./jobs";
 import { powered, cleanActorName, actorLabel } from "./actorStats";
 import { actorMessage } from "./messages";
 import { cleanPropName, defaultPropName, propName } from "./orders";
@@ -213,6 +213,23 @@ export function giveWorkerOrder(w: World, a: Actor, targetId: string, order: Job
   return { ok: true, text };
 }
 
+export const FOLLOW_TEXT = { on: "IT WILL FOLLOW YOU", off: "IT STOPS FOLLOWING YOU" } as const;
+/**
+ * FOLLOW ME / STOP FOLLOWING ME: if the body is following `a`, it stops where it is; otherwise it is given a follow
+ * order (replacing the one it had), behind the same rules as any order.
+ */
+export function toggleFollow(w: World, a: Actor, targetId: string): OrderOutcome {
+  const say = (ok: boolean, text: string): OrderOutcome => { actorMessage(w, a, text); return { ok, text }; };
+  const why = workerRefusal(w, a, targetId);
+  if (why) return say(false, why);
+  const target = actorById(w, targetId)!;
+  if (isFollowing(target, a.id)) { setWorkerOrder(w, a, targetId, null); return say(true, FOLLOW_TEXT.off); }
+  const refused = orderRefusal(w, a, targetId, followOrder(a.id));
+  if (refused) return say(false, refused);
+  setWorkerOrder(w, a, targetId, followOrder(a.id));
+  return say(true, powered(target) ? FOLLOW_TEXT.on : ORDER_TEXT.waits);
+}
+
 export type WorkerControl = "pause" | "resume" | "cancel";
 /** Pause, resume (or retry a blocked order) or cancel a worker's order: pauseJob / resumeJob / setWorkerOrder(null), behind the same reach and sight rules. */
 export function controlWorker(w: World, a: Actor, targetId: string, what: WorkerControl): OrderOutcome {
@@ -281,10 +298,11 @@ export function transferWithActor(w: World, a: Actor, targetId: string, dir: "gi
 
 /**
  * Put gear on the worker (a rune into its rune slot). `from` says whose pack slot `slot` is: the commander's (one
- * of the stack goes across first) or the worker's own. If it can't be worn the item goes back where it came from
- * and nothing changes.
+ * of the stack goes across first) or the worker's own. `into` names the gear slot to fill (swapping out what is in
+ * it); without it the first free slot of the item's kind is used. If it can't be worn the item goes back where it
+ * came from and nothing changes.
  */
-export function equipActor(w: World, a: Actor, targetId: string, from: "pack" | "carry", slot: number): TransferOutcome {
+export function equipActor(w: World, a: Actor, targetId: string, from: "pack" | "carry", slot: number, into?: GearSlot): TransferOutcome {
   const out = (ok: boolean, text: string): TransferOutcome => { actorMessage(w, a, text); return { ok, moved: ok ? 1 : 0, text }; };
   const why = workerRefusal(w, a, targetId);
   if (why) return out(false, why);
@@ -292,19 +310,20 @@ export function equipActor(w: World, a: Actor, targetId: string, from: "pack" | 
   const src = from === "pack" ? a : target, s = src.inventory[slot];
   if (!s) return out(false, TRANSFER_TEXT.empty);
   const item = s.item;
-  if (!ITEMS[item].wear || !slotsFor(w, target, item).length) return out(false, TRANSFER_TEXT.noWear);
+  const fits = ITEMS[item].wear ? slotsFor(w, target, item) : [];
+  if (!(into ? fits.includes(into) : fits.length)) return out(false, TRANSFER_TEXT.noWear);
   let at = slot;
   if (from === "pack") {
     if (!isDroppable(item)) return out(false, TRANSFER_TEXT.critical);
     if (!transferSlot(w, packRef(a), packRef(target), slot, 1)) return out(false, TRANSFER_TEXT.theirFull);
     at = target.inventory.findIndex((x) => x?.item === item);
   }
-  const chk = wearCheck(w, target, at);
+  const chk = wearCheck(w, target, at, into);
   if (!chk.ok) {
     if (from === "pack") transferSlot(w, packRef(target), packRef(a), at, 1);
     return out(false, gearRefusal(chk));
   }
-  applyEffect(w, target, { op: "wear", slot: at });
+  applyEffect(w, target, { op: "wear", slot: at, into });
   return out(true, `${actorLabel(target)} WEARS ${ITEM_NAMES[item]}`);
 }
 

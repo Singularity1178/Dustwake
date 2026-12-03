@@ -3,7 +3,7 @@
 // rows (HARVEST, CRAFT_RECIPES, JOB_KINDS, RUNE_NODES), never stored, so the
 // screen only ever offers targets the order's own validation accepts. Orders
 // themselves are built with gatherOrder / craftOrder and given through
-// commands.ts: giveWorkerOrder.
+// commands.ts: giveWorkerOrder. (What a craft order may name: sim/stations.ts.)
 import { actorDef, capable } from "../content/actors";
 import { AREA_NAMES } from "../content/geography";
 import { HARVEST } from "../content/harvest";
@@ -11,20 +11,21 @@ import { ITEM_NAMES, type ItemId } from "../content/items";
 import { JOB_KINDS } from "../content/jobs";
 import { propDef } from "../content/props";
 import { RECIPES, recipeForProp } from "../content/build";
-import { CRAFT_RECIPES, craftRecipesFor, type CraftRecipe } from "../content/crafting";
+import { CRAFT_RECIPES, STATIONS, isStation } from "../content/crafting";
 import { RUNE_NODES } from "../content/runes";
 import type { Area, PropInst } from "../world/area";
 import type { Actor, World } from "../world/world";
 import type { Job, PropRef } from "../world/jobs";
 import { coreCheck } from "./power";
 import { powered } from "./actorStats";
-import { craftEntry, type CraftEntry } from "./crafting";
 import { actorBoxes, nearestFree } from "./collision";
 import { areaBase, meansOf, routeExists } from "./routes";
 import { portalOpen, portalsOf } from "./portals";
 import { AREAS } from "../world/areas";
 import { zoneAt, zoneById, zonesOf } from "../world/zones";
 import { knownAt, zoneDiscovered } from "../world/discovery";
+import type { PlayerZone } from "../world/playerZones";
+import { zoneHolds, zoneLabel, zoneMiddle, zoneWithId } from "./places";
 
 export const areaName = (id: string) => AREA_NAMES[id] ?? id.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
@@ -114,12 +115,26 @@ export const stationOptions = (w: World, a: Actor) => propOptions(w, a, (p) => !
 
 /** What the order screen calls a worker's own pack as the place to put what it gathers. */
 export const INVENTORY_LABEL = "INVENTORY";
-export interface GatherTarget { label: string; ref: PropRef | null }
+export interface GatherTarget { label: string; ref: PropRef | { playerZone: number } | null }
 /**
- * Where a gather order may put what it gathers: every storage prop the worker can get to, then its own pack
- * (`ref: null`), which is always there, so a gather can be ordered before any chest is built.
+ * Where a gather order may put what it gathers: every storage prop the worker can get to, then "any chest" in each of
+ * the keeper's zones that has one, then its own pack (`ref: null`), which is always there, so a gather can be ordered
+ * before any chest is built.
  */
-export const gatherTargets = (w: World, a: Actor): GatherTarget[] => [...storageOptions(w, a).map((o) => ({ label: o.label, ref: o.ref })), { label: INVENTORY_LABEL, ref: null }];
+export function gatherTargets(w: World, a: Actor): GatherTarget[] {
+  const chests = storageOptions(w, a);
+  const zones = zonesHolding(w, a, chests).map((z) => ({ label: `ANY CHEST IN ${playerZoneName(w, z)}`, ref: { playerZone: z.id } }));
+  return [...chests.map((o) => ({ label: o.label, ref: o.ref })), ...zones, { label: INVENTORY_LABEL, ref: null }];
+}
+
+// ---------------------------------------------------------------- the keeper's zones
+export const playerZoneName = (w: World, z: PlayerZone) => zoneLabel(w, z, areaName);
+/** The keeper's zones `a` can get to, in the order they were painted. */
+export const orderZones = (w: World, a: Actor): PlayerZone[] => w.zoning.zones.filter((z) => w.areas.has(z.area) && canReach(w, a, z.area));
+/** Those of them with at least one of `props` standing in them. */
+export function zonesHolding(w: World, a: Actor, props: readonly PropOption[]): PlayerZone[] {
+  return orderZones(w, a).filter((z) => props.some((o) => { const p = w.areas.get(o.area)!.prop(o.ref.prop)!; return zoneHolds(z, o.area, p.x, p.y); }));
+}
 
 /** Resources the world can yield: every item a harvestable pays, in data order. */
 export function gatherResources(): ItemId[] {
@@ -132,14 +147,30 @@ const yields = (p: PropInst, item: ItemId) => HARVEST[p.kind]?.perHit.item === i
 export const sourceCount = (area: Area, item: ItemId) => area.props.filter((p) => !p.taken && yields(p, item)).length;
 
 /** Areas the worker can get to that still hold something yielding `item`. */
-export interface GatherSource { area: string; /** The zone of `area` to gather in (world/zones.ts), where it has zones. */ zone?: string; label: string; count: number }
+export interface GatherSource {
+  area: string;
+  /** The place of `area` to gather in (world/zones.ts), where it has any. */
+  zone?: string;
+  /** Or the keeper's zone to gather in (World.zoning). */
+  playerZone?: number;
+  label: string; count: number;
+}
 /**
  * Where a worker can be sent to gather `item`: the places the golem has been that the worker can get to and that
  * still hold some. An area made of zones (the overworld) is offered zone by zone ("THE OLD ROAD", "THE RUINS"):
  * somewhere to be sent is a place, and the surface as a whole is too big to be one. Only the zones the golem has
- * walked into are offered (world/discovery.ts); ground no zone covers goes by the area's name.
+ * walked into are offered (world/discovery.ts); ground no zone covers goes by the area's name. The keeper's own
+ * zones that hold some are offered after those (their counts overlap the places they lie in).
  */
 export function gatherSources(w: World, a: Actor, item: ItemId): GatherSource[] {
+  const own = orderZones(w, a).flatMap((z): GatherSource[] => {
+    const count = w.areas.get(z.area)!.props.filter((p) => !p.taken && yields(p, item) && zoneHolds(z, z.area, p.x, p.y)).length;
+    return count ? [{ area: z.area, playerZone: z.id, label: playerZoneName(w, z), count }] : [];
+  });
+  return [...placeSources(w, a, item), ...own];
+}
+
+function placeSources(w: World, a: Actor, item: ItemId): GatherSource[] {
   return [...w.discovered.keys()].sort().filter((id) => w.areas.has(id) && canReach(w, a, id)).flatMap((id): GatherSource[] => {
     const area = w.areas.get(id)!, zones = zonesOf(area);
     if (!zones.length) { const count = sourceCount(area, item); return count ? [{ area: id, label: areaName(id), count }] : []; }
@@ -157,23 +188,19 @@ export function gatherSources(w: World, a: Actor, item: ItemId): GatherSource[] 
 }
 
 /** Why a gather from `from` into `storage` (null: its own pack) can't be run (text), or null. The worker finds its own way there and back. */
-export function gatherRefusal(w: World, a: Actor, item: ItemId, from: string | undefined, storage: PropRef | null): string | null {
+export function gatherRefusal(w: World, a: Actor, item: ItemId, from: string | undefined, storage: GatherTarget["ref"]): string | null {
   if (!canTake(a, "gatherDeposit")) return "IT CANNOT DO THAT WORK";
   if (!from) return `NO ${ITEM_NAMES[item]} TO BE FOUND`;
   // (keeping what it gathers, there is nowhere it has to get back to)
-  if (storage && !routeExists(w, meansOf(a), from, storage.area)) return "NO WAY BACK FROM THERE";
+  const to = !storage ? undefined : "area" in storage ? storage.area : zoneWithId(w.zoning, storage.playerZone)?.area;
+  if (to && !routeExists(w, meansOf(a), from, to)) return "NO WAY BACK FROM THERE";
   return null;
 }
 
-/** Recipes a worker may be sent to craft: every one it knows how to make (unknown ones stay hidden, as at the bench). */
-export function craftChoices(w: World, a: Actor, station: PropOption | undefined): CraftEntry[] {
-  if (!station) return [];
-  const p = w.areas.get(station.area)?.prop(station.ref.prop), kind = propDef(station.kind).station;
-  if (!kind) return [];
-  return craftRecipesFor(kind, CRAFT_RECIPES).map((r: CraftRecipe) => craftEntry(w, a, r, p)).filter((e) => e.status !== "unknown");
-}
-
-export interface WalkOption { label: string; area: string; x: number; y: number }
+export interface WalkOption { label: string; area: string; x: number; y: number; /** The keeper's zone to go into (World.zoning). */ playerZone?: number }
+/** The keeper's zones it can be sent to. Where in one it stands is chosen when it gets there. */
+export const walkZones = (w: World, a: Actor): WalkOption[] =>
+  orderZones(w, a).map((z) => ({ label: playerZoneName(w, z), area: z.area, ...zoneMiddle(z), playerZone: z.id }));
 /**
  * Places to send it: where one comes into each area, each place of an area made of zones, beside each storage prop
  * and station, and by each rune. All of it from the discovery record (world/discovery.ts): an area the golem has
@@ -229,10 +256,11 @@ export const BLOCK_TEXT: Record<string, string> = {
   cannotHarvest: "CAN'T HARVEST", noTravel: "CAN'T TRAVEL", noRoute: "NO WAY THERE", missingRune: "RUNE MISSING",
   pathBlocked: "PATH BLOCKED", craftChanged: "CRAFT FAILED", missingStation: "NO STATION", cost: "NO MATERIALS",
   tools: "NEEDS TOOL", unknown: "UNKNOWN RECIPE", arrivalBlocked: "ARRIVAL BLOCKED", unknownJob: "UNKNOWN ORDER",
+  missingZone: "ZONE GONE", noLeader: "NO ONE THERE",
 };
 export const blockText = (reason: string | null) => (reason && BLOCK_TEXT[reason]) || "STUCK";
 
-const PHASE_TEXT: Record<string, string> = { gather: "GATHERING", deposit: "STORING", craft: "CRAFTING", walk: "WALKING" };
+const PHASE_TEXT: Record<string, string> = { gather: "GATHERING", deposit: "STORING", craft: "CRAFTING", walk: "WALKING", follow: "FOLLOWING", stay: "KEEPING CLOSE", wait: "WAITING" };
 
 /** The worker's body state: the core in it and whether it runs on it. */
 export function powerState(a: Actor): { text: string; tone: Tone } {
@@ -262,6 +290,9 @@ export interface JobView {
   lines: string[];
 }
 
+/** The name of a zone an order holds by id. */
+const namedZone = (w: World, id: unknown): string | undefined => { const z = typeof id === "number" ? zoneWithId(w.zoning, id) : undefined; return z && playerZoneName(w, z); };
+
 /** An actor's current order and how it is going, for the management screen. Null with no order. */
 export function jobView(w: World, a: Actor): JobView | null {
   const j = a.job;
@@ -270,19 +301,32 @@ export function jobView(w: World, a: Actor): JobView | null {
   if (j.kind === "gatherDeposit") {
     title = `GATHER ${ITEM_NAMES[j.args.resource as ItemId] ?? "?"}`; progress = amountText(j);
     const src = w.areas.get(String(j.args.fromArea)), fz = src && typeof j.args.fromZone === "string" ? zoneById(src, j.args.fromZone) : undefined;
-    lines = [`FROM ${fz?.name ?? areaName(String(j.args.fromArea))}`, `TO ${j.args.storage ? refLabel(w, j.args.storage as unknown as PropRef) : INVENTORY_LABEL}`];
+    const from = j.args.fromPlayerZone !== undefined ? namedZone(w, j.args.fromPlayerZone) ?? "MISSING ZONE" : fz?.name ?? areaName(String(j.args.fromArea));
+    const store = j.args.storage as GatherTarget["ref"];
+    const to = !store ? INVENTORY_LABEL : "area" in store ? refLabel(w, store) : `ANY CHEST IN ${namedZone(w, store.playerZone) ?? "MISSING ZONE"}`;
+    lines = [`FROM ${from}`, `TO ${to}`];
   } else if (j.kind === "craftAt") {
     title = `CRAFT ${CRAFT_RECIPES.find((r) => r.id === j.args.recipe)?.name ?? "?"}`; progress = amountText(j);
-    lines = [`AT ${refLabel(w, j.args.station as unknown as PropRef)}`];
+    const station = j.args.station as unknown as PropRef | null, kind = String(j.args.stationKind);
+    lines = [station ? `AT ${refLabel(w, station)}` : `AT ANY ${isStation(kind) ? STATIONS[kind].name : "WORKSTATION"}`];
+    if (j.args.playerZone !== undefined) lines.push(`IN ${namedZone(w, j.args.playerZone) ?? "MISSING ZONE"}`);
+    else if (!station && j.target) lines.push(`NOW: ${refLabel(w, j.target)}`);
   } else if (j.kind === "walk") {
     // a settlement is named for itself ("GO TO WESTWAKE"); open country by its area
     const to = w.areas.get(String(j.args.area)), tz = to ? zoneAt(to, Number(j.args.x), Number(j.args.y)) : null;
-    title = `GO TO ${tz?.kind === "settlement" ? tz.name : areaName(String(j.args.area))}`;
-    lines = [`${Math.round(Number(j.args.x))},${Math.round(Number(j.args.y))}`];
+    if (j.args.playerZone !== undefined) { title = `GO TO ${namedZone(w, j.args.playerZone) ?? "MISSING ZONE"}`; lines = [areaName(String(j.args.area))]; }
+    else {
+      title = `GO TO ${tz?.kind === "settlement" ? tz.name : areaName(String(j.args.area))}`;
+      lines = [`${Math.round(Number(j.args.x))},${Math.round(Number(j.args.y))}`];
+    }
+  } else if (j.kind === "follow") {
+    const leader = w.actors.find((x) => x.id === j.args.leader);
+    title = `FOLLOW ${!leader ? "?" : leader.id === w.playerId ? "YOU" : leader.name ?? actorDef(leader).name}`;
   }
   const phase = j.transit || a.task?.effect?.op === "travel" ? "TRAVELLING" : PHASE_TEXT[j.phase] ?? j.phase.toUpperCase();
   let status = "WORKING", tone: Tone = "ok";
-  if (j.status === "done") { status = "DONE"; tone = "dim"; }
+  if (j.kind === "follow" && j.status === "running") { status = j.phase === "wait" ? "CAN'T REACH YOU" : "FOLLOWING"; tone = j.phase === "wait" ? "warn" : "ok"; }
+  else if (j.status === "done") { status = "DONE"; tone = "dim"; }
   else if (j.status === "blocked") { status = `BLOCKED: ${blockText(j.reason)}`; tone = "bad"; }
   else if (j.status === "paused") { status = j.reason === "power" ? "WAITING FOR POWER" : "PAUSED"; tone = "warn"; }
   return { title, progress, phase: j.status === "done" ? "FINISHED" : phase, status, tone, lines };

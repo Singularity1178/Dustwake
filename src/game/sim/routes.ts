@@ -55,14 +55,25 @@ function waysOut(w: World, means: Means, area: string, awake: string): { hop: Ho
  * and the surface are joined by the rune and by the stair, and whoever walks it picks between them (sim/jobs.ts).
  * A breadth-first search over areas; a rune woken on the way counts as lit for the hop out of it, as for runeRoute.
  */
-export function firstHops(w: World, means: Means, from: string, to: string): Hop[] {
-  if (from === to || !AREAS[to]) return [];
+export const firstHops = (w: World, means: Means, from: string, to: string): Hop[] => search(w, means, from, to).firsts;
+
+/** How many ways (runes, portals) the shortest route takes: 0 already there, null no way. */
+export function routeHops(w: World, means: Means, from: string, to: string): number | null {
+  if (from === to) return 0;
+  const r = search(w, means, from, to);
+  return r.firsts.length ? r.hops : null;
+}
+
+function search(w: World, means: Means, from: string, to: string): { firsts: Hop[]; hops: number } {
+  if (from === to || !AREAS[to]) return { firsts: [], hops: 0 };
   type Stop = { area: string; awake: string; firsts: Hop[] };
   const found: Hop[] = [];
   const add = (list: Hop[], hops: readonly Hop[]) => { for (const h of hops) if (!list.some((x) => hopKey(x) === hopKey(h))) list.push(h); };
   let level = new Map<string, Stop>([[`${from}:`, { area: from, awake: "", firsts: [] }]]);
   const seen = new Set(level.keys());
+  let depth = 0;
   while (level.size && !found.length) {
+    depth++;
     const next = new Map<string, Stop>();
     for (const s of level.values()) for (const e of waysOut(w, means, s.area, s.awake)) {
       const firsts = s.firsts.length ? s.firsts : [e.hop];
@@ -75,7 +86,7 @@ export function firstHops(w: World, means: Means, from: string, to: string): Hop
     for (const key of next.keys()) seen.add(key);
     level = next;
   }
-  return found;
+  return { firsts: found, hops: depth };
 }
 
 /** Is there any way from `from` to `to` for a body with these means? */

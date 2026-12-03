@@ -376,10 +376,11 @@ test("manage and crafting: a repeat steps the rows and the choice rows; crafting
   const f = fixture(), sh = screenHost(f.w), ui = new ManageUi(sh.host);
   ui.open(f.worker.id);
   const start = ui.row;
-  rep(sh, 2, "s"); assert.equal(ui.row, Math.min(ui.menu.length - 1, start + 2));
+  assert.equal(start, 0);
+  rep(sh, 2, "s"); assert.equal(ui.row, 4, "down two lines of buttons");
   rep(sh, 5, "w"); assert.equal(ui.row, 0);
   // GATHER...: its choice rows turn on every repeat, its button does nothing on one
-  sh.press("s"); sh.press("e");
+  sh.press("e");
   assert.equal(ui["view"], "gather");
   rep(sh, 3, "s");
   const amount = () => ui.menu[ui.row].value;
