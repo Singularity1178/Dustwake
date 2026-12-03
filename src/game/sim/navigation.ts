@@ -339,8 +339,71 @@ export function sweptFree(from: Point, to: Point, free: (x: number, y: number) =
   return true;
 }
 
-/** Work cannot reach through a solid tile. Props at the destination are not walls. */
-export const lineOfSight = (area: Area, from: Point, to: Point) => sweptFree(from, to, (x, y) => !isSolidT(area.tileAtPx(x, y)));
+/**
+ * Can the body cut straight from `from` to `to`? Stricter than sweptFree, for lines that are not axis-aligned: half a
+ * pixel of clearance, sampled every pixel, so no corner can slip between two samples and then stop the walk.
+ */
+function clearCut(from: Point, to: Point, free: (x: number, y: number) => boolean) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y)));
+  for (let i = 1; i <= steps; i++) {
+    const x = from.x + (to.x - from.x) * i / steps, y = from.y + (to.y - from.y) * i / steps;
+    if (!free(x - 0.5, y - 0.5) || !free(x + 0.5, y - 0.5) || !free(x - 0.5, y + 0.5) || !free(x + 0.5, y + 0.5)) return false;
+  }
+  return true;
+}
+
+/**
+ * A fresh path starts at the centre of the cell nearest the body, which can be behind it. Walking back there first
+ * and then on again is what made a follower turn back and forth every time it planned again, so that waypoint is
+ * dropped whenever the next one can be walked to from where the body actually stands.
+ */
+function dropBacktrack(a: Point, path: Point[], free: (x: number, y: number) => boolean) {
+  while (path.length > 1 && (path[0].x - a.x) * (path[1].x - path[0].x) + (path[0].y - a.y) * (path[1].y - path[0].y) < 0
+    && clearCut(a, path[1], free)) path.shift();
+  return path;
+}
+
+/** How much the other axis must win by before a body that is walking at a slant turns to face along it. */
+const TURN_BIAS = 1.25;
+/** Face along a step of (dx, dy). Near a diagonal the body keeps the facing it has, rather than flickering between two. */
+function heading(a: Actor, dx: number, dy: number) {
+  const across = a.facing === "left" || a.facing === "right";
+  const still = a.facing === "right" ? dx > 0 : a.facing === "left" ? dx < 0 : a.facing === "down" ? dy > 0 : dy < 0;
+  if (still && (across ? Math.abs(dy) <= Math.abs(dx) * TURN_BIAS : Math.abs(dx) <= Math.abs(dy) * TURN_BIAS)) return;
+  a.facing = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up";
+}
+
+/** The farthest a body is steered straight at another without planning a path (px). */
+const STRAIGHT_MAX = TS * 12;
+
+/**
+ * Walk straight at `to` (a body to keep up with), stopping `short` px from it, with no path: there is nothing to plan
+ * across open ground, and a path planned afresh each time the target moves is what dithers. False, with nothing done,
+ * when the line is not clear, the target is far off, or the walker is abstract: plan a path then (walkTo).
+ */
+export function walkStraight(w: World, a: Actor, to: Point, short: number, dt: number): boolean {
+  if (isAbstract(w, a)) return false;
+  const dx = to.x - a.x, dy = to.y - a.y, dist = Math.hypot(dx, dy);
+  if (dist <= short || dist > STRAIGHT_MAX) return false;
+  const area = areaOf(w, a), grid = navGrid(area, a), bodies = actorBoxes(w, a.area, a.id);
+  const free = (x: number, y: number) => grid.free(x, y) && !hits(bodies, x, y, actorDef(a).body.box);
+  // (the line is tested as far as `short` allows for: the target's own body stands at its end)
+  const line = Math.max(0, dist - short) / dist;
+  if (!lineOfSight(area, a, to) || !clearCut(a, { x: a.x + dx * line, y: a.y + dy * line }, free)) return false;
+  const step = Math.min(actorSpeed(w, a) * dt, dist - short), mx = dx / dist * step, my = dy / dist * step;
+  a.x += mx; a.y += my;
+  heading(a, dx, dy);
+  a.moving = true; a.vx = mx / Math.max(dt, 1e-6); a.vy = my / Math.max(dt, 1e-6);
+  a.phase += step * 0.2;
+  return true;
+}
+
+/**
+ * Work cannot reach through a solid tile. Props at the destination are not walls.
+ * Points are feet, and a body's box ends just above them (collision.ts: boxFree): one standing flush against a wall to
+ * its south has its feet on that tile's edge without being in it, so the line is read a hair higher.
+ */
+export const lineOfSight = (area: Area, from: Point, to: Point) => sweptFree(from, to, (x, y) => !isSolidT(area.tileAtPx(x, y - 0.01)));
 export const atDestination = (area: Area, a: Point, goal: Pick<Destination, "x" | "y" | "range">) =>
   Math.hypot(a.x - goal.x, a.y - goal.y) <= goal.range + 0.01 && lineOfSight(area, a, goal);
 
@@ -468,20 +531,24 @@ export function walkTo(w: World, a: Actor, goal: Destination, dt: number): WalkR
   if (!nav.path.length && nav.replanIn > 0) return "moving";
   // Far from the player the walk is abstract (sim/lod.ts): the same path, no other bodies.
   const abstract = isAbstract(w, a);
-  if (!nav.path.length) nav.path = ((abstract ? null : planPath(w, a, goal)) ?? planPath(w, a, goal, false))?.path ?? [];
+  const fresh = !nav.path.length;
+  if (fresh) nav.path = ((abstract ? null : planPath(w, a, goal)) ?? planPath(w, a, goal, false))?.path ?? [];
   const start = { x: a.x, y: a.y }, grid = navGrid(area, a);
   let bodies = abstract ? [] : actorBoxes(w, a.area, a.id);
   // A body that finds itself inside another (two abstract walkers set down in one place) may always step out of it.
   if (bodies.length && hits(bodies, a.x, a.y, grid.size)) bodies = [];
   const free = bodies.length ? (x: number, y: number) => grid.free(x, y) && !hits(bodies, x, y, grid.size) : grid.free;
   let budget = actorSpeed(w, a) * dt;
+  if (fresh) dropBacktrack(a, nav.path, free);
+  // A follower cuts the corners of its path (cells are four-way, so a slant would be walked as a staircase).
+  if (job.kind === "follow" && !nav.yielding) while (nav.path.length > 1 && clearCut(a, nav.path[1], free)) nav.path.shift();
   while (nav.path.length && budget > 0) {
     const p = nav.path[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (dist < 0.01) { nav.path.shift(); continue; }
     const step = abstract ? Math.min(dist, budget) : Math.min(dist, budget, 2), next = { x: a.x + dx / dist * step, y: a.y + dy / dist * step };
     if (!abstract && !sweptFree(a, next, free)) break;
     a.x = next.x; a.y = next.y; budget -= step;
-    a.facing = Math.abs(dx) > Math.abs(dy) ? dx > 0 ? "right" : "left" : dy > 0 ? "down" : "up";
+    heading(a, dx, dy);
     if (step >= dist - 0.01) nav.path.shift();
   }
   const moved = Math.hypot(a.x - start.x, a.y - start.y);
@@ -495,7 +562,7 @@ export function walkTo(w: World, a: Actor, goal: Destination, dt: number): WalkR
     if (nav.recoveries >= 6) return "stuck";
     const yielding = abstract ? null : yieldPath(w, a);
     nav.yielding = !!yielding;
-    nav.path = yielding ?? planPath(w, a, goal, !abstract)?.path ?? [];
+    nav.path = yielding ?? dropBacktrack(a, planPath(w, a, goal, !abstract)?.path ?? [], grid.free);
     nav.replanIn = nav.path.length ? 0 : 0.2;
   }
   return "moving";
