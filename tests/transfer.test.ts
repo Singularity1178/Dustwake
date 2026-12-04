@@ -1,5 +1,5 @@
 // The maintainer's doubled base speed, the worker rename (and how a name reads), and the transfer screen: giving
-// and taking items, equipping a rune on the worker, and the refusals in words.
+// and taking items, the equip commands for a rune on the worker, and the refusals in words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { actorDef } from "../src/game/content/actors";
@@ -112,7 +112,7 @@ test("equip: a rune from your pack goes onto the worker, comes off into its pack
   assert.equal(roundTrip(w).actors.find((a) => a.id === wk.id)!.gear.rune0, "rune_swift");
 });
 
-test("the transfer screen through the keys: row on the management screen, cursor, give, equip, take off, Esc back", () => {
+test("the transfer screen through the keys: row on the management screen, cursor, give, nothing to equip, Esc back", () => {
   const { w, pl, worker: wk, sh, manage, transfer } = open();
   addItems(w, pl, "wood", 5); addItems(w, pl, "rune_glow", 1);
   choose(sh, manage, "TRANSFER");
@@ -124,15 +124,14 @@ test("the transfer screen through the keys: row on the management screen, cursor
   for (let i = 0; i < wood; i++) sh.press("d");
   sh.press("e");
   assert.equal(countItem(wk, "wood"), 5);
-  // the rune: cursor onto it, F equips
+  // equipment is MODIFY's business: no worn pane to drop into, and F does nothing
   const rune = pl.inventory.findIndex((s) => s?.item === "rune_glow");
   transfer.cursors.pack = rune; sh.press("f");
-  assert.equal(wk.gear.rune0, "rune_glow");
-  const b = sh.draw(); assertTextFits("transfer worn", b); sh.save(".test-out/shots/transfer.png");
-  // go to the worn slot (carry pane, then down off its last row) and take it off
+  assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(pl, "rune_glow"), 1);
   transfer.pane = "carry"; transfer.cursors.carry = 4; sh.press("s");
-  assert.equal(transfer.pane, "worn");
-  sh.press("e"); assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(wk, "rune_glow"), 1);
+  assert.equal(transfer.pane, "carry");
+  const b = sh.draw(); assertTextFits("transfer given", b); sh.save(".test-out/shots/transfer.png");
+  assert.ok(!b.some((x) => x.text === "WORN" || x.text.includes("EQUIP")));
   sh.press("escape");
   assert.ok(sh.host.screens.is("manage"), "Esc goes back to the worker's screen");
   sh.press("escape"); assert.ok(sh.host.screens.is("play"));

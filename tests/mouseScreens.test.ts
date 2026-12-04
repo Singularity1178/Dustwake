@@ -158,7 +158,7 @@ test("worker transfer: reached by the mouse; give, take, and back", () => {
   const there = worker(f.w).inventory.findIndex((s) => s?.item === "planks");
   click(g, t, `carry:${there}`, { button: 2 });
   assert.equal(countItem(f.pl, "planks"), 1);
-  click(g, t, "key4:0"); // ESC BACK
+  click(g, t, "key3:0"); // ESC BACK
   assert.ok(g.screens.is("manage"));
 });
 

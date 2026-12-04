@@ -27,8 +27,8 @@
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, nav, closeButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
-import { ITEMS, effectLines, isGlyph, type GearSlot } from "../content/items";
-import { GEAR_SLOT_DEFS, slotDef, type GearSlotDef } from "../content/gear";
+import { ITEMS, effectLines, isGlyph, type GearSlot, type ItemId } from "../content/items";
+import { GEAR_SLOT_DEFS, slotDef, type GearKind, type GearSlotDef } from "../content/gear";
 import { FLAGS } from "../content/flags";
 import { capacity } from "../sim/inventory";
 import { relicCount } from "../sim/discovery";
@@ -49,7 +49,7 @@ export type PackMode = "view" | "select";
 const PX = 5, PY = 2, PW = 310, PH = 172;
 const DX = PX + 8, DY = PY + 16;
 /** Doll slot size (16px icon in a 2px frame). */
-const SS = 20;
+export const SS = 20;
 /** Where each gear slot sits, relative to the doll's origin (DX, DY): helm over the head, back and core at the shoulders, arms at the hands, the runes in a row below. */
 export const DOLL: Record<GearSlot, { x: number; y: number }> = {
   head: { x: 57, y: 0 },
@@ -96,6 +96,41 @@ export function neighbor<T extends { r: Rect }>(from: Rect, dir: Dir, cands: rea
   });
   const pool = scored.some((s) => s.cone) ? scored.filter((s) => s.cone) : scored;
   return pool.reduce<{ c: T; score: number } | undefined>((b, s) => (!b || s.score < b.score ? s : b), undefined)?.c;
+}
+
+/** Corner brackets round the selected cell: the cursor reads at a glance, even on a filled slot. */
+export function slotTicks(ctx: CanvasRenderingContext2D, r: Rect, t: number) {
+  ctx.fillStyle = selEdge(t);
+  for (const [x, y, sx, sy] of [[r.x - 2, r.y - 2, 1, 1], [r.x + r.w + 1, r.y - 2, -1, 1], [r.x - 2, r.y + r.h + 1, 1, -1], [r.x + r.w + 1, r.y + r.h + 1, -1, -1]] as const) {
+    ctx.fillRect(sx > 0 ? x : x - 2, y, 3, 1); ctx.fillRect(x, sy > 0 ? y : y - 2, 1, 3);
+  }
+}
+
+/** One equipment slot: empty (faint silhouette of what it takes), filled (the item, a warm frame) or locked (greyed, hatched, a padlock). */
+export function drawGearSlot(ctx: CanvasRenderingContext2D, r: Rect, t: number, s: { kind: GearKind; item: ItemId | null | undefined; usable: boolean; sel: boolean }) {
+  const { kind, item, usable, sel } = s;
+  if (!usable) {
+    frame(ctx, r.x, r.y, r.w, r.h, "#0c0b0e", sel ? selEdge(t) : "#1c1a20", sel ? "#e8d8a8" : "#26232b");
+    ctx.fillStyle = "#17151c";
+    for (let j = 0; j < r.h - 4; j++) for (let i = 0; i < r.w - 4; i++) if ((i + j) % 5 === 0) ctx.fillRect(r.x + 2 + i, r.y + 2 + j, 1, 1);
+    padlock(ctx, r.x + r.w / 2, r.y + r.h / 2, sel ? "#8a8392" : "#4a4552");
+  } else if (item) {
+    frame(ctx, r.x, r.y, r.w, r.h, sel ? "#2a2230" : "#1c1722", sel ? selEdge(t) : "#6a5634", sel ? "#e8d8a8" : "#a88a4c");
+    ctx.drawImage(itemIcon(item).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
+  } else {
+    frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : "#100e12", sel ? selEdge(t) : "#2a2630", sel ? "#e8d8a8" : "#3a3540");
+    ctx.globalAlpha *= sel ? 0.5 : 0.28;
+    ctx.drawImage(slotIcon(kind).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
+    ctx.globalAlpha /= sel ? 0.5 : 0.28;
+  }
+}
+
+function padlock(ctx: CanvasRenderingContext2D, cx: number, cy: number, col: string) {
+  ctx.fillStyle = col;
+  cx = Math.round(cx); cy = Math.round(cy);
+  ctx.fillRect(cx - 2, cy - 4, 1, 3); ctx.fillRect(cx + 2, cy - 4, 1, 3); ctx.fillRect(cx - 1, cy - 5, 3, 1);
+  ctx.fillRect(cx - 3, cy - 1, 7, 6);
+  ctx.fillStyle = "#0c0b0e"; ctx.fillRect(cx, cy + 1, 1, 2);
 }
 
 export class PackUi {
@@ -317,46 +352,18 @@ export class PackUi {
     label(ctx, "RUNES", DX + FEET.x, DY + 86, UI.dim, "center");
   }
 
-  /** Corner brackets round the selected cell: the cursor reads at a glance, even on a filled slot. */
-  private ticks(r: Rect) {
-    const ctx = this.g.ctx;
-    ctx.fillStyle = selEdge(this.g.t);
-    for (const [x, y, sx, sy] of [[r.x - 2, r.y - 2, 1, 1], [r.x + r.w + 1, r.y - 2, -1, 1], [r.x - 2, r.y + r.h + 1, 1, -1], [r.x + r.w + 1, r.y + r.h + 1, -1, -1]] as const) {
-      ctx.fillRect(sx > 0 ? x : x - 2, y, 3, 1); ctx.fillRect(x, sy > 0 ? y : y - 2, 1, 3);
-    }
-  }
+  /** Corner brackets round the selected cell. */
+  private ticks(r: Rect) { slotTicks(this.g.ctx, r, this.g.t); }
 
-  /** One doll slot: empty (faint silhouette of what it takes), filled (the item, a warm frame) or locked (greyed, hatched, a padlock). */
+  /** One doll slot, with its name under it (the rune row is numbered instead). */
   private renderSlot(d: GearSlotDef) {
     const g = this.g, ctx = g.ctx, r = dollRect(d.id);
     const usable = slotUsable(g.world, g.pl, d.id), item = wornIn(g.pl, d.id);
     const sel = this.slot === d.id && this.mode === "view";
-    if (!usable) {
-      frame(ctx, r.x, r.y, r.w, r.h, "#0c0b0e", sel ? selEdge(g.t) : "#1c1a20", sel ? "#e8d8a8" : "#26232b");
-      ctx.fillStyle = "#17151c";
-      for (let j = 0; j < r.h - 4; j++) for (let i = 0; i < r.w - 4; i++) if ((i + j) % 5 === 0) ctx.fillRect(r.x + 2 + i, r.y + 2 + j, 1, 1);
-      this.padlock(r.x + r.w / 2, r.y + r.h / 2, sel ? "#8a8392" : "#4a4552");
-    } else if (item) {
-      frame(ctx, r.x, r.y, r.w, r.h, sel ? "#2a2230" : "#1c1722", sel ? selEdge(g.t) : "#6a5634", sel ? "#e8d8a8" : "#a88a4c");
-      ctx.drawImage(itemIcon(item).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
-    } else {
-      frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : "#100e12", sel ? selEdge(g.t) : "#2a2630", sel ? "#e8d8a8" : "#3a3540");
-      ctx.globalAlpha *= sel ? 0.5 : 0.28;
-      ctx.drawImage(slotIcon(d.kind).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
-      ctx.globalAlpha /= sel ? 0.5 : 0.28;
-      if (d.kind === "rune") label(ctx, d.name.slice(-1), r.x + 3, r.y + 3, UI.dim);
-    }
+    drawGearSlot(ctx, r, g.t, { kind: d.kind, item, usable, sel });
+    if (d.kind === "rune" && usable && !item) label(ctx, d.name.slice(-1), r.x + 3, r.y + 3, UI.dim);
     if (d.kind !== "rune") label(ctx, d.name, r.x + r.w / 2, r.y + r.h + 2, sel ? UI.title : usable ? UI.mid : UI.lock, "center", { case: "title" });
     if (sel) this.ticks(r);
-  }
-
-  private padlock(cx: number, cy: number, col: string) {
-    const ctx = this.g.ctx;
-    ctx.fillStyle = col;
-    cx = Math.round(cx); cy = Math.round(cy);
-    ctx.fillRect(cx - 2, cy - 4, 1, 3); ctx.fillRect(cx + 2, cy - 4, 1, 3); ctx.fillRect(cx - 1, cy - 5, 3, 1);
-    ctx.fillRect(cx - 3, cy - 1, 7, 6);
-    ctx.fillStyle = "#0c0b0e"; ctx.fillRect(cx, cy + 1, 1, 2);
   }
 
   /** The panel under both: what the cursor is on, what it does, and the keys. */

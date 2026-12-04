@@ -20,7 +20,7 @@ import { serialize, deserialize } from "../src/game/world/save";
 import type { JobOrder } from "../src/game/world/jobs";
 import { frame, frames } from "./helpers";
 import { screenHost, assertTextFits, type ScreenHost, type TextBox } from "./support/screenHost";
-import { choose, goto, gotoRow, modify } from "./support/manageNav";
+import { choose, equipFrom, goto, gotoRow, gotoSlot, openModify, takeOff } from "./support/manageNav";
 import { BENCH, CHEST, beside, chestCount, fixture, finishTask, until, worker } from "./support/workerFixture";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
@@ -50,15 +50,13 @@ test("shows the worker as it is: switched off, idle, working, paused, blocked on
   let b = shot(sh, "manage idle", "manage-idle");
   has(b, "WORKER GOLEM"); has(b, "IDLE: NO ORDER"); has(b, "POWER: RUBY GOLEM CORE"); has(b, "AT: DEBUG WORKSHOP"); has(b, "NO ORDER"); has(b, "CARRIES 0/8");
   assert.deepEqual(ui.menu.map((r) => r.label), ["GATHER...", "CRAFT...", "GO TO...", "CUSTOM ORDERS...", "FOLLOW ME", "PAUSE ORDER", "CANCEL ORDER", "MODIFY...", "TRANSFER...", "SCHEDULE...", "RENAME..."]);
-  ui.view = "modify";
-  assert.deepEqual(ui.menu.map((r) => [r.label, r.value]), [["CORE", "RUBY GOLEM CORE"], ["RUNE", "EMPTY"]]);
+  assert.deepEqual(ui.equip.slots.map((x) => [x.id, x.item]), [["power", "ruby_core"], ["rune0", null]]);
   // switched off: no core in it, none carried, then one carried
   removePowerCore(w, pl, wk); giveItem(w, pl, "ruby_core"); pl.inventory = pl.inventory.map((s) => (s?.item === "ruby_core" ? null : s));
   b = shot(sh, "manage off"); has(b, "OFF: NO POWER"); has(b, "POWER: NO CORE");
-  assert.deepEqual([ui.menu[0].value, ui.menu[0].ok], ["EMPTY", false]);
+  assert.equal(ui.equip.slots[0].item, null);
   giveItem(w, pl, "ruby_core");
-  assert.deepEqual([ui.menu[0].value, ui.menu[0].ok], ["EMPTY", true]);
-  wk.powerCore = "ruby_core"; ui.view = "main";
+  wk.powerCore = "ruby_core";
   // working, with something in its hands and a rune on it
   wk.gear.rune0 = "rune_swift";
   assert.ok(assignJob(w, wk, gatherOrder("wood", "debug_yard", { ...CHEST }, 6)));
@@ -102,7 +100,7 @@ for (const [name, setup, expect] of [
   test(`core, ${name}: MODIFY does exactly what orderCoreSwap does`, () => {
     const { a, b } = twin(setup as never);
     // the screen
-    modify(a.sh, a.ui, "CORE", a.worker.powerCore ? "TAKE IT OUT" : "RUBY GOLEM CORE");
+    if (a.worker.powerCore) takeOff(a.sh, a.ui, "power"); else equipFrom(a.sh, a.ui, "pack", "ruby_core");
     assert.ok(a.ui.pending && a.sh.host.screens.is("play"), "the golem does the work with the world running; the screen steps aside");
     finishTask(a.w);
     // the command, on an identical world
@@ -120,7 +118,8 @@ for (const [name, setup, expect] of [
     assert.ok(a.sh.host.screens.is("manage"));
     assert.equal(a.ui.view, "modify", "back where the change was made");
     const t = shot(a.sh, `manage core ${name}`);
-    has(t, powered(worker(a.w)) ? "POWER: RUBY GOLEM CORE" : "POWER: NO CORE");
+    assert.equal(a.ui.equip.slot, "power");
+    has(t, powered(worker(a.w)) ? "IN: CORE" : "EMPTY");
   });
 }
 
@@ -135,9 +134,9 @@ test("core: from the reach that opened the screen; the guardian's C-style refusa
   assert.ok(ui.pending, "the lingering reach does not count as busy");
   finishTask(f.w);
   assert.equal(f.worker.powerCore, null);
-  // nothing carried that fits: the slot is greyed and says so
+  // nothing carried that fits: E on the empty socket says so
   f.pl.inventory = f.pl.inventory.map((x) => (x?.item === "ruby_core" ? null : x));
-  ui.resume(); choose(sh, ui, "MODIFY"); goto(sh, ui, "CORE");
+  ui.resume(); gotoSlot(sh, ui, "power");
   sh.press("e"); assert.equal(last(sh.notes), "YOU CARRY NO CORE THAT FITS IT");
   sh.press("c"); assert.equal(last(sh.notes), "YOU CARRY NO CORE THAT FITS IT"); assert.ok(!ui.pending);
 });
@@ -351,7 +350,14 @@ test("a save in the middle of a screen-given order continues identically, and th
 test("every state and form draws font glyphs only, inside the panel, with no text over text", () => {
   const { w, pl, worker: wk, sh, ui } = open();
   const every = (name: string) => {
-    for (const view of ["main", "modify", "gather", "craft", "walk"] as const) {
+    // MODIFY: the cursor on each slot, then on each place in both packs
+    openModify(sh, ui);
+    for (const slot of ui.equip.slots) { ui.equip.slot = slot.id; assertTextFits(`${name} modify ${slot.id}`, sh.draw()); }
+    for (const side of ["pack", "carry"] as const) {
+      ui.equip.show(side); ui.equip.slot = null;
+      for (let i = 0; i < 8; i++) { ui.equip.cursor = i; assertTextFits(`${name} modify ${side} ${i}`, sh.draw()); }
+    }
+    for (const view of ["main", "gather", "craft", "walk"] as const) {
       ui.view = view; ui.menu;
       for (let r = 0; r < ui.menu.length; r++) {
         ui.rows[view] = r; assertTextFits(`${name} ${view} row ${r}`, sh.draw());

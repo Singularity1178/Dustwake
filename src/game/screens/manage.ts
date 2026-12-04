@@ -10,9 +10,9 @@
 //          MANAGE (MODIFY, TRANSFER, the SCHEDULE placeholder, RENAME)
 //   below  what the chosen row does (or why it can't), and the keys
 //
-// The right side also holds the forms (each field a labelled value), the MODIFY
-// view (one field per equipment slot: sim/equipment.ts) and, over any of them,
-// the pick list of a field's values.
+// The right side also holds the forms (each field a labelled value) and, over
+// them, the pick list of a field's values. MODIFY takes the whole panel for an
+// equipment screen laid out like the golem's own (screens/modify.ts).
 //
 //   W A S D    choose (buttons); in a form W / S choose, A / D change
 //   E / Enter  do it; on a field, open its list      C   slot the core in / take it out
@@ -26,7 +26,7 @@
 // Presentation only. Orders go through sim/commands.ts: giveWorkerOrder
 // (setWorkerOrder, its refusals said in words), toggleFollow, controlWorker
 // (pause / resume / cancel), orderCoreSwap for the core and equipActor /
-// unequipActor for what it wears. Everything a form offers is derived from the
+// unequipActor (from MODIFY) for what it wears. Everything a form offers is derived from the
 // World (sim/orders.ts, sim/stations.ts), so only valid targets show; nothing
 // the screen holds is saved apart from the order the worker is given.
 //
@@ -38,15 +38,15 @@ import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, hintB
 import { HotSpots } from "../ui/spots";
 import { actorDef } from "../content/actors";
 import { STATIONS } from "../content/crafting";
-import { ITEM_NAMES, effectLines, type ItemId } from "../content/items";
+import { ITEM_NAMES, type ItemId } from "../content/items";
 import { actorById, type Actor } from "../world/world";
 import { capacity } from "../sim/inventory";
 import { powered, actorLabel, ACTOR_NAME_MAX } from "../sim/actorStats";
-import { equipChoices, equipSlots, type EquipSlot } from "../sim/equipment";
-import { CORE_TEXT, coreActionFor, coreCheck } from "../sim/power";
+import { equipSlots } from "../sim/equipment";
+import { CORE_TEXT, coreActionFor } from "../sim/power";
 import { craftReason } from "../sim/crafting";
 import { gatherOrder, craftOrder, walkOrder, zoneWalkOrder, isFollowing, workerRefusal } from "../sim/jobs";
-import { controlWorker, equipActor, giveWorkerOrder, orderCoreSwap, renameActor, toggleFollow, unequipActor } from "../sim/commands";
+import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor, toggleFollow } from "../sim/commands";
 import {
   AMOUNTS, areaName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
   walkOptions, walkZones, workerStatus, type Tone,
@@ -54,6 +54,7 @@ import {
 import { craftChoices, craftZones, kindOf, workstationChoices } from "../sim/stations";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
+import { ModifyView } from "./modify";
 import { BODY_ART, workerPose, workerState } from "../workerArt";
 import { label, labelS, labelW, clipLabel, flow, titled, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
@@ -137,8 +138,13 @@ export class ManageUi {
   private returnTo: ManageView = "main";
   private fig: ReturnType<typeof makeCanvas> | null = null;
   private readonly spots = new HotSpots();
+  /** MODIFY: the equipment screen, drawn in this screen's panel. */
+  readonly equip: ModifyView;
 
   constructor(private g: UiHost) {
+    this.equip = new ModifyView(g, this.spots, {
+      target: () => this.target, back: () => this.back(), setCore: (item) => this.setCore(item), swapCore: () => this.swapCore(),
+    });
     this.screen = { id: "manage", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
   }
 
@@ -147,6 +153,7 @@ export class ManageUi {
     this.targetId = null; this.pending = false; this.nameField.active = false; this.nameField.clear(); this.view = "main"; this.picker = null;
     this.rows = { main: 0, modify: 0, gather: 0, craft: 0, walk: 0 };
     this.craft = { zone: null, station: "any", recipe: null, amt: 0 };
+    this.equip.reset();
   }
 
   get target(): Actor | undefined { return this.targetId ? actorById(this.g.world, this.targetId) : undefined; }
@@ -184,7 +191,7 @@ export class ManageUi {
     const a = this.target;
     this.fresh = true;
     if (!a) { this.list = []; return; }
-    const make = { main: () => this.mainRows(a), modify: () => this.modifyRows(a), gather: () => this.gatherRows(a), craft: () => this.craftRows(a), walk: () => this.walkRows(a) };
+    const make = { main: () => this.mainRows(a), modify: (): Row[] => [], gather: () => this.gatherRows(a), craft: () => this.craftRows(a), walk: () => this.walkRows(a) };
     this.list = make[this.view]();
     this.rows[this.view] = clamp(this.rows[this.view], 0, Math.max(0, this.list.length - 1));
   }
@@ -213,53 +220,12 @@ export class ManageUi {
         : { label: "PAUSE ORDER", ok: live, note: [live ? "HOLD ITS ORDER WHERE IT IS. NOTHING IS LOST." : "IT HAS NO ORDER TO PAUSE."], act: () => this.control("pause") },
       { label: "CANCEL ORDER", ok: !!job, note: [job ? "DROP ITS ORDER. WHAT IT CARRIES STAYS WITH IT." : "IT HAS NO ORDER TO CANCEL."], act: () => this.control("cancel") },
       slots.length
-        ? { label: "MODIFY...", ok: true, note: ["SEE AND CHANGE WHAT IT HAS EQUIPPED:", `${slots.map((x) => x.name).join(", ")}.`], act: () => this.go("modify") }
+        ? { label: "MODIFY...", ok: true, note: ["SEE AND CHANGE WHAT IT HAS EQUIPPED:", `${slots.map((x) => x.name).join(", ")}.`], act: () => { this.equip.reset(); this.go("modify"); } }
         : { label: "MODIFY...", ok: false, note: ["THERE IS NOTHING ABOUT IT TO CHANGE."] },
-      { label: "TRANSFER...", ok: true, note: ["SEE YOUR PACK BESIDE ITS PACK: GIVE IT ITEMS, TAKE", "THEM BACK, OR PUT A RUNE ON IT."], act: () => this.openTransfer?.(a.id) },
+      { label: "TRANSFER...", ok: true, note: ["SEE YOUR PACK BESIDE ITS PACK: GIVE IT ITEMS, TAKE", "THEM BACK."], act: () => this.openTransfer?.(a.id) },
       { label: "SCHEDULE...", ok: false, note: ["SCHEDULES ARE NOT BUILT YET.", "YOU WILL SET HOW IT SPENDS ITS DAY HERE."] },
       { label: "RENAME...", ok: true, note: [a.name ? `IT IS CALLED ${actorLabel(a)}. GIVE IT A NEW NAME,` : "GIVE IT A NAME OF YOUR OWN. IT GOES BEFORE ITS KIND:", a.name ? "OR LEAVE IT EMPTY TO CLEAR IT." : `${actorDef(a).name} BECOMES BOB - ${actorDef(a).name}.`], act: () => this.startRename() },
     ];
-  }
-
-  /** One field per equipment slot of the body. */
-  private modifyRows(a: Actor): Row[] {
-    const w = this.g.world, pl = this.g.pl;
-    return equipSlots(w, a).map((slot): Row => {
-      if (slot.locked) return { label: slot.name, value: "LOCKED", ok: false, note: [...slot.locked] };
-      const choices = equipChoices(w, pl, a, slot.id), held = slot.item ? ITEM_NAMES[slot.item] : null;
-      if (!held && !choices.length) {
-        const none = slot.id === "power" ? `${CORE_TEXT.noCore}.` : "NOTHING YOU OR IT CARRIES FITS HERE.";
-        return { label: slot.name, value: "EMPTY", ok: false, note: [none] };
-      }
-      return {
-        label: slot.name, value: held ?? "EMPTY", ok: true,
-        note: [held ? `${held} IS IN IT.${effectLines(slot.item!).length ? ` ${effectLines(slot.item!).join(", ")}.` : ""}` : "NOTHING IS IN IT.", "E TO CHANGE IT."],
-        list: () => this.slotItems(a, slot),
-      };
-    });
-  }
-
-  /** What a slot's list offers: what is in it, what could go in, and taking it out. */
-  private slotItems(a: Actor, slot: EquipSlot): PickItem[] {
-    const core = slot.id === "power";
-    const items: PickItem[] = [];
-    if (slot.item) items.push({ label: ITEM_NAMES[slot.item], tag: "NOW", current: true, note: ["THIS IS WHAT IT HAS EQUIPPED."], pick: () => {} });
-    for (const c of equipChoices(this.g.world, this.g.pl, a, slot.id)) {
-      const mine = c.from === "pack";
-      const note = core
-        ? [coreCheck(a, c.item).sufficient ? "SLOT IT IN. IT POWERS ON AND GETS BACK TO ITS ORDER." : "IT FITS, BUT IS TOO WEAK TO POWER THIS BODY.", slot.item ? "THE CORE IN IT NOW COMES BACK TO YOU." : "IT COMES FROM YOUR PACK."]
-        : [`${effectLines(c.item).join(", ") || ITEM_NAMES[c.item]}.`, `FROM ${mine ? "YOUR" : "ITS"} PACK.${slot.item ? " WHAT IS IN THE SLOT GOES INTO ITS PACK." : ""}`];
-      items.push({
-        label: ITEM_NAMES[c.item], tag: mine ? "YOURS" : "ITS PACK", current: false, note,
-        pick: () => (core ? this.setCore(c.item) : this.report(equipActor(this.g.world, this.g.pl, a.id, c.from, c.index, slot.id as Exclude<EquipSlot["id"], "power">).ok)),
-      });
-    }
-    if (slot.item) items.push({
-      label: core ? "TAKE IT OUT" : "TAKE IT OFF", current: false,
-      note: core ? ["IT POWERS DOWN, AND ITS ORDER WAITS UNTIL A CORE", "GOES BACK IN. THE CORE COMES TO YOUR PACK."] : ["IT GOES INTO ITS PACK. TAKE IT FROM THERE WITH", "TRANSFER."],
-      pick: () => (core ? this.setCore(null) : this.report(unequipActor(this.g.world, this.g.pl, a.id, slot.id as Exclude<EquipSlot["id"], "power">).ok)),
-    });
-    return items;
   }
 
   private amountRow(st: { amt: number }): Row {
@@ -479,6 +445,10 @@ export class ManageUi {
     }
     this.refresh();
     if (this.spots.update(g)) return;
+    if (this.view === "modify") {
+      if (g.hit("c")) this.swapCore(); else this.equip.update();
+      return;
+    }
     const before = `${this.view}:${this.row}`;
     const dy = nav(g, "arrowup", "w") ? -1 : nav(g, "arrowdown", "s") ? 1 : 0;
     const dx = nav(g, "arrowleft", "a") ? -1 : nav(g, "arrowright", "d") ? 1 : 0;
@@ -529,6 +499,13 @@ export class ManageUi {
     panel(ctx, PX, PY, PW, PH);
     if (!a) return;
     const st = workerStatus(g.world, a);
+    if (this.view === "modify") {
+      this.equip.render(a);
+      closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => g.screens.popToBase());
+      this.spots.glow(ctx, g);
+      g.renderNote(PY + PH + 1);
+      return;
+    }
     if (this.nameField.active) this.nameField.draw(ctx, LX - 1, PY + 3, 150, g.t, "NAME");
     else {
       label(ctx, clipLabel(actorLabel(a), 150, { case: "title", bold: true }), LX, PY + 6, UI.title, "left", { case: "raw", bold: true });
@@ -616,10 +593,10 @@ export class ManageUi {
     }));
   }
 
-  /** A form or the MODIFY view: each field its name over its value; a button last. */
+  /** A form: each field its name over its value; a button last. */
   private renderFields(under: string | null) {
     const g = this.g, ctx = g.ctx;
-    const title = { main: "", modify: "MODIFY", gather: "GATHER ORDER", craft: "CRAFT ORDER", walk: "GO TO ORDER" }[this.view];
+    const title = { main: "", modify: "", gather: "GATHER ORDER", craft: "CRAFT ORDER", walk: "GO TO ORDER" }[this.view];
     label(ctx, title, RX + 1, 18, UI.title, "left", { bold: true });
     const top = clamp(this.row - FIELDS + 1, 0, Math.max(0, this.list.length - FIELDS));
     if (this.list.length > FIELDS) label(ctx, `${this.row + 1}/${this.list.length}`, RX + RW - 1, 18, UI.dim, "right");
@@ -685,7 +662,6 @@ export class ManageUi {
       ? [["", "TYPE A NAME"], ["ENTER", "KEEP", () => this.commitRename()], ["ESC", "CANCEL", () => this.cancelRename()], ["", "EMPTY: NO NAME"]]
       : p ? [["W/S", "CHOOSE"], ["E", "PICK", () => this.pickFrom(p.at)], ["ESC", "BACK", () => this.back()]]
       : this.view === "main" ? [["WASD", "CHOOSE"], enter, ["R", "RENAME", () => this.startRename()], ...core, esc]
-      : this.view === "modify" ? [["W/S", "CHOOSE"], enter, ...core, esc]
       : [["W/S", "CHOOSE"], ["A/D", "CHANGE"], enter, esc];
     hintButtons(ctx, this.spots, "keys", keys, bx + 6, by + bh - 9, UI.dim, "left", bw - 12);
   }

@@ -17,7 +17,6 @@ import { deleteZone, paintZone, renameZone, tileBox } from "../src/game/sim/zoni
 import { removePowerCore } from "../src/game/sim/power";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
-import { ITEM_NAMES, type ItemId } from "../src/game/content/items";
 import { T, TS } from "../src/game/content/tiles";
 import { AREAS } from "../src/game/world/areas";
 import { buildFoundationArea } from "../src/game/world/foundationAreas";
@@ -25,14 +24,13 @@ import { clearFlag, enterArea, getArea, makeActor, setFlag, type World } from ".
 import { serialize, deserialize } from "../src/game/world/save";
 import { frame, frames } from "./helpers";
 import { screenHost, assertTextFits, type ScreenHost } from "./support/screenHost";
-import { choose, goto, modify, pick } from "./support/manageNav";
+import { choose, equipFrom, goto, pick, takeOff } from "./support/manageNav";
 import { BENCH, CHEST, beside, chestCount, fixture, until, worker } from "./support/workerFixture";
 
 const WS = "debug_workshop", YARD = "debug_yard";
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
 const last = (a: string[]) => a[a.length - 1];
 const at = (tx: number, ty: number) => [tx * TS + 8, ty * TS + 14] as const;
-const equipName = (item: ItemId) => ITEM_NAMES[item];
 const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 const shot = (sh: ScreenHost, name: string) => { const b = sh.draw(); assertTextFits(name, b); sh.save(`.test-out/shots/${name.replace(/ /g, "-")}.png`); return b.map((x) => x.text); };
 const has = (texts: string[], t: string) => assert.ok(texts.includes(t), `"${t}" not drawn; got ${texts.join(" | ")}`);
@@ -70,23 +68,22 @@ test("MODIFY fits, swaps and takes off a rune from either pack", () => {
   assert.deepEqual(equipChoices(w, pl, wk, "rune0").map((c) => [c.item, c.from]), [["rune_swift", "pack"], ["rune_glow", "carry"]]);
   choose(sh, ui, "MODIFY");
   assert.equal(ui.view, "modify");
-  assert.deepEqual(ui.menu.map((r) => [r.label, r.value]), [["CORE", "RUBY GOLEM CORE"], ["RUNE", "EMPTY"]]);
-  shot(sh, "modify");
-  choose(sh, ui, "RUNE");
-  assert.equal(ui.picker!.items.length, 2);
-  shot(sh, "modify rune list");
-  pick(sh, ui, ui.picker!.items[0].label);
+  const shown = shot(sh, "modify");
+  assert.ok(!shown.some((t) => t === "RUNE" || t === "CORE"), "the slots are icons, not names");
+  equipFrom(sh, ui, "pack", "rune_swift");
   assert.equal(wk.gear.rune0, "rune_swift"); assert.equal(countItem(pl, "rune_swift"), 0);
-  assert.equal(ui.view, "modify"); assert.equal(ui.picker, null);
+  assert.equal(ui.view, "modify"); assert.equal(ui.equip.slot, "rune0", "the cursor follows it to its slot");
+  shot(sh, "modify equipped");
   // swap for the one it carries: the old one goes into its pack
-  choose(sh, ui, "RUNE"); pick(sh, ui, equipName("rune_glow"));
+  equipFrom(sh, ui, "carry", "rune_glow");
   assert.equal(wk.gear.rune0, "rune_glow"); assert.equal(countItem(wk, "rune_swift"), 1); assert.equal(countItem(wk, "rune_glow"), 0);
-  modify(sh, ui, "RUNE", "TAKE IT OFF");
+  takeOff(sh, ui, "rune0");
   assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(wk, "rune_glow"), 1);
+  assert.equal(ui.equip.side, "carry"); assert.equal(wk.inventory[ui.equip.cursor]?.item, "rune_glow", "and follows it back into the pack");
   // out of reach: refused, nothing moves
   pl.x += 200;
   const before = JSON.stringify(serialize(w));
-  modify(sh, ui, "RUNE", equipName("rune_swift"));
+  equipFrom(sh, ui, "carry", "rune_swift");
   assert.equal(JSON.stringify(serialize(w)), before);
   assert.equal(last(sh.notes), "STEP UP TO THE WORKER");
   // Esc: out of the view, then out of the screen
@@ -110,9 +107,9 @@ test("another kind of NPC gets its own slots on the same screen, with no code of
   other.open(npc.id);
   shot(sh, "manage other npc");
   choose(sh, other, "MODIFY");
-  assert.deepEqual(other.menu.map((r) => [r.label, r.value, r.ok]), [["HELM", "EMPTY", false], ["BACK", "EMPTY", true], ["R ARM", "EMPTY", false], ["L ARM", "EMPTY", false]]);
+  assert.deepEqual(other.equip.slots.map((s) => [s.id, s.item]), [["head", null], ["back", null], ["armR", null], ["armL", null]]);
   shot(sh, "modify other npc");
-  modify(sh, other, "BACK", ITEM_NAMES.basket);
+  equipFrom(sh, other, "pack", "basket");
   assert.equal(npc.gear.back, "basket"); assert.equal(countItem(pl, "basket"), 0);
   const said = sh.notes.length;
   sh.press("c"); assert.ok(!other.pending && sh.notes.length === said, "no power slot, so no C key");

@@ -1,5 +1,5 @@
 // What any body can have fitted, as one list of slots, and what could go in each.
-// Pure sim; the management screen's MODIFY view reads it for every NPC.
+// Pure sim; the management screen's MODIFY view (screens/modify.ts) reads it for every NPC.
 //
 // A body's slots come from its definition (content/actors.ts), so a new kind of
 // NPC needs no code here:

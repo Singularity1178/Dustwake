@@ -75,14 +75,14 @@ test("MODIFY hands the golem its reach, the world runs, and the screen comes bac
   removePowerCore(w, pl, wk); w.events = [];
   beside(w, wk); tick(g); press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("manage") && !powered(wk));
-  for (const k of ["s", "s", "s", "s", "e", "e", "e"]) press(g, k); // MODIFY, the CORE slot, RUBY GOLEM CORE
+  for (const k of ["s", "s", "s", "s", "e", "d", "d", "w", "d", "d", "d", "e"]) press(g, k); // MODIFY, past the rune slot into your pack, along to the RUBY GOLEM CORE
   assert.ok(g.screens.is("play") && g.manageUi.pending, "the screen steps aside while the golem works");
   tick(g, 30); assert.ok(g.screens.is("play"), "still reaching");
   tick(g, 60);
   assert.ok(powered(wk)); assert.equal(g.note?.text, "RUBY GOLEM CORE SLOTTED - IT POWERS ON");
   assert.ok(g.screens.is("manage") && !g.manageUi.pending, "and back");
   assert.equal(g.manageUi.view, "modify");
-  for (const k of ["e", "s", "e"]) press(g, k); // the slot's list, TAKE IT OUT
+  press(g, "e"); // the cursor followed it to the core socket: take it out
   tick(g, 90);
   assert.ok(!powered(wk)); assert.equal(countItem(pl, "ruby_core"), 1); assert.ok(g.screens.is("manage"));
   // the same through C inside the screen
