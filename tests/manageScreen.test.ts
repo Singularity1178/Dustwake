@@ -100,7 +100,7 @@ for (const [name, setup, expect] of [
   test(`core, ${name}: MODIFY does exactly what orderCoreSwap does`, () => {
     const { a, b } = twin(setup as never);
     // the screen
-    if (a.worker.powerCore) takeOff(a.sh, a.ui, "power"); else equipFrom(a.sh, a.ui, "pack", "ruby_core");
+    if (a.worker.powerCore) takeOff(a.sh, a.ui, "power"); else equipFrom(a.sh, a.ui, "ruby_core");
     assert.ok(a.ui.pending && a.sh.host.screens.is("play"), "the golem does the work with the world running; the screen steps aside");
     finishTask(a.w);
     // the command, on an identical world
@@ -350,13 +350,11 @@ test("a save in the middle of a screen-given order continues identically, and th
 test("every state and form draws font glyphs only, inside the panel, with no text over text", () => {
   const { w, pl, worker: wk, sh, ui } = open();
   const every = (name: string) => {
-    // MODIFY: the cursor on each slot, then on each place in both packs
+    // MODIFY: the cursor on each slot, then on each place in your pack
     openModify(sh, ui);
     for (const slot of ui.equip.slots) { ui.equip.slot = slot.id; assertTextFits(`${name} modify ${slot.id}`, sh.draw()); }
-    for (const side of ["pack", "carry"] as const) {
-      ui.equip.show(side); ui.equip.slot = null;
-      for (let i = 0; i < 8; i++) { ui.equip.cursor = i; assertTextFits(`${name} modify ${side} ${i}`, sh.draw()); }
-    }
+    ui.equip.slot = null;
+    for (let i = 0; i < 8; i++) { ui.equip.cursor = i; assertTextFits(`${name} modify pack ${i}`, sh.draw()); }
     for (const view of ["main", "gather", "craft", "walk"] as const) {
       ui.view = view; ui.menu;
       for (let r = 0; r < ui.menu.length; r++) {

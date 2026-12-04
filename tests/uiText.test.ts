@@ -148,7 +148,7 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
     (sh) => {
       for (const k of ["e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage rows", sh); } // GATHER and a list in it
       for (const k of ["d", "e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage craft", sh); }
-      for (const k of ["s", "s", "s", "s", "e", "d", "q", "a"]) { sh.press(k); each("manage modify", sh); }
+      for (const k of ["s", "s", "s", "s", "e", "a", "a", "d"]) { sh.press(k); each("manage modify", sh); }
     });
   open("transfer", (sh) => {
     beside(w, worker(w));

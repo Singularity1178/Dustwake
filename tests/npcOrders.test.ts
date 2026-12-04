@@ -11,6 +11,7 @@ import {
 } from "../src/game/sim/jobs";
 import { gatherSources, gatherTargets, jobView, walkZones } from "../src/game/sim/orders";
 import { chooseStation, craftChoices, craftZones, matchingStations, workstationChoices } from "../src/game/sim/stations";
+import { capacity } from "../src/game/sim/inventory";
 import { equipChoices, equipSlots } from "../src/game/sim/equipment";
 import { zoneHolds, zoneMiddle } from "../src/game/sim/places";
 import { deleteZone, paintZone, renameZone, tileBox } from "../src/game/sim/zoning";
@@ -61,29 +62,34 @@ test("a worker golem has one core slot and one rune slot, read from its definiti
   assert.deepEqual(equipSlots(w, wk).map((s) => [s.id, s.name, s.item]), [["power", "CORE", "ruby_core"], ["rune0", "RUNE", null]]);
 });
 
-test("MODIFY fits, swaps and takes off a rune from either pack", () => {
+test("MODIFY fits, swaps and takes off a rune between your pack and its slots, leaving its pack alone", () => {
   const { w, pl, worker: wk, sh, ui } = open();
-  addItems(w, pl, "rune_swift", 1);
-  addItems(w, wk, "rune_glow", 1);
-  assert.deepEqual(equipChoices(w, pl, wk, "rune0").map((c) => [c.item, c.from]), [["rune_swift", "pack"], ["rune_glow", "carry"]]);
+  addItems(w, pl, "rune_swift", 1); addItems(w, pl, "rune_glow", 1);
+  // its pack is full and holds a rune: neither is MODIFY's business
+  wk.inventory = Array.from({ length: capacity(w, wk) }, () => ({ item: "wood" as const, n: 20 }));
+  wk.inventory[0] = { item: "rune_glow", n: 1 };
+  const carried = JSON.stringify(wk.inventory);
+  assert.deepEqual(equipChoices(w, pl, wk, "rune0").map((c) => c.item), ["rune_swift", "rune_glow"]);
   choose(sh, ui, "MODIFY");
   assert.equal(ui.view, "modify");
   const shown = shot(sh, "modify");
   assert.ok(!shown.some((t) => t === "RUNE" || t === "CORE"), "the slots are icons, not names");
-  equipFrom(sh, ui, "pack", "rune_swift");
+  assert.ok(shown.includes("PACK") && !shown.some((t) => t.includes("ITS PACK")), "only your pack is shown");
+  equipFrom(sh, ui, "rune_swift");
   assert.equal(wk.gear.rune0, "rune_swift"); assert.equal(countItem(pl, "rune_swift"), 0);
   assert.equal(ui.view, "modify"); assert.equal(ui.equip.slot, "rune0", "the cursor follows it to its slot");
   shot(sh, "modify equipped");
-  // swap for the one it carries: the old one goes into its pack
-  equipFrom(sh, ui, "carry", "rune_glow");
-  assert.equal(wk.gear.rune0, "rune_glow"); assert.equal(countItem(wk, "rune_swift"), 1); assert.equal(countItem(wk, "rune_glow"), 0);
+  // swap: the old one comes back to you
+  equipFrom(sh, ui, "rune_glow");
+  assert.equal(wk.gear.rune0, "rune_glow"); assert.equal(countItem(pl, "rune_swift"), 1); assert.equal(countItem(pl, "rune_glow"), 0);
   takeOff(sh, ui, "rune0");
-  assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(wk, "rune_glow"), 1);
-  assert.equal(ui.equip.side, "carry"); assert.equal(wk.inventory[ui.equip.cursor]?.item, "rune_glow", "and follows it back into the pack");
+  assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(pl, "rune_glow"), 1);
+  assert.equal(ui.equip.slot, null); assert.equal(pl.inventory[ui.equip.cursor]?.item, "rune_glow", "and follows it back into your pack");
+  assert.equal(JSON.stringify(wk.inventory), carried, "its pack never changed");
   // out of reach: refused, nothing moves
   pl.x += 200;
   const before = JSON.stringify(serialize(w));
-  equipFrom(sh, ui, "carry", "rune_swift");
+  equipFrom(sh, ui, "rune_swift");
   assert.equal(JSON.stringify(serialize(w)), before);
   assert.equal(last(sh.notes), "STEP UP TO THE WORKER");
   // Esc: out of the view, then out of the screen
@@ -109,7 +115,7 @@ test("another kind of NPC gets its own slots on the same screen, with no code of
   choose(sh, other, "MODIFY");
   assert.deepEqual(other.equip.slots.map((s) => [s.id, s.item]), [["head", null], ["back", null], ["armR", null], ["armL", null]]);
   shot(sh, "modify other npc");
-  equipFrom(sh, other, "pack", "basket");
+  equipFrom(sh, other, "basket");
   assert.equal(npc.gear.back, "basket"); assert.equal(countItem(pl, "basket"), 0);
   const said = sh.notes.length;
   sh.press("c"); assert.ok(!other.pending && sh.notes.length === said, "no power slot, so no C key");

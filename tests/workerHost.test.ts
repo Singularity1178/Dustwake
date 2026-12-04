@@ -75,7 +75,7 @@ test("MODIFY hands the golem its reach, the world runs, and the screen comes bac
   removePowerCore(w, pl, wk); w.events = [];
   beside(w, wk); tick(g); press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("manage") && !powered(wk));
-  for (const k of ["s", "s", "s", "s", "e", "d", "d", "w", "d", "d", "d", "e"]) press(g, k); // MODIFY, past the rune slot into your pack, along to the RUBY GOLEM CORE
+  for (const k of ["s", "s", "s", "s", "e", "a", "e"]) press(g, k); // MODIFY, left into your pack, onto the RUBY GOLEM CORE
   assert.ok(g.screens.is("play") && g.manageUi.pending, "the screen steps aside while the golem works");
   tick(g, 30); assert.ok(g.screens.is("play"), "still reaching");
   tick(g, 60);

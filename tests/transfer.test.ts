@@ -90,25 +90,29 @@ test("transfer: a full worker pack refuses and says so, changing nothing", () =>
   assert.equal(countItem(pl, "wood"), 3);
 });
 
-test("equip: a rune from your pack goes onto the worker, comes off into its pack, and a non-wearable is refused", () => {
+test("equip: a rune from your pack goes onto the worker, comes off into your pack, and a non-wearable is refused", () => {
   const { w, pl, worker: wk } = fixture();
   addItems(w, pl, "rune_swift", 1); addItems(w, pl, "wood", 2);
-  const slot = pl.inventory.findIndex((s) => s?.item === "rune_swift");
-  assert.equal(equipActor(w, pl, wk.id, "pack", pl.inventory.findIndex((s) => s?.item === "wood")).text, "IT CAN'T WEAR THAT");
+  const at = (item: string) => pl.inventory.findIndex((s) => s?.item === item);
+  assert.equal(equipActor(w, pl, wk.id, at("wood")).text, "IT CAN'T WEAR THAT");
   assert.equal(countItem(pl, "wood"), 2);
-  assert.ok(equipActor(w, pl, wk.id, "pack", slot).ok);
+  assert.ok(equipActor(w, pl, wk.id, at("rune_swift")).ok);
   assert.equal(wk.gear.rune0, "rune_swift"); assert.equal(countItem(pl, "rune_swift"), 0); assert.equal(countItem(wk, "rune_swift"), 0);
   assert.ok(actorSpeed(w, wk) > actorDef(wk).speed, "the rune speeds the worker");
-  // a second rune with the slot taken swaps: the first goes to its pack
+  // a second rune with the slot taken swaps: the first comes back to you
   addItems(w, pl, "rune_glow", 1);
-  assert.ok(equipActor(w, pl, wk.id, "pack", pl.inventory.findIndex((s) => s?.item === "rune_glow")).ok);
-  assert.equal(wk.gear.rune0, "rune_glow"); assert.equal(countItem(wk, "rune_swift"), 1);
+  assert.ok(equipActor(w, pl, wk.id, at("rune_glow")).ok);
+  assert.equal(wk.gear.rune0, "rune_glow"); assert.equal(countItem(pl, "rune_swift"), 1); assert.equal(countItem(wk, "rune_swift"), 0);
+  // your pack full: it stays on
+  const room = pl.inventory;
+  pl.inventory = room.map(() => ({ item: "wood", n: 20 }));
+  assert.equal(unequipActor(w, pl, wk.id, "rune0").text, "YOUR PACK IS FULL");
+  assert.equal(wk.gear.rune0, "rune_glow");
+  pl.inventory = room;
   assert.ok(unequipActor(w, pl, wk.id, "rune0").ok);
-  assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(wk, "rune_glow"), 1);
+  assert.equal(wk.gear.rune0, undefined); assert.equal(countItem(pl, "rune_glow"), 1); assert.equal(countItem(wk, "rune_glow"), 0);
   assert.equal(unequipActor(w, pl, wk.id, "rune0").text, "NOTHING WORN THERE");
-  // equipping from its own pack
-  assert.ok(equipActor(w, pl, wk.id, "carry", wk.inventory.findIndex((s) => s?.item === "rune_swift")).ok);
-  assert.equal(wk.gear.rune0, "rune_swift");
+  assert.ok(equipActor(w, pl, wk.id, at("rune_swift")).ok);
   assert.equal(roundTrip(w).actors.find((a) => a.id === wk.id)!.gear.rune0, "rune_swift");
 });
 

@@ -1,20 +1,24 @@
-// MODIFY: what a managed body has equipped, laid out like the golem's own gear
-// screen (screens/pack.ts). It is a view of the management screen (manage.ts
-// owns the panel, the screen stack and the core swap), drawn over its whole panel.
+// MODIFY: change what a managed body has equipped. It is a view of the
+// management screen (manage.ts owns the panel, the screen stack and the core
+// swap), drawn over its whole panel.
 //
-//   left   the body in a niche with its equipment slots round it, shown as
-//          icons: the power core, then whatever its definition lets it wear
-//   right  one pack at a time, YOURS or ITS OWN (the tabs, or Q, switch)
+//   left   your pack, laid out as on the transfer screen
+//   right  a picture of the body with its equipment slots round it, as icons:
+//          the power core, then whatever its definition lets it wear
 //   below  what the cursor is on (its name lives here) and the keys
 //
-//   W A S D   move the cursor: spatially round the slots, and across to the pack
+// Its own pack is not shown here: moving items in and out of it is TRANSFER's
+// business (screens/transfer.ts).
+//
+//   W A S D   move the cursor: round your pack, spatially round the slots, and
+//             across between them
 //   E / Enter on a pack item, equip it (the cursor follows it to its slot); on a
-//             filled slot, take it off (the cursor follows it into the pack)
-//   Q         the other pack          C   slot the core in / take it out
+//             filled slot, take it off (the cursor follows it into your pack)
+//   C         slot the core in / take it out
 //   Esc       back to the buttons     I / Tab   close (manage.ts)
 //
 // Mouse: click puts the cursor on a slot; double-click or right-click does what
-// E does there. The tabs and the key hints are buttons.
+// E does there. The key hints are buttons.
 //
 // Presentation only. Gear moves through sim/commands.ts (equipActor /
 // unequipActor); a core goes through the host's setCore (orderCoreSwap), which
@@ -34,23 +38,23 @@ import { equipActor, unequipActor, TRANSFER_TEXT } from "../sim/commands";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { BODY_ART, workerPose, workerState } from "../workerArt";
-import { DOLL, SS, drawGearSlot, neighbor, packLayout, slotTicks } from "./pack";
+import { DOLL, SS, drawGearSlot, neighbor, slotTicks } from "./pack";
+import { gridLayout } from "./transfer";
 import { label, labelS, clipLabel } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Dir = "left" | "right" | "up" | "down";
-export type ModifySide = "pack" | "carry";
 
 const PX = 5, PY = 2, PW = 310, PH = 172; // manage.ts's panel
-/** The doll's origin, niche and (relative to it) the power core's socket: as on the golem's gear screen. */
-const DX = PX + 8, DY = PY + 16;
+/** Your pack's pane and the body's, side by side as on the transfer screen. */
+const PACK_X = 9, BODY_X = 161, PANE_W = 150;
+/** The doll's origin (centred in the right pane), niche and (relative to it) the power core's socket: laid out as on the golem's gear screen. */
 const NICHE = { x: 32, y: 16, w: 70, h: 64 };
+const DX = BODY_X + PANE_W / 2 - (NICHE.x + NICHE.w / 2), DY = PY + 16;
 const CORE_AT = { x: 9, y: 0 };
 /** The middle of the rune row, relative to the doll origin. */
 const RUNE_MID = 67, RUNE_PITCH = 26;
-const TABS: Record<ModifySide, { x: number; text: string }> = { pack: { x: 156, text: "YOUR PACK" }, carry: { x: 223, text: "ITS PACK" } };
-const TAB_W = 64;
 
 /** What the management screen lends this view. */
 export interface ModifyHost {
@@ -63,25 +67,22 @@ export interface ModifyHost {
 export class ModifyView {
   /** The equipment slot under the cursor, or null when the cursor is in the pack. */
   slot: EquipSlotId | null = null;
-  /** Which pack is shown. */
-  side: ModifySide = "pack";
-  /** Selected pack slot (used while `slot` is null). */
+  /** Selected slot of your pack (used while `slot` is null). */
   cursor = 0;
   private fresh = true;
   private fig: ReturnType<typeof makeCanvas> | null = null;
 
   constructor(private g: UiHost, private spots: HotSpots, private host: ModifyHost) {}
 
-  /** Entered anew: your pack shown, the cursor on the first equipment slot. */
-  reset() { this.slot = null; this.side = "pack"; this.cursor = 0; this.fresh = true; }
+  /** Entered anew: the cursor on the first equipment slot. */
+  reset() { this.slot = null; this.cursor = 0; this.fresh = true; }
 
   /** The body's equipment slots, in order. */
   get slots(): EquipSlot[] { const a = this.host.target(); return a ? equipSlots(this.g.world, a) : []; }
 
-  private owner(side: ModifySide = this.side): Actor | undefined { return side === "pack" ? this.g.pl : this.host.target(); }
+  /** Your pack: the only one this view shows. */
   private pack(): { inv: readonly Slot[]; cap: number } {
-    const who = this.owner();
-    return who ? { inv: who.inventory, cap: capacity(this.g.world, who) } : { inv: [], cap: 0 };
+    return { inv: this.g.pl.inventory, cap: capacity(this.g.world, this.g.pl) };
   }
 
   /** Keep the cursor on something that exists; a fresh view starts on the first slot. */
@@ -104,29 +105,30 @@ export class ModifyView {
   }
 
   private cellRect(i: number): Rect {
-    const L = packLayout(this.pack().cap);
+    const L = gridLayout(this.pack().cap, "pack");
     return { x: L.gx + (i % L.cols) * L.pitch, y: L.gy + Math.floor(i / L.cols) * L.pitch, w: L.cell, h: L.cell };
   }
 
   move(dir: Dir) {
     this.settle();
-    const cap = this.pack().cap, L = packLayout(cap), all = this.slots.map((s) => ({ id: s.id, r: this.rect(s.id) }));
+    const cap = this.pack().cap, L = gridLayout(cap, "pack"), all = this.slots.map((s) => ({ id: s.id, r: this.rect(s.id) }));
     if (this.slot) {
       const from = this.rect(this.slot);
       const n = neighbor(from, dir, all.filter((c) => c.id !== this.slot));
       if (n) { this.slot = n.id; return; }
-      if (dir === "right" && cap) {
-        const cells = Array.from({ length: cap }, (_, i) => ({ i, r: this.cellRect(i) })).filter((c) => c.i % L.cols === 0);
-        const best = cells.reduce((b, c) => (Math.abs(c.r.y - from.y) < Math.abs(b.r.y - from.y) ? c : b), cells[0]);
+      if (dir === "left" && cap) {
+        // off the slots into the pack: the end of the row level with the slot
+        const ends = Array.from({ length: cap }, (_, i) => ({ i, r: this.cellRect(i) })).filter((c) => c.i % L.cols === L.cols - 1 || c.i === cap - 1);
+        const best = ends.reduce((b, c) => (Math.abs(c.r.y - from.y) < Math.abs(b.r.y - from.y) ? c : b), ends[0]);
         this.slot = null; this.cursor = best.i;
       }
       return;
     }
     if (!cap) return;
     const c = clamp(this.cursor, 0, cap - 1);
-    if (dir === "left" && c % L.cols === 0) {
-      const edge = Math.max(...all.map((s) => s.r.x + s.r.w));
-      const n = neighbor(this.cellRect(c), "left", all.filter((s) => s.r.x + s.r.w >= edge - 12));
+    if (dir === "right" && (c % L.cols === L.cols - 1 || c === cap - 1)) {
+      const edge = Math.min(...all.map((s) => s.r.x));
+      const n = neighbor(this.cellRect(c), "right", all.filter((s) => s.r.x <= edge + 12));
       if (n) this.slot = n.id;
       return;
     }
@@ -143,14 +145,6 @@ export class ModifyView {
     if (`${this.slot}:${this.cursor}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
   }
 
-  /** Show a pack (the other one if none is named). */
-  show(side: ModifySide = this.side === "pack" ? "carry" : "pack") {
-    if (side === this.side) return;
-    this.side = side; this.cursor = 0;
-    this.settle();
-    this.g.sfx.tone(500, 0.04, "square", 0.02);
-  }
-
   update() {
     const g = this.g;
     this.settle();
@@ -160,8 +154,7 @@ export class ModifyView {
     if (nav(g, "arrowup", "w")) this.move("up");
     if (nav(g, "arrowdown", "s")) this.move("down");
     if (`${this.slot}:${this.cursor}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
-    if (g.hit("q")) this.show();
-    else if (g.hit("e", "enter", " ")) this.use();
+    if (g.hit("e", "enter", " ")) this.use();
   }
 
   /** E where the cursor is. */
@@ -182,9 +175,7 @@ export class ModifyView {
   private itemRefusal(item: ItemId): string | null {
     const a = this.host.target(), to = this.fitFor(item);
     if (!a || !to) return TRANSFER_TEXT.noWear;
-    if (this.side === "pack" && !isDroppable(item)) return TRANSFER_TEXT.critical;
-    // (a core is only ever taken from the commander's own pack: orderCoreSwap)
-    if (to === "power" && this.side === "carry") return "TAKE IT INTO YOUR PACK FIRST";
+    if (!isDroppable(item)) return TRANSFER_TEXT.critical;
     if (to === "power" && a.powerCore === item) return "IT HAS ONE IN ALREADY";
     return null;
   }
@@ -196,7 +187,7 @@ export class ModifyView {
     if (why) { g.say(why); g.sfx.thud(); return; }
     const to = this.fitFor(s.item)!;
     if (to === "power") { this.slot = "power"; this.host.setCore(s.item); return; }
-    const ok = equipActor(g.world, g.pl, a.id, this.side, this.cursor).ok;
+    const ok = equipActor(g.world, g.pl, a.id, this.cursor).ok;
     if (ok) { this.slot = to; g.sfx.tone(520, 0.05, "triangle", 0.04); } else g.sfx.thud();
     g.drainEvents();
   }
@@ -206,15 +197,15 @@ export class ModifyView {
     if (!a || !slot) return;
     if (slot.locked) { g.say(slot.locked[0].replace(/\.$/, "")); g.sfx.thud(); return; }
     if (!slot.item) {
-      if (!equipChoices(g.world, g.pl, a, id).length) g.say(id === "power" ? CORE_TEXT.noCore : "NOTHING YOU OR IT CARRIES FITS HERE");
+      if (!equipChoices(g.world, g.pl, a, id).length) g.say(id === "power" ? CORE_TEXT.noCore : "NOTHING YOU CARRY FITS HERE");
       g.sfx.tone(180, 0.1, "square", 0.04);
       return;
     }
     if (id === "power") { this.host.setCore(null); return; }
-    // what comes off goes into its pack: show it there, under the cursor
+    // what comes off comes to you: put the cursor on it in your pack
     const worn = slot.item;
     if (unequipActor(g.world, g.pl, a.id, id).ok) {
-      this.side = "carry"; this.slot = null; this.cursor = Math.max(0, a.inventory.findIndex((x) => x?.item === worn));
+      this.slot = null; this.cursor = Math.max(0, g.pl.inventory.findIndex((x) => x?.item === worn));
       g.sfx.tone(520, 0.05, "triangle", 0.04);
     } else g.sfx.thud();
     g.drainEvents();
@@ -224,13 +215,10 @@ export class ModifyView {
   render(a: Actor) {
     const g = this.g, ctx = g.ctx;
     this.settle();
-    label(ctx, clipLabel(actorLabel(a), 138, { case: "title", bold: true }), DX, PY + 6, UI.title, "left", { case: "raw", bold: true });
-    for (const side of ["pack", "carry"] as const) {
-      const t = TABS[side], on = side === this.side, r = { x: t.x, y: PY + 2, w: TAB_W, h: 11 };
-      frame(ctx, r.x, r.y, r.w, r.h, on ? "#2a2230" : "#121014", on ? "#6a5634" : "#2a2630", on ? "#a88a4c" : "#3a3540");
-      label(ctx, t.text, r.x + r.w / 2, r.y + 3, on ? UI.title : UI.dim, "center");
-      this.spots.add(`side:${side}`, r, { click: () => this.show(side) });
-    }
+    const { inv, cap } = this.pack(), used = inv.slice(0, cap).filter(Boolean).length;
+    label(ctx, "PACK", PACK_X + 2, PY + 6, this.slot ? UI.mid : UI.title, "left", { case: "raw", bold: !this.slot });
+    label(ctx, `${used}/${cap}`, PACK_X + PANE_W - 2, PY + 6, used >= cap ? UI.amber : UI.dim, "right");
+    label(ctx, clipLabel(actorLabel(a), PANE_W - 20, { case: "title", bold: !!this.slot }), BODY_X + 2, PY + 6, this.slot ? UI.title : UI.mid, "left", { case: "raw", bold: !!this.slot });
     this.renderFigure(a);
     for (const s of this.slots) {
       const r = this.rect(s.id), sel = this.slot === s.id;
@@ -239,7 +227,6 @@ export class ModifyView {
       const use = () => { this.point(s.id); this.useSlot(s.id); };
       this.spots.add(`doll:${s.id}`, r, { click: () => this.point(s.id), double: use, right: use });
     }
-    const { inv, cap } = this.pack();
     for (let i = 0; i < cap; i++) {
       const r = this.cellRect(i), s = inv[i] ?? null, sel = !this.slot && i === this.cursor;
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : s ? "#17141b" : "#100e12", sel ? selEdge(g.t) : s ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : "#4a4552");
@@ -255,7 +242,6 @@ export class ModifyView {
       }
       if (sel) slotTicks(ctx, r, g.t);
     }
-    if (!cap) label(ctx, "IT HAS NO PACK", TABS.pack.x + 75, DY + 20, UI.dim, "center");
     this.renderDescription(a);
   }
 
@@ -280,7 +266,7 @@ export class ModifyView {
 
   private renderDescription(a: Actor) {
     const g = this.g, ctx = g.ctx;
-    const bx = DX, by = PY + PH - 38, bw = PW - 16, bh = 34;
+    const bx = PX + 4, by = PY + PH - 38, bw = PW - 8, bh = 34;
     frame(ctx, bx, by, bw, bh, "#0e0c10", "#2a2630", "#3a3540");
     let icon: HTMLCanvasElement | null = null, ghost = false;
     let name = "", sub = "", subCol: string = UI.dim, linesCol: string = "#b8ac90";
@@ -297,8 +283,8 @@ export class ModifyView {
         main = s.id === "power" ? "E TAKE OUT" : "E TAKE OFF";
       } else {
         icon = slotIcon(s.kind).a; ghost = true; name = what; sub = "EMPTY";
-        lines = equipChoices(g.world, g.pl, a, s.id).length ? ["EQUIP IT FROM A PACK."]
-          : s.id === "power" ? [`${CORE_TEXT.noCore}.`] : ["NOTHING YOU OR IT CARRIES FITS HERE."];
+        lines = equipChoices(g.world, g.pl, a, s.id).length ? ["EQUIP IT FROM YOUR PACK."]
+          : s.id === "power" ? [`${CORE_TEXT.noCore}.`] : ["NOTHING YOU CARRY FITS HERE."];
       }
     } else {
       const s = this.pack().inv[this.cursor];
@@ -308,12 +294,12 @@ export class ModifyView {
         const why = this.fitFor(s.item) ? this.itemRefusal(s.item) : null;
         if (why) { lines = [`${why}.`]; linesCol = UI.mid; facts = []; }
         else if (this.fitFor(s.item)) main = "E EQUIP";
-      } else { name = "EMPTY"; sub = `${this.side === "pack" ? "PACK" : "ITS PACK"} SLOT ${this.cursor + 1}`; }
+      } else { name = "EMPTY"; sub = `PACK SLOT ${this.cursor + 1}`; }
     }
     frame(ctx, bx + 4, by + 5, 22, 22, "#100e12", "#2a2630", "#3a3540");
     if (icon) { ctx.globalAlpha = ghost ? 0.35 : 1; ctx.drawImage(icon, bx + 7, by + 8); ctx.globalAlpha = 1; }
-    const keys = [...(main ? [main] : []), this.side === "pack" ? "Q ITS PACK" : "Q YOUR PACK", "ESC BACK"];
-    const acts = [...(main ? [() => this.use()] : []), () => this.show(), () => this.host.back()];
+    const keys = [...(main ? [main] : []), "ESC BACK"];
+    const acts = [...(main ? [() => this.use()] : []), () => this.host.back()];
     describe(ctx, bx + 31, by, bx + bw - 5, { name, sub, subCol, lines, linesCol, facts, keys, acts, spots: this.spots });
   }
 }
