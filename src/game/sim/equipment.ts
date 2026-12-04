@@ -53,28 +53,24 @@ export function equipSlots(w: World, a: Actor): EquipSlot[] {
 
 export interface EquipChoice {
   item: ItemId;
-  /** Whose pack it comes out of: the one doing the fitting, or the body's own. */
-  from: "pack" | "carry";
-  /** The slot of that pack it is in (the first, if there are several). */
+  /** The fitter's pack slot it is in (the first, if there are several). */
   index: number;
   n: number;
 }
 
 /**
- * What could go into slot `id` of `target` right now, one entry per item and pack. Cores come from the fitter's pack
- * only (orderCoreSwap takes them from there); gear from either. What is already in the slot is not listed again.
+ * What the fitter could put into slot `id` of `target` right now, one entry per item. Only the fitter's pack counts:
+ * the body's own is TRANSFER's business. What is already in the slot is not listed again.
  */
 export function equipChoices(w: World, fitter: Actor, target: Actor, id: EquipSlotId): EquipChoice[] {
   const slot = equipSlots(w, target).find((s) => s.id === id);
   if (!slot || slot.locked) return [];
   const fits = (item: ItemId) => (id === "power" ? coreCheck(target, item).accepts : slotsFor(w, target, item).includes(id));
   const out: EquipChoice[] = [];
-  const scan = (who: Actor, from: EquipChoice["from"]) => who.inventory.forEach((s, index) => {
-    if (!s || s.item === slot.item || !ITEMS[s.item] || !fits(s.item) || (from === "pack" && !isDroppable(s.item))) return;
-    const had = out.find((c) => c.item === s.item && c.from === from);
-    if (had) had.n += s.n; else out.push({ item: s.item, from, index, n: s.n });
+  fitter.inventory.forEach((s, index) => {
+    if (!s || s.item === slot.item || !ITEMS[s.item] || !fits(s.item) || !isDroppable(s.item)) return;
+    const had = out.find((c) => c.item === s.item);
+    if (had) had.n += s.n; else out.push({ item: s.item, index, n: s.n });
   });
-  scan(fitter, "pack");
-  if (id !== "power") scan(target, "carry");
   return out;
 }

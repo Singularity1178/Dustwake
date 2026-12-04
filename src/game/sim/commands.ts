@@ -16,7 +16,7 @@ import { placement, BLOCK_TEXT, recipeAnchor, deconstructCheck, deconMessage } f
 import { dropSpot } from "./inventory";
 import { actorBoxes } from "./collision";
 import { faceTo } from "./tasks";
-import { wearCheck, takeOffCheck, gearRefusal, slotsFor } from "./gear";
+import { wearCheck, takeOffCheck, gearRefusal, fitGear, stripGear, type FitCheck } from "./gear";
 import { inventoryHandle, packRef, storageRef, transferSlot } from "./storage";
 import { followOrder, isFollowing, orderRefusal, pauseJob, resumeJob, setWorkerOrder, workerRefusal } from "./jobs";
 import { powered, cleanActorName, actorLabel } from "./actorStats";
@@ -296,44 +296,37 @@ export function transferWithActor(w: World, a: Actor, targetId: string, dir: "gi
   return out(true, moved, `${verb} ${moved} ${ITEM_NAMES[item]}`);
 }
 
+/** What to say when one body can't fit or strip another. */
+function fitRefusal(chk: FitCheck): string {
+  if (chk.ok) return "";
+  if (chk.reason === "empty") return TRANSFER_TEXT.empty;
+  if (chk.reason === "fitterFull") return TRANSFER_TEXT.packFull;
+  if (chk.reason === "bodyFull") return gearRefusal({ ok: false, reason: "noRoom", item: chk.item, over: chk.over, shrinks: true });
+  return TRANSFER_TEXT.noWear;
+}
+
 /**
- * Put gear on the worker (a rune into its rune slot). `from` says whose pack slot `slot` is: the commander's (one
- * of the stack goes across first) or the worker's own. `into` names the gear slot to fill (swapping out what is in
- * it); without it the first free slot of the item's kind is used. If it can't be worn the item goes back where it
- * came from and nothing changes.
+ * Put gear from the commander's pack slot `slot` on the worker (a rune into its rune slot). `into` names the gear slot
+ * to fill; without it the first free slot of the item's kind is used. What it swaps out comes back to the commander's
+ * pack. The worker's own pack is not involved. A refusal changes nothing.
  */
-export function equipActor(w: World, a: Actor, targetId: string, from: "pack" | "carry", slot: number, into?: GearSlot): TransferOutcome {
+export function equipActor(w: World, a: Actor, targetId: string, slot: number, into?: GearSlot): TransferOutcome {
   const out = (ok: boolean, text: string): TransferOutcome => { actorMessage(w, a, text); return { ok, moved: ok ? 1 : 0, text }; };
   const why = workerRefusal(w, a, targetId);
   if (why) return out(false, why);
-  const target = actorById(w, targetId)!;
-  const src = from === "pack" ? a : target, s = src.inventory[slot];
+  const target = actorById(w, targetId)!, s = a.inventory[slot];
   if (!s) return out(false, TRANSFER_TEXT.empty);
-  const item = s.item;
-  const fits = ITEMS[item].wear ? slotsFor(w, target, item) : [];
-  if (!(into ? fits.includes(into) : fits.length)) return out(false, TRANSFER_TEXT.noWear);
-  let at = slot;
-  if (from === "pack") {
-    if (!isDroppable(item)) return out(false, TRANSFER_TEXT.critical);
-    if (!transferSlot(w, packRef(a), packRef(target), slot, 1)) return out(false, TRANSFER_TEXT.theirFull);
-    at = target.inventory.findIndex((x) => x?.item === item);
-  }
-  const chk = wearCheck(w, target, at, into);
-  if (!chk.ok) {
-    if (from === "pack") transferSlot(w, packRef(target), packRef(a), at, 1);
-    return out(false, gearRefusal(chk));
-  }
-  applyEffect(w, target, { op: "wear", slot: at, into });
-  return out(true, `${actorLabel(target)} WEARS ${ITEM_NAMES[item]}`);
+  if (!isDroppable(s.item)) return out(false, TRANSFER_TEXT.critical);
+  const r = fitGear(w, a, target, slot, into);
+  return r.ok ? out(true, `${actorLabel(target)} WEARS ${ITEM_NAMES[r.item]}`) : out(false, fitRefusal(r));
 }
 
-/** Take what the worker wears in `gear` off, into its own pack (refused, changing nothing, if it doesn't fit). */
+/** Take what the worker wears in `gear` off, into the commander's pack (refused, changing nothing, if it doesn't fit). */
 export function unequipActor(w: World, a: Actor, targetId: string, gear: GearSlot): TransferOutcome {
   const out = (ok: boolean, text: string): TransferOutcome => { actorMessage(w, a, text); return { ok, moved: ok ? 1 : 0, text }; };
   const why = workerRefusal(w, a, targetId);
   if (why) return out(false, why);
-  const target = actorById(w, targetId)!, chk = takeOffCheck(w, target, gear);
-  if (!chk.ok) return out(false, chk.reason === "empty" ? "NOTHING WORN THERE" : gearRefusal(chk));
-  applyEffect(w, target, { op: "takeOff", gear });
-  return out(true, `TOOK OFF ${ITEM_NAMES[chk.item]}`);
+  const r = stripGear(w, a, actorById(w, targetId)!, gear);
+  if (r.ok) return out(true, `TOOK OFF ${ITEM_NAMES[r.item]}`);
+  return out(false, r.reason === "empty" ? "NOTHING WORN THERE" : fitRefusal(r))
 }

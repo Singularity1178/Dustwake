@@ -22,7 +22,8 @@
 import { ITEMS, ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { GEAR_SLOT_DEFS, GOLEM_LIGHT, RUNE_SLOTS, slotsOfKind, type GearSlotDef, type GolemLight } from "../content/gear";
 import { emit, type Actor, type Gear, type World } from "../world/world";
-import { capacity, giveItem, reconcileCapacity, repackInto, slotsNeeded, type Stack } from "./inventory";
+import { addItems, capacity, giveItem, reconcileCapacity, repackInto, slotsNeeded, type Stack } from "./inventory";
+import { insertItems } from "./inventoryOps";
 import { meets } from "./requirements";
 import { actorDef } from "../content/actors";
 
@@ -193,6 +194,65 @@ export function applyTakeOff(w: World, a: Actor, slot: GearSlot): GearCheck {
   }
   emit(w, { t: "gearOff", actor: a.id, item: chk.item, slot });
   return chk;
+}
+
+// ---------------------------------------------------------------- fitting another body
+// One body fits another (MODIFY): gear goes between the fitter's pack and the
+// body's slots. Nothing passes through the body's own pack, which only has to
+// still hold what it carries if the change makes it smaller.
+
+export type FitCheck =
+  | { ok: true; item: ItemId; slot: GearSlot; prev?: ItemId }
+  | { ok: false; reason: "empty" | "notWearable" | "noSlot" | "fitterFull" } | { ok: false; reason: "bodyFull"; item: ItemId; over: number };
+
+/** Why `body`'s own pack could not hold its load wearing `gear`, or null if it could. */
+function bodyShort(w: World, body: Actor, gear: Gear, item: ItemId): FitCheck | null {
+  const need = slotsNeeded(packStacks(body)), cap = capacityWith(w, body, gear);
+  return need > cap ? { ok: false, reason: "bodyFull", item, over: need - cap } : null;
+}
+
+/**
+ * Put the item in `fitter`'s pack slot `slot` on `body`: into `into` if given, else where `targetSlot` says. What was
+ * there comes back to the fitter's pack. A refusal changes nothing.
+ */
+export function fitGear(w: World, fitter: Actor, body: Actor, slot: number, into?: GearSlot): FitCheck {
+  const s = fitter.inventory[slot];
+  if (!s) return { ok: false, reason: "empty" };
+  const item = s.item;
+  if (!ITEMS[item].wear) return { ok: false, reason: "notWearable" };
+  const to = into ? slotsFor(w, body, item).find((c) => c === into) : targetSlot(w, body, item);
+  if (!to) return { ok: false, reason: "noSlot" };
+  const prev = body.gear[to], gear: Gear = { ...body.gear, [to]: item };
+  const short = prev ? bodyShort(w, body, gear, prev) : null;
+  if (short) return short;
+  const pack = fitter.inventory.map((x) => (x ? { ...x } : null));
+  if (--pack[slot]!.n === 0) pack[slot] = null;
+  if (prev) {
+    // the slot just freed first, so a swap leaves the cursor's stack where it was
+    if (!pack[slot]) pack[slot] = { item: prev, n: 1 };
+    else if (insertItems(pack, capacity(w, fitter), prev, 1)) return { ok: false, reason: "fitterFull" };
+  }
+  fitter.inventory = pack;
+  body.gear[to] = item;
+  repackInto(body, capacity(w, body));
+  if (prev) emit(w, { t: "gearOff", actor: body.id, item: prev, slot: to });
+  emit(w, { t: "gearOn", actor: body.id, item, slot: to });
+  return { ok: true, item, slot: to, prev };
+}
+
+/** Take off what `body` wears in `slot`, into `fitter`'s pack. A refusal changes nothing. */
+export function stripGear(w: World, fitter: Actor, body: Actor, slot: GearSlot): FitCheck {
+  const item = body.gear[slot];
+  if (!item) return { ok: false, reason: "empty" };
+  const gear: Gear = { ...body.gear };
+  delete gear[slot];
+  const short = bodyShort(w, body, gear, item);
+  if (short) return short;
+  if (addItems(w, fitter, item, 1)) return { ok: false, reason: "fitterFull" };
+  delete body.gear[slot];
+  repackInto(body, capacity(w, body));
+  emit(w, { t: "gearOff", actor: body.id, item, slot });
+  return { ok: true, item, slot };
 }
 
 /**
