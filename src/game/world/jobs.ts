@@ -21,6 +21,11 @@ export interface Job extends JobOrder {
   transit: boolean;
   result: boolean | null;
   target: PropRef | null;
+  /** Auto-Work (sim/jobs.ts): the work type it is at, why it stands idle, what it failed at and is leaving alone, and the order of work it last saw. */
+  work?: string;
+  idle?: "noWork" | "noSource" | "packFull";
+  skip?: string[];
+  sig?: string;
   /** A spot the order has picked for itself and is making for (a place in a zone, where a followed body was). Saved. */
   aim?: Point & { area: string };
   nav: Navigation | null;

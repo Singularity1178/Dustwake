@@ -21,6 +21,7 @@ import type { LodState } from "../sim/lod";
 import { presenceChanged } from "./presence";
 import { discover, discoverAt, type Discovered } from "./discovery";
 import { newZoning, type Zoning } from "./playerZones";
+import { newWorkLists, type WorkLists } from "./workLists";
 
 /** Gear worn on the body, by slot (Actor.gear). */
 export type Gear = Partial<Record<GearSlot, ItemId>>;
@@ -184,6 +185,8 @@ export interface World {
   discovered: Discovered;
   /** The zones the keeper has painted, and their type labels (world/playerZones.ts). Saved (v25). */
   zoning: Zoning;
+  /** The work priority lists Auto-Work goes by (world/workLists.ts). Saved (v26). */
+  work: WorkLists;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -192,7 +195,7 @@ export function createWorld(seed: number): World {
   const w: World = {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
-    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(),
+    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(),
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

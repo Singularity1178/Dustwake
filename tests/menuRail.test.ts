@@ -125,7 +125,9 @@ test("tabs: each window's categories switch, and each menu remembers its own", (
   assert.equal(rail.tab("people"), 2);
   openMenu(g, "work");
   assert.equal(rail.tab("work"), 0);
-  click(g, win.x + 4 + ((win.w - 8) / 2) * 1.5, win.y + 24);
+  // (the Work window is wider than the others: its tabs are read from its own place)
+  const wide = rail.windowRect();
+  click(g, wide.x + 4 + ((wide.w - 8) / 2) * 1.5, wide.y + 24);
   openMenu(g, "people");
   assert.equal(rail.tab("people"), 2);
   assert.equal(rail.tab("work"), 1);

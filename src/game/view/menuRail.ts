@@ -6,8 +6,8 @@
 // At rest it is narrow and see-through. Under the pointer it turns solid and slides out to name every icon. With a
 // window open it stays narrow (it would cover the window) and names just the icon pointed at.
 //
-// The Zones window is built (view/zoneUi.ts). The others are placeholders (ui/menus.ts): their category tabs switch,
-// nothing else does anything yet.
+// The Zones window is built (view/zoneUi.ts), and Work's Priorities tab (view/workUi.ts). The rest are placeholders
+// (ui/menus.ts): their category tabs switch, nothing else does anything yet.
 import type { Game } from "../game";
 import { THEME, inside, type Rect } from "../ui/gui";
 import { drawText2, textWidth2, CELL_H2 } from "../ui/font2";
@@ -15,6 +15,7 @@ import { MENUS, menuDef, ICON_SIZE, type MenuDef, type MenuId, type MenuBody } f
 import { MONO } from "../ui/monologue";
 import { BASE_H } from "./zoom";
 import { PAGE_TITLES, ZONE_MENU_H } from "./zoneUi";
+import { WORK_HINT } from "./workUi";
 
 export const RAIL = {
   /** Gap to the screen's left edge, and the rail's width at rest and slid out (logical px of the hi layer). */
@@ -43,12 +44,13 @@ export class MenuRail {
   constructor(private g: Game) {}
 
   /** A new session: nothing open. */
-  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
+  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.g.hud?.work.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
 
   open(id: MenuId) {
     // a window puts zone drawing away, and the zone menu starts at its first page
     this.g.hud.zones.stopPaint(false);
     this.g.hud.zones.closed();
+    this.g.hud.work.closed();
     this.current = id;
     this.k = 0; this.want = false;
     // the window takes the inspector's place
@@ -58,6 +60,7 @@ export class MenuRail {
   close(): boolean {
     if (!this.current) return false;
     this.g.hud.zones.closed();
+    this.g.hud.work.closed();
     this.current = null;
     this.overT = 0;
     return true;
@@ -94,11 +97,14 @@ export class MenuRail {
 
   /**
    * The open window's place: beside the rail, level with its top. Narrow enough to leave the golem (mid screen) in
-   * sight, and ending above the notice and item toast at the foot of the screen.
+   * sight, and ending above the notice and item toast at the foot of the screen. The Work window is the exception in
+   * width: its grid of priorities takes what it needs (both its tabs, so the tabs don't move under the pointer).
    */
   windowRect(): Rect {
     const L = this.g.hiLayout(), y = this.rect().y;
-    const w = Math.min(210, Math.round(L.lw / 2) - HUD_LEFT - 42);
+    const w = this.current === "work"
+      ? Math.min(this.g.hud.work.preferredWidth(), L.lw - HUD_LEFT - 3)
+      : Math.min(210, Math.round(L.lw / 2) - HUD_LEFT - 42);
     const bottom = Math.floor((L.lh * (BASE_H - 44)) / BASE_H);
     // (the zone menu's first page is just its buttons: no taller than they need)
     const max = this.current === "zones" && this.g.hud.zones.page === "main" ? ZONE_MENU_H : 180;
@@ -119,12 +125,24 @@ export class MenuRail {
       if (this.covers(inp.mx, inp.my)) {
         gui.over = true;
         gui.wantsWheel = true; // scrolling over the interface never zooms the world
-        if (this.current && inp.rpressed) { this.close(); return this.drawRail(); }
+        // (but on the priority numbers the right button is theirs: it steps them down)
+        if (this.current && inp.rpressed && !this.takesRight(inp.mx, inp.my)) { this.close(); return this.drawRail(); }
       }
       this.slide();
       if (this.current) this.drawWindow(menuDef(this.current));
       this.drawRail();
     });
+  }
+
+  /** Is the point somewhere in the open window where a right-click means something other than "close"? */
+  private takesRight(x: number, y: number): boolean {
+    return this.current === "work" && this.tab("work") === 0 && inside(this.bodyRect(), x, y);
+  }
+
+  /** The open window's body, below its tabs and above its footer. */
+  bodyRect(): Rect {
+    const r = this.windowRect();
+    return { x: r.x + 4, y: r.y + HEAD + TABS + 3, w: r.w - 8, h: r.h - HEAD - TABS - FOOT - 3 };
   }
 
   private slide() {
@@ -215,9 +233,14 @@ export class MenuRail {
       gui.textIn(t.label, tr.x + 1, tr.y + 2, tr.w - 2, sel ? THEME.accent : s.hover ? THEME.text : THEME.dim, "center");
       if (s.clicked) { this.tabOf.set(def.id, i); this.g.sfx.tone(460, 0.04, "triangle", 0.025); }
     });
-    const body = { x: r.x + 4, y: r.y + HEAD + TABS + 3, w: r.w - 8, h: r.h - HEAD - TABS - FOOT - 3 };
+    const body = this.bodyRect(), shape = def.tabs[this.tab(def.id)].body;
+    if (shape.kind === "priorities") {
+      this.g.hud.work.draw(body);
+      gui.textIn(WORK_HINT, r.x + 4, r.y + r.h - 10, r.w - 8, THEME.dim, "center");
+      return;
+    }
     gui.fill(body, THEME.bg); gui.stroke(body, THEME.edge);
-    this.placeholder(def.tabs[this.tab(def.id)].body, { x: body.x + 3, y: body.y + 3, w: body.w - 6, h: body.h - 6 });
+    this.placeholder(shape, { x: body.x + 3, y: body.y + 3, w: body.w - 6, h: body.h - 6 });
     gui.text("Placeholder - not working yet", r.x + r.w / 2, r.y + r.h - 10, THEME.dim, "center");
   }
 

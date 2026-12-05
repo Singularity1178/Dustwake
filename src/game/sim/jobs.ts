@@ -27,6 +27,8 @@ import { craftEntry, craftLocked, orderCraft, outputFits } from "./crafting";
 import { inventoryHandle, storageRef } from "./storage";
 import { roomIn } from "./inventoryOps";
 import { harvestStep } from "./harvesting";
+import { workListOr } from "../world/workLists";
+import { activeWork, carriesLoad, findSource, findStore, hasRoom, isWorkOf, noRoomFor, skipKey } from "./autoWork";
 
 export interface JobHandler {
   validate: (args: Record<string, Json>) => boolean;
@@ -89,6 +91,7 @@ function argumentRefusal(order: JobOrder): string {
     if (p.station !== null && !validRef(p.station)) return "NO SUCH STATION";
     if (!CRAFT_RECIPES.some((r) => r.id === p.recipe)) return "NO SUCH RECIPE";
   } else if (order.kind === "walk") return "THERE IS NOWHERE TO GO";
+  else if (order.kind === "autoWork") return "NO SUCH WORK LIST";
   else if (order.kind === "follow") return "THERE IS NO ONE TO FOLLOW";
   return p.repeat === true || positive(p.amount) ? "THAT ORDER IS NOT VALID" : "THE AMOUNT IS NOT VALID";
 }
@@ -391,6 +394,91 @@ function follow(w: World, a: Actor, j: Job, dt: number) {
   if (approach(w, a, { ...j.aim, range: FOLLOW_NEAR }, dt, wait)) j.aim = undefined;
 }
 
+// ---------------------------------------------------------------- Auto-Work
+/** How long an auto-worker with nothing to do waits before it looks again (s). */
+export const AUTO_RETRY = 3;
+
+/**
+ * Work by the numbers of a work priority list (`args.list`) until turned off; what it chooses is sim/autoWork.ts. It
+ * never blocks for want of work (that would end it after a few tries): it waits and looks again. A source or chest it
+ * can't get to or work is left alone until the next such wait.
+ */
+function autoWork(w: World, a: Actor, j: Job, dt: number) {
+  const list = workListOr(w.work, j.args.list);
+  j.args.list = list.id;
+  const skip = new Set(j.skip ?? []);
+  const leave = (ref: PropRef) => { skip.add(skipKey(ref)); j.skip = [...skip]; j.target = null; j.nav = null; stop(a); };
+  if (j.waiting) {
+    const failed = j.result === false;
+    j.waiting = false; j.result = null;
+    if (!failed) j.failures = 0;
+    else if (j.target) leave(j.target);
+  }
+  const types = activeWork(a, list);
+  // the numbers (or the list) changed what comes first: drop what it chose, and look at once
+  const sig = `${list.id}:${types.map((t) => t.id).join()}`;
+  if (sig !== j.sig) {
+    j.sig = sig;
+    if (j.phase !== "deposit") { j.phase = "gather"; j.target = null; j.nav = null; }
+    j.retryAt = 0;
+  }
+  if (j.phase === "wait") {
+    if (w.time < j.retryAt) { stop(a); return; }
+    j.phase = "gather"; j.skip = []; skip.clear();
+  }
+  const toStore = () => { j.phase = "deposit"; j.target = null; j.nav = null; };
+  const wait = (why: NonNullable<Job["idle"]>) => {
+    j.phase = "wait"; j.idle = why; j.retryAt = w.time + AUTO_RETRY; j.target = null; j.work = undefined; j.nav = null; stop(a);
+  };
+
+  if (j.phase === "deposit") {
+    const next = findStore(w, a, skip);
+    if (!next) { j.phase = "gather"; j.target = null; }
+    else {
+      // (it keeps to the chest it set out for while that still has room)
+      const ref = j.target && !skip.has(skipKey(j.target)) && hasRoom(w, j.target, next.item) ? j.target : next.ref;
+      j.target = ref;
+      const area = getArea(w, ref.area), p = area.prop(ref.prop)!;
+      if (!approach(w, a, { area: area.id, x: p.x, y: p.y, range: propReach(p.kind) + 2 }, dt, () => leave(ref))) return;
+      work(a, { kind: "reach", dur: 0.45, effect: { op: "deposit", item: next.item, n: countItem(a, next.item) } }, { kind: "storage", propId: p.id, x: p.x, y: p.y });
+      return;
+    }
+  }
+
+  let source = j.target ? w.areas.get(j.target.area)?.prop(j.target.prop) : undefined;
+  if (!source || source.taken || !types.some((t) => isWorkOf(t, source!.kind))) {
+    source = undefined; j.target = null;
+    if (carriesLoad(a) && findStore(w, a, skip)) { toStore(); return; }
+    let full = false;
+    for (const t of types) {
+      const found = findSource(w, a, t, skip);
+      if (found === "full") {
+        full = true;
+        // room can be made for the more urgent work by emptying the pack
+        if (findStore(w, a, skip)) { toStore(); return; }
+        continue;
+      }
+      if (!found) continue;
+      j.target = found; j.work = t.id; j.idle = undefined;
+      source = getArea(w, found.area).prop(found.prop);
+      break;
+    }
+    if (!source) {
+      // nothing to work: put away what it has, then wait
+      if (findStore(w, a, skip)) toStore();
+      else wait(!types.length ? "noWork" : full ? "packFull" : "noSource");
+      return;
+    }
+  }
+  const ref = j.target!;
+  if (!approach(w, a, { area: ref.area, x: source.x, y: source.y, range: propReach(source.kind) + 2 }, dt, () => leave(ref))) return;
+  const hit = harvestStep(a, source);
+  if (!hit) { leave(ref); return; }
+  // no room for this blow: choose again (which empties the pack first, if there is anywhere to)
+  if (noRoomFor(w, a, source, hit)) { j.target = null; return; }
+  work(a, { kind: "punch", dur: 0.75, effect: { op: "harvest" } }, { kind: "harvest", propId: source.id, x: source.x, y: source.y });
+}
+
 export const JOB_HANDLERS: Record<string, JobHandler> = {
   gatherDeposit: {
     validate: (p) => text(p.resource) && !!ITEMS[p.resource as ItemId] && text(p.fromArea) && !!AREAS[p.fromArea] && (p.fromZone === undefined || text(p.fromZone)) && optionalZone(p.fromPlayerZone)
@@ -409,6 +497,10 @@ export const JOB_HANDLERS: Record<string, JobHandler> = {
   follow: {
     validate: (p) => text(p.leader),
     step: follow,
+  },
+  autoWork: {
+    validate: (p) => positive(p.list),
+    step: autoWork,
   },
 };
 
@@ -459,3 +551,7 @@ export const zoneWalkOrder = (zone: number, area: string, middle: { x: number; y
 export const followOrder = (leader: string): JobOrder => ({ kind: "follow", args: { leader } });
 /** Is `a` under orders to follow `leader`? */
 export const isFollowing = (a: Actor, leader: string) => a.job?.kind === "follow" && a.job.status !== "done" && a.job.args.leader === leader;
+/** Find its own work by work priority list `list` (World.work) until turned off. Any other order replaces it. */
+export const autoWorkOrder = (list: number): JobOrder => ({ kind: "autoWork", args: { list } });
+/** Is `a` on Auto-Work? */
+export const isAutoWorking = (a: Actor) => a.job?.kind === "autoWork" && a.job.status !== "done";

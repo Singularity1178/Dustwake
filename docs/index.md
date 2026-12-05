@@ -44,6 +44,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Storage and shared crafting](sim/storage.md)
 - [Tasks, effects and the attack](sim/tasks.md)
 - [Vision and analysis](sim/vision.md)
+- [Auto-Work and work priorities (v26)](sim/work-priorities.md)
 
 ### Presentation
 

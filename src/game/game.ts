@@ -737,10 +737,10 @@ export class Game {
   updatePlay(dt: number) {
     const w = this.world, pl = this.pl, lk = this.look;
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
-    // Typing in a zone field (view/zoneUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
-    const typing = this.hud.zones.typing;
-    if (typing) {
-      this.hud.zones.keys(this.typed, this.hit("enter"), this.hit("escape"));
+    // Typing in a zone field (view/zoneUi.ts) or a work list's name (view/workUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
+    const field = this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : null, typing = !!field;
+    if (field) {
+      field.keys(this.typed, this.hit("enter"), this.hit("escape"));
       this.pressed.clear(); this.uiPressed = new Set();
     }
     if (this.act("save")) this.saveGame();

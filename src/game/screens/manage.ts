@@ -5,9 +5,14 @@
 //
 //   left   the body: its power state, where it is, its order and the phase it
 //          is in, why it is blocked if it is, what it carries and has equipped
-//   right  buttons in groups: ORDERS (GATHER, CRAFT, GO TO, FOLLOW ME, and the
-//          CUSTOM ORDERS placeholder), CURRENT ORDER (pause / resume, cancel),
+//   right  buttons in groups: ORDERS (GATHER, CRAFT, AUTO-WORK, the CUSTOM
+//          ORDERS placeholder, and on a row of their own the two about places,
+//          GO TO and FOLLOW ME), CURRENT ORDER (pause / resume, cancel),
 //          MANAGE (MODIFY, TRANSFER, the SCHEDULE placeholder, RENAME)
+//
+// AUTO-WORK is a switch: lit while the worker finds its own work by a work
+// priority list (the Work menu, view/workUi.ts). With more than one list it
+// opens a pick list of them (and TURN OFF, while on). Any order turns it off.
 //   below  what the chosen row does (or why it can't), and the keys
 //
 // The right side also holds the forms (each field a labelled value) and, over
@@ -24,8 +29,8 @@
 // name renames, the key hints are buttons, and the x closes.
 //
 // Presentation only. Orders go through sim/commands.ts: giveWorkerOrder
-// (setWorkerOrder, its refusals said in words), toggleFollow, controlWorker
-// (pause / resume / cancel), orderCoreSwap for the core and equipActor /
+// (setWorkerOrder, its refusals said in words), toggleFollow, setAutoWork,
+// controlWorker (pause / resume / cancel), orderCoreSwap for the core and equipActor /
 // unequipActor (from MODIFY) for what it wears. Everything a form offers is derived from the
 // World (sim/orders.ts, sim/stations.ts), so only valid targets show; nothing
 // the screen holds is saved apart from the order the worker is given.
@@ -45,8 +50,10 @@ import { powered, actorLabel, ACTOR_NAME_MAX } from "../sim/actorStats";
 import { equipSlots } from "../sim/equipment";
 import { CORE_TEXT, coreActionFor } from "../sim/power";
 import { craftReason } from "../sim/crafting";
-import { gatherOrder, craftOrder, walkOrder, zoneWalkOrder, isFollowing, workerRefusal } from "../sim/jobs";
-import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor, toggleFollow } from "../sim/commands";
+import { gatherOrder, craftOrder, walkOrder, zoneWalkOrder, isAutoWorking, isFollowing, workerRefusal } from "../sim/jobs";
+import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor, setAutoWork, toggleFollow } from "../sim/commands";
+import { activeWork } from "../sim/autoWork";
+import { priorityOf, workListOr, type WorkList } from "../world/workLists";
 import {
   AMOUNTS, areaName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
   walkOptions, walkZones, workerStatus, type Tone,
@@ -65,7 +72,7 @@ const PX = 5, PY = 2, PW = 310, PH = 172;
 /** Left column (the body), right column (buttons, fields, lists). */
 const LX = 13, RX = 166, RW = 141;
 /** Main view: the buttons' rows as indexes into the menu, where each row sits, and the headings over the groups. */
-export const MAIN_GRID: readonly (readonly number[])[] = [[0, 1], [2, 3], [4], [5, 6], [7, 8], [9, 10]];
+export const MAIN_GRID: readonly (readonly number[])[] = [[0, 1], [2, 3], [4, 5], [6, 7], [8, 9], [10, 11]];
 const GRID_Y = [25, 39, 53, 76, 99, 113], BH = 11;
 const HEADINGS: readonly (readonly [string, number])[] = [["ORDERS", 18], ["CURRENT ORDER", 69], ["MANAGE", 92]];
 /** Forms: one field every FIELD px from FY, as many as FIELDS on screen. */
@@ -98,6 +105,8 @@ interface Row {
   act?: () => void;
   step?: (d: number) => void;
   list?: () => PickItem[];
+  /** A switch: whether it is on (drawn with a lamp). */
+  on?: boolean;
 }
 
 const wrap = (i: number, d: number, n: number) => (n ? (((i + d) % n) + n) % n : 0);
@@ -208,8 +217,9 @@ export class ManageUi {
     return [
       kindRow("GATHER...", "gatherDeposit", "gather", ["SEND IT TO HARVEST A RESOURCE, INTO A STORAGE CHEST", "OR ITS OWN PACK, ONCE OR UNTIL TOLD TO STOP."]),
       kindRow("CRAFT...", "craftAt", "craft", ["HAVE IT CRAFT AT A WORKSTATION, FROM ITS PACK AND THE", "STORAGE BESIDE THE STATION, ONCE OR ON REPEAT."]),
-      kindRow("GO TO...", "walk", "walk", ["SEND IT SOMEWHERE, OR INTO ONE OF YOUR ZONES, AND", "LEAVE IT STANDING THERE."]),
+      this.autoRow(a),
       { label: "CUSTOM ORDERS...", ok: false, note: ["CUSTOM ORDERS ARE NOT BUILT YET.", "YOU WILL MAKE ORDERS OF YOUR OWN HERE."] },
+      kindRow("GO TO...", "walk", "walk", ["SEND IT SOMEWHERE, OR INTO ONE OF YOUR ZONES, AND", "LEAVE IT STANDING THERE."]),
       canTake(a, "follow")
         ? following
           ? { label: "STOP FOLLOWING ME", ok: true, note: ["IT STOPS AND STANDS WHERE IT IS."], act: () => this.follow() }
@@ -226,6 +236,34 @@ export class ManageUi {
       { label: "SCHEDULE...", ok: false, note: ["SCHEDULES ARE NOT BUILT YET.", "YOU WILL SET HOW IT SPENDS ITS DAY HERE."] },
       { label: "RENAME...", ok: true, note: [a.name ? `IT IS CALLED ${actorLabel(a)}. GIVE IT A NEW NAME,` : "GIVE IT A NAME OF YOUR OWN. IT GOES BEFORE ITS KIND:", a.name ? "OR LEAVE IT EMPTY TO CLEAR IT." : `${actorDef(a).name} BECOMES BOB - ${actorDef(a).name}.`], act: () => this.startRename() },
     ];
+  }
+
+  /**
+   * AUTO-WORK: with one work priority list, a switch. With several, a pick list of them (the one in use marked), led by
+   * TURN OFF while it is on.
+   */
+  private autoRow(a: Actor): Row {
+    if (!canTake(a, "autoWork")) return { label: "AUTO-WORK", ok: false, note: ["IT CANNOT DO THAT WORK."] };
+    const work = this.g.world.work, lists = work.lists, on = isAutoWorking(a);
+    const used = on ? workListOr(work, a.job!.args.list) : null;
+    const choose = lists.length > 1;
+    const note = used
+      ? [`ON, BY THE ${used.name.toUpperCase()} LIST. ${choose ? "PICK ANOTHER LIST OR TURN IT OFF." : "PRESS TO TURN IT OFF."}`, "ANY ORDER YOU GIVE TURNS IT OFF TOO."]
+      : ["IT FINDS ITS OWN WORK BY A WORK PRIORITY LIST (WORK, ON", "THE LEFT OF THE PLAY SCREEN). THIS REPLACES ITS ORDER."];
+    const summary = (l: WorkList) => {
+      const does = activeWork(a, l).map((t) => `${t.name.toUpperCase()} ${priorityOf(l, t.id)}`);
+      return does.length ? [`DOES: ${does.join(", ")}.`] : ["IT HAS NOTHING TO DO BY THIS LIST YET."];
+    };
+    return {
+      label: choose ? "AUTO-WORK..." : "AUTO-WORK", ok: true, note, on,
+      act: choose ? undefined : () => this.autoWork(on ? null : lists[0].id),
+      list: choose
+        ? () => [
+          ...(on ? [{ label: "TURN OFF", current: false, note: ["IT STOPS AND STANDS WHERE IT IS."], pick: () => this.autoWork(null) }] : []),
+          ...lists.map((l) => ({ label: l.name, current: used?.id === l.id, note: summary(l), pick: () => this.autoWork(l.id) })),
+        ]
+        : undefined,
+    };
   }
 
   private amountRow(st: { amt: number }): Row {
@@ -337,6 +375,10 @@ export class ManageUi {
     if (this.targetId) this.report(toggleFollow(this.g.world, this.g.pl, this.targetId).ok);
   }
 
+  private autoWork(list: number | null) {
+    if (this.targetId) this.report(setAutoWork(this.g.world, this.g.pl, this.targetId, list).ok);
+  }
+
   private issue(order: ReturnType<typeof gatherOrder>) {
     const g = this.g;
     if (!this.targetId) return;
@@ -396,7 +438,7 @@ export class ManageUi {
   private openList(r: Row) {
     const items = r.list!();
     if (!items.length) return;
-    this.picker = { title: r.label, items, at: Math.max(0, items.findIndex((x) => x.current)) };
+    this.picker = { title: r.label.replace(/\.+$/, ""), items, at: Math.max(0, items.findIndex((x) => x.current)) };
     this.g.sfx.tone(520, 0.04, "triangle", 0.03);
   }
   private closeList() { this.picker = null; this.g.sfx.tone(400, 0.04, "square", 0.02); }
@@ -576,8 +618,14 @@ export class ManageUi {
   /** A button: framed, its words centred. */
   private button(i: number, r: Row, x: number, y: number, w: number) {
     const ctx = this.g.ctx, sel = i === this.row;
-    frame(ctx, x, y, w, BH, sel ? "#2a2230" : r.ok ? "#1b171f" : "#121014", sel ? selEdge(this.g.t) : r.ok ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : r.ok ? "#4e4856" : "#34303c");
-    label(ctx, clipText(r.label, w - 4), x + w / 2, y + 3, sel ? UI.title : r.ok ? UI.text : UI.lock, "center");
+    // a switch that is on is lit green; its lamp shows dark while it is off
+    const lit = !!r.on;
+    frame(ctx, x, y, w, BH, lit ? (sel ? "#24362a" : "#1a2a1e") : sel ? "#2a2230" : r.ok ? "#1b171f" : "#121014", sel ? selEdge(this.g.t) : lit ? "#4a7a50" : r.ok ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : lit ? "#6ab86a" : r.ok ? "#4e4856" : "#34303c");
+    if (r.on !== undefined) {
+      ctx.fillStyle = "#0a090c"; ctx.fillRect(x + 3, y + 3, 5, 5);
+      ctx.fillStyle = lit ? UI.ok : "#3a3540"; ctx.fillRect(x + 4, y + 4, 3, 3);
+    }
+    label(ctx, clipText(r.label, w - (r.on === undefined ? 4 : 18)), x + w / 2 + (r.on === undefined ? 0 : 3), y + 3, sel ? UI.title : r.ok ? UI.text : UI.lock, "center");
     if (!this.nameField.active) this.spots.add(`row:${i}`, { x, y, w, h: BH }, { click: () => { const row = this.point(i); if (row) this.choose(row); } });
   }
 

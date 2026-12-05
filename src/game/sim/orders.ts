@@ -25,6 +25,8 @@ import { AREAS } from "../world/areas";
 import { zoneAt, zoneById, zonesOf } from "../world/zones";
 import { knownAt, zoneDiscovered } from "../world/discovery";
 import type { PlayerZone } from "../world/playerZones";
+import { workType } from "../content/work";
+import { workListOr } from "../world/workLists";
 import { zoneHolds, zoneLabel, zoneMiddle, zoneWithId } from "./places";
 
 export const areaName = (id: string) => AREA_NAMES[id] ?? id.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
@@ -258,6 +260,8 @@ export const BLOCK_TEXT: Record<string, string> = {
   tools: "NEEDS TOOL", unknown: "UNKNOWN RECIPE", arrivalBlocked: "ARRIVAL BLOCKED", unknownJob: "UNKNOWN ORDER",
   missingZone: "ZONE GONE", noLeader: "NO ONE THERE",
 };
+/** Why an auto-worker stands idle (`Job.idle`). */
+export const IDLE_TEXT = { noWork: "NO WORK SET", noSource: "NOTHING TO DO", packFull: "PACK FULL" } as const;
 export const blockText = (reason: string | null) => (reason && BLOCK_TEXT[reason]) || "STUCK";
 
 const PHASE_TEXT: Record<string, string> = { gather: "GATHERING", deposit: "STORING", craft: "CRAFTING", walk: "WALKING", follow: "FOLLOWING", stay: "KEEPING CLOSE", wait: "WAITING" };
@@ -322,10 +326,16 @@ export function jobView(w: World, a: Actor): JobView | null {
   } else if (j.kind === "follow") {
     const leader = w.actors.find((x) => x.id === j.args.leader);
     title = `FOLLOW ${!leader ? "?" : leader.id === w.playerId ? "YOU" : leader.name ?? actorDef(leader).name}`;
+  } else if (j.kind === "autoWork") {
+    title = "AUTO-WORK";
+    lines = [`LIST: ${workListOr(w.work, j.args.list).name.toUpperCase()}`];
+    const t = j.phase === "wait" ? undefined : workType(j.work);
+    if (t) lines.push(`WORK: ${t.name.toUpperCase()}`);
   }
   const phase = j.transit || a.task?.effect?.op === "travel" ? "TRAVELLING" : PHASE_TEXT[j.phase] ?? j.phase.toUpperCase();
   let status = "WORKING", tone: Tone = "ok";
   if (j.kind === "follow" && j.status === "running") { status = j.phase === "wait" ? "CAN'T REACH YOU" : "FOLLOWING"; tone = j.phase === "wait" ? "warn" : "ok"; }
+  else if (j.kind === "autoWork" && j.status === "running" && j.phase === "wait") { status = IDLE_TEXT[j.idle ?? "noSource"]; tone = "warn"; }
   else if (j.status === "done") { status = "DONE"; tone = "dim"; }
   else if (j.status === "blocked") { status = `BLOCKED: ${blockText(j.reason)}`; tone = "bad"; }
   else if (j.status === "paused") { status = j.reason === "power" ? "WAITING FOR POWER" : "PAUSED"; tone = "warn"; }

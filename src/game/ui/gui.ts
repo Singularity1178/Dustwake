@@ -153,7 +153,11 @@ export class Gui {
   private tip(hover: boolean, tip?: string) { if (hover && tip) this.tipText = tip; }
 
   /** A mouse-only target the caller draws itself: the pointer's state on `r`. It never takes the keyboard focus. */
-  hit(id: string, r: Rect) { return this.reg(id, r, false); }
+  hit(id: string, r: Rect, tip?: string) {
+    const s = this.reg(id, r, false);
+    this.tip(s.hover, tip);
+    return s;
+  }
 
   /** Run `draw` with the pointer taken away if `on`: for widgets lying under something drawn over them later. */
   masked(on: boolean, draw: () => void) {

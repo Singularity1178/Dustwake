@@ -18,11 +18,12 @@ import { actorBoxes } from "./collision";
 import { faceTo } from "./tasks";
 import { wearCheck, takeOffCheck, gearRefusal, fitGear, stripGear, type FitCheck } from "./gear";
 import { inventoryHandle, packRef, storageRef, transferSlot } from "./storage";
-import { followOrder, isFollowing, orderRefusal, pauseJob, resumeJob, setWorkerOrder, workerRefusal } from "./jobs";
+import { autoWorkOrder, followOrder, isAutoWorking, isFollowing, orderRefusal, pauseJob, resumeJob, setWorkerOrder, workerRefusal } from "./jobs";
 import { powered, cleanActorName, actorLabel } from "./actorStats";
 import { actorMessage } from "./messages";
 import { cleanPropName, defaultPropName, propName } from "./orders";
 import type { JobOrder } from "../world/jobs";
+import { workListWithId } from "../world/workLists";
 
 export type DropResult = "ok" | "empty" | "undroppable" | "noRoom";
 
@@ -230,6 +231,31 @@ export function toggleFollow(w: World, a: Actor, targetId: string): OrderOutcome
   return say(true, powered(target) ? FOLLOW_TEXT.on : ORDER_TEXT.waits);
 }
 
+export const AUTO_TEXT = { off: "AUTO-WORK OFF", gone: "THAT WORK LIST IS GONE", waits: "AUTO-WORK ON. IT WAITS FOR A CORE" } as const;
+/**
+ * The Auto-Work button: put the worker on Auto-Work by work priority list `list` (replacing its order, or the list it
+ * was on), or with `list` null turn Auto-Work off, which leaves it with no order. The same reach and sight rules as
+ * any order. Any other order given to it turns Auto-Work off by replacing it.
+ */
+export function setAutoWork(w: World, a: Actor, targetId: string, list: number | null): OrderOutcome {
+  const say = (ok: boolean, text: string): OrderOutcome => { actorMessage(w, a, text); return { ok, text }; };
+  const why = workerRefusal(w, a, targetId);
+  if (why) return say(false, why);
+  const target = actorById(w, targetId)!;
+  if (list === null) {
+    if (isAutoWorking(target)) setWorkerOrder(w, a, targetId, null);
+    return say(true, AUTO_TEXT.off);
+  }
+  const chosen = workListWithId(w.work, list);
+  if (!chosen) return say(false, AUTO_TEXT.gone);
+  const text = powered(target) ? `AUTO-WORK ON: ${chosen.name.toUpperCase()}` : AUTO_TEXT.waits;
+  if (isAutoWorking(target) && target.job!.args.list === list) return say(true, text);
+  const refused = orderRefusal(w, a, targetId, autoWorkOrder(list));
+  if (refused) return say(false, refused);
+  setWorkerOrder(w, a, targetId, autoWorkOrder(list));
+  return say(true, text);
+}
+
 export type WorkerControl = "pause" | "resume" | "cancel";
 /** Pause, resume (or retry a blocked order) or cancel a worker's order: pauseJob / resumeJob / setWorkerOrder(null), behind the same reach and sight rules. */
 export function controlWorker(w: World, a: Actor, targetId: string, what: WorkerControl): OrderOutcome {
@@ -238,7 +264,11 @@ export function controlWorker(w: World, a: Actor, targetId: string, what: Worker
   if (why) return say(false, why);
   const target = actorById(w, targetId)!, job = target.job;
   if (!job) return say(false, "IT HAS NO ORDER");
-  if (what === "cancel") { setWorkerOrder(w, a, targetId, null); return say(true, "ORDER CANCELLED"); }
+  if (what === "cancel") {
+    const auto = isAutoWorking(target);
+    setWorkerOrder(w, a, targetId, null);
+    return say(true, auto ? AUTO_TEXT.off : "ORDER CANCELLED");
+  }
   if (job.status === "done") return say(false, "THAT ORDER IS DONE");
   if (what === "pause") {
     if (job.status === "paused" && job.reason === "manual") return say(false, "IT IS ALREADY PAUSED");

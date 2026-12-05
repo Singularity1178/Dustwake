@@ -10,6 +10,7 @@
 // migration from the previous version.
 import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
+import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { populateFolk } from "../sim/folk";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
@@ -134,8 +135,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      player built there is removed. What a save held of a plant that is gone is simply ignored on load.
   * v25: player zones (world/playerZones.ts). `zoning`: the zones the keeper has painted, their type labels and
  *      whether the overlay is hidden. Older saves have no zones and the preset labels; nothing else changes.
+  * v26: work priority lists (world/workLists.ts). `work`: the named lists Auto-Work goes by. Older saves gain the
+  *      one list a new world starts with; nothing else changes.
 */
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -161,7 +164,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 25;
+  version: 26;
   seed: number;
   rng: number;
   time: number;
@@ -180,6 +183,8 @@ export interface SaveData {
   discovered: Record<string, string[]>;
   /** v25: the player's zones (world/playerZones.ts). */
   zoning: ZoningSave;
+  /** v26: the work priority lists (world/workLists.ts). */
+  work: WorkListsSave;
 }
 
 type Migration = (s: any) => any;
@@ -417,6 +422,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   23: (s) => toPlantedRoad(s),
   // v25: player zones. An older save has painted none; it starts with the preset type labels.
   24: (s) => ({ ...s, version: 25, zoning: s.zoning ?? { zones: [], types: ["Storage", "Farm", "Room"], nextId: 1, hidden: false } }),
+  25: (s) => ({ ...s, version: 26, work: s.work ?? { lists: [{ id: 1, name: "Standard", priorities: { mining: 5, lumbering: 5 } }], nextId: 2 } }),
 };
 
 /**
@@ -770,6 +776,7 @@ export function serialize(w: World): SaveData {
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
+    work: workListsToJson(w.work),
   } as SaveData);
 }
 
@@ -782,6 +789,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     areas: new Map(), actors: clone(s.actors), playerId: s.playerId, scheduled: clone(s.scheduled),
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
+    work: workListsFromJson(s.work),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)

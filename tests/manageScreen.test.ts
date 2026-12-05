@@ -49,7 +49,7 @@ test("shows the worker as it is: switched off, idle, working, paused, blocked on
   // idle and powered
   let b = shot(sh, "manage idle", "manage-idle");
   has(b, "WORKER GOLEM"); has(b, "IDLE: NO ORDER"); has(b, "POWER: RUBY GOLEM CORE"); has(b, "AT: DEBUG WORKSHOP"); has(b, "NO ORDER"); has(b, "CARRIES 0/8");
-  assert.deepEqual(ui.menu.map((r) => r.label), ["GATHER...", "CRAFT...", "GO TO...", "CUSTOM ORDERS...", "FOLLOW ME", "PAUSE ORDER", "CANCEL ORDER", "MODIFY...", "TRANSFER...", "SCHEDULE...", "RENAME..."]);
+  assert.deepEqual(ui.menu.map((r) => r.label), ["GATHER...", "CRAFT...", "AUTO-WORK", "CUSTOM ORDERS...", "GO TO...", "FOLLOW ME", "PAUSE ORDER", "CANCEL ORDER", "MODIFY...", "TRANSFER...", "SCHEDULE...", "RENAME..."]);
   assert.deepEqual(ui.equip.slots.map((x) => [x.id, x.item]), [["power", "ruby_core"], ["rune0", null]]);
   // switched off: no core in it, none carried, then one carried
   removePowerCore(w, pl, wk); giveItem(w, pl, "ruby_core"); pl.inventory = pl.inventory.map((s) => (s?.item === "ruby_core" ? null : s));
@@ -74,7 +74,7 @@ test("shows the worker as it is: switched off, idle, working, paused, blocked on
   until(w, () => wk.job!.status === "blocked", 20000);
   assert.equal(wk.job!.reason, "storageFull");
   b = shot(sh, "manage blocked", "manage-blocked"); has(b, "BLOCKED: STORAGE FULL");
-  assert.equal(ui.menu[5].label, "RETRY ORDER");
+  assert.equal(ui.menu[6].label, "RETRY ORDER");
   // done
   getArea(w, CHEST.area).setInventory(CHEST.prop, []);
   resumeJob(w, wk);
@@ -205,15 +205,15 @@ test("a go-to order from the screen walks there and stands", () => {
 
 test("pause, resume and cancel go through the screen; a paused order holds still and loses nothing", () => {
   const { w, pl, worker: wk, sh, ui } = open();
-  assert.ok(!ui.menu[5].ok && ui.menu[5].label === "PAUSE ORDER" && !ui.menu[6].ok, "nothing to pause or cancel yet");
-  gotoRow(sh, ui, 5);
+  assert.ok(!ui.menu[6].ok && ui.menu[6].label === "PAUSE ORDER" && !ui.menu[7].ok, "nothing to pause or cancel yet");
+  gotoRow(sh, ui, 6);
   sh.press("e");
   assert.equal(last(sh.notes), "IT HAS NO ORDER TO PAUSE");
   assignJob(w, wk, gatherOrder("wood", "debug_yard", { ...CHEST }, 6));
   until(w, () => wk.moving); beside(w, wk);
   choose(sh, ui, "PAUSE ORDER");
   assert.deepEqual([wk.job!.status, wk.job!.reason, last(sh.notes)], ["paused", "manual", "ORDER PAUSED"]);
-  assert.equal(ui.menu[5].label, "RESUME ORDER");
+  assert.equal(ui.menu[6].label, "RESUME ORDER");
   const at = [wk.x, wk.y]; frames(w, 120);
   assert.deepEqual([wk.x, wk.y], at, "it stays where it is");
   choose(sh, ui, "RESUME ORDER");

@@ -1,6 +1,6 @@
 // The management menus on the left rail (view/menuRail.ts): which there are, in what order, their icons, and the shape
-// of each one's placeholder body. Data only. A menu that gets built for real keeps its row here and swaps its
-// placeholder for a body of its own.
+// of each one's placeholder body. Data only. A menu (or one tab of it) that gets built for real keeps its row here
+// and swaps its placeholder for a body of its own.
 
 export type MenuId = "build" | "zones" | "people" | "work" | "research" | "relations" | "factions" | "log";
 
@@ -19,7 +19,9 @@ export type MenuBody =
   /** Rows with an emblem, a name and a standing meter. */
   | { kind: "meters" }
   /** Timestamped lines. */
-  | { kind: "feed" };
+  | { kind: "feed" }
+  /** Built: the work priority lists (view/workUi.ts). */
+  | { kind: "priorities" };
 
 export interface MenuDef {
   id: MenuId;
@@ -113,7 +115,7 @@ export const MENUS: readonly MenuDef[] = [
       "...........",
     ],
     tabs: [
-      { label: "Priorities", body: { kind: "matrix" } },
+      { label: "Priorities", body: { kind: "priorities" } },
       { label: "Schedule", body: { kind: "matrix" } },
     ],
   },

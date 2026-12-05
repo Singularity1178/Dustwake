@@ -36,7 +36,7 @@ The widget kit handles the mouse for what it draws (the system menu, the HUD). T
 Anything new that a key does on a screen should get a spot or a button too. `tests/mouseScreens.test.ts` drives each screen through the real `Game` with the mouse alone.
 
 ## The management rail
-`view/menuRail.ts` (drawing and behaviour), `ui/menus.ts` (the menus as data): Build, Zones, People, Work, Research, Relations, Factions, Log, in a column on the left edge of the play screen. **Zones is built** ([zones](../world/player-zones.md)); the other windows are placeholders: their category tabs switch and nothing else does anything.
+`view/menuRail.ts` (drawing and behaviour), `ui/menus.ts` (the menus as data): Build, Zones, People, Work, Research, Relations, Factions, Log, in a column on the left edge of the play screen. **Zones is built** ([zones](../world/player-zones.md)), and so is **Work > Priorities** (`view/workUi.ts`, [work priorities](../sim/work-priorities.md)); the other windows and tabs are placeholders: their category tabs switch and nothing else does anything. The Work window is as wide as its grid needs. Over the grid a right-click lowers a number instead of closing the window.
 
 - At rest it is `RAIL.w` wide with a see-through backdrop; under the pointer it turns solid and slides out to `RAIL.open` with every name. With a window open it stays narrow and names only the icon pointed at.
 - A click opens a window beside it; the same icon, the corner x, a right-click on it or Esc closes it. The world keeps running and the golem keeps walking.

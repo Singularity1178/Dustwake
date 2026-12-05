@@ -128,7 +128,7 @@ test("FOLLOW ME toggles; it keeps up, stands when close, and stops when told", (
   choose(sh, ui, "FOLLOW ME");
   assert.equal(last(sh.notes), FOLLOW_TEXT.on);
   assert.ok(isFollowing(wk, pl.id));
-  assert.equal(ui.menu[4].label, "STOP FOLLOWING ME");
+  assert.equal(ui.menu[5].label, "STOP FOLLOWING ME");
   has(shot(sh, "manage following"), "FOLLOWING");
   assert.equal(jobView(w, wk)!.title, "FOLLOW YOU");
   // close by: it stands

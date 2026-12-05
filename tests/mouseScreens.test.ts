@@ -148,7 +148,7 @@ test("worker transfer: reached by the mouse; give, take, and back", () => {
   beside(f.w, worker(f.w));
   addItems(f.w, f.pl, "planks", 5);
   g.manageUi.open(worker(f.w).id); step(g);
-  click(g, g.manageUi, "row:8"); // TRANSFER...
+  click(g, g.manageUi, "row:9"); // TRANSFER...
   assert.ok(g.screens.is("transfer"));
   step(g);
   const t = g.transferUi, at = f.pl.inventory.findIndex((s) => s?.item === "planks"), had = countItem(f.pl, "planks");

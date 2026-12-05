@@ -19,6 +19,7 @@ import { hasFlag, type Actor } from "../world/world";
 import { FLAGS } from "../content/flags";
 import { hasItem } from "../sim/inventory";
 import { MenuRail, HUD_LEFT } from "./menuRail";
+import { WorkUi } from "./workUi";
 import { ZoneUi } from "./zoneUi";
 import type { PropInst } from "../world/area";
 
@@ -41,7 +42,9 @@ export class HiHud {
   /** Player zones: their window on the rail, drawing them, picking one (view/zoneUi.ts). */
   readonly zones: ZoneUi;
 
-  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); }
+  /** The work priority lists: the Work window's grid (view/workUi.ts). */
+  readonly work: WorkUi;
+  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); this.work = new WorkUi(g); }
 
   reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; this.zones?.areaChanged(); }
   /** Esc on the play screen: close the menu / zone drawing / management window / inspector / selection first. True if there was one. */
@@ -59,7 +62,8 @@ export class HiHud {
   render() {
     const g = this.g, play = g.screens.is("play"), sys = g.screens.is("system");
     if (play) this.worldMarks();
-    if (play || sys) { this.speedBar(); this.feed(); }
+    // (the rail's window is drawn over the notices: where it covers one, that one does not feel the pointer)
+    if (play || sys) { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); }
     // (under the system menu there is no rail: the readout goes back to the edge)
     if (g.settings.bool("perf") && (play || sys)) this.perfReadout(play ? HUD_LEFT : 3);
     if (play) {
@@ -72,7 +76,8 @@ export class HiHud {
       if (zones.painting) { this.drag = null; this.menu = null; zones.paintPointer(); zones.drawPaintHud(); }
       else this.worldPointer();
       zones.endFrame();
-    } else this.zones.leave();
+      this.work.endFrame();
+    } else { this.zones.leave(); this.work.leave(); }
   }
 
   // ------------------------------------------------------------ speed and feed
