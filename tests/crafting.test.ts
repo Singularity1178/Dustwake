@@ -12,7 +12,7 @@ import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world
 import { addItems, countItem, capacity } from "../src/game/sim/inventory";
 import { enqueueTask } from "../src/game/sim/tasks";
 import { orderBuild, wearFromSlot } from "../src/game/sim/commands";
-import { craftEntries, orderCraft, craftLocked, craftReason } from "../src/game/sim/crafting";
+import { craftEntries, orderCraft, craftLocked, craftReason, matchesRecipe } from "../src/game/sim/crafting";
 import { catalogEntries, queryCatalog, sortEntries, matchesSearch, entryReason } from "../src/game/sim/catalog";
 import { CRAFT_RECIPES, STATION_REQUIRES, rawValue } from "../src/game/content/crafting";
 import { RECIPES, costTotal } from "../src/game/content/build";
@@ -23,6 +23,7 @@ import { CraftingUi } from "../src/game/screens/crafting";
 import { ScreenStack } from "../src/game/ui/screens";
 import { TS, T } from "../src/game/content/tiles";
 import { newWorld, frame, frames, events, useOn, propItem } from "./helpers";
+import { screenHost } from "./support/screenHost";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
 // Knows how to build and has read every plan: crafting needs only the first; the build-cost tests here need both.
@@ -291,4 +292,32 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);
+});
+
+test("recipe search: by name, product, ingredient or tool; the screen keeps typing apart from commands", () => {
+  const { w, pl, bench } = atBench();
+  addItems(w, pl, "wood", 4);
+  const all = craftEntries(w, pl, "crafting");
+  const found = (q: string) => all.filter((e) => matchesRecipe(e, q)).map((e) => e.recipe.id);
+  assert.equal(found("").length, all.length);
+  assert.deepEqual(found("BASKET"), ["basket"]);
+  assert.ok(found("WOOD").includes("planks"), "by ingredient");
+  assert.ok(found("CHISEL").includes("rune_glow"), "by tool");
+  assert.deepEqual(found("RUNE GLOW"), ["rune_glow", "unmake_rune_glow"]);
+  assert.ok(!matchesRecipe({ ...all[0], status: "unknown" }, "PLANKS"), "an unknown recipe has no name to find");
+
+  const sh = screenHost(w), ui = new CraftingUi(sh.host);
+  ui.open("crafting", bench.id);
+  sh.press("/");
+  assert.ok(ui.search.active);
+  // letters that are otherwise commands (E crafts, B and I close, G filters) are only typed here
+  for (const ch of "beig") { (sh.host.typed as string[]).push(ch); sh.press(ch); (sh.host.typed as string[]).length = 0; }
+  assert.ok(sh.host.screens.is("crafting") && !ui.canMakeOnly);
+  assert.equal(ui.search.value, "BEIG");
+  assert.equal(ui.entries.length, 0);
+  sh.press("escape");
+  assert.ok(!ui.search.active && (ui.search.value as string) === "" && sh.host.screens.is("crafting"), "Esc clears the search first");
+  assert.equal(ui.entries.length, all.filter((e) => !e.recipe.work).length);
+  sh.press("g");
+  assert.deepEqual(ui.entries.map((e) => e.recipe.id), ["planks"]);
 });

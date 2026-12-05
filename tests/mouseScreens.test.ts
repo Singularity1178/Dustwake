@@ -1,5 +1,6 @@
 // The mouse on the screens (ui/spots.ts), through the real host: the pointer is
 // moved and clicked in base px, as App.tsx reports it, and the screens act on it.
+import { CRAFT_RECIPES } from "../src/game/content/crafting";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
@@ -171,13 +172,28 @@ test("crafting: tabs, rows, wheel, the action button and close", () => {
   pl.x = bench.x; pl.y = bench.y + 12; pl.facing = "up";
   g.craftUi.open("crafting", bench.id); step(g);
   const c = g.craftUi;
-  click(g, c, "row:1");
+  click(g, c, "cell:1");
   assert.equal(c.cursor, 1);
-  wheel(g, c, "list", 100);
-  assert.equal(c.scroll, 1);
-  wheel(g, c, "list", -100);
-  assert.equal(c.scroll, 0);
-  click(g, c, "row:0");
+  click(g, c, "search");
+  assert.ok(c.search.active);
+  click(g, c, "cell:0");
+  assert.ok(!c.search.active, "picking an icon stops the typing");
+  click(g, c, "filter");
+  assert.ok(c.canMakeOnly && c.entries.every((e) => e.status === "ok"));
+  click(g, c, "filter");
+  // more recipes than the grid shows: the wheel scrolls it a row
+  const real = CRAFT_RECIPES.length;
+  for (let i = 0; i < 40; i++) CRAFT_RECIPES.push({ ...CRAFT_RECIPES[0], id: `filler_${i}` });
+  try {
+    step(g);
+    wheel(g, c, "grid", 100);
+    assert.equal(c.scroll, 1);
+    assert.equal(c.cursor, 6, "the cursor stays in view");
+    wheel(g, c, "grid", -100);
+    assert.equal(c.scroll, 0);
+  } finally { CRAFT_RECIPES.length = real; }
+  step(g);
+  click(g, c, "cell:0");
   click(g, c, "make");
   assert.ok(g.screens.is("play") && c.pending, "the craft was ordered");
   finishTask(w);

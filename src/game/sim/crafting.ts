@@ -58,6 +58,20 @@ export function craftReason(e: CraftEntry): string {
   return CRAFT_TEXT[e.status];
 }
 
+/**
+ * The crafting screen's search: every typed word must appear in the recipe's
+ * name, what it makes, what goes into it or the tools it needs. An unknown
+ * recipe has no readable name, so no search finds it.
+ */
+export function matchesRecipe(e: CraftEntry, search: string): boolean {
+  const words = search.toUpperCase().split(" ").filter(Boolean);
+  if (!words.length) return true;
+  if (e.status === "unknown") return false;
+  const r = e.recipe;
+  const hay = [r.name, ...[r.output, ...(r.also ?? []), ...r.inputs].map((c) => ITEM_NAMES[c.item]), ...(r.tools ?? []).map((t) => ITEM_NAMES[t])].join(" ").toUpperCase();
+  return words.every((w) => hay.includes(w));
+}
+
 /** True while `a` lacks the knowledge to read a station's plans (see STATION_REQUIRES). */
 export const craftLocked = (w: World, a: Actor, station: string) => !meets(w, a, STATION_REQUIRES[station]);
 

@@ -401,8 +401,11 @@ test("manage and crafting: a repeat steps the rows and the choice rows; crafting
   assert.ok(sc.host.screens.is("crafting"));
   const n = craft["list"].length;
   assert.ok(n >= 2, "the bench has recipes");
-  rep(sc, n + 5, "s"); assert.equal(craft.cursor, n - 1, "held down it stops at the last recipe");
-  rep(sc, n + 5, "w"); assert.equal(craft.cursor, 0);
+  rep(sc, n + 5, "d"); assert.equal(craft.cursor, n - 1, "held right it stops at the last recipe");
+  rep(sc, n + 5, "a"); assert.equal(craft.cursor, 0);
+  rep(sc, n + 5, "s"); assert.equal(craft.cursor, n - 1, "held down it ends on the last recipe");
+  rep(sc, n + 5, "w"); assert.ok(craft.cursor < 6, "held up it stops on the top row of the grid");
+  rep(sc, n + 5, "a");
   rep(sc, 3, "e"); rep(sc, 3, "enter");
   assert.ok(sc.host.screens.is("crafting"), "a repeating E crafts nothing");
   assert.equal(craft.focus, "list");
