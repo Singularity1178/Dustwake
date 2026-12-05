@@ -14,7 +14,6 @@ import { propDef } from "../content/props";
 import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
-import { RUBBLE_HP } from "../content/digging";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, glyphPattern } from "../art/items";
@@ -322,7 +321,7 @@ export class WorldRenderer {
           if (area.id === "dungeon" && inGateFall(tx, ty) && !area.tileDmg.has(ty * AW + tx)) return gateRubbleSprite(v);
           let n = 0;
           for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (area.tile(tx + i, ty + j) === T.RUBBLE) n++;
-          const blows = Math.ceil((area.tileDmg.get(ty * AW + tx) ?? 0) / (RUBBLE_HP / 3));
+          const blows = Math.ceil((area.tileDmg.get(ty * AW + tx) ?? 0) / 2);
           // (only some tiles at a heap's heart carry a big block over the rest, so they don't repeat in rows)
           return hallFallSprite(n >= 3 && hash2(tx, ty, 9) < 0.4 ? 2 : n >= 1 ? 1 : 0, v, Math.min(2, blows) as 0 | 1 | 2, area.id === "dungeon" && inGateFall(tx, ty));
         };

@@ -2,11 +2,11 @@
 // Headless, through stepPlayer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { player, getArea, currentArea, type World } from "../src/game/world/world";
+import { player, getArea, currentArea, setFlag, type World } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
 import { serialize, deserialize, migrate } from "../src/game/world/save";
 import { buildDungeon, HALL_FALLS } from "../src/game/map";
 import { T, TS } from "../src/game/content/tiles";
-import { RUBBLE_HP } from "../src/game/content/digging";
 import { isDeepFall } from "../src/game/sim/rubble";
 import { decalBounds } from "../src/game/art/decals";
 import { events, newWorld, slamAt } from "./helpers";
@@ -23,14 +23,16 @@ function armed(head: string | null) {
   return w;
 }
 
-test("without a pick head the stone holds and says what it needs", () => {
+test("without a pick head the stone holds, silently", () => {
   const w = armed(null), a = currentArea(w);
   under(w, 56, 35);
   events(w);
   slamAt(w);
   assert.equal(a.tile(56, 35), T.RUBBLE);
   assert.equal(a.tileDmg.size, 0);
-  assert.ok(events(w).some((e) => e.t === "message" && /PICK HEAD/.test(e.text)));
+  const ev = events(w);
+  assert.ok(ev.some((e) => e.t === "withstood"));
+  assert.ok(!ev.some((e) => e.t === "message" && /PICK HEAD/.test(e.text)), "no hint text");
 });
 
 for (const [head, blows] of [[HEAD, 3], [FINE, 2]] as const) test(`${head}: one tile takes ${blows} slams, and only that tile`, () => {
@@ -45,6 +47,16 @@ for (const [head, blows] of [[HEAD, 3], [FINE, 2]] as const) test(`${head}: one 
   }
   assert.equal(a.tile(56, 35), T.FLOOR);
   assert.equal([...a.grid].filter((t, i) => t !== before[i]).length, 1, "cell by cell");
+  assert.equal(a.tileDmg.size, 0);
+});
+
+test("pick heads on both arms stack: a plain and a fine head break a tile in one slam", () => {
+  const w = newWorld(), pl = player(w), a = currentArea(w);
+  setFlag(w, FLAGS.slotArmLeft);
+  pl.gear = { ...pl.gear, armR: HEAD as never, armL: FINE as never };
+  under(w, 56, 35);
+  slamAt(w);
+  assert.equal(a.tile(56, 35), T.FLOOR);
   assert.equal(a.tileDmg.size, 0);
 });
 
@@ -69,7 +81,7 @@ test("damage and a cleared tile survive a save", () => {
   under(w, 56, 35);
   slamAt(w);
   const half = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(getArea(half, "dungeon").tileDmg.get(35 * 72 + 56), RUBBLE_HP / 3);
+  assert.equal(getArea(half, "dungeon").tileDmg.get(35 * 72 + 56), 2);
   for (let i = 0; i < 2; i++) { under(half, 56, 35); slamAt(half); }
   const done = deserialize(JSON.parse(JSON.stringify(serialize(half))));
   assert.equal(getArea(done, "dungeon").tile(56, 35), T.FLOOR);

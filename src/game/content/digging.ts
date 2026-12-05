@@ -43,10 +43,11 @@ export interface DigSiteDef {
 export const GROUND_COLUMN: readonly DigLayer[] = [{ material: "dirt", work: 4, looks: 2 }, { material: "stone", work: 8, looks: 8 }];
 
 /**
- * Work it takes to break up one tile of fallen stone in the halls (sim/rubble.ts). A slam with a pick head does
- * 1 + its bonus: three blows with a plain head, two with a fine one.
+ * Work it takes to break up one tile of fallen stone in the halls (sim/rubble.ts). Each pick head on the arms
+ * adds its own 1 + bonus to a slam, and the heads stack: three blows with a plain head (2 a blow), two with a
+ * fine one (3 a blow), one with a plain and a fine together (5).
  */
-export const RUBBLE_HP = 6;
+export const RUBBLE_HP = 5;
 
 /** Seconds a stroke takes. */
 export const DIG_DUR = 1.1;

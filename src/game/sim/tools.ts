@@ -19,6 +19,14 @@ export function activeTools(a: Actor): ItemId[] {
   return out;
 }
 
+/** The bonus of every tool working for `a` of a type, best first (for work where several heads add up). */
+export function toolBonuses(a: Actor, type: ToolType | undefined): number[] {
+  if (!type) return [];
+  const out: number[] = [];
+  for (const id of activeTools(a)) { const t = ITEMS[id].tool!; if (t.type === type && t.bonus > 0) out.push(t.bonus); }
+  return out.sort((x, y) => y - x);
+}
+
 /** The best bonus `a` has for a tool type (0: none working). Two of a kind do not add: the better one counts. */
 export function toolBonus(a: Actor, type: ToolType | undefined): number {
   if (!type) return 0;

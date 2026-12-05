@@ -5,7 +5,7 @@ import { TS, T } from "../content/tiles";
 import { RUBBLE_HP } from "../content/digging";
 import type { Area } from "../world/area";
 import { emit, type Actor, type World } from "../world/world";
-import { toolBonus } from "./tools";
+import { toolBonuses } from "./tools";
 
 export const isDeepFall = (area: Area, tx: number, ty: number) =>
   !!area.base.deepFalls?.some((f) => tx >= f.x && tx < f.x + f.w && ty >= f.y && ty < f.y + f.h);
@@ -26,15 +26,16 @@ export function rubbleReach(area: Area, x: number, y: number, radius: number): R
   return best && { tx: best.tx, ty: best.ty, deep: best.deep };
 }
 
-/** The slam's share on fallen stone. Changes nothing without a pick head, or on a deep fall. */
+/** The slam's share on fallen stone. Changes nothing without a pick head, or on a deep fall. Pick heads on both arms stack. */
 export function strikeRubble(w: World, a: Actor, area: Area, hit: RubbleHit) {
-  const { tx, ty } = hit, x = tx * TS + 8, y = ty * TS + 8, pick = toolBonus(a, "pickaxe");
-  if (pick <= 0 || hit.deep) {
+  const { tx, ty } = hit, x = tx * TS + 8, y = ty * TS + 8, heads = toolBonuses(a, "pickaxe");
+  if (!heads.length || hit.deep) {
     emit(w, { t: "withstood", actor: a.id, x, y, tx, ty });
-    emit(w, { t: "message", text: pick <= 0 ? "FALLEN STONE. IT NEEDS A PICK HEAD ON YOUR ARM" : "THIS FALL RUNS TOO DEEP. THE PICK CANNOT CLEAR IT" });
+    if (heads.length) emit(w, { t: "message", text: "THIS FALL RUNS TOO DEEP. THE PICK CANNOT CLEAR IT" });
     return;
   }
-  area.damageTile(tx, ty, 1 + pick);
+  // every pick head on the arms lands its own share of the blow
+  area.damageTile(tx, ty, heads.reduce((s, b) => s + 1 + b, 0));
   const cleared = (area.tileDmg.get(ty * area.w + tx) ?? 0) >= RUBBLE_HP;
   if (cleared) {
     area.setTile(tx, ty, T.FLOOR);
