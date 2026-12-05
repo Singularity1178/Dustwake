@@ -162,6 +162,11 @@ export interface AreaData {
   spots?: Spot[];
   /** Named regions (world/zones.ts). An area composed of sites has one per site. */
   zones?: Zone[];
+  /**
+   * Tile rects of falls that run too deep for a pick (sim/rubble.ts): they close ways to places that do not exist
+   * yet, or are cleared some other way (the surface stair). Every other T.RUBBLE tile can be broken up.
+   */
+  deepFalls?: { x: number; y: number; w: number; h: number }[];
   /** NPCs that live here (spawned as actors on first visit; saved as actors afterwards). */
   npcs?: NpcSpawn[];
   start: { x: number; y: number };
@@ -173,6 +178,29 @@ export type MapData = AreaData;
 
 /** The dormant worker golem's spawn row (stable id; a save migration places the same one). */
 export const ARTIFICERY_WORKER = { id: "npc.worker.artificery", npc: "worker_golem", x: 7 * TS + 13, y: 37 * TS + 14 } as const;
+
+/**
+ * Where time has brought the vault down inside the halls, a tile each (clearable with a pick). Roofs fail where
+ * they are least held up or most worn: under the throne hall's open roof, beside broken pillars, over the middle
+ * of wide rooms and where water seeps. So the stone lies in heaps with a stray piece or two off them, not swept
+ * into corners. None closes the only way to anything.
+ */
+export const HALL_FALLS: readonly (readonly [number, number])[] = [
+  // throne hall: under the hole in the roof; by the broken pillar; spill from the fall across its door
+  [30, 11], [31, 11], [31, 12], [32, 9], [40, 9], [41, 9], [41, 10], [33, 15], [38, 15],
+  // great hall: spill at its north door; mid-span; by its two broken pillars
+  [34, 20], [37, 20], [35, 27], [36, 27], [36, 28], [34, 29], [39, 29], [32, 34], [32, 35],
+  // library: mid-room between the stacks, and where the water comes through
+  [9, 24], [10, 24], [10, 25], [12, 24], [7, 28],
+  // armory, barracks, gaol (under its drip), chapel, kitchen
+  [64, 7], [65, 7],
+  [55, 18], [56, 18], [56, 19], [65, 19],
+  [56, 34], [57, 34], [56, 35],
+  [22, 50], [22, 51],
+  [63, 46], [64, 46], [64, 47],
+  // already where they were: a wall shed into each long corridor, and the toe of the stair's fall in the Vestibule
+  [22, 30], [49, 30], [33, 49], [38, 49],
+];
 
 export function buildDungeon(): AreaData {
   return buildMap(DUNGEON_SEED);
@@ -258,26 +286,18 @@ export function buildMap(seed: number): MapData {
 
   // ---- Damage: collapses ----
   const R = T.RUBBLE;
-  rect(21, 1, 2, 5, R);
-  rect(49, 1, 2, 3, R);
+  // The ways on to places that are not built yet (UPPER WARD, TOWER, CELLARS): too deep for a pick (deepFalls).
+  const deepFalls = [{ x: 21, y: 1, w: 2, h: 5 }, { x: 49, y: 1, w: 2, h: 3 }, { x: 69, y: 46, w: 2, h: 2 }];
+  for (const f of deepFalls) rect(f.x, f.y, f.w, f.h, R);
+  // The structure's weak points that gave way across a passage: between the throne and great halls, and the
+  // corridor east of the great hall. A pick opens them.
   rect(34, 16, 4, 4, R);
   rect(44, 36, 3, 2, R);
   // the way up to the surface: the vault came down into it, and hall and stair are choked with rock and earth
   // from the Vestibule's wall to the top (the flags and the steps are still there under the fall: digging it out
   // from above clears them)
   rect(GATE_PASSAGE.x, GATE_PASSAGE.y, GATE_PASSAGE.w, GATE_PASSAGE.h, R);
-  rect(69, 46, 2, 2, R);
-  for (const [x, y] of [
-    [43, 2], [44, 2], [45, 2], [44, 3], [45, 3], [45, 4], [43, 3],
-    [26, 13], [26, 14], [27, 14], [26, 15], [27, 15], [28, 15],
-    [3, 20], [4, 20], [3, 21],
-    [68, 9], [68, 10], [67, 10],
-    [68, 22], [68, 23], [67, 23],
-    [34, 20], [37, 20],
-    [49, 30], [22, 30],
-    [33, 49], [38, 49],
-    [27, 53], [28, 53],
-  ]) set(x, y, R);
+  for (const [x, y] of HALL_FALLS) set(x, y, R);
   set(47, 10, T.CRACKED);
   set(47, 11, T.CRACKED);
 
@@ -304,8 +324,8 @@ export function buildMap(seed: number): MapData {
 
   // Throne hall
   D("dais", 33 * TS, 2 * TS, 0, 6 * TS, 3 * TS);
-  D("carpet", 35 * TS, 5 * TS, 0, 2 * TS, 11 * TS);
-  D("carpet", 35 * TS, 20 * TS, 1, 2 * TS, 21 * TS);
+  // one runner from the dais to the great hall's south end: it lies unbroken under the fall between the two halls
+  D("carpet", 35 * TS, 5 * TS, 0, 2 * TS, 36 * TS);
   P("throne", 35.5, 3);
   P("maptable", 39.5, 5, { item: "schematic", itemZ: 12 });
   P("statue", 32, 3);
@@ -594,6 +614,18 @@ export function buildMap(seed: number): MapData {
   D("weapon", 65 * TS + 2, 8 * TS + 6, 1);
   D("weapon", 63 * TS + 9, 9 * TS + 2, 2);
 
+  // ---- What lies under a fall that can be broken up (own rng, appended: nothing above moves): split flags and
+  // grit, so cleared ground reads as ground the roof landed on. Hidden by the rock until then.
+  {
+    const fr = mulberry(seed ^ 0x5b1e);
+    const deep = (x: number, y: number) => deepFalls.some((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      if (grid[y * MW + x] !== R || deep(x, y) || (x >= GATE_PASSAGE.x && x < GATE_PASSAGE.x + GATE_PASSAGE.w && y >= GATE_PASSAGE.y)) continue;
+      if (fr() < 0.55) D("crack", x * TS + 1 + fr() * 6, y * TS + 2 + fr() * 6, (fr() * 4) | 0);
+      for (let i = 0, n = 1 + ((fr() * 2) | 0); i < n; i++) D("debris", x * TS + fr() * 9, y * TS + fr() * 9, (fr() * 4) | 0);
+    }
+  }
+
   // ---- NPCs (no rng, no props: nothing above changes). The Treasury Guardian
   // slumps against the treasury's north wall between the two looted chests,
   // facing the door; its body box (content/npcs.ts) keeps rows 5-8 and the
@@ -609,6 +641,8 @@ export function buildMap(seed: number): MapData {
 
   return {
     id: "dungeon", w: MW, h: MH,
+    // (the surface stair's passage is dug out from above, never picked from below: it counts as deep too)
+    deepFalls: [...deepFalls, { ...GATE_PASSAGE }],
     grid, plan, style, tvar, rooms, props, decals, lights, loose, ritual, drips, npcs,
     // The stair's upper end: walk south off the top of the flight and you come out of the stair head on the surface
     // (and back). Shut until the stair is dug out. The spot (in the Vestibule, where the hall to the stair opens)

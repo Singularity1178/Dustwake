@@ -23,6 +23,7 @@ import { applyWear, applyTakeOff, gearRefusal } from "./gear";
 import { applyCraft } from "./crafting";
 import { powered } from "./actorStats";
 import { harvestReach, harvestStep } from "./harvesting";
+import { rubbleReach, strikeRubble } from "./rubble";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
 import { packRef, storageRef, transferItems } from "./storage";
@@ -276,7 +277,10 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
         .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
         .filter((h) => h.rule);
       const harvestables = harvestReach(area, p.x, p.y, SLAM_RADIUS);
-      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 });
+      // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
+      const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
+      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble });
+      if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       for (const hp of harvestables) harvestProp(w, a, area, hp);
       break;

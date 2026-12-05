@@ -14,7 +14,7 @@ import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLi
 import { populateFolk } from "../sim/folk";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
-import { TS, isSolidT } from "../content/tiles";
+import { T, TS, isSolidT } from "../content/tiles";
 import { propDef } from "../content/props";
 import { RECIPES } from "../content/build";
 import { RUNE_T } from "../surface";
@@ -137,8 +137,11 @@ import { rleEncode, rleDecode } from "./rle";
  *      whether the overlay is hidden. Older saves have no zones and the preset labels; nothing else changes.
   * v26: work priority lists (world/workLists.ts). `work`: the named lists Auto-Work goes by. Older saves gain the
   *      one list a new world starts with; nothing else changes.
+ * v27: fallen stone in the halls can be broken up. An area may save `tileDmg` (pick damage per rubble tile; absent
+ *      while none), and the dungeon's falls moved: MIGRATIONS[26] leaves a tile open wherever a save already has
+ *      a body, a built prop or a dropped stack where rock now lies.
 */
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -156,6 +159,8 @@ export interface AreaSave {
   /** Builder-placed props that were removed during play (deconstructed). */
   propsRemoved: string[];
   decalsAdded: DecalDef[];
+  /** v27: pick damage on rubble tiles, [tile index, work]. Absent: none. */
+  tileDmg?: [number, number][];
   ritual: RitualState | null;
   /** v20: the whole grid, run-length coded (large edits, player-built areas); `tiles` is then empty. */
   gridRle?: string;
@@ -164,7 +169,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 26;
+  version: 27;
   seed: number;
   rng: number;
   time: number;
@@ -423,6 +428,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   // v25: player zones. An older save has painted none; it starts with the preset type labels.
   24: (s) => ({ ...s, version: 25, zoning: s.zoning ?? { zones: [], types: ["Storage", "Farm", "Room"], nextId: 1, hidden: false } }),
   25: (s) => ({ ...s, version: 26, work: s.work ?? { lists: [{ id: 1, name: "Standard", priorities: { mining: 5, lumbering: 5 } }], nextId: 2 } }),
+  26: (s) => toHallFalls(s),
 };
 
 /**
@@ -767,6 +773,35 @@ const V8_COSTS: Record<string, { item: string; n: number }[]> = {
 };
 const V8_RECIPE_OF_KIND: Record<string, string> = { torch: "wall_torch", brazier: "brazier", table: "table", chair: "chair", banner: "wall_banner" };
 
+/**
+ * v27: the tiles where v27 put rock on what used to be open floor, in a dungeon 72 tiles wide (frozen: a migration
+ * must not read a builder that keeps changing).
+ */
+const V27_FALLS: readonly (readonly [number, number])[] = [
+  [30, 11], [31, 11], [31, 12], [32, 9], [40, 9], [41, 9], [41, 10], [33, 15], [38, 15],
+  [35, 27], [36, 27], [36, 28], [34, 29], [39, 29], [32, 34], [32, 35],
+  [9, 24], [10, 24], [10, 25], [12, 24], [7, 28],
+  [64, 7], [65, 7], [55, 18], [56, 18], [56, 19], [65, 19], [56, 34], [57, 34], [56, 35],
+  [22, 50], [22, 51], [63, 46], [64, 46], [64, 47],
+];
+const V27_W = 72;
+
+/** Rock never lands on what a save already holds: the tile under a body, a built prop or a dropped stack stays open. */
+function toHallFalls(s: any): any {
+  const d = s.areas?.dungeon;
+  const actors: any[] = (s.actors ?? []).filter((a: any) => a.area === "dungeon");
+  if (!d) return { ...s, version: 27 };
+  const boxes: Rect[] = [
+    ...actors.map((a): Rect => [a.x - 5, a.y - 5, a.x + 5, a.y]),
+    ...[...(d.propsAdded ?? []), ...(d.looseAdded ?? [])].map((p: any): Rect => [p.x - 6, p.y - 6, p.x + 6, p.y]),
+  ];
+  const open = V27_FALLS.filter(([tx, ty]) => boxes.some((b) => b[2] > tx * 16 && b[0] < (tx + 1) * 16 && b[3] > ty * 16 && b[1] < (ty + 1) * 16));
+  if (!open.length || d.gridRle) return { ...s, version: 27 };
+  const held = new Set((d.tiles ?? []).map(([i]: [number, number]) => i));
+  const tiles = [...(d.tiles ?? []), ...open.map(([x, y]) => [y * V27_W + x, 1]).filter(([i]) => !held.has(i))];
+  return { ...s, version: 27, areas: { ...s.areas, dungeon: { ...d, tiles } } };
+}
+
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 export function serialize(w: World): SaveData {
@@ -858,6 +893,7 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
     propsRemoved: base.props.filter((p) => !a.prop(p.id)).map((p) => p.id),
     decalsAdded: a.decals.slice(base.decals.length),
     ritual: a.ritual,
+    ...(a.tileDmg.size ? { tileDmg: [...a.tileDmg].sort((p, q) => p[0] - q[0]) } : {}),
     ...(gridRle ? { gridRle } : {}),
     ...(a.lastTicked !== time ? { lastTicked: a.lastTicked } : {}),
   };
@@ -872,6 +908,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     for (let i = 0; i < g.length; i++) if (g[i] !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), g[i]);
   }
   for (const [i, t] of d.tiles ?? []) a.setTile(i % a.w, Math.floor(i / a.w), t);
+  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE) a.damageTile(i % a.w, Math.floor(i / a.w), n);
   a.lastTicked = typeof d.lastTicked === "number" ? d.lastTicked : time;
   for (const [pid, st] of Object.entries(d.props)) {
     a.setPropState(pid, st);

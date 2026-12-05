@@ -22,6 +22,7 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
     case "flowers": return [-6, -4, 5, 4];
     case "roots": return [-9, 0, 9, 9];
     case "debris": return [0, 0, 8, 8];
+    case "carpet": return [0, 0, w || 32, h || 64];
     case "puddle": return [0, 0, (w || 30) + 1, (h || 12) + 1];
     case "hump": case "hollow": case "earthspill": {
       const rx = Math.min(dc.kind === "earthspill" ? 38 : 36, (w || 40) >> 1) + 1, ry = Math.min(30, (h || 20) >> 1) + 1;

@@ -312,6 +312,18 @@ export class EventReactions {
         if (!this.g.hasArm) this.g.sparkBurst(5); // the broken stub struck too
         break;
       }
+      case "rubbleHit": {
+        // The pick rings on the stone: chips fly and the heap jolts; when the tile gives, a bigger burst and dust.
+        this.g.sfx.clink();
+        if (e.cleared) this.g.sfx.thud();
+        this.g.shake(e.cleared ? 0.4 : 0.15, e.cleared ? 2.5 : 1.2);
+        if (!e.cleared) this.g.shudder = { tx: e.tx, ty: e.ty, t: 0.35 };
+        for (let i = 0; i < (e.cleared ? 28 : 10); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 14, y: e.y + (Math.random() - 0.5) * 10, z: 2 + Math.random() * 10, vx: (Math.random() - 0.5) * 70, vy: (Math.random() - 0.5) * 30, vz: 14 + Math.random() * 40, life: 0.8 + Math.random() * 0.8, kind: "debris", col: ["#8a8392", "#6a6372", "#4c3522"][(Math.random() * 3) | 0], g: 150 });
+        for (let i = 0; i < (e.cleared ? 16 : 5); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 18, y: e.y + 4, z: Math.random() * 8, vx: (Math.random() - 0.5) * 24, vy: Math.random() * 8, vz: 2 + Math.random() * 6, life: 1 + Math.random(), kind: "dust", col: "#8a8478", g: 6, size: Math.random() < 0.4 ? 2 : 1 });
+        break;
+      }
       case "withstood": {
         // The debris takes the blow and holds: a heavy impact, a smaller shake than a break, chips and
         // dust off its face, and the debris itself jolts and flashes. Nothing in the world changes.

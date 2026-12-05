@@ -80,6 +80,8 @@ export type SimEvent =
   | { t: "slam"; actor: string; x: number; y: number; hit: boolean }
   /** A blow landed on something that held (cracked debris without the iron arm). The world is unchanged. */
   | { t: "withstood"; actor: string; x: number; y: number; tx?: number; ty?: number }
+  /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
+  | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   | { t: "containerOpened"; x: number; y: number }
   | { t: "doorUnlocked"; x: number; y: number }
   | { t: "wallBroken"; x: number; y: number }

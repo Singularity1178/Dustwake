@@ -518,6 +518,40 @@ export function gateRubbleSprite(v: number): Sprite {
   }));
 }
 
+/** A fallen vault block that stands over the rest where a fall is deep. */
+const CROWNS: readonly FallRock[] = [R(10.5, 17, 5.6, 3.2, 9.5, 120, true), R(11.5, 18, 6, 3.6, 8.5, 121), R(10, 16.5, 5, 3, 10, 122, true), R(12, 17.5, 5.4, 3.4, 9, 123)];
+/** Loose falls out in a room: one big piece, or two, and what split off them. */
+const STRAYS: readonly (readonly FallRock[])[] = [
+  [R(9.5, 17, 6, 3.6, 8, 130, true), R(16.5, 21, 3, 2, 3.5, 131), R(6, 22.5, 2.4, 1.6, 2, 132)],
+  [R(7, 15, 3.4, 2.2, 3.5, 133), R(12.5, 19, 6.2, 3.8, 8.5, 134), R(17, 23, 2.2, 1.5, 2, 135)],
+  [R(14, 15.5, 4.6, 2.8, 5.5, 136, true), R(7.5, 19.5, 5, 3, 6, 137), R(14.5, 22.5, 3, 2, 3, 138)],
+  [R(11, 16, 5.4, 3.2, 7, 139), R(6, 21.5, 3.6, 2.2, 3.5, 140, true), R(16, 21, 3.8, 2.4, 4.5, 141)],
+];
+
+/** What a rock is after `stage` blows of a pick: split in two, lower each time. */
+function broken(k: FallRock, stage: number): FallRock[] {
+  if (!stage) return [k];
+  const f = stage === 1 ? 0.72 : 0.5, off = k.rx * (stage === 1 ? 0.5 : 0.8);
+  return [
+    { ...k, x: k.x - off, rx: k.rx * f, ry: k.ry * f, h: k.h * f * 0.85, block: false },
+    { ...k, x: k.x + off, y: k.y + 1, rx: k.rx * f * 0.8, ry: k.ry * f * 0.8, h: k.h * f * 0.65, block: false, seed: k.seed + 40 },
+  ];
+}
+
+/**
+ * One tile of a fall elsewhere in the halls, in the stair fall's own rock but clean: bare stone on the floor, with
+ * no earth on it. (`earthy` is for the two tiles at the stair's mouth, which stay soiled as they take blows.) `mass`: how deep in a heap the tile
+ * lies (0 a stray piece, 1 part of a heap, 2 its heart). `stage`: blows taken (0..2), splitting the stone down.
+ */
+export function hallFallSprite(mass: 0 | 1 | 2, v: number, stage: 0 | 1 | 2, earthy = false): Sprite {
+  const n = v % GATE_RUBBLE_VARIANTS;
+  return cached(`hallfall${mass}|${n}|${stage}|${earthy ? 1 : 0}`, () => makeSprite(22, 26, 11, 24, 380 + n, (p) => {
+    const rocks = mass === 0 ? STRAYS[n] : mass === 1 ? TILE_ROCKS[n] : [...TILE_ROCKS[n], CROWNS[n]];
+    for (const k of rocks.flatMap((r) => broken(r, stage)).sort((a, b) => a.y - b.y))
+      bedRock(p, 22, 26, k, { clip: [0, 0, 22, 26], dirt: earthy ? 0.35 : 0, lap: earthy ? 1 : 0, soil: 3, seed: 340, blockRamp: HALL_BLOCK });
+  }));
+}
+
 /** Sides of a tile, as bits of `open`: where the fall's earth runs out onto bare floor. */
 export const EARTH_N = 1, EARTH_E = 2, EARTH_S = 4, EARTH_W = 8;
 /**

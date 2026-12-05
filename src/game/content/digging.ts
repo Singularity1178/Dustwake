@@ -42,6 +42,12 @@ export interface DigSiteDef {
 /** What lies under open ground where nothing else is said: the column a later "dig anywhere" starts from. Not read yet. */
 export const GROUND_COLUMN: readonly DigLayer[] = [{ material: "dirt", work: 4, looks: 2 }, { material: "stone", work: 8, looks: 8 }];
 
+/**
+ * Work it takes to break up one tile of fallen stone in the halls (sim/rubble.ts). A slam with a pick head does
+ * 1 + its bonus: three blows with a plain head, two with a fine one.
+ */
+export const RUBBLE_HP = 6;
+
 /** Seconds a stroke takes. */
 export const DIG_DUR = 1.1;
 

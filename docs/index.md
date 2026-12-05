@@ -26,6 +26,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [The entrance (v14)](world/entrance.md)
 - [Save system v2: IndexedDB slots, autosave backups, export / import, recovery, budgets (0.4)](world/save-system-v2.md)
 - [Save format and migrations](world/saves.md)
+- [Breaking the halls' fallen stone](world/fallen-stone.md)
 - [Westwake, day and night, the crossing](world/town.md)
 
 ### Simulation

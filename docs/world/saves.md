@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v27** (breakable falls): an area may save `tileDmg` (`[tile index, work]` for rubble a pick has started on; absent while none). The dungeon's falls also moved ([fallen-stone.md](fallen-stone.md)), so `MIGRATIONS[26]` (`toHallFalls`, with its own frozen list of the newly covered tiles) leaves a tile open wherever a save already has a body, a built prop or a dropped stack there.
+
 **v26** (work priorities): the save gains `work` (the named priority lists and the next id; [work-priorities.md](../sim/work-priorities.md)). `MIGRATIONS[25]` gives an older save the one list STANDARD, with Mining and Lumbering at 5. An Auto-Work order is an ordinary `Actor.job` (`autoWork`).
 
 **v25** (player zones): the save gains `zoning` (the zones, their tiles as row runs, the type labels, the next id, and whether the overlay is hidden; [player-zones.md](player-zones.md)). `MIGRATIONS[24]` gives an older save no zones and the three preset labels. A later change to an area's width or layout must move zone tiles with the ground, as it does props.

@@ -64,6 +64,8 @@ export class Area {
   readonly w: number;
   readonly h: number;
   grid: Uint8Array;
+  /** Pick damage on rubble tiles, by tile index (work units: content/digging.ts RUBBLE_HP). */
+  readonly tileDmg = new Map<number, number>();
   readonly plan: Uint8Array;
   readonly style: Uint8Array;
   readonly tvar: Uint8Array;
@@ -236,7 +238,15 @@ export class Area {
   setTile(tx: number, ty: number, t: number) {
     if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return;
     this.grid[ty * this.w + tx] = t;
+    this.tileDmg.delete(ty * this.w + tx);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD);
+  }
+  /** A pick's blow on a rubble tile: the work done to it so far lives here and saves. */
+  damageTile(tx: number, ty: number, n: number) {
+    if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return;
+    const i = ty * this.w + tx;
+    this.tileDmg.set(i, (this.tileDmg.get(i) ?? 0) + n);
+    this.touch("state");
   }
   addDecal(d: DecalDef) {
     this.decals.push(d);
