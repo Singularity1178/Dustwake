@@ -4,7 +4,7 @@
 import type { ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
 import { makeSprite, Sprite, Pen } from "../util";
-import { S, WD, IR, GD } from "./palette";
+import { IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
 import { cached } from "./common";
 import { golemStyle } from "../golemStyle";
@@ -17,130 +17,423 @@ export function glyphPattern(p: Pen, gi: number, x: number, y: number, color: st
 /** Draws one 16x16 item icon. */
 export type ItemArt = (p: Pen) => void;
 
+// ---------------------------------------------------------------- pixel maps
+// Most icons are drawn as 16 rows of characters, each naming a colour. A dark outline is added round the shape, so a
+// map only holds the thing itself and must stay inside columns and rows 1..14. "." is empty.
+
+type Pal = Record<string, string>;
+
+/** Stamps a pixel map with its outline. Characters listed in `glow` also light the emissive layer. */
+function stamp(p: Pen, rows: readonly string[], pal: Pal, line: string, glow = "") {
+  const solid = (x: number, y: number) => (rows[y]?.[x] ?? ".") !== ".";
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 16; x++) {
+      const ch = rows[y]?.[x] ?? ".";
+      if (ch !== ".") glow.includes(ch) ? p.gp(x, y, pal[ch]) : p.p(x, y, pal[ch]);
+      else if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) p.p(x, y, line);
+    }
+}
+
+/** `stamp` for a smaller map placed anywhere, outline included (it may overlap what is already drawn). */
+function stampAt(p: Pen, ox: number, oy: number, rows: readonly string[], pal: Pal, line: string) {
+  const solid = (x: number, y: number) => (rows[y]?.[x] ?? ".") !== ".";
+  const w = Math.max(...rows.map((r) => r.length));
+  for (let y = -1; y <= rows.length; y++)
+    for (let x = -1; x <= w; x++) {
+      if (solid(x, y)) p.p(ox + x, oy + y, pal[rows[y][x]]);
+      else if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) p.p(ox + x, oy + y, line);
+    }
+}
+
+const art = (rows: readonly string[], pal: Pal, line: string, glow = ""): ItemArt => (p) => stamp(p, rows, pal, line, glow);
+
+/**
+ * Shared ramps. Steel and brass are the iron arm's own colours, so made things match it.
+ * Steel: d m l h (dark to light). Brass: b B Y. Wood: q w e. Stone: 1 2 3 4.
+ */
+const STEEL: Pal = { d: "#2b333f", m: "#485668", l: "#71869a", h: "#adc2d0" };
+const BRASS: Pal = { b: "#6f4f20", B: "#b0833a", Y: "#ebc872" };
+const TIMBER: Pal = { q: "#3d2817", w: "#6e4a2a", e: "#a0764a" };
+const ROCK: Pal = { "1": "#2e2a33", "2": "#4b4552", "3": "#6a6372", "4": "#948c9e" };
+const LINE = "#101217", WOOD_LINE = "#1a110b", ROCK_LINE = "#141016";
+
 /**
  * The ruby ramp, shared by the High-Grade Ruby, the crown's main stone (the same
  * gem, still set) and the Ruby Golem Core carved from it.
  */
 const RB = { o: "#2a0610", d: "#5c0d1f", m: "#8e1530", l: "#c0233f", h: "#e5566b", s: "#ffb0ba" };
+const RUBY: Pal = { D: RB.d, M: RB.m, L: RB.l, H: RB.h, S: RB.s };
 
-/** An outlined box with its corners clipped (round-ish at icon size). */
-function rbox(p: Pen, x: number, y: number, w: number, h: number, fill: string, line: string) {
-  p.r(x + 1, y, w - 2, h, line); p.r(x, y + 1, w, h - 2, line);
-  p.r(x + 1, y + 1, w - 2, h - 2, fill);
-}
+// ---------------------------------------------------------------- glyphs
+// A round stone seal, bevelled and lit from the top left, with the glyph cut into a dark well and burning in it.
+
+const SEAL = [
+  "................",
+  "....4444433.....",
+  "...433333332....",
+  "..43111111132...",
+  ".4311111111132..",
+  ".4311111111132..",
+  ".4311111111132..",
+  ".4311111111132..",
+  ".4311111111132..",
+  ".3311111111132..",
+  ".3311111111132..",
+  ".3211111111122..",
+  "..32111111121...",
+  "...322222221....",
+  "....2221111.....",
+  "................",
+];
 
 const glyphIcon = (gi: number): ItemArt => (p) => {
   const g = GLYPHS[gi];
-  p.o(2, 3, 12, 12, "#4a4552", S.o); p.r(3, 4, 10, 2, "#6a6372"); p.r(3, 12, 10, 2, "#2e2a33");
-  glyphPattern(p, gi, 4, 5, g.color, true);
+  stamp(p, SEAL, { ...ROCK, "1": "#221e28" }, ROCK_LINE);
+  // the cut's shadow one pixel down, then the lit glyph over it
+  glyphPattern(p, gi, 4, 5, g.dark, false);
+  glyphPattern(p, gi, 4, 4, g.color, true);
 };
 
 // ---------------------------------------------------------------- tools
-// One shape per tool type, drawn in a metal ramp: plain iron, rust, or tempered (brighter, with a gold tick).
-// A rune set in a head shows as two lit pixels in the rune's colour. A hafted tool is the same metal on a wooden haft.
-type Ramp = { o: string; d: string; m: string; l: string; h: string };
-const IRON: Ramp = { o: "#14161a", d: IR.d, m: IR.m, l: IR.l, h: IR.h };
-const RUSTY: Ramp = { o: "#1a1210", d: "#4a2a1c", m: "#6e4028", l: "#8e5a38", h: "#a87048" };
-const FINE: Ramp = { o: "#14161a", d: "#3c4650", m: "#66737f", l: "#96a6b4", h: "#d6e2ec" };
+// One head shape and one hafted shape per tool type. Grades change the metal and the fittings: plain iron is all
+// steel, rust is pitted and chipped, tempered is bright with brass fittings. A rune set in a head is a lit gem.
 
-/** Head shapes as pixel rows (o outline, d/m/l/h the ramp, . nothing) and where they sit in the 16x16 icon. */
-const HEAD_SHAPES: Record<ToolType, { at: [number, number]; rows: string[]; rune: [number, number] }> = {
-  shovel: { at: [3, 1], rune: [4, 7], rows: [
-    "...oooo...", "...ohlo...", "...omlo...", "..oomloo..", ".ohlmmmdo.", ".ohmmmmdo.", ".olmmmmdo.",
-    ".olmmmmdo.", ".olmmmddo.", "..olmmdo..", "..olmddo..", "...omdo...", "....oo....",
+type Grade = "iron" | "rust" | "fine";
+const METAL: Record<Grade, Pal> = {
+  iron: { ...STEEL, b: "#2b333f", B: "#485668", Y: "#8fa4b6", k: "#14181f" },
+  rust: { d: "#43251a", m: "#6e3e26", l: "#945632", h: "#bd7a42", b: "#38201a", B: "#59341f", Y: "#8a5630", k: "#1c100c" },
+  fine: { d: "#3a4a5e", m: "#617890", l: "#93b0c6", h: "#e4f2fa", ...BRASS, k: "#14181f" },
+};
+
+/** `rune`: where the set gem sits. `pits` / `chips`: rust damage (dark holes, and edge pixels eaten away). */
+const HEADS: Record<ToolType, { rows: string[]; rune: [number, number]; pits: [number, number][]; chips: [number, number][] }> = {
+  shovel: { rune: [7, 7], pits: [[5, 7], [9, 10], [7, 11]], chips: [[3, 8], [8, 14], [11, 5]], rows: [
+    "................",
+    "......hllm......",
+    "......lkkd......",
+    "......BYBb......",
+    "...hhhlmmmddd...",
+    "...hlllhlmmmd...",
+    "...hllmhlmmmd...",
+    "...hllmhlmmmd...",
+    "...hllmhlmmmd...",
+    "...hllmhlmmmd...",
+    "...hlmmmmmmdd...",
+    "....hlmmmmdd....",
+    ".....hlmmdd.....",
+    "......hmdd......",
+    ".......hd.......",
+    "................",
   ] },
-  pickaxe: { at: [1, 4], rune: [6, 2], rows: [
-    "....oooooo....", "..oohhhllmoo..", ".ohllommoommo.", "ohlo.olmo.omdo", "oo...olmo...oo", ".....oddo.....", "......oo......",
+  pickaxe: { rune: [7, 6], pits: [[4, 5], [12, 5], [8, 9]], chips: [[1, 10], [10, 3], [3, 7]], rows: [
+    "................",
+    "................",
+    "................",
+    ".....hhhhll.....",
+    "...hhllllllmm...",
+    "..hllmBYBbmmmd..",
+    ".hlmd.BkkB.dmmd.",
+    ".hld..lkkm..dmd.",
+    ".hd...mmmd...dd.",
+    ".h....BBbb....d.",
+    "......lmmd......",
+    "................",
+    "................",
+    "................",
+    "................",
+    "................",
   ] },
-  axe: { at: [2, 3], rune: [4, 4], rows: [
-    "..oo.......", ".ohlo......", "ohllmoooooo", "ohlmmmmmmdo", "ohlmmmmoodo", "ohlmmmmoodo", "ohlmmmmmmdo", "ohllmoooooo", ".ohlo......", "..oo.......",
+  axe: { rune: [4, 7], pits: [[3, 5], [5, 8], [12, 5]], chips: [[1, 8], [2, 12], [9, 6]], rows: [
+    "................",
+    "...h............",
+    "..hhl...........",
+    ".hhlm...........",
+    ".hllmm...BYBb...",
+    ".hlmmmm..hllmd..",
+    ".hlmmmmmmhkkmd..",
+    ".hlmmmmmmlkkmd..",
+    ".hlmmmmmmlkkmd..",
+    ".hlmmmm..lkkmd..",
+    ".hllmm...lmmmd..",
+    ".hhlm....BYBb...",
+    "..hhl...........",
+    "...h............",
+    "................",
+    "................",
   ] },
 };
 
-function drawHead(p: Pen, t: ToolType, c: Ramp, rune?: string) {
-  const { at, rows, rune: rp } = HEAD_SHAPES[t];
-  rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch !== ".") p.p(at[0] + i, at[1] + j, c[ch as keyof Ramp]); } });
-  if (c === RUSTY) { p.p(at[0] + rp[0], at[1] + rp[1], c.o); p.p(at[0] + rp[0] + 1, at[1] + rp[1] - 1, c.d); }
-  if (c === FINE) p.p(at[0] + rp[0] + 2, at[1] + rp[1] + 1, GD.l);
-  if (rune) { p.gp(at[0] + rp[0], at[1] + rp[1], rune); p.gp(at[0] + rp[0] + 1, at[1] + rp[1] - 1, rune); }
+function drawHead(p: Pen, t: ToolType, grade: Grade, rune?: { m: string; l: string }) {
+  const { rows, rune: [rx, ry], pits, chips } = HEADS[t];
+  const grid = rows.map((r) => r.split(""));
+  if (grade === "rust") {
+    for (const [x, y] of chips) grid[y][x] = ".";
+    for (const [x, y] of pits) { grid[y][x] = "k"; grid[y][x + 1] = "h"; }
+  }
+  stamp(p, grid.map((r) => r.join("")), METAL[grade], LINE);
+  if (grade === "fine") p.p(rx - (t === "axe" ? 2 : 3), t === "pickaxe" ? ry - 2 : ry - 1, "#ffffff");
+  if (rune) {
+    // a brass bezel with the lit stone in it
+    p.r(rx - 1, ry, 4, 2, BRASS.b); p.r(rx, ry - 1, 2, 4, BRASS.b);
+    p.p(rx - 1, ry, BRASS.Y); p.p(rx, ry - 1, BRASS.Y);
+    p.g(rx, ry, 2, 2, rune.m); p.gp(rx, ry, rune.l);
+  }
 }
 
-function drawTool(p: Pen, t: ToolType, c: Ramp) {
-  p.r(6, 2, 4, 13, WD.o); p.r(7, 2, 2, 12, WD.l); p.r(8, 3, 1, 11, WD.m); p.p(7, 14, WD.d);
-  if (t === "axe") { p.o(1, 2, 7, 7, c.m, c.o); p.r(2, 3, 1, 5, c.h); p.r(3, 3, 2, 1, c.l); p.r(6, 3, 1, 5, c.d); p.r(8, 3, 2, 4, c.d); p.p(9, 2, c.o); }
-  else if (t === "pickaxe") { p.r(3, 1, 10, 1, c.o); p.r(1, 2, 14, 3, c.o); p.r(2, 3, 12, 1, c.l); p.r(4, 2, 8, 1, c.h); p.r(6, 4, 4, 1, c.d); p.p(0, 4, c.o); p.p(15, 4, c.o); p.p(1, 5, c.o); p.p(14, 5, c.o); }
-  else { p.r(4, 1, 8, 3, WD.o); p.r(5, 2, 6, 1, WD.l); p.o(4, 9, 8, 6, c.m, c.o); p.r(5, 10, 1, 4, c.h); p.r(6, 10, 4, 1, c.l); p.r(10, 10, 1, 4, c.d); }
-  if (c === FINE) p.p(t === "shovel" ? 9 : 4, t === "shovel" ? 12 : 3, GD.l);
+/** Hafted tools lie on the diagonal: grip bottom left, working end up and to the right (the shovel's blade is low). */
+const HAFTED: Record<ToolType, string[]> = {
+  shovel: [
+    "................",
+    "..........eee...",
+    ".........e...w..",
+    ".........e...w..",
+    ".........ew..w..",
+    "..........ewwq..",
+    ".........ewq....",
+    "...hh...ewq.....",
+    "..hllhBYwq......",
+    ".hllmhmBb.......",
+    ".hlmhmmmd.......",
+    ".hlhmmmmd.......",
+    ".hmmmmmd........",
+    ".hmmmdd.........",
+    "..dddd..........",
+    "................",
+  ],
+  pickaxe: [
+    "................",
+    "....hhhhhl......",
+    "..hhlllllllh....",
+    "....ddmmmmmlh...",
+    ".........BYmlh..",
+    ".........eBBml..",
+    "........ewqdmll.",
+    ".......ewq..dml.",
+    "......ewq...dml.",
+    ".....ewq.....ml.",
+    "....ewq......dm.",
+    "...ewq........d.",
+    "..BYq...........",
+    ".bBB............",
+    "..b.............",
+    "................",
+  ],
+  axe: [
+    "................",
+    "......hl........",
+    ".....hlmm..ew...",
+    "....hlmmmmBYq...",
+    "...hlmmmmmBBd...",
+    "...hlmmmmewmmd..",
+    "...hlmmdewq.dd..",
+    "....hhdewq......",
+    "......ewq.......",
+    ".....ewq........",
+    "....ewq.........",
+    "...ewq..........",
+    "..BYq...........",
+    ".bBB............",
+    "..b.............",
+    "................",
+  ],
+};
+
+function drawTool(p: Pen, t: ToolType, grade: "iron" | "fine") {
+  // plain tools bind the haft with iron, tempered ones with brass
+  stamp(p, HAFTED[t], { ...METAL[grade], ...TIMBER }, LINE);
+  if (grade === "fine") { const [x, y] = t === "shovel" ? [2, 10] : t === "pickaxe" ? [6, 2] : [4, 4]; p.p(x, y, "#ffffff"); }
 }
+
+const RUNE_GEM = { swift: { m: "#2ac8a0", l: "#b0ffe8" }, glow: { m: "#c8d8ff", l: "#ffffff" } };
 
 const TOOL_ART: Record<ToolItemId, ItemArt> = (() => {
   const out: Partial<Record<ToolItemId, ItemArt>> = {};
   for (const t of TOOL_TYPE_IDS) {
-    out[`head_${t}`] = (p) => drawHead(p, t, IRON);
-    out[`head_${t}_rusted`] = (p) => drawHead(p, t, RUSTY);
-    out[`head_${t}_fine`] = (p) => drawHead(p, t, FINE);
-    out[`head_${t}_swift`] = (p) => drawHead(p, t, FINE, "#5cf0c8");
-    out[`head_${t}_glow`] = (p) => drawHead(p, t, FINE, "#ffffff");
-    out[t] = (p) => drawTool(p, t, IRON);
-    out[`${t}_fine`] = (p) => drawTool(p, t, FINE);
+    out[`head_${t}`] = (p) => drawHead(p, t, "iron");
+    out[`head_${t}_rusted`] = (p) => drawHead(p, t, "rust");
+    out[`head_${t}_fine`] = (p) => drawHead(p, t, "fine");
+    out[`head_${t}_swift`] = (p) => drawHead(p, t, "fine", RUNE_GEM.swift);
+    out[`head_${t}_glow`] = (p) => drawHead(p, t, "fine", RUNE_GEM.glow);
+    out[t] = (p) => drawTool(p, t, "iron");
+    out[`${t}_fine`] = (p) => drawTool(p, t, "fine");
   }
   return out as Record<ToolItemId, ItemArt>;
 })();
 
+/** The cover both books share. */
+const BOOK = [
+  "................",
+  "..nYCCCCCCCCBY..",
+  "..ncCCCCCCCCCb..",
+  "..ncCccccccccc..",
+  "..ncCccccccccc..",
+  "..nbcccccccccc..",
+  "..ncCccccccccc..",
+  "..ncCccccccccc..",
+  "..nbcccccccccc..",
+  "..ncCccccccccc..",
+  "..ncccccccccccn.",
+  "..nBccccccccbBn.",
+  "..nPPPPPPPPPPPn.",
+  "..npppppppppppn.",
+  "..nnnnnnnnnnnn..",
+  "................",
+];
+
+// ---------------------------------------------------------------- runes
+// A rough standing stone with a pointed crown, its sigil (the one the golem wears) lit in the face.
+
+const RUNESTONE = [
+  "................",
+  ".......43.......",
+  "......4332......",
+  ".....433332.....",
+  "....43333322....",
+  "....43222221....",
+  "....32222221....",
+  "...432222221....",
+  "...3322222221...",
+  "...3222222221...",
+  "...3222222221...",
+  "....322222221...",
+  "....32222221....",
+  "...3221111111...",
+  "....1111111.....",
+  "................",
+];
+
 /** Item icon registry: item id -> draw function. Adding an item = adding an entry. */
 export const ITEM_ART: Record<ItemId, ItemArt> = {
   ...TOOL_ART,
-  // Three lumps of ore: dark stone, rust-red where the iron is.
-  iron_ore: (p) => {
-    p.o(2, 7, 7, 6, "#5a4a44", S.o); p.r(3, 8, 3, 1, "#7a6a60"); p.r(4, 10, 3, 2, "#a8623a"); p.p(5, 10, "#d8905a");
-    p.o(8, 4, 6, 6, "#4e4440", S.o); p.r(9, 5, 2, 1, "#6e625a"); p.r(10, 7, 3, 2, "#8e4a2a"); p.p(11, 7, "#c8783e");
-    p.o(7, 10, 7, 5, "#5a4a44", S.o); p.r(8, 11, 2, 1, "#7a6a60"); p.r(9, 12, 4, 2, "#a8623a"); p.p(10, 12, "#e0a060");
-  },
-  // Two cast bars, the upper one catching the light.
-  iron_ingot: (p) => {
-    p.o(2, 9, 12, 5, IR.m, "#14161a"); p.r(3, 10, 10, 1, IR.l); p.r(3, 12, 10, 1, IR.d); p.p(2, 9, "#14161a");
-    p.o(4, 4, 9, 5, IR.l, "#14161a"); p.r(5, 5, 7, 1, IR.h); p.r(5, 7, 7, 1, IR.m); p.p(6, 5, "#e6eef4");
-  },
-  // A heap of loose earth with a pebble in it.
-  dirt: (p) => {
-    p.r(3, 14, 10, 1, "rgba(0,0,0,0.35)");
-    p.o(2, 8, 12, 6, "#4e3c2a", "#1a110b"); p.o(4, 5, 8, 5, "#5a4630", "#1a110b"); p.r(5, 6, 4, 1, "#6e583c"); p.r(4, 9, 7, 1, "#5a4630");
-    p.p(6, 11, "#3a2c1e"); p.p(10, 10, "#3a2c1e"); p.p(8, 7, "#7a6a50"); p.p(11, 12, "#6a6372"); p.p(4, 12, "#3a2c1e");
-  },
-  // A big brilliant-cut stone: a bright table, crown facets lit from the top left, a dark girdle,
-  // and a pavilion narrowing to the culet. One glint glows, so it catches the eye on the ground.
+  // Three broken lumps of dark rock, rust-red metal running through them with a bright fleck on each.
+  iron_ore: art([
+    "................",
+    "................",
+    "........443.....",
+    ".......43rR32...",
+    "......43rRr221..",
+    "...443332r2221..",
+    "..43333212Rr21..",
+    "..4rR33212r221..",
+    "..3Rrr2211111...",
+    "..32r22144332...",
+    ".4321214333R21..",
+    ".32111332rRr21..",
+    "......32Rr2221..",
+    "......111111....",
+    "................",
+    "................",
+  ], { ...ROCK, r: "#9a4e2a", R: "#e08c4c" }, ROCK_LINE),
+  // Two cast bars with sloped sides, stacked crosswise, the upper one catching the light.
+  iron_ingot: art([
+    "................",
+    "................",
+    "................",
+    ".....hhhhhhh....",
+    "....hSlllllhm...",
+    "...hlllllllhmd..",
+    "...mmmmmmmmmmd..",
+    "...dddddddddmd..",
+    "..hhhhhhhhhhhd..",
+    ".hSlllllllllhm..",
+    ".hllllllllllhmd.",
+    ".mmmmmmmmmmmmdd.",
+    ".mmmmmmmmmmmmd..",
+    ".dddddddddddd...",
+    "................",
+    "................",
+  ], { ...STEEL, S: "#eef6fb" }, LINE),
+  // A mound of turned earth: clods, pebbles and a bit of pale root.
+  dirt: art([
+    "................",
+    "................",
+    "................",
+    "................",
+    ".......ee.......",
+    "......eewwq.....",
+    "....e.ewwwwq....",
+    "...eewwq4wwwq...",
+    "...ewwwwq3wwqq..",
+    "..eww43wwwwtqq..",
+    "..ewwq2wwqwwtq..",
+    ".eewwwwwwwwqwqq.",
+    ".ewtwwq43wwwwqq.",
+    ".qqqqqqqqqqqqqq.",
+    "................",
+    "................",
+  ], { e: "#8a6c48", w: "#64492f", q: "#42301f", t: "#b8a078", ...ROCK }, "#1a110b"),
+  // A big brilliant-cut stone: a lit table, crown facets, a bright girdle and a pavilion narrowing to the culet.
   large_ruby: (p) => {
-    p.r(5, 3, 6, 1, RB.o);
-    p.r(4, 4, 8, 1, RB.o); p.r(5, 4, 6, 1, RB.h); p.r(5, 4, 2, 1, RB.s);
-    p.r(3, 5, 10, 1, RB.o); p.r(4, 5, 1, 1, RB.l); p.r(5, 5, 6, 1, RB.h); p.r(11, 5, 1, 1, RB.m); p.p(6, 5, RB.s);
-    p.r(2, 6, 12, 1, RB.o); p.r(3, 6, 4, 1, RB.l); p.r(7, 6, 3, 1, RB.m); p.r(10, 6, 3, 1, RB.d);
-    p.r(2, 7, 12, 1, RB.o); p.r(3, 7, 10, 1, RB.d);
-    for (let j = 0; j < 5; j++) {
-      const y = 8 + j, x0 = 3 + j, w = 10 - 2 * j;
-      p.r(x0, y, w, 1, RB.o);
-      if (w > 2) { p.r(x0 + 1, y, w - 2, 1, RB.m); p.r(x0 + 1, y, Math.max(1, (w - 2) >> 1), 1, RB.l); p.p(x0 + w - 2, y, RB.d); }
-    }
-    p.p(8, 9, RB.d); p.p(8, 10, RB.d);
-    p.gp(6, 4, "#fff0f2");
+    stamp(p, [
+      "................",
+      "................",
+      "....HHHHHHHL....",
+      "...HSSHHHLLLM...",
+      "..HSHHHHLLLMMM..",
+      ".LHHDLLLLLLDMMD.",
+      ".SSSHHHHHHHLLLM.",
+      ".DLLMDLLLMDMMDD.",
+      "..LLMMLHLMMMDD..",
+      "...LMMHLLMMDD...",
+      "....MMLLMMDD....",
+      ".....MLMMDD.....",
+      "......LMDD......",
+      ".......MD.......",
+      "................",
+      "................",
+    ], RUBY, RB.o);
+    p.gp(4, 3, "#ffffff"); p.gp(5, 3, "#fff0f2");
   },
-  // The same stone carved down to a rune-cut dome, set in a plain iron collar with a bayonet lug each side and
+  // The same stone carved down to a rune-cut dome, set in an eight-sided iron collar with a bayonet lug each side and
   // a socket pin: a mass-made part, one tier notch, a modest glow. (The aether core is a free crystal, all light.)
   ruby_core: (p) => {
-    p.o(1, 7, 3, 3, IR.d, "#14161a"); p.o(12, 7, 3, 3, IR.d, "#14161a");
-    p.r(7, 13, 2, 2, "#14161a"); p.p(7, 13, IR.m);
-    rbox(p, 3, 3, 10, 11, IR.m, "#14161a");
-    p.r(4, 4, 8, 1, IR.l); p.r(4, 12, 8, 1, IR.d); p.r(11, 5, 1, 7, IR.d);
-    p.p(5, 4, IR.h);
-    rbox(p, 5, 5, 6, 7, RB.m, RB.o);
-    p.r(6, 6, 2, 1, RB.h); p.p(6, 7, RB.l); p.r(9, 7, 1, 4, RB.d);
-    p.p(7, 8, RB.o); p.p(8, 9, RB.o); p.p(7, 10, RB.o); // the carved rune
-    p.g(7, 7, 2, 1, "#d8344e"); p.g(8, 8, 1, 1, "#ff8090"); p.g(6, 9, 1, 2, "#b02040");
+    stamp(p, [
+      "................",
+      ".....hhhhll.....",
+      "....hlllllmm....",
+      "...hlmddddmmm...",
+      "..hlmdddddddmm..",
+      "..hlddddddddmd..",
+      ".hllddddddddmmd.",
+      ".hmmddddddddmdd.",
+      ".llmddddddddmdd.",
+      "..lmddddddddmd..",
+      "..lmmddddddmdd..",
+      "...mmmddddmdd...",
+      "....mmmmdddd....",
+      ".....dBYBbd.....",
+      "......lmmd......",
+      "................",
+    ], { ...STEEL, B: BRASS.B, Y: BRASS.Y, b: BRASS.b, d: "#232a34" }, LINE);
+    // the dome
+    p.r(6, 4, 4, 8, RB.m); p.r(5, 5, 6, 6, RB.m); p.r(4, 6, 8, 4, RB.m);
+    p.r(6, 4, 3, 1, RB.h); p.r(5, 5, 2, 1, RB.h); p.r(4, 6, 1, 2, RB.l); p.p(5, 6, RB.s);
+    p.r(11, 7, 1, 3, RB.d); p.r(10, 10, 1, 1, RB.d); p.r(7, 11, 3, 1, RB.d);
+    // the carved rune, lit from inside
+    p.g(7, 6, 1, 5, "#ff5068"); p.g(8, 7, 1, 1, "#ff8090"); p.g(9, 8, 1, 1, "#ff8090"); p.g(8, 9, 1, 1, "#ff5068");
+    p.gp(5, 6, "#ffd0d8");
   },
+  // A slim carving chisel on the diagonal: turned wooden grip, brass ferrules, a bevelled blade with one lit nick.
   chisel: (p) => {
-    p.r(3, 11, 6, 3, "#14100c"); p.r(4, 12, 4, 1, WD.l);
-    p.line(4, 12, 10, 6, WD.m); p.line(5, 12, 11, 6, WD.l);
-    p.line(10, 6, 13, 3, IR.l); p.line(11, 6, 14, 3, IR.h); p.p(14, 2, "#e0e8f0");
-    p.r(9, 6, 2, 2, IR.d);
+    stamp(p, [
+      "................",
+      ".............h..",
+      "............hhm.",
+      "...........hhmd.",
+      "..........hlmd..",
+      ".........hlmd...",
+      "........hlmd....",
+      ".......Ylmd.....",
+      "......YBBd......",
+      ".....eBbb.......",
+      "....eewq........",
+      "...eewwq........",
+      "..eewwq.........",
+      "..YBwq..........",
+      "...bb...........",
+      "................",
+    ], { ...STEEL, ...BRASS, ...TIMBER }, LINE);
+    p.gp(12, 3, "#9ff4ff"); p.p(14, 2, "#e4f2fa");
   },
   // The iron arm as the golem wears it (golem.ts): the brass-rimmed shoulder cap, a strut, the elbow joint, the gauntlet.
   arm: (p) => {
@@ -150,11 +443,25 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
       "....OHHLLMMDO...", "....OHYLYMYDO...", "....OLMMMMDDO...", ".....OOOOOOO....",
     ].forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] !== ".") p.p(x + 1, y, C[row[x]]); });
   },
-  key: (p) => {
-    p.o(2, 3, 6, 6, "#7a5a34", "#2a1a0c"); p.r(4, 5, 2, 2, "#2a1a0c");
-    p.r(7, 5, 7, 2, "#8a6a3a"); p.r(7, 5, 7, 1, "#a8844a");
-    p.r(11, 7, 1, 3, "#7a5a34"); p.r(13, 7, 1, 2, "#7a5a34"); p.p(9, 6, "#4a3418");
-  },
+  // An old iron key: a trefoil bow, a collared shank and a two-toothed bit, rust creeping over it.
+  key: art([
+    "................",
+    "....hhl.........",
+    "...hl.lm........",
+    "..hhm.mml.......",
+    ".hl.mrm.lm......",
+    ".hm..m..mm......",
+    "..lmmrmmm.......",
+    "...mm.mllh......",
+    ".......mrlh.....",
+    "........mllh....",
+    ".........mrlh...",
+    "..........mllhl.",
+    ".........hlmrlm.",
+    "........hlm.mm..",
+    ".........m......",
+    "................",
+  ], { h: "#d0a86a", l: "#a07a44", m: "#6c4e2c", r: "#8e4426" }, "#1e1208"),
   // The aether core: a free crystal, all light. A tall faceted diamond, tip to tip, lit from the top left: four
   // quadrant facets (a bright upper left, a deep lower right), a luminous rim, a girdle through the middle and a
   // glint near the top. No base or stand; every pixel glows.
@@ -184,23 +491,50 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     p.g(7, 8, 2, 1, "#ffffff"); // the heart where the facets meet
     p.g(6, 3, 1, 2, "#ffffff"); p.gp(5, 5, "#e8ffff"); p.gp(9, 11, "#a8e8ff");
   },
-  schematic: (p) => {
-    p.o(1, 4, 14, 8, "#2a4a7a", "#0e1a2e"); p.r(2, 5, 12, 2, "#3a5a9a");
-    p.r(0, 4, 2, 8, "#d0d8e8"); p.r(14, 4, 2, 8, "#d0d8e8"); p.r(0, 4, 1, 8, "#8a98b0");
-    p.r(4, 8, 7, 1, "#8aa8d8"); p.r(4, 10, 5, 1, "#8aa8d8"); p.r(7, 7, 1, 4, "#8aa8d8");
-    p.r(6, 3, 4, 10, "#6a2020"); p.r(6, 3, 4, 1, "#8a3030");
-  },
+  // The plan of the circle: a blueprint held open between its two rolled ends, the ring and its four seats drawn on it.
+  schematic: art([
+    "................",
+    "................",
+    ".HPp........HPp.",
+    ".HPpBBBBBBBBHPp.",
+    ".HPpbbbwwbbbHPp.",
+    ".HPpbbwwwwbbHPp.",
+    ".HPpbwbbbbwbHPp.",
+    ".HPpwwbccbwwHPp.",
+    ".HPpwwbccbwwHPp.",
+    ".HPpbwbbbbwbHPp.",
+    ".HPpbbwwwwbbHPp.",
+    ".HPpbbbwwbbbHPp.",
+    ".HPpnnnnnnnnHPp.",
+    ".HPp........HPp.",
+    "................",
+    "................",
+  ], { H: "#f0e6cc", P: "#cdbd98", p: "#8e7c5a", B: "#4c70ac", b: "#2c4c84", n: "#1a3260", w: "#b8d0f4", c: "#7ee8ff" }, "#0e1424"),
   // The broken crown: its main stone is the High-Grade Ruby (same ramp, still set), a small sapphire beside it,
   // an empty setting, one point snapped short and a crack through the band.
   crown: (p) => {
-    const O = "#3a2a08";
-    for (const [x, top] of [[2, 6], [7, 4], [12, 8]] as const) { p.r(x - 1, top - 1, 4, 11 - top + 1, O); p.r(x, top, 2, 11 - top, GD.m); p.p(x, top, GD.l); }
-    p.p(13, 7, O); p.p(12, 8, GD.d); // the snapped point
-    p.r(1, 9, 14, 6, O); p.r(2, 10, 12, 4, GD.m); p.r(2, 10, 12, 1, GD.l); p.r(2, 13, 12, 1, GD.d);
-    p.r(6, 9, 4, 5, RB.o); p.r(7, 10, 2, 3, RB.m); p.p(7, 10, RB.h); p.p(8, 12, RB.d); p.p(7, 11, RB.l);
-    p.r(3, 11, 2, 2, "#1a2a70"); p.p(3, 11, "#4a70e0");
-    p.r(11, 11, 2, 2, "#2a1e06");
-    p.line(10, 10, 12, 13, O);
+    stamp(p, [
+      "................",
+      "................",
+      ".......Y........",
+      "......YYb.......",
+      ".......g........",
+      "..Y...Ygb.......",
+      ".YYb..Ygb.......",
+      "..gb.YggBb....b.",
+      "..Ygbbgggbbb.Bg.",
+      "..Yggbbgbbbgggb.",
+      "..YYYYYYYYYYYYg.",
+      "..gggggggggggBg.",
+      "..ggggggggggggb.",
+      "..bBBBBBBBBBBbb.",
+      "...bbbbbbbbbbb..",
+      "................",
+    ], { Y: "#f4d878", g: "#c49a3c", B: "#8a6624", b: "#5e4416" }, "#241804");
+    p.r(6, 10, 4, 4, RB.o); p.r(7, 10, 2, 3, RB.l); p.p(7, 10, RB.s); p.p(8, 12, RB.d);
+    p.r(3, 11, 2, 2, "#2442a8"); p.p(3, 11, "#8ab0ff");
+    p.r(11, 11, 2, 2, "#2a1c06"); p.p(12, 12, "#8a6624");
+    p.line(11, 8, 10, 10, "#241804"); p.line(10, 10, 11, 14, "#241804");
     p.gp(7, 10, "#ffd8de");
   },
   goblet: (p) => {
@@ -211,57 +545,112 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     p.o(5, 7, 7, 7, GD.m, "#3a2a08"); p.r(6, 8, 2, 2, GD.l); p.r(8, 10, 2, 2, GD.d);
   },
   glyph0: glyphIcon(0), glyph1: glyphIcon(1), glyph2: glyphIcon(2), glyph3: glyphIcon(3),
+  // A woodpile seen end on: three round logs, bark round each sawn face and its growth rings.
   wood: (p) => {
-    // two stacked logs
-    for (const [x, y] of [[2, 9], [5, 5]] as [number, number][]) {
-      p.o(x, y, 10, 5, WD.m, WD.o); p.r(x + 1, y + 1, 8, 1, WD.l);
-      p.o(x + 8, y, 4, 5, "#b08a5a", WD.o); p.p(x + 9, y + 2, WD.d);
-    }
+    for (const [x, y] of [[1, 8], [8, 8], [4, 2]] as [number, number][])
+      stampAt(p, x, y, [
+        "..ee...",
+        ".eEEEw.",
+        "eEErEEw",
+        "eErErEq",
+        "wEErEEq",
+        ".wEEEq.",
+        "..qqq..",
+      ], { ...TIMBER, E: "#d2a468", r: "#8a5e36" }, WOOD_LINE);
   },
-  stone: (p) => {
-    p.o(2, 8, 7, 6, S.m, S.o); p.r(3, 9, 3, 1, S.h); p.r(3, 12, 5, 1, S.d);
-    p.o(7, 5, 7, 8, S.l, S.o); p.r(8, 6, 3, 1, S.h); p.r(12, 7, 1, 5, S.d);
-  },
+  // A rough boulder broken into flat faces, with a smaller chip beside it.
+  stone: art([
+    "................",
+    "................",
+    "......44443.....",
+    "....444443332...",
+    "...44443333322..",
+    "...4433332222...",
+    "..443333122221..",
+    "..433332212221..",
+    ".4433322221211..",
+    ".4333222221111..",
+    ".33322212443....",
+    ".3222211443321..",
+    ".2221111332221..",
+    "..1111..221111..",
+    "................",
+    "................",
+  ], ROCK, ROCK_LINE),
+  // The books: a bound cover seen a little from above, spine on the left, page block below, brass corners.
   book_build: (p) => {
-    p.o(2, 4, 12, 10, "#6a4a24", "#1a1008"); p.r(3, 5, 10, 1, "#8a6a34"); p.r(2, 12, 12, 2, "#d8ccb0"); p.r(3, 12, 10, 1, "#b8ac90");
-    p.r(6, 7, 4, 1, GD.m); p.r(7, 8, 2, 3, GD.m); // hammer sigil
+    stamp(p, BOOK, { C: "#a07438", c: "#76522a", n: "#4a3018", P: "#eadfc2", p: "#b0a282", ...BRASS }, "#1a1008");
+    // a mason's hammer
+    p.r(6, 4, 6, 3, BRASS.B); p.r(6, 4, 6, 1, BRASS.Y); p.r(11, 5, 1, 2, BRASS.b);
+    p.r(8, 7, 2, 4, BRASS.B); p.r(8, 7, 1, 4, BRASS.Y);
   },
+  // Water-damaged: a tide stain up one corner, the spine stitched back on, a loose marker hanging out.
   book_repair: (p) => {
-    p.o(2, 4, 12, 10, "#2a4a5a", "#08141a"); p.r(3, 5, 10, 1, "#3a6a7a"); p.r(2, 12, 12, 2, "#d8ccb0"); p.r(3, 12, 10, 1, "#b8ac90");
-    p.r(7, 6, 2, 5, "#a8c8d0"); p.r(5, 8, 6, 1, "#a8c8d0"); // mending cross
+    stamp(p, BOOK, { C: "#4a8090", c: "#2e5868", n: "#1a3440", P: "#d8d4b8", p: "#98987c", b: "#4a5a60", B: "#7a949c", Y: "#b8d0d6" }, "#08141a");
+    const ink = "#d0ecf0";
+    p.r(8, 4, 2, 7, ink); p.r(6, 6, 6, 2, ink); p.p(9, 10, "#7aa8b4"); p.p(11, 7, "#7aa8b4");
+    for (const y of [3, 6, 9]) { p.r(3, y, 3, 1, "#c8b890"); p.p(5, y, "#7a6a48"); }
+    p.r(11, 10, 2, 1, "#264450"); p.r(10, 11, 3, 1, "#264450"); p.p(12, 9, "#264450"); p.p(9, 11, "#3a6c7c"); p.p(10, 10, "#3a6c7c");
+    p.r(9, 12, 2, 3, "#8e3036"); p.p(9, 14, "#6e1f24"); p.p(9, 12, "#b84a50");
   },
-  // Processed materials.
+  // A stack of sawn boards, tops and end grain showing, the grain running along them.
   planks: (p) => {
-    // three sawn boards, stacked and offset
-    for (const [x, y, w] of [[1, 9, 13], [3, 6, 12], [2, 3, 12]] as [number, number, number][]) {
-      p.o(x, y, w, 4, "#b08a5a", WD.o); p.r(x + 1, y + 1, w - 2, 1, "#c8a470");
-      p.p(x + 3, y + 2, WD.m); p.p(x + 8, y + 2, WD.m); p.r(x + w - 3, y + 1, 1, 2, "#8a6a40");
+    for (const [x, y] of [[1, 10], [2, 6], [1, 2]] as [number, number][]) {
+      p.r(x, y, 13, 5, WOOD_LINE);
+      p.r(x + 1, y + 1, 11, 1, "#e0bc84"); p.r(x + 1, y + 2, 11, 2, "#b08652"); // top edge, face
+      p.r(x + 3, y + 2, 4, 1, "#8a6238"); p.r(x + 6, y + 3, 4, 1, "#946c40"); p.p(x + 2, y + 3, "#5b3d24");
+      p.r(x + 10, y + 1, 2, 3, "#8a6238"); p.p(x + 10, y + 2, "#c89a60"); p.p(x + 11, y + 1, "#a87c4a"); // sawn end
     }
   },
+  // Three dressed blocks, two with one set across them: lit top, front and shaded side, with chisel dressing.
   cut_stone: (p) => {
-    // two squared blocks with chisel marks
-    p.o(1, 8, 8, 6, S.l, S.o); p.r(2, 9, 6, 1, S.h); p.r(2, 12, 6, 1, S.d); p.r(8, 9, 1, 4, S.d);
-    p.o(7, 4, 8, 7, S.m, S.o); p.r(8, 5, 6, 1, S.h); p.r(8, 9, 6, 1, S.d); p.p(10, 7, S.d); p.p(12, 7, S.d);
-    p.p(3, 10, S.m); p.p(5, 11, S.m);
+    for (const [x, y] of [[1, 9], [8, 9], [4, 3]] as [number, number][])
+      stampAt(p, x, y, [
+        "..44444",
+        ".444442",
+        "3333322",
+        "3233322",
+        "3333322",
+        "222221.",
+      ], ROCK, ROCK_LINE);
   },
-  // Runes: a squared tablet with a glowing sigil (the same 3x3 sigil the golem wears: ItemDef.worn.mark).
+  // Runes: a pointed standing stone with a glowing sigil.
   rune_swift: (p) => {
-    p.o(3, 1, 10, 14, "#4a4552", S.o); p.r(4, 2, 8, 2, "#6a6372"); p.r(4, 12, 8, 2, "#2e2a33");
-    // two chevrons, ">>"
-    for (const x of [5, 9]) { p.g(x, 5, 2, 1, "#5cf0c8"); p.g(x + 1, 6, 2, 1, "#5cf0c8"); p.g(x + 1, 7, 2, 1, "#5cf0c8"); p.g(x, 8, 2, 1, "#5cf0c8"); p.g(x + 1, 9, 1, 1, "#5cf0c8"); }
-    p.g(4, 10, 8, 1, "#2a9a80");
+    stamp(p, RUNESTONE, ROCK, ROCK_LINE);
+    for (const x of [5, 8]) {
+      p.g(x, 6, 1, 1, "#5cf0c8"); p.g(x + 1, 7, 1, 1, "#5cf0c8"); p.g(x + 2, 8, 1, 1, "#c8fff0"); p.g(x + 1, 9, 1, 1, "#5cf0c8"); p.g(x, 10, 1, 1, "#5cf0c8");
+    }
+    p.g(5, 12, 5, 1, "#1e7a64");
   },
   rune_glow: (p) => {
-    p.o(3, 1, 10, 14, "#4a4552", S.o); p.r(4, 2, 8, 2, "#6a6372"); p.r(4, 12, 8, 2, "#2e2a33");
-    // a sun: a bright core with four rays
-    p.g(7, 5, 2, 6, "#ffffff"); p.g(5, 7, 6, 2, "#ffffff"); p.g(6, 6, 4, 4, "#fff8d8");
-    p.g(7, 4, 2, 1, "#c8d8ff"); p.g(7, 11, 2, 1, "#c8d8ff"); p.g(4, 7, 1, 2, "#c8d8ff"); p.g(11, 7, 1, 2, "#c8d8ff");
+    stamp(p, RUNESTONE, ROCK, ROCK_LINE);
+    p.g(7, 5, 2, 7, "#c8d8ff"); p.g(5, 8, 6, 1, "#c8d8ff"); p.g(6, 7, 4, 3, "#fff8d8"); p.g(7, 7, 2, 3, "#ffffff");
+    for (const [x, y] of [[5, 6], [10, 6], [5, 10], [10, 10]]) p.g(x, y, 1, 1, "#8a9ad0");
   },
+  // A woven back basket: a bent-wood handle, a thick rim, over-and-under weave and two leather straps with buckles.
   basket: (p) => {
-    p.r(4, 2, 8, 1, WD.d); p.r(3, 3, 1, 4, WD.d); p.r(12, 3, 1, 4, WD.d);
-    p.o(2, 6, 12, 9, "#a8844a", WD.o);
-    for (let y = 7; y < 14; y++) for (let x = 3; x < 13; x++) if ((x + y * 2) % 4 === 0) p.p(x, y, "#7a5a30");
-    p.r(3, 7, 10, 1, "#c8a466");
+    stamp(p, [
+      "................",
+      ".....eeeeww.....",
+      "....ew....ww....",
+      "...ew......wq...",
+      "...ew......wq...",
+      ".eeeeeeeeeeeeww.",
+      ".wwqwwqwwqwwqqq.",
+      "..eewqeewqeewq..",
+      "..wqeewqeewqeq..",
+      "..eewqeewqeewq..",
+      "..wqeewqeewqeq..",
+      "...ewqeewqeeq...",
+      "...qeewqeewqq...",
+      "....qqqqqqqq....",
+      "................",
+      "................",
+    ], { e: "#cda466", w: "#a07a42", q: "#6a4a26" }, WOOD_LINE);
+    for (const x of [4, 10]) {
+      p.r(x, 6, 2, 8, "#5a2c1c"); p.r(x, 6, 1, 8, "#86462a");
+      p.r(x, 9, 2, 2, BRASS.B); p.p(x, 9, BRASS.Y);
+    }
   },
 };
 
