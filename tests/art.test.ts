@@ -68,7 +68,9 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // The buried stair retexture (docs/art/stair-fall.md): bake (was "7d0d49ac"): compared pixel by pixel with the
 // bake as it was, 29 tiles differ, all within x 33-38, y 47-52: the earth spilled round the gate (`earthspill`
 // decals, now the same clods as lie under the fall). No tile, style or decal moved. props and items: unmoved.
-const GOLDEN = { props: "108afa11", items: "a1447de5", bake: "66544fce" };
+// The item icon retexture: every icon but the iron arm, aether core, silver goblet and old coin was redrawn
+// (art/items.ts), so this golden was updated deliberately.
+const GOLDEN = { props: "108afa11", items: "207d5142", bake: "66544fce" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

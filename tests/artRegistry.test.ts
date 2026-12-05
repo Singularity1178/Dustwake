@@ -62,7 +62,9 @@ import type { ItemId } from "../src/game/content/items";
 // and `stairfall`.
 // The buried stair in twelve looks (docs/art/stair-fall.md): props (was "2c9d7bca"): compared sprite by sprite with
 // the tree as it was, only `buriedgate` differs.
-const GOLDEN = { props: "167b0bf6", items: "4d421c0a", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
+// The item icon retexture: every icon but the iron arm, aether core, silver goblet and old coin was redrawn
+// (art/items.ts), so this golden was updated deliberately.
+const GOLDEN = { props: "167b0bf6", items: "daacd00", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

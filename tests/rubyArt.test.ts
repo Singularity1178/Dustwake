@@ -18,7 +18,9 @@ import { createWorld, actorById } from "../src/game/world/world";
 import { ARTIFICERY_WORKER } from "../src/game/map";
 import { powered } from "../src/game/sim/actorStats";
 
-const GOLDEN = { icons: "24c7cf22", worker: "c35e43fc" };
+// The item icon retexture: every icon but the iron arm, aether core, silver goblet and old coin was redrawn
+// (art/items.ts), so this golden was updated deliberately.
+const GOLDEN = { icons: "d04d58c5", worker: "c35e43fc" };
 const FACINGS: Facing[] = ["down", "left", "up", "right"];
 const STATES: WorkerState[] = ["off", "idle", "work"];
 const pose = (state: WorkerState, facing: Facing, extra: Partial<{ moving: boolean; phase: number; swing: number; reach: number; boot: number }> = {}) =>
