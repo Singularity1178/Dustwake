@@ -260,7 +260,7 @@ export class ModifyView {
     this.fig ??= makeCanvas(21, 22);
     this.fig.ctx.clearRect(0, 0, 21, 22);
     const on = powered(a), busy = on && (!!a.task || a.job?.status === "running");
-    art(new Pen(this.fig.ctx, false), 10, 20, workerPose(workerState(on, busy), { facing: "down", phase: 0, moving: false, t: g.t, hasCore: !!a.powerCore }));
+    art(new Pen(this.fig.ctx, false), 10, 20, workerPose(workerState(on, busy), { facing: "down", phase: 0, moving: false, t: g.t, hasCore: !!a.powerCore, colors: actorDef(a).art.colors }));
     ctx.drawImage(this.fig.c, DX + NICHE.x + (NICHE.w - 42) / 2, DY + NICHE.y + (NICHE.h - 44) / 2, 42, 44);
   }
 

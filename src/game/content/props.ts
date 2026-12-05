@@ -163,7 +163,7 @@ export const PROPS: Record<string, PropKindDef> = {
     box: [28, 10], light: { dx: 2, dy: -12, rad: 34, col: [0.6, 0.45, 1], int: 0.4, flick: 0.05, when: "always" },
     examine: "A RUNE-CUTTER'S TABLE. A HALF-CUT RUNE STONE STILL GLOWS FAINTLY IN ITS CLAMP. WHOEVER WORKED HERE MEANT TO COME BACK.",
   },
-  clayvat: { box: [14, 7], examine: "A VAT OF SLIP CLAY, DRIED TO A CRACKED CAKE. WORKER BODIES WERE CAST FROM THIS." },
+  clayvat: { box: [14, 7], examine: "A VAT OF SLIP CLAY, DRIED TO A CRACKED CAKE. WORKER BODIES WERE CAST FROM THIS: LOW GOLEMS FOR GRUNT WORK, DULL AND SLOW, THAT NEVER TIRE." },
   husk: { box: [10, 5], examine: "AN UNFINISHED WORKER BODY ON ITS STAND. NO CORE WAS EVER SET IN IT, AND THE CLAY HAS SPLIT." },
   // ---- the armory: what time left of it
   staffrack: { box: [20, 6], examine: "A RACK FOR STAVES. MOST OF ITS SOCKETS ARE EMPTY. ONE STAFF IS LEFT, ITS STONE DEAD AND GREY." },

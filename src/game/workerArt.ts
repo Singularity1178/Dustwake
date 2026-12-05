@@ -6,17 +6,20 @@
 // vision retraces it every frame through view/actors.ts: drawActor.
 //
 // THE WORKER GOLEM. The maintainer (the player) is carved grey stone that
-// thinks for itself. A worker is the cheap rank below it: slip-cast from red
-// clay in one mould, fired, then banded with blackened iron. It is small and
-// built for hauling and hitting things, nothing finer:
-//   - squat barrel body, stump legs with iron-shod flat feet, no knees to speak of
-//   - big mitten fists: no fingers, so no building and no craft beyond bench work
-//   - one cyclops lens behind a visor slot with an iron lid; it has no face to read,
-//     it looks where the order points
+// thinks for itself. A worker is the low-tier golem below it, built for grunt
+// work and dumb labour: slow, but it works tirelessly. Slip-cast clay in one
+// mould, fired, then fitted with blackened iron. Small and rectangular:
+//   - a box torso, a box head, box feet shod in iron
+//   - block mitten fists on square shoulders: no fingers, so no building
+//   - one cyclops lens behind a visor slot with an iron brow; it has no face to read
 //   - a lifting ring on its head (people carry these about, they don't talk to them)
 //   - the iron belt is also the buckle of its core hatch: a ruby core behind a
 //     2x2 window, and a stencilled tally mark beside it (which job-lot it came from)
 //   - an iron vent plate and grille on its back where the core's heat shows through
+// COLOURS. The clay body and the eye take any colour (ActorDef.art.colors ->
+// WorkerPose.colors); the whole shading ramp is worked out from that one colour.
+// The ruby core (hatch and back vent), the iron fittings and the stencil do not
+// change. With no colours given it is the original red clay and amber eye.
 // Its postures are continuous (see WorkerPose): `rise` crouched .. standing,
 // `neck` head sunk .. raised, `arms` tucked .. free, so the animator (workerAnim.ts)
 // can boot it up, stand it, settle it dormant and shut it down by keyframe. Walking
@@ -24,6 +27,7 @@
 // special: it stands while view/runeTransit.ts takes it apart or puts it back.
 import { Pen } from "./util";
 import type { Facing } from "./golem";
+import type { BodyColors } from "./content/actors";
 
 export interface WorkerPose {
   facing: Facing;
@@ -52,13 +56,22 @@ export interface WorkerPose {
   swing: number;
   /** Arms out in front 0..1 (handing something over, working at a bench). */
   reach: number;
+  /** The fists are on their way down: they come over the top and forward, not back the way they rose. */
+  chop?: boolean;
+  /** Body and eye colours. Absent: the original red clay and amber eye. */
+  colors?: BodyColors;
 }
 
 export type BodyArt = (p: Pen, x: number, y: number, pose: WorkerPose) => void;
 
-/** Red clay, light from the top left. */
-export const CLAY = { o: "#2b150e", d: "#70402b", m: "#a6663f", l: "#c98350", h: "#e5a872", c: "#4e2a1c" };
-/** Blackened iron, warm. */
+/** The original colours: what a worker with none of its own is drawn in. */
+export const WORKER_COLORS: Required<BodyColors> = { body: "#a6663f", eye: "#ffb03c" };
+
+/** The clay's shading ramp: outline, shadow, mid, light, highlight, crack. Light from the top left. */
+export interface Ramp { o: string; d: string; m: string; l: string; h: string; c: string }
+/** The original red clay, painted by hand (every other body colour is worked out from its one colour). */
+export const CLAY: Ramp = { o: "#2b150e", d: "#70402b", m: "#a6663f", l: "#c98350", h: "#e5a872", c: "#4e2a1c" };
+/** Blackened iron, warm. Not tinted. */
 export const FE = { d: "#27211f", m: "#463d39", l: "#6b5e55", h: "#92857a" };
 /** The stencil: faded ochre paint. */
 const OCH = "#d4a23a", OCH_D = "#9c7424";
@@ -67,12 +80,46 @@ const GEM = { d: "#3a0c16", m: "#640f26" };
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
+type RGB = [number, number, number];
+/** "#rrggbb" or "#rgb". Anything else is a content mistake: say so rather than paint it black. */
+function rgbOf(hex: string): RGB {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+  if (!m) throw new Error(`worker colour must be #rgb or #rrggbb, got "${hex}"`);
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
+}
+const hexOf = (c: RGB) => "#" + c.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+
+const ramps = new Map<string, Ramp>([[WORKER_COLORS.body, CLAY]]);
+/** The ramp for a body colour. The lit tones also lean towards white, so a very dark body still reads. */
+export function bodyRamp(body: string = WORKER_COLORS.body): Ramp {
+  const key = body.toLowerCase();
+  let r = ramps.get(key);
+  if (!r) {
+    const c = rgbOf(key);
+    const shade = (k: number) => hexOf(c.map((v) => v * k) as RGB);
+    const lit = (gain: number, white: number) => hexOf(c.map((v) => Math.max(v * gain, v + (255 - v) * white)) as RGB);
+    r = { o: shade(0.25), c: shade(0.47), d: shade(0.67), m: hexOf(c), l: lit(1.22, 0.14), h: lit(1.4, 0.32) };
+    ramps.set(key, r);
+  }
+  return r;
+}
+
 function coreCols(v: number) {
   if (v <= 0.05) return null;
   return { c: `rgb(${(255 * v) | 0},${(36 * v) | 0},${(66 * v) | 0})`, hot: `rgb(${(255 * v) | 0},${(160 * v) | 0},${(170 * v) | 0})` };
 }
-const lampCol = (v: number) => (v <= 0.05 ? null : `rgb(${(255 * Math.min(1, v)) | 0},${(176 * Math.min(1, v)) | 0},${(60 * Math.min(1, v)) | 0})`);
-const lampHot = (v: number) => `rgb(255,${(214 + 40 * Math.min(1, v)) | 0},${(140 * Math.min(1, v)) | 0})`;
+/** The eye at strength `v`: the lens, and the hot spot in it. */
+function lampCols(eye: string, v: number) {
+  if (v <= 0.05) return null;
+  const k = Math.min(1, v), c = rgbOf(eye);
+  const lens = `rgb(${c.map((x) => (x * k) | 0).join(",")})`;
+  // (the original amber keeps its own yellow-white spot)
+  const hot = eye.toLowerCase() === WORKER_COLORS.eye
+    ? `rgb(255,${(214 + 40 * k) | 0},${(140 * k) | 0})`
+    : `rgb(${c.map((x) => ((x + (255 - x) * 0.6) * (0.5 + 0.5 * k)) | 0).join(",")})`;
+  return { lens, hot };
+}
 
 /** The hatch's 2x2 window (or 1x2 edge-on): the core glowing, a seated core unlit, or an empty socket. */
 function coreWindow(p: Pen, x: number, y: number, w: number, h: number, g: WorkerPose) {
@@ -82,23 +129,41 @@ function coreWindow(p: Pen, x: number, y: number, w: number, h: number, g: Worke
   else p.r(x, y, w, h, HOLE);
 }
 
-/** A fat limb from (x0,y0) to (x1,y1): outlined stamps, so it bends anywhere, with a lit edge. */
-function limb(p: Pen, x0: number, y0: number, x1: number, y1: number, th: number, fill: string, hi: string) {
-  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
-  const at = (i: number) => [Math.round(lerp(x0, x1, i / n)), Math.round(lerp(y0, y1, i / n))];
-  const h = Math.floor(th / 2);
-  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x - h - 1, y - h - 1, th + 2, th + 2, CLAY.o); }
-  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x - h, y - h, th, th, fill); }
-  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.p(x - h, y - h, hi); }
+type Tone = { o: string; fill: string; hi: string; lo: string };
+const clayNear = (c: Ramp): Tone => ({ o: c.o, fill: c.m, hi: c.l, lo: c.d });
+const clayFar = (c: Ramp): Tone => ({ o: c.o, fill: c.d, hi: c.m, lo: c.c });
+const ironTone = (c: Ramp, near: boolean): Tone => (near ? { o: c.o, fill: FE.m, hi: FE.l, lo: FE.d } : { o: c.o, fill: FE.d, hi: FE.m, lo: FE.d });
+
+/** One block of the body: outlined, corners knocked off, lit along the top and left, shaded right and under. */
+function block(p: Pen, x: number, y: number, w: number, h: number, t: Tone) {
+  p.r(x + 1, y, w - 2, h, t.o); p.r(x, y + 1, w, h - 2, t.o);
+  p.r(x + 1, y + 1, w - 2, h - 2, t.fill);
+  if (h > 3) { p.r(x + w - 2, y + 2, 1, h - 3, t.lo); p.r(x + 2, y + h - 2, w - 3, 1, t.lo); p.r(x + 1, y + 2, 1, h - 4, t.hi); }
+  p.r(x + 1, y + 1, w - 2, 1, t.hi);
 }
 
-/** The mitten: a fat fist, no fingers, an iron cuff above it and one thumb crease. */
-function mitt(p: Pen, x: number, y: number, lit: boolean) {
-  const f = lit ? CLAY.l : CLAY.m;
-  p.r(x - 1, y - 3, 3, 1, FE.m); p.p(x - 1, y - 3, FE.l);
-  p.o(x - 2, y - 2, 5, 4, f, CLAY.o);
-  p.r(x - 1, y - 1, 3, 1, lit ? CLAY.h : CLAY.l);
-  p.p(x + 1, y, CLAY.d);
+/**
+ * The arm between shoulder (x0,y0) and fist (x1,y1): a 2 px strut stamped along the line, so it bends anywhere, a shade
+ * darker than the blocks at either end so shoulder, arm and fist read apart. `ox` -1 or 0 puts the strut's second
+ * column toward the body on either side.
+ */
+function limb(p: Pen, x0: number, y0: number, x1: number, y1: number, ox: number, t: Tone) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+  const at = (i: number) => [Math.round(lerp(x0, x1, i / n)) + ox, Math.round(lerp(y0, y1, i / n))];
+  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x - 1, y, 4, 2, t.o); p.r(x, y - 1, 2, 4, t.o); }
+  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.r(x, y, 2, 2, t.lo); }
+  for (let i = 0; i <= n; i++) { const [x, y] = at(i); p.p(x, y, t.fill); }
+}
+
+/** One whole arm: the strut, the square shoulder it hangs from, and the block fist with its iron cuff. */
+function arm(p: Pen, sx: number, sy: number, fx: number, fy: number, c: Ramp, near: boolean, ox = 0) {
+  const t = near ? clayNear(c) : clayFar(c);
+  limb(p, sx, sy, fx, fy - 1, ox, t);
+  block(p, sx - 2, sy - 3, 5, 4, t);
+  if (near) p.p(sx - 1, sy - 2, c.h);
+  block(p, fx - 2, fy - 2, 5, 5, t);
+  p.r(fx - 1, fy - 1, 3, 1, near ? FE.l : FE.m); // the cuff
+  p.p(fx, fy + 1, t.lo);                         // the thumb crease
 }
 
 /** The lifting ring on top of the head. */
@@ -109,161 +174,165 @@ function ring(p: Pen, x: number, hy: number, neck: number) {
   p.p(x - 2, hy - 1 + k, FE.m); p.p(x + 1, hy - 1 + k, FE.d);
 }
 
+/** The eye in a visor `w` px wide at (x, y), the lens `lx` px along it. 2 rows tall; half-lit it is a slit. */
+function visor(p: Pen, x: number, y: number, w: number, lx: number, g: WorkerPose) {
+  p.r(x, y, w, 2, HOLE);
+  const lamp = lampCols(g.colors?.eye ?? WORKER_COLORS.eye, g.eye);
+  if (!lamp) { p.r(x, y, w, 1, FE.d); return; } // the lid, down
+  if (g.eye > 0.5) { p.g(x + lx, y, 2, 2, lamp.lens); p.gp(x + lx, y, lamp.hot); }
+  else p.g(x + lx, y + 1, 2, 1, lamp.lens);
+}
+
+/** Where a fist is along the blow: `rest` at 0, `up` at 1, `hit` at -1; on the way down it goes straight from up to hit. */
+function swingAt(g: WorkerPose, rest: number, up: number, hit: number) {
+  if (g.chop) return lerp(hit, up, (g.swing + 1) / 2);
+  return g.swing >= 0 ? lerp(rest, up, g.swing) : lerp(rest, hit, -g.swing);
+}
+
 export function drawWorker(p: Pen, x: number, y: number, g: WorkerPose) {
   const jx = g.shake > 0.02 ? Math.round(Math.sin(g.t * 71) * g.shake * 1.4) : 0;
   p.ox = Math.round(x) + jx;
   p.oy = Math.round(y);
   p.flip = false;
+  const c = bodyRamp(g.colors?.body);
   const R = g.rise, crouch = R < 0.5;
-  const s = Math.sin(g.phase);
   const walk = g.moving && R > 0.9;
-  const liftA = walk ? Math.round(Math.max(0, s) * 2) : 0;
-  const liftB = walk ? Math.round(Math.max(0, -s) * 2) : 0;
-  const bob = walk && Math.abs(s) > 0.72 ? -1 : 0; // an even stomping gait
+  const s = walk ? Math.sin(g.phase) : 0;
+  const liftA = Math.round(Math.max(0, s) * 2);
+  const liftB = Math.round(Math.max(0, -s) * 2);
+  // a heavy plod: the whole weight drops while both feet are down
+  const bob = walk && Math.abs(s) < 0.4 ? 1 : 0;
+  // the head arrives a beat after the body
+  const nod = walk && !bob && Math.abs(Math.sin(g.phase - 0.7)) < 0.4 ? 1 : 0;
   const by = bob + Math.round(g.dip);
   const L = Math.round(2 + 2 * R);          // leg length
   const Th = 8;                             // torso height
   const T0 = -L - Th + by;                  // torso top
   const sink = Math.round((1 - g.neck) * 2);
-  const hy = T0 - 5 + sink;
-  const lampV = g.eye, lamp = lampCol(lampV);
+  const hy = T0 - 5 + sink + nod;
   const swing = g.swing, reach = g.reach;
-  const sway = walk ? s : 0;
 
   if (g.facing === "down" || g.facing === "up") {
     const back = g.facing === "up";
-    const hx = Math.round(g.yaw * 1.4);
-    // knees, when it is crouched: fat clay blocks the arms rest on
-    if (crouch) { p.o(-7, -5, 3, 3, back ? CLAY.d : CLAY.m, CLAY.o); p.o(4, -5, 3, 3, back ? CLAY.m : CLAY.d, CLAY.o); }
-    const spread = crouch ? 1 : 0;
-    // legs: stump pillars on flat iron-shod feet
-    const leg = (lx: number, lift: number, shade: number) => {
-      p.o(lx, -L - lift, 4, L, shade ? CLAY.m : CLAY.d, CLAY.o);
-      p.r(lx + 1, -L + 1 - lift, 1, Math.max(0, L - 2), shade ? CLAY.l : CLAY.m);
-      p.o(lx - 1 + (lx < 0 ? -spread : spread), -3 - lift, 5, 3, FE.m, CLAY.o);
-      p.r(lx + (lx < 0 ? -spread : spread), -2 - lift, 3, 1, FE.l);
+    const sway = walk ? Math.round(s * 0.8) : 0;
+    const hx = Math.round(g.yaw * 1.4) + sway;
+
+    const arms = () => {
+      for (const left of [true, false]) {
+        const sg = left ? -1 : 1;
+        /** x of a point `d` px out from the middle, on this arm's side. */
+        const at = (d: number) => (left ? -d - 1 : d);
+        const restY = -3 + Math.round((left ? s : -s) * 1.5);
+        let d = 6, fy = restY;
+        if (swing !== 0 || g.chop) {
+          // facing us the blow lands in the middle, low; facing away it goes off past the body
+          d = swingAt(g, 6, 7.6, back ? 6 : 2.4);
+          fy = swingAt(g, restY, T0 - 4, back ? T0 + 3 : -2);
+          const k = g.chop ? (swing + 1) / 2 : Math.max(0, swing);
+          d += Math.sin(Math.PI * k) * 1.6; // round the head, never across the eye
+        }
+        if (reach > 0) { d = lerp(d, back ? 5.6 : 3, reach); fy = lerp(fy, back ? T0 + 3 : -3, reach); }
+        // tucked, the fists rest on the knees
+        d = lerp(6, d, g.arms); fy = lerp(-3, fy, g.arms);
+        arm(p, at(6) + sway, T0 + 3, at(Math.round(d)) + (Math.abs(swing) < 0.5 ? sway : 0), Math.min(-2, Math.round(fy)), c, sg < 0 !== back, left ? 0 : -1);
+      }
     };
-    leg(-5, liftA, back ? 0 : 1); leg(1, liftB, back ? 1 : 0);
-    // torso: a barrel, octagon corners from the mould
-    p.r(-4, T0, 8, Th, CLAY.o); p.r(-5, T0 + 1, 10, Th - 2, CLAY.o);
-    p.r(-3, T0 + 1, 6, Th - 2, CLAY.m); p.r(-4, T0 + 2, 8, Th - 4, CLAY.m);
-    p.r(-3, T0 + 1, 6, 1, CLAY.l); p.r(-4, T0 + 2, 1, Th - 5, CLAY.l);
-    p.r(3, T0 + 2, 1, Th - 4, CLAY.d); p.r(2, T0 + Th - 3, 2, 1, CLAY.d);
-    p.p(-2, T0 + 2, CLAY.h);
+    // facing away, anything driven forward is on the far side of the body
+    const behind = back && (swing < 0 || reach > 0);
+
+    // knees, when it is crouched
+    if (crouch) { block(p, -7, -5, 4, 4, back ? clayFar(c) : clayNear(c)); block(p, 3, -5, 4, 4, back ? clayNear(c) : clayFar(c)); }
+    const spread = crouch ? 1 : 0;
+    // legs: short square posts on iron-shod block feet
+    const leg = (lx: number, lift: number, lit: boolean) => {
+      block(p, lx, -L - 1 - lift, 4, L, lit ? clayNear(c) : clayFar(c));
+      block(p, lx - (lx < -2 ? 1 + spread : -spread), -3 - lift, 5, 3, ironTone(c, true));
+    };
+    leg(-4, liftA, !back); leg(0, liftB, back);
+    if (behind) arms();
+    // torso: one square block
+    const tx = -5 + sway;
+    block(p, tx, T0, 10, Th, clayNear(c));
+    p.p(tx + 2, T0 + 2, c.h);
     // the belt: a riveted iron band
-    p.r(-4, T0 + Th - 3, 8, 2, FE.m); p.r(-4, T0 + Th - 3, 8, 1, FE.l);
-    p.p(-3, T0 + Th - 2, FE.h); p.p(2, T0 + Th - 2, FE.h);
+    p.r(tx + 1, T0 + 5, 8, 2, FE.m); p.r(tx + 1, T0 + 5, 8, 1, FE.l);
+    p.p(tx + 2, T0 + 6, FE.h); p.p(tx + 7, T0 + 6, FE.h);
     if (!back) {
       // the hatch is the belt's buckle: an iron frame round the core window; the stencil beside it
-      p.o(-2, T0 + 2, 4, 4, FE.m, CLAY.o); p.p(-2, T0 + 2, FE.h); p.p(1, T0 + 5, FE.d);
-      coreWindow(p, -1, T0 + 3, 2, 2, g);
-      p.r(-4, T0 + 2, 1, 3, OCH); p.p(-4, T0 + 5, OCH_D);
-      p.p(3, T0 + 3, OCH_D); p.p(3, T0 + 4, OCH_D);
-      p.p(-3, T0 + 4, CLAY.c); // a hairline chip
+      p.o(tx + 3, T0 + 2, 4, 4, FE.m, c.o); p.p(tx + 3, T0 + 2, FE.h); p.p(tx + 6, T0 + 5, FE.d);
+      coreWindow(p, tx + 4, T0 + 3, 2, 2, g);
+      p.r(tx + 1, T0 + 2, 1, 2, OCH); p.p(tx + 1, T0 + 4, OCH_D);
+      p.p(tx + 8, T0 + 3, c.c); p.p(tx + 7, T0 + 2, c.c); // a hairline chip
     } else {
-      // the vent plate: slats the core's heat shows through, and a chipped corner
-      p.o(-3, T0 + 2, 6, 5, FE.d, CLAY.o);
-      const c = coreCols(g.core * 0.6);
-      for (const gx of [-2, 0]) { if (c) p.g(gx, T0 + 3, 1, 3, c.c); else p.r(gx, T0 + 3, 1, 3, HOLE); }
-      p.p(2, T0 + 3, FE.l); p.p(2, T0 + 5, FE.m); p.p(-3, T0 + 2, FE.l);
-      p.p(3, T0 + 2, CLAY.c);
+      // the vent plate: slats the core's heat shows through
+      p.o(tx + 2, T0 + 2, 6, 5, FE.d, c.o);
+      const v = coreCols(g.core * 0.6);
+      for (const gx of [3, 5]) { if (v) p.g(tx + gx, T0 + 3, 1, 3, v.c); else p.r(tx + gx, T0 + 3, 1, 3, HOLE); }
+      p.p(tx + 7, T0 + 3, FE.l); p.p(tx + 7, T0 + 5, FE.m); p.p(tx + 2, T0 + 2, FE.l);
+      p.p(tx + 8, T0 + 2, c.c);
     }
-    // the head: a low cyclops block, ears of iron clamp
+    // the head: a low square block with iron clamps for ears
     ring(p, hx, hy, g.neck);
-    p.o(-4 + hx, hy, 8, 6, CLAY.m, CLAY.o);
-    p.r(-3 + hx, hy + 1, 6, 1, CLAY.l); p.r(-3 + hx, hy + 1, 1, 4, CLAY.l);
-    p.r(3 + hx, hy + 1, 1, 4, CLAY.d); p.r(-2 + hx, hy + 4, 5, 1, CLAY.d);
+    block(p, -5 + hx, hy, 10, 6, clayNear(c));
     p.r(-5 + hx, hy + 2, 1, 3, FE.l); p.r(4 + hx, hy + 2, 1, 3, FE.d); p.p(-5 + hx, hy + 2, FE.h);
     if (!back) {
-      p.r(-3 + hx, hy + 2, 6, 2, HOLE);                        // the visor slot
-      p.r(-3 + hx, hy + 1, 6, 1, FE.m);                        // its iron brow
-      if (lamp) {
-        const lx = Math.round(-1 + g.yaw * 1.6) + hx;
-        if (lampV > 0.5) { p.g(lx, hy + 2, 2, 2, lamp); p.gp(lx, hy + 2, lampHot(lampV)); }
-        else p.g(lx, hy + 3, 2, 1, lamp);
-      } else p.r(-3 + hx, hy + 2, 6, 1, FE.d);                 // the lid, down
+      p.r(-3 + hx, hy + 1, 6, 1, FE.m); // the iron brow
+      visor(p, -3 + hx, hy + 2, 6, Math.round(2 + g.yaw * 1.6), g);
     } else {
-      p.r(-2 + hx, hy + 2, 4, 1, CLAY.d); p.p(-3 + hx, hy + 2, FE.m); p.p(2 + hx, hy + 2, FE.m); // the cast seam, two bolts
+      p.r(-3 + hx, hy + 3, 6, 1, c.d); p.p(-3 + hx, hy + 2, FE.m); p.p(2 + hx, hy + 2, FE.m); // the cast seam, two bolts
     }
-    // the arms: pegs of clay into big mitts
-    const arm = (left: boolean) => {
-      const sg = left ? -1 : 1, sx = left ? -7 : 6, sy = T0 + 2;
-      const lit = left !== back;
-      const wk = left ? sway : -sway;
-      let hx2 = sx, hy2 = sy + 6 + Math.round(wk * 2);
-      // tucked over the knees
-      hx2 = lerp(sg * 6, hx2, g.arms); hy2 = lerp(-4, hy2, g.arms);
-      // working: overhead, a hammering blow, reaching
-      if (swing > 0) { hx2 = lerp(hx2, sg * 4, swing); hy2 = lerp(hy2, T0 - 6, swing); }
-      else if (swing < 0) { hx2 = lerp(hx2, sg * 4, -swing); hy2 = lerp(hy2, T0 + Th + 1, -swing); }
-      if (reach > 0) { hx2 = lerp(hx2, sg * 4, reach); hy2 += reach * (back ? -3 : 3); }
-      const hxr = Math.round(hx2), hyr = Math.round(hy2);
-      p.o(sx - 1, sy - 2, 3, 3, FE.m, CLAY.o); // the iron peg-joint, no pauldron: no rank
-      limb(p, sx, sy, hxr, hyr - 3, 3, lit ? CLAY.m : CLAY.d, lit ? CLAY.l : CLAY.m);
-      mitt(p, hxr, hyr, lit);
-    };
-    arm(true); arm(false);
+    if (!behind) arms();
     return;
   }
 
   // ---- side view (drawn facing right; flipped for left)
   p.flip = g.facing === "left";
-  const lean = crouch ? 1 : 0;
-  const legOff = walk ? Math.round(s * 2) : 0;
-  const hs = Math.round(g.yaw * 1); // sideways a turned head can only dip
+  // it leans back into the wind-up and its weight follows the blow through
+  const lean = crouch ? 1 : swing > 0.5 ? -1 : swing < -0.5 ? 1 : 0;
+  const stride = walk ? Math.round(-Math.cos(g.phase) * 2.5) : 0;
   const armAt = (far: boolean) => {
-    const sx = lean + (far ? 1 : 0), sy = T0 + 2;
-    const wk = far ? -sway : sway;
-    let a = wk * 0.55 + (far ? 0.08 : 0);
-    if (reach > 0) a += reach * (far ? 1.15 : 1.35);
-    if (swing > 0) a = lerp(a, -Math.PI * 0.92, swing);
-    else if (swing < 0) a = lerp(a, 0.62, -swing);
-    const len = 6;
-    let hx2 = sx + Math.sin(a) * len, hy2 = sy + Math.cos(a) * len;
-    hx2 = lerp(lean + 5, hx2, g.arms); hy2 = lerp(-5, hy2, g.arms);
-    const hxr = Math.round(hx2), hyr = Math.round(hy2);
-    limb(p, sx, sy, hxr, hyr - 2, 3, far ? CLAY.d : CLAY.m, far ? CLAY.m : CLAY.l);
-    mitt(p, hxr, hyr, !far);
-    if (!far) p.o(sx - 1, sy - 2, 3, 3, FE.m, CLAY.o);
+    const sx = (far ? 0 : -1) + lean, sy = T0 + 3;
+    // the angle from hanging (0), forward positive; up and over is past a half turn
+    let a = (far ? -1 : 1) * (walk ? Math.cos(g.phase) * 0.55 : 0) + 0.14, len = 6;
+    if (swing !== 0 || g.chop) {
+      // it rises behind the back (so the eye stays clear), then comes over the top and down in front
+      a = g.chop ? lerp(1.0, Math.PI * 1.17, (swing + 1) / 2) : swing >= 0 ? lerp(a, -Math.PI * 0.83, swing) : lerp(a, 1.0, -swing);
+      len = swingAt(g, 6, 8, 7.6);
+    }
+    if (reach > 0) { a = lerp(a, 1.45, reach); len = lerp(len, 7, reach); }
+    let fx = sx + Math.sin(a) * len, fy = sy + Math.cos(a) * len;
+    fx = lerp(lean + (far ? 5 : 4), fx, g.arms); fy = lerp(-3, fy, g.arms);
+    arm(p, sx, sy, Math.round(fx), Math.min(-2, Math.round(fy)), c, !far);
   };
   armAt(true);
   // legs
   if (crouch) {
-    // sat back on its haunches: a fat thigh block forward, the flat foot out front
-    p.o(-3, -6, 8, 4, CLAY.d, CLAY.o); p.r(-2, -5, 6, 1, CLAY.m);
-    p.o(0, -3, 7, 3, FE.m, CLAY.o); p.r(1, -2, 5, 1, FE.l);
-    p.o(-4, -3, 4, 3, FE.d, CLAY.o);
+    // sat back on its haunches: a square thigh block forward, the flat foot out front
+    block(p, -3, -6, 8, 4, clayFar(c));
+    block(p, -5, -3, 5, 3, ironTone(c, false));
+    block(p, 0, -3, 7, 3, ironTone(c, true));
   } else {
-    p.o(-3 - legOff, -L - liftB, 4, L, CLAY.d, CLAY.o);
-    p.o(-4 - legOff, -3 - liftB, 6, 3, FE.d, CLAY.o); p.r(-3 - legOff, -2 - liftB, 4, 1, FE.m);
-    p.o(-1 + legOff, -L - liftA, 4, L, CLAY.m, CLAY.o); p.r(0 + legOff, -L + 1 - liftA, 1, Math.max(0, L - 2), CLAY.l);
-    p.o(-2 + legOff, -3 - liftA, 6, 3, FE.m, CLAY.o); p.r(-1 + legOff, -2 - liftA, 4, 1, FE.l);
+    block(p, -2 - stride, -L - 1 - liftB, 4, L, clayFar(c));
+    block(p, -3 - stride, -3 - liftB, 6, 3, ironTone(c, false));
+    block(p, -2 + stride, -L - 1 - liftA, 4, L, clayNear(c));
+    block(p, -2 + stride, -3 - liftA, 6, 3, ironTone(c, true));
   }
-  // the vent plate on its back, and the torso
-  p.o(-6 + lean, T0 + 2, 3, 5, FE.d, CLAY.o);
-  { const c = coreCols(g.core * 0.55); if (c) p.g(-5 + lean, T0 + 3, 1, 3, c.c); else p.r(-5 + lean, T0 + 3, 1, 3, HOLE); }
-  p.r(-3 + lean, T0, 6, Th, CLAY.o); p.r(-4 + lean, T0 + 1, 8, Th - 2, CLAY.o);
-  p.r(-2 + lean, T0 + 1, 4, Th - 2, CLAY.m); p.r(-3 + lean, T0 + 2, 6, Th - 4, CLAY.m);
-  p.r(-2 + lean, T0 + 1, 4, 1, CLAY.l); p.r(-3 + lean, T0 + 2, 1, Th - 5, CLAY.d);
-  p.r(1 + lean, T0 + 2, 2, 1, CLAY.l); p.p(-1 + lean, T0 + 3, CLAY.c);
-  p.r(-3 + lean, T0 + Th - 3, 6, 2, FE.m); p.r(-3 + lean, T0 + Th - 3, 6, 1, FE.l); p.p(-1 + lean, T0 + Th - 2, FE.h);
-  // the hatch edge on its front
-  p.o(3 + lean, T0 + 2, 3, 4, FE.m, CLAY.o);
+  // the vent plate on its back, the torso, the hatch edge on its front
+  p.o(-6 + lean, T0 + 2, 3, 5, FE.d, c.o);
+  { const v = coreCols(g.core * 0.55); if (v) p.g(-5 + lean, T0 + 3, 1, 3, v.c); else p.r(-5 + lean, T0 + 3, 1, 3, HOLE); }
+  block(p, -4 + lean, T0, 8, Th, clayNear(c));
+  p.p(1 + lean, T0 + 2, c.h);
+  p.r(-3 + lean, T0 + 5, 6, 2, FE.m); p.r(-3 + lean, T0 + 5, 6, 1, FE.l); p.p(1 + lean, T0 + 6, FE.h);
+  p.o(3 + lean, T0 + 2, 3, 4, FE.m, c.o);
   coreWindow(p, 4 + lean, T0 + 3, 1, 2, g);
-  p.p(2 + lean, T0 + 4, OCH);
-  // head
-  const hyS = hy + hs;
+  p.p(2 + lean, T0 + 3, OCH);
+  // head (a turned head can only dip, seen from the side)
+  const hyS = hy + Math.round(g.yaw);
   ring(p, lean, hyS, g.neck);
-  p.o(-3 + lean, hyS, 7, 6, CLAY.m, CLAY.o);
-  p.r(-2 + lean, hyS + 1, 5, 1, CLAY.l); p.r(-2 + lean, hyS + 1, 1, 4, CLAY.d);
-  p.r(-1 + lean, hyS + 2, 2, 3, FE.m); p.p(0 + lean, hyS + 3, FE.h);
-  p.r(1 + lean, hyS + 4, 2, 1, CLAY.d);
-  p.r(1 + lean, hyS + 2, 3, 2, HOLE);
+  block(p, -4 + lean, hyS, 8, 6, clayNear(c));
+  p.r(-2 + lean, hyS + 2, 2, 3, FE.m); p.p(-1 + lean, hyS + 3, FE.h);
   p.r(1 + lean, hyS + 1, 3, 1, FE.m);
-  if (lamp) {
-    if (lampV > 0.5) { p.g(2 + lean, hyS + 2, 2, 2, lamp); p.gp(3 + lean, hyS + 2, lampHot(lampV)); }
-    else p.g(2 + lean, hyS + 3, 2, 1, lamp);
-  } else p.r(1 + lean, hyS + 2, 3, 1, FE.d);
+  visor(p, 1 + lean, hyS + 2, 3, 1, g);
   armAt(false);
 }
 
@@ -279,12 +348,12 @@ export const workerState = (isPowered: boolean, active: boolean): WorkerState =>
 export const WORKER_CORE: Record<WorkerState, number> = { off: 0, idle: 0.38, work: 1 };
 
 /** The steady pose of a state (no animation in flight). Off and idle are the same crouch, the core aside. */
-export function workerPose(state: WorkerState, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; swing?: number; reach?: number; boot?: number }): WorkerPose {
+export function workerPose(state: WorkerState, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; swing?: number; reach?: number; boot?: number; colors?: BodyColors }): WorkerPose {
   const work = state === "work";
   const core = state === "off" ? 0 : Math.min(1, WORKER_CORE[state] + (m.boot ?? 0) * (1 - WORKER_CORE[state]));
   return {
     facing: m.facing, phase: m.phase, moving: work && m.moving, t: m.t,
     rise: work ? 1 : 0, neck: work ? 1 : 0, yaw: 0, arms: work ? 1 : 0, shake: 0, dip: 0,
-    core, hasCore: m.hasCore, eye: work ? 1 : 0, swing: work ? m.swing ?? 0 : 0, reach: work ? m.reach ?? 0 : 0,
+    core, hasCore: m.hasCore, eye: work ? 1 : 0, swing: work ? m.swing ?? 0 : 0, reach: work ? m.reach ?? 0 : 0, colors: m.colors,
   };
 }

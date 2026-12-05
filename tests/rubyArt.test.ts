@@ -1,7 +1,7 @@
 // Art added with the production rollout. Own file: node --test runs each file
 // in a fresh process, so the sprite cache starts empty and the traces don't
 // depend on other tests. The High-Grade Ruby, the Ruby Golem Core and the
-// worker golem body are new art (they had no goldens before); among the
+// worker golem body are new art (they had no goldens before; the worker's moved when it was retextured); among the
 // existing goldens only the crown's moved (tests/art.test.ts,
 // tests/artRegistry.test.ts). The golem's and the guardian's are untouched.
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
 installFakeCanvas();
 import { itemIcon } from "../src/game/art/items";
-import { drawWorker, workerPose, workerState, BODY_ART, WORKER_CORE, type WorkerState } from "../src/game/workerArt";
+import { drawWorker, workerPose, workerState, BODY_ART, WORKER_CORE, WORKER_COLORS, CLAY, bodyRamp, type WorkerState } from "../src/game/workerArt";
 import { drawActor, actorActive } from "../src/game/view/actors";
 import { RCanvas } from "./support/uiSnapshot";
 import { Pen, makeCanvas } from "../src/game/util";
@@ -18,7 +18,7 @@ import { createWorld, actorById } from "../src/game/world/world";
 import { ARTIFICERY_WORKER } from "../src/game/map";
 import { powered } from "../src/game/sim/actorStats";
 
-const GOLDEN = { icons: "24c7cf22", worker: "fb2f6126" };
+const GOLDEN = { icons: "24c7cf22", worker: "c35e43fc" };
 const FACINGS: Facing[] = ["down", "left", "up", "right"];
 const STATES: WorkerState[] = ["off", "idle", "work"];
 const pose = (state: WorkerState, facing: Facing, extra: Partial<{ moving: boolean; phase: number; swing: number; reach: number; boot: number }> = {}) =>
@@ -49,6 +49,27 @@ test("the worker body: three states in every facing, walking, swinging and reach
   const all = [...STATES.flatMap((s) => FACINGS.map((f) => pose(s, f))), ...FACINGS.flatMap((f) => [pose("work", f, { moving: true, phase: 1.3 }), pose("work", f, { moving: true, phase: 4.4 }), pose("work", f, { swing: 1 }), pose("work", f, { swing: -1 }), pose("work", f, { reach: 1 }), pose("idle", f, { boot: 1 })])];
   for (const p of all) { drawWorker(new Pen(c.ctx, false), 16, 26, p); drawWorker(new Pen(c.ctx, true), 16, 26, p); }
   assert.equal(traceHash(), GOLDEN.worker);
+});
+
+test("colours: any body and eye colour recolours the same sprite; the ruby core never changes", () => {
+  assert.equal(bodyRamp(WORKER_COLORS.body), CLAY, "the default is the original clay");
+  assert.throws(() => bodyRamp("green"), /#rgb/);
+  assert.deepEqual(bodyRamp("#0f0"), bodyRamp("#00ff00"));
+  const at = (d: Uint8ClampedArray, i: number) => d.slice(i * 4, i * 4 + 4).join(",");
+  for (const f of FACINGS) {
+    const plain = pose("work", f);
+    assert.deepEqual([...raster({ ...plain, colors: { ...WORKER_COLORS } }, false)], [...raster(plain, false)], `${f}: naming the defaults changes nothing`);
+    const a = raster(plain, false), body = raster({ ...plain, colors: { body: "#4f8a3c" } }, false);
+    assert.notDeepEqual([...body], [...a], `${f}: a green body`);
+    for (let i = 3; i < a.length; i += 4) assert.equal(body[i], a[i], "same silhouette");
+    const lit = glow(raster(plain, true)), green = glow(raster({ ...plain, colors: { body: "#4f8a3c" } }, true));
+    assert.deepEqual(green, lit, `${f}: the body colour leaves the core and the eye alone`);
+    const eyed = raster({ ...plain, colors: { eye: "#2040ff" } }, true), base = raster(plain, true);
+    const core = lit.filter((px) => px.b > px.g && px.r > px.b);
+    assert.ok(core.length > 0);
+    for (const px of core) assert.equal(at(eyed, px.i), at(base, px.i), `${f}: the core stays red under a blue eye`);
+    if (f !== "up") assert.notDeepEqual([...eyed], [...base], `${f}: a blue eye`);
+  }
 });
 
 test("glow by state: unpowered emits nothing; powered-idle only a faint core; working a bright core and a lit eye", () => {

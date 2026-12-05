@@ -21,6 +21,7 @@
 // Switching modes mid-way never pops: the output blends from the last frame's.
 // Walking and task motion are not here: they layer on top of `stand` (drawActor).
 import type { Facing } from "./golem";
+import type { BodyColors } from "./content/actors";
 import { workerPose, WORKER_CORE, type WorkerPose } from "./workerArt";
 
 export type AnimMode = "off" | "boot" | "stand" | "settle" | "dormant" | "wake" | "shutdown";
@@ -213,18 +214,22 @@ export const isDown = (a: WorkerAnim) => a.out.rise < 0.9;
 
 // ------------------------------------------------------------------ the pose
 /** What the body is doing with its arms, from the actor's task (`k` = t/dur). Walking and rune channelling add nothing here. */
-export interface TaskMotion { swing: number; reach: number; dip: number }
+export interface TaskMotion { swing: number; reach: number; dip: number; chop?: boolean }
 export const NO_MOTION: TaskMotion = { swing: 0, reach: 0, dip: 0 };
 
-/** The harvest blow lands at HIT of its duration; same shape as the maintainer's slam (golem.ts: slamPose). */
+/**
+ * The gathering blow, an overhand chop that lands at `hit` of its duration (the punch task's fire point). A slow,
+ * dumb labourer's rhythm: it heaves both fists up, drops them over the top (`chop`), stays sunk on the blow, and
+ * drags them back.
+ */
 export function blowMotion(k: number, hit = 0.5): TaskMotion {
-  const up = hit * 0.7, top = hit * 0.88;
+  const up = hit * 0.7, top = hit * 0.82, hold = hit + 0.18;
   if (k <= 0) return NO_MOTION;
   if (k < up) return { swing: sm(k / up), reach: 0, dip: 0 };
   if (k < top) return { swing: 1, reach: 0, dip: -1 };
-  if (k < hit) { const s = (k - top) / (hit - top); return { swing: 1 - 2 * s * s, reach: 0, dip: 0 }; }
-  if (k < hit + 0.14) return { swing: -1, reach: 0, dip: 2 };
-  const r = clamp01((k - hit - 0.14) / (1 - hit - 0.14));
+  if (k < hit) { const s = (k - top) / (hit - top); return { swing: 1 - 2 * s * s, reach: 0, dip: 0, chop: true }; }
+  if (k < hold) return { swing: -1, reach: 0, dip: 2 };
+  const r = clamp01((k - hold) / (1 - hold));
   return { swing: -1 + sm(r), reach: 0, dip: Math.round(2 * (1 - r)) };
 }
 
@@ -234,18 +239,18 @@ export function taskMotion(kind: string | undefined, t: number, dur: number): Ta
     case "punch": return blowMotion(t / dur);
     case "channel": case "materialise": return NO_MOTION;
     case undefined: return NO_MOTION;
-    case "craft": return { swing: 0, reach: 0.45 + 0.5 * Math.abs(Math.sin(t * 9)), dip: 0 };
+    case "craft": return { swing: 0, reach: 0.45 + 0.5 * Math.abs(Math.sin(t * 5)), dip: 0 };
     default: return { swing: 0, reach: Math.sin(clamp01(t / dur) * Math.PI), dip: 0 };
   }
 }
 
-export function animPose(a: WorkerAnim, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; task?: TaskMotion }): WorkerPose {
+export function animPose(a: WorkerAnim, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; task?: TaskMotion; colors?: BodyColors }): WorkerPose {
   const c = a.out, tk = m.task ?? NO_MOTION;
-  const base = workerPose("off", { facing: m.facing, phase: m.phase, moving: false, t: m.t, hasCore: m.hasCore });
+  const base = workerPose("off", { facing: m.facing, phase: m.phase, moving: false, t: m.t, hasCore: m.hasCore, colors: m.colors });
   const up = c.rise >= 0.9;
   return {
     ...base, rise: c.rise, neck: c.neck, yaw: c.yaw, arms: c.arms, shake: c.shake, dip: c.dip + (up ? tk.dip : 0),
     core: c.core, eye: c.eye, moving: m.moving && up,
-    swing: up ? tk.swing : 0, reach: up ? tk.reach : 0,
+    swing: up ? tk.swing : 0, reach: up ? tk.reach : 0, chop: up && tk.chop,
   };
 }

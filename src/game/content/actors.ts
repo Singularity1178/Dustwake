@@ -4,11 +4,18 @@ import { CAPACITY_TIERS, type CapacityTier } from "./inventory";
 import { GEAR_SLOTS, GEAR_SLOT_DEFS, type GearSlot } from "./gear";
 import type { Requirement } from "./interactions";
 
+/** The colours a body's art can be given, "#rrggbb". Anything left out keeps the art's own. */
+export interface BodyColors {
+  body?: string;
+  eye?: string;
+}
+
 export interface ActorDef {
   name: string;
   body: { box: [number, number]; height: number; reach: number };
   /** Draw function: `golem` (golem.ts), an NPC_ART key (npcArt.ts) or a BODY_ART key (workerArt.ts). */
-  art: { key: string };
+  /** `colors`: read by the worker art only (workerArt.ts), so a recoloured worker needs no new sprites. */
+  art: { key: string; colors?: BodyColors };
   speed: number;
   speedTiers?: { requires: Requirement; speed: number }[];
   harvestPower: number;
@@ -36,7 +43,8 @@ export const ACTORS: Record<string, ActorDef> = {
     power: { family: "golem", tier: 3 }, capabilities: ["talk"],
     eyeLight: { dx: 0, dy: -24, rad: 46, col: [0.5, 0.85, 1] },
   },
-  // The general worker body: simpler and lower in rank than the maintainer, no autonomy, only what it is tasked.
+  // The general worker body: a low-tier golem built for grunt work and dumb labour. Slow, but tireless. No autonomy,
+  // only what it is tasked. No `art.colors`: it keeps the original red clay and amber eye.
   // One stands dormant in the artificery (map.ts, `npc.worker.artificery`); the ?debug fixture uses it too.
   worker_golem: {
     name: "WORKER GOLEM", body: { box: [8, 4], height: 20, reach: 18 }, art: { key: "worker" },

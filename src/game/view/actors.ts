@@ -59,7 +59,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     // Walking and task motion layer on top. Going through a rune adds nothing: it stands, and view/runeTransit.ts takes it apart.
     const anim = (look.worker ??= initWorkerAnim({ powered: powered(a), active, moving: a.moving, hasCore: !!a.powerCore }));
     const pose = animPose(anim, {
-      facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore,
+      facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore, colors: d.art.colors,
       task: task ? taskMotion(task.kind, task.t, task.dur) : undefined,
     });
     bodyArt(new Pen(sc, false), x, y, pose);
