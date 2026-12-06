@@ -457,9 +457,28 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     p.r(14, 6, 1, 5, IR.m); p.o(20, 0, 7, 6, IR.d, OUT); p.r(22, 2, 3, 2, IR.h);
   }),
   quench: (_v, _alt, M) => M(20, 15, (p) => {
-    sh(p, 1, 13, 18, 2);
-    p.o(1, 4, 18, 10, WD.m, WD.o); p.r(2, 5, 16, 1, WD.h); p.r(3, 6, 14, 3, "#162634"); p.r(5, 6, 5, 1, "#3a5a7a"); p.r(2, 10, 16, 1, IR.m); p.r(2, 12, 16, 1, IR.d);
-    p.line(11, 7, 17, 0, IR.l); p.line(13, 7, 18, 2, IR.m);
+    sh(p, 0, 13, 20, 2);
+    // heavy wet iron-banded oak quench trough (shared by Artificery & Westwake smithy)
+    p.r(1, 4, 18, 10, WD.o);
+    // bevelled damp top rim
+    p.r(2, 5, 16, 1, "#aa8458"); p.r(13, 5, 5, 1, WD.l);
+    p.r(2, 6, 1, 7, WD.l); p.r(17, 6, 1, 7, WD.d);
+    // dark glassy oily quench water with sky/steel reflection & ripple glint
+    p.r(3, 6, 14, 3, "#12202c");
+    p.r(3, 6, 14, 1, "#1c3244");
+    p.r(4, 6, 6, 1, "#4c7898"); p.p(5, 6, "#88b8d6");
+    p.r(10, 7, 4, 1, "#2a4a62"); p.p(6, 8, "#30546e");
+    // front stave boards with water-darkened seams
+    p.r(2, 9, 16, 4, WD.m); p.r(2, 9, 5, 4, WD.l); p.r(13, 9, 5, 4, WD.d);
+    for (const sx of [5, 9, 13]) p.r(sx, 9, 1, 4, WD.o);
+    p.r(2, 9, 16, 1, "rgba(0,0,0,0.3)");
+    // twin forged iron hoops with specular glint & corner rivets
+    p.r(1, 10, 18, 1, IR.m); p.r(2, 10, 4, 1, IR.h); p.r(14, 10, 4, 1, IR.d); p.p(3, 10, "#c4ced8");
+    p.r(1, 12, 18, 1, IR.d); p.r(2, 12, 3, 1, IR.l); p.p(16, 12, "#1c2026");
+    // crossed blacksmith tongs resting diagonally in the water
+    p.line(10, 8, 16, 1, "#121418"); p.line(11, 8, 17, 0, IR.h); p.p(17, 0, "#c4ced8");
+    p.line(12, 8, 18, 2, "#121418"); p.line(13, 7, 18, 2, IR.l);
+    p.p(14, 4, IR.h); // rivet joint of tongs
   }),
   toolrack: (_v, _alt, M) => M(30, 16, (p) => {
     p.r(0, 1, 30, 2, WD.l); p.r(0, 1, 30, 1, WD.h); p.r(0, 3, 30, 1, "rgba(0,0,0,0.3)");
@@ -469,10 +488,34 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
     for (const x of [22, 26]) { p.r(x, 4, 1, 5, IR.l); p.r(x + 2, 4, 1, 5, IR.l); p.r(x, 3, 3, 1, IR.l); }
   }),
   coalbin: (_v, _alt, M) => M(18, 14, (p, r) => {
-    sh(p, 1, 12, 16, 2);
-    p.o(1, 5, 16, 8, WD.d, WD.o); p.r(2, 6, 14, 1, WD.m); p.r(2, 10, 14, 1, IR.d);
-    for (let i = 0; i < 26; i++) { const x = 2 + ((r() * 13) | 0), y = 1 + ((r() * 5) | 0); if (Math.abs(x - 9) < 3 + y * 1.4) p.r(x, y, 2, 2, r() < 0.3 ? "#3a3a44" : "#16161a"); }
-    p.line(13, 5, 17, 0, WD.l);
+    sh(p, 0, 12, 18, 2);
+    // heaped faceted anthracite coal mound rising behind front lip
+    for (let y = 1; y < 7; y++)
+      for (let x = 2; x < 16; x++) {
+        const dx = (x - 8.5) / (3.2 + y * 1.15);
+        if (dx * dx > 1) continue;
+        const h = r();
+        const c = y === 1 || Math.abs(dx) > 0.85 ? "#0d0d11"
+          : x < 8 && h < 0.28 ? "#4c5060"
+          : h < 0.48 ? "#282a34"
+          : h < 0.82 ? "#18181f" : "#101015";
+        p.p(x, y, c);
+      }
+    // crisp specular coal-facet flecks
+    for (const [cx, cy] of [[6, 3], [8, 2], [5, 5], [11, 4], [9, 5]]) p.p(cx, cy, "#646c7c");
+    // coal-dusted oak shovel handle sticking out of the mound
+    p.line(12, 5, 16, 0, WD.o); p.line(13, 5, 17, 0, WD.h); p.p(17, 0, "#b89262");
+    // braced soot-darkened timber bunker front
+    p.r(1, 5, 16, 8, WD.o);
+    p.r(2, 6, 14, 1, WD.l); p.r(11, 6, 5, 1, WD.m);
+    p.r(2, 7, 14, 5, WD.d); p.r(2, 7, 4, 5, WD.m);
+    for (const sx of [5, 9, 13]) p.r(sx, 7, 1, 5, WD.o);
+    p.r(2, 9, 14, 1, "#20150d");
+    // corner iron straps & crossband
+    p.r(1, 10, 16, 1, IR.d); p.r(2, 10, 4, 1, IR.l); p.p(3, 10, IR.h);
+    p.r(2, 6, 1, 6, IR.m); p.r(15, 6, 1, 6, IR.d);
+    // spilled coal crumbs at the foot
+    p.p(3, 13, "#262830"); p.p(5, 13, "#141418"); p.p(13, 13, "#2c2e38");
   }),
   ingots: (_v, _alt, M) => M(16, 11, (p) => {
     p.r(1, 9, 14, 2, "rgba(0,0,0,0.3)");

@@ -67,7 +67,10 @@ import type { ItemId } from "../src/game/content/items";
 // The halls retexture (docs/art/halls.md): props (was "167b0bf6"): `candles` only (burnt stubs on an iron dish). tiles (was
 // "c9958a0"): `pillarSprite` only: a moulded capital, fluted shaft and plinth, cracked and mossed at the foot; rubble,
 // cracked wall, door and bars are as they were. items, glyphs and surface: unmoved.
-const GOLDEN = { props: "962fbc20", items: "daacd00", tiles: "dc1ebb23", glyphs: "25b715f1", surface: "6b2c4609" };
+// The dungeon object retexture: DUNGEON_PROP_ART redrawn (props was "962fbc20"); cracked wall, doorSprite and barsSprite
+// redrawn with pillarSprite untouched (tiles was "dc1ebb23"); shared translucent puddle decal redrawn, also improving
+// surface mud puddles (surface was "6b2c4609"). items and glyphs are unmoved.
+const GOLDEN = { props: "647b849b", items: "daacd00", tiles: "ab63e4ee", glyphs: "25b715f1", surface: "78d887b0" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

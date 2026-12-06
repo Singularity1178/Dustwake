@@ -33,7 +33,8 @@ import { SAVE_VERSION } from "../src/game/world/save";
 // redrawn (was "5bef3221"); the posts are as they were, and so is `rocks`.
 // stair: moved again when the stair head went from six looks to twelve, with the fall laid on the steps' perspective
 // (was "68b1feea"); the posts are as they were, and so is `rocks`.
-const GOLDEN = { rocks: "9fc9a08c", stair: "86b8a155" };
+// stair: refined stairpost bevel shading, moss and cobweb flecks in the dungeon object retexture (was "86b8a155"); rocks unmoved.
+const GOLDEN = { rocks: "9fc9a08c", stair: "8ff4b0f0" };
 const KINDS = Object.keys(ROCK_SEEDS);
 
 /** One pass of one prop sprite with real pixels (the seed is art/props.ts makeProp's). */

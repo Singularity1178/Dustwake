@@ -495,28 +495,34 @@ export function rubbleSprite(v: number, cracked: boolean): Sprite {
         // line, bites out of the rim, a fissure from end to end with the light of the hall behind it, and
         // fallen stone along its foot on both sides. The tile fills x 3..18, y 8..23 of the sprite; the
         // fissure enters and leaves at the same column, so a run of cracked tiles carries one unbroken crack.
-        const TOP = "#110e14", RIM = "#322d38", RIM2 = "#1e1a22";
+        // Warm-grey dressed coping matching hallTopPix (art/halls/walls.ts) split by a luminous blue-white fissure.
+        const TOP = "#131016", CP_H = "#8c8276", CP_M = "#6e655b", CP_D = "#48413a", CP_J = "#241f22";
         p.r(3, 8, 16, 16, TOP);
-        p.r(3, 8, 1, 16, RIM); p.r(18, 8, 1, 16, RIM); p.r(4, 8, 1, 16, RIM2); p.r(17, 8, 1, 16, RIM2);
-        // the joints between its capstones have sprung open (a sound wall's top shows none)
-        p.r(5, 12, 12, 1, RIM2); p.r(5, 18, 12, 1, RIM2); p.r(7, 8, 1, 4, RIM2); p.r(14, 13, 1, 5, RIM2); p.r(8, 19, 1, 5, RIM2);
-        // bites out of the rim where stones have already gone
-        p.r(17, 9, 2, 3, TOP); p.r(3, 14, 2, 3, TOP); p.r(17, 20, 2, 3, TOP);
-        // capstones heaved out of line: blocks of the wall's own stone, catching the light, one pushed
-        // out past the rim on each side
-        for (const [x, y, w, h] of [[2, 9, 5, 4], [14, 14, 6, 4], [4, 19, 5, 4]]) {
-          p.r(x, y, w, h, S.o); p.r(x, y, w - 1, h - 1, S.m); p.r(x, y, w - 1, 1, S.l); p.p(x, y, S.h);
+        // 4px dressed coping along west and east open faces, fractured & gapped
+        for (let y = 8; y < 24; y++) {
+          const jL = y === 13 || y === 19, jR = y === 11 || y === 18;
+          p.p(3, y, jL ? CP_J : CP_H); p.p(4, y, jL ? CP_J : CP_M); p.p(5, y, jL ? CP_J : CP_D); p.p(6, y, CP_J);
+          p.p(18, y, jR ? CP_J : CP_M); p.p(17, y, jR ? CP_J : CP_D); p.p(16, y, jR ? CP_J : "#332e2a"); p.p(15, y, CP_J);
         }
-        // and smaller chips lying loose on the top
-        p.r(13, 9, 3, 2, S.d); p.p(13, 9, S.m); p.r(6, 15, 2, 2, S.d); p.p(6, 15, S.m); p.r(13, 21, 2, 2, S.d);
-        // the fissure (light leaking from behind), in a dark gap, with hairline branches
+        // bites where weathered coping stones fell away into the passage
+        p.r(16, 9, 3, 3, TOP); p.r(3, 14, 3, 3, TOP); p.r(16, 20, 3, 3, TOP);
+        // heaved capstones pushed out of true across the fissure shoulders
+        for (const [x, y, w, h] of [[2, 9, 5, 4], [14, 14, 6, 4], [3, 19, 5, 4]]) {
+          p.r(x, y, w, h, S.o); p.r(x, y, w - 1, h - 1, CP_M); p.r(x, y, w - 1, 1, CP_H); p.p(x, y, "#aca294");
+        }
+        // loose stone chips & moss flecks in the fractured mortar
+        p.r(13, 9, 3, 2, CP_D); p.p(13, 9, CP_H); p.r(6, 16, 2, 2, CP_D); p.p(6, 16, CP_M);
+        p.p(4, 12, "#465c2c"); p.p(17, 17, "#3a4e26");
+        // luminous vertical fissure leaking light through the breach (enters & exits at x=11 for seamless tiling)
         const crack = [[11, 8], [11, 9], [10, 10], [10, 11], [9, 12], [10, 13], [11, 14], [11, 15], [12, 16], [12, 17], [11, 18], [10, 19], [10, 20], [9, 21], [10, 22], [11, 23]];
         for (const [cx, cy] of crack) p.r(cx - 1, cy, 3, 1, S.o);
-        for (const [cx, cy] of crack) p.g(cx, cy, 1, 1, "#5a6c9a");
-        for (const [cx, cy] of [[8, 11], [7, 11], [6, 12], [12, 14], [13, 14], [14, 15], [13, 17], [8, 20], [7, 20], [12, 22]]) p.g(cx, cy, 1, 1, "#34405e");
-        // fallen stone along the foot of the wall, on the floor to either side
-        stoneBlob(p, 0, 8, 4, 3, r); stoneBlob(p, 18, 10, 4, 4, r); stoneBlob(p, 0, 17, 4, 4, r); stoneBlob(p, 19, 15, 3, 3, r);
-        stoneBlob(p, 0, 22, 5, 4, r); stoneBlob(p, 17, 21, 5, 4, r);
+        for (const [cx, cy] of [[8, 11], [7, 11], [6, 12], [12, 14], [13, 14], [14, 15], [13, 17], [8, 20], [7, 20], [12, 22]]) p.g(cx, cy, 1, 1, "#384c74");
+        for (const [cx, cy] of crack) p.g(cx, cy, 1, 1, cy % 3 === 0 ? "#8cb0e6" : "#6482b8");
+        // angular fallen rubble chunks along both sides of the base
+        for (const [rx, ry, rw, rh] of [[0, 8, 4, 3], [18, 10, 4, 4], [0, 17, 4, 4], [19, 15, 3, 3], [0, 22, 5, 4], [17, 21, 5, 4]]) {
+          p.r(rx, ry, rw, rh, S.o); p.r(rx + 1, ry + 1, rw - 2, rh - 2, CP_M);
+          p.r(rx + 1, ry, Math.max(1, rw - 2), 1, CP_H); p.p(rx + 1, ry + 1, "#a69c8e");
+        }
         return;
       }
       const n = 7 + ((r() * 3) | 0);
@@ -584,10 +590,29 @@ export function pillarSprite(broken: boolean): Sprite {
 export function doorSprite(): Sprite {
   return cached("door", () =>
     makeSprite(16, 22, 8, 20, 9, (p) => {
-      p.o(4, 0, 8, 20, WD.m, WD.o);
-      p.r(5, 1, 2, 18, WD.l); p.r(9, 1, 2, 18, WD.d);
-      for (const y of [3, 9, 15]) p.r(4, y, 8, 2, IR.m), p.r(4, y, 8, 1, IR.l);
-      p.o(3, 7, 4, 5, GD.m, "#3a2a08"); p.p(4, 9, "#000"); p.p(4, 10, "#000");
+      // shadow on threshold flagstones (Treasury heavy iron-bound vault door)
+      p.r(1, 1, 3, 20, "rgba(0,0,0,0.34)");
+      p.r(12, 2, 3, 18, "rgba(0,0,0,0.28)");
+      // recessed dressed iron-vault jamb frame
+      p.r(3, 0, 10, 21, "#121016");
+      p.r(4, 0, 8, 2, S.h); p.p(4, 0, "#b6afc0"); p.r(4, 19, 8, 2, S.d);
+      // thick vertical dark oak door leaf planks seen edge-on in doorway
+      p.r(4, 2, 8, 17, WD.d);
+      p.r(5, 2, 2, 17, WD.l); p.p(5, 2, "#aa8458");
+      p.r(7, 2, 1, 17, WD.o); // center plank seam
+      p.r(8, 2, 2, 17, WD.m); p.r(10, 2, 1, 17, WD.d);
+      // three heavy riveted forged-iron strap bands with rust patina
+      for (const y of [4, 10, 15]) {
+        p.r(3, y, 10, 3, "#101216");
+        p.r(4, y, 8, 1, IR.h); p.r(4, y + 1, 8, 1, IR.m); p.r(10, y + 1, 2, 1, IR.d);
+        p.p(5, y, "#c4ced8"); p.p(9, y + 1, y === 15 ? "#7a4424" : IR.l);
+      }
+      // ornate bevelled bronze-gold vault lock box & keyhole facing west corridor
+      p.r(2, 7, 5, 6, "#281b07");
+      p.r(3, 8, 3, 4, GD.m); p.r(3, 8, 3, 1, GD.l); p.p(3, 8, "#f5e292"); p.p(5, 11, GD.d);
+      p.p(4, 9, "#0c0704"); p.p(4, 10, "#0c0704");
+      // tiny iron pull-ring below lock
+      p.p(2, 13, IR.h); p.p(2, 14, IR.m);
     })
   );
 }
@@ -595,9 +620,24 @@ export function doorSprite(): Sprite {
 export function barsSprite(): Sprite {
   return cached("bars", () =>
     makeSprite(16, 26, 8, 22, 10, (p) => {
-      p.r(6, 0, 4, 2, IR.m);
-      for (let j = 0; j < 6; j++) { p.r(7, 2 + j * 4, 2, 3, IR.d); p.p(7, 2 + j * 4, IR.l); p.r(6, 5 + j * 4, 4, 1, IR.m); }
-      p.r(6, 22, 4, 2, IR.d);
+      // soft shadow cast east into the wet cell doorway
+      p.r(10, 2, 2, 21, "rgba(0,0,0,0.34)");
+      // iron threshold & lintel anchor sockets
+      p.r(5, 0, 6, 3, "#101216"); p.r(6, 1, 4, 1, IR.m); p.p(6, 1, IR.h);
+      p.r(5, 21, 6, 3, "#101216"); p.r(6, 22, 4, 1, IR.d); p.p(6, 22, IR.l);
+      // slender vertical tie-bars seen edge-on with open dark gaps looking straight into the cell
+      p.r(7, 2, 2, 20, "#101216");
+      p.r(7, 2, 1, 20, IR.m); p.r(8, 2, 1, 20, IR.d);
+      for (let j = 0; j < 5; j++) {
+        const by = 4 + j * 4;
+        p.r(5, by, 6, 2, "#101216");
+        p.r(6, by, 4, 1, j === 2 || j === 4 ? "#6e3e24" : IR.m);
+        p.p(6, by, j === 2 ? "#9e603a" : IR.h);
+        p.p(9, by, IR.d);
+        p.p(7, by + 2, "rgba(0,0,0,0.45)");
+      }
+      // weathered iron latch & rusted cell padlock on guardroom side
+      p.r(4, 11, 3, 4, "#101216"); p.r(5, 12, 2, 2, "#5e321d"); p.p(5, 12, "#9a5c36");
     })
   );
 }

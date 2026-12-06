@@ -74,7 +74,11 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // a paving and a masonry per room, coping along the wall tops) and the decals are the halls' own; the grid, the tile
 // plan and the styles' meanings elsewhere are as they were. props (was "108afa11"): `candles` is an iron dish of burnt
 // stubs, a different sprite size; no other legacy sprite moved. items: unmoved.
-const GOLDEN = { props: "5a4f230d", items: "207d5142", bake: "4211ae3c" };
+// The dungeon object retexture: every dungeon prop in DUNGEON_PROP_ART (plus shared quench/coalbin in propsTown.ts)
+// was redrawn to match art/halls/* and pillarSprite, and shared decals (puddle, weapon, books, bars_broken, door_open)
+// plus prop/decal placements in map.ts (throne seated on dais, library puddles clear of holes, etc.) were updated.
+// Pickable items and pillarSprite are untouched (props was "5a4f230d", bake was "4211ae3c").
+const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "5a307603" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

@@ -1,692 +1,540 @@
 // Dungeon prop sprites: furniture, fittings, light sources, the ritual
-// pedestal, workshop and treasury props. Registered into PROP_ART by art/props.ts.
-import { rgb } from "../util";
-import type { Pen, Rng } from "../util";
-import { S, WD, IR, CL, GD, BN } from "./palette";
-import { stoneBlob, type PropArt } from "./common";
-import { stairRGB } from "./stairs";
-import { paintStairFall } from "./fall";
+// pedestal, workshop, armory and treasury props. Registered into PROP_ART by
+// art/props.ts. Presentation only — sprite anchors and footprints preserved.
+import type { PropArt } from "./common";
 import { MARKET_ART } from "./market";
+import { STONE_PROP_ART } from "./propsDungeonStone";
+import { FURN_PROP_ART } from "./propsDungeonFurn";
+import { OK, ST, AS, FE, RU, AU, PA, TC, cast, woodTop, ironBand, stoneChip, web } from "./propsDungeonPal";
 
-function books(p: Pen, x: number, y: number, w: number, h: number, r: Rng, sparse = 0) {
-  const cols = ["#6a2a2a", "#2a3a6a", "#3a5a2a", "#6a5a2a", "#5a2a5a", "#7a6a50"];
-  let i = 0;
-  while (i < w) {
-    const bw = r() < 0.7 ? 1 : 2;
-    if (r() < 0.15 + sparse) { i += 1 + ((r() * 2) | 0); continue; }
-    const bh = h - ((r() * 2) | 0);
-    const c = cols[(r() * cols.length) | 0];
-    p.r(x + i, y + h - bh, bw, bh, c);
-    p.p(x + i, y + h - bh, "#c0b090");
-    i += bw;
-  }
-}
+const WORKSHOP_ARMORY_ART: Record<string, PropArt> = {
+  // ---------- the artificery (starting room) & shared crafting stations
+  workbench: (_v, _alt, M) =>
+    // Master artificer's pegged oak bench (also buildable CRAFTING BENCH). Center-left open for chisel (itemDx: -6, itemZ: 12).
+    M(32, 30, (p, r) => {
+      cast(p, 1, 28, 30, 2);
+      // back pegged toolboard mounted behind bench
+      p.r(1, 0, 30, 11, OK.o);
+      p.r(2, 1, 28, 9, OK.d);
+      p.r(2, 1, 28, 1, OK.l);
+      for (const sx of [9, 16, 23]) p.r(sx, 2, 1, 8, OK.c);
+      p.r(2, 2, 28, 1, OK.c);
+      // hanging tools: hammer, iron mallet, calipers, wood saw, gouge
+      p.r(5, 3, 1, 6, OK.h); p.r(3, 2, 4, 2, FE.m); p.r(3, 2, 3, 1, FE.g); // hammer
+      p.r(10, 3, 1, 6, OK.l); p.r(9, 2, 3, 2, FE.l); p.p(9, 2, FE.g); // wrench/t-bar
+      p.r(14, 3, 5, 5, "#100b08"); p.r(14, 3, 5, 1, FE.l); p.p(15, 5, AU.m); p.p(17, 6, FE.h); // recessed parts cubby
+      p.line(21, 3, 25, 8, FE.l); p.line(22, 3, 26, 8, FE.g); p.r(21, 2, 2, 2, OK.s); // hand saw
+      p.r(27, 3, 1, 5, FE.h); p.p(27, 2, AU.l); // awl
+      // lower shelf stretcher & mortised legs
+      p.r(5, 25, 22, 2, OK.o); p.r(5, 25, 22, 1, OK.d); p.r(7, 25, 6, 1, OK.m);
+      for (const lx of [2, 27]) {
+        p.r(lx, 23, 3, 7, OK.o);
+        p.r(lx + 1, 23, 1, 6, lx < 10 ? OK.l : OK.m);
+      }
+      // thick laminated heavy oak benchtop
+      p.r(0, 10, 32, 15, OK.o);
+      p.r(1, 21, 30, 3, OK.d); p.r(1, 21, 30, 1, OK.c); p.r(1, 22, 14, 1, OK.m);
+      p.r(10, 22, 10, 1, OK.w); p.p(14, 22, AU.l); // front drawer pull
+      woodTop(p, 1, 11, 30, 10, r, true);
+      // heavy forged-iron bench vise bolted on right with screw bar
+      p.r(23, 12, 8, 6, FE.o);
+      p.r(24, 13, 6, 4, FE.m); p.r(24, 13, 6, 1, FE.g); p.r(24, 14, 2, 2, FE.l); p.r(26, 14, 2, 2, FE.c);
+      p.r(29, 15, 2, 1, FE.h); p.p(30, 14, FE.g); // vise screw handle
+      // small parchment blueprint scrap, iron rivets & pale wood shavings on left
+      p.r(3, 13, 6, 3, PA.h); p.p(3, 13, PA.g); p.r(4, 14, 4, 1, PA.d);
+      p.r(4, 18, 3, 2, FE.d); p.p(4, 18, FE.h);
+      p.p(15, 19, OK.s); p.p(17, 18, PA.h); p.p(19, 19, OK.s);
+    }),
 
-/** Rust: what the armory's iron has turned to. */
-const RU = { d: "#4a2a1c", m: "#6e4028", l: "#8e5a38" };
+  // The smelter (kind `forge`): coursed heat-darkened masonry furnace under a riveted iron-banded hood,
+  // fire rune alive on its keystone, pleated leather bellows (left), tapping spout & cold iron ingot mould (right).
+  forge: (_v, _alt, M) =>
+    M(32, 34, (p, r) => {
+      cast(p, 0, 32, 32, 2);
+      // stone chimney flue & riveted tapered hood
+      p.r(10, 0, 12, 6, ST.o);
+      p.r(11, 1, 10, 4, ST.m); p.r(11, 1, 3, 4, ST.h); p.r(18, 1, 3, 4, ST.d);
+      p.r(12, 0, 8, 1, "#0b0706"); // dark flue throat
+      p.r(6, 5, 20, 6, ST.o);
+      p.r(7, 6, 18, 4, ST.l); p.r(7, 6, 18, 1, ST.g); p.r(20, 6, 5, 4, ST.d);
+      ironBand(p, 6, 9, 20, 3, false); p.p(21, 9, FE.l);
+      // main coursed stone smelter body
+      p.r(1, 10, 30, 21, ST.o);
+      p.r(2, 11, 28, 19, ST.m);
+      p.r(2, 11, 28, 1, ST.g); p.r(22, 11, 8, 1, ST.l);
+      p.r(2, 12, 4, 17, ST.h); p.r(25, 12, 5, 17, ST.d);
+      for (const y of [16, 22, 27]) { p.r(2, y, 28, 1, ST.c); p.r(2, y + 1, 6, 1, ST.h); }
+      for (const [x, y] of [[6, 12], [14, 12], [24, 12], [4, 17], [26, 17], [6, 23], [25, 23]] as const) p.r(x, y, 1, 4, ST.c);
+      for (let i = 0; i < 14; i++) p.p(2 + ((r() * 28) | 0), 12 + ((r() * 16) | 0), r() < 0.55 ? ST.d : ST.l);
+      // firebrick-and-soot arched furnace mouth
+      p.r(9, 12, 14, 3, "#2a2024"); p.r(10, 12, 12, 1, "#3b2c2a");
+      p.r(8, 15, 16, 11, "#0b0605"); p.p(8, 15, "#5c3424"); p.p(23, 15, "#3e2218");
+      p.r(8, 16, 1, 10, "#4a2a1e"); p.r(23, 16, 1, 10, "#2c1812"); // baked brick cheeks
+      // glowing inner coal hearth & warm fireback bounce
+      p.r(10, 18, 12, 4, "#240c04");
+      p.g(10, 21, 12, 2, "#6c1e06"); p.g(9, 23, 14, 2, "#a8380a");
+      const embers: [number, number, string][] = [
+        [10, 24, "#9e3008"], [11, 23, "#dd5610"], [12, 24, "#ff8224"], [13, 22, "#e86416"],
+        [14, 24, "#ff9e2c"], [15, 23, "#ffd468"], [16, 24, "#ff8a24"], [17, 22, "#d85010"],
+        [18, 24, "#f06e18"], [19, 23, "#b83c0a"], [20, 24, "#d04c0e"], [21, 24, "#742206"],
+      ];
+      for (const [ex, ey, ec] of embers) p.gp(ex, ey, ec);
+      // heavy iron furnace grate bars (catching subtle warm bounce!)
+      p.r(9, 18, 14, 1, FE.c); p.r(10, 18, 4, 1, FE.m);
+      for (const gx of [11, 14, 17, 20]) { p.r(gx, 18, 1, 8, FE.c); p.p(gx, 23, "#4c2614"); p.p(gx, 19, FE.m); }
+      p.r(9, 25, 14, 1, FE.m); p.r(10, 25, 4, 1, FE.h); p.p(15, 25, "#a86238");
+      // carved keystone glowing fire rune
+      p.r(14, 12, 4, 4, ST.d); p.p(14, 12, ST.l);
+      p.gp(15, 13, "#ff9634"); p.gp(16, 13, "#ffde80"); p.gp(15, 14, "#d45814"); p.gp(16, 14, "#ff7c20");
+      // pleated leather bellows & brass nozzle on left
+      p.r(0, 16, 6, 10, OK.o);
+      p.r(1, 17, 4, 8, "#4c2f1c"); p.r(1, 17, 4, 1, OK.h); p.r(1, 19, 4, 1, "#2a180d");
+      p.r(1, 21, 4, 1, "#6a442a"); p.r(1, 23, 4, 1, "#2a180d");
+      p.r(4, 21, 4, 2, FE.m); p.r(4, 21, 3, 1, AU.l); p.p(7, 21, FE.h);
+      // iron tapping spout & cast ingot mould holding two cold iron bars on right
+      p.r(24, 18, 6, 3, FE.o); p.r(24, 19, 5, 1, FE.h); p.r(24, 20, 5, 1, RU.m); p.r(28, 21, 1, 2, FE.d);
+      p.r(23, 25, 9, 6, FE.o); p.r(24, 26, 7, 4, FE.d); p.r(24, 26, 7, 1, FE.m);
+      p.r(25, 27, 2, 2, FE.h); p.p(25, 27, FE.g); p.r(28, 27, 2, 2, FE.l); p.p(28, 27, FE.h);
+      // wide projecting stone hearth lip at base
+      p.r(0, 29, 32, 3, ST.o); p.r(1, 30, 30, 1, ST.h); p.r(10, 30, 12, 1, "#5c4a44"); p.r(1, 31, 30, 1, ST.d);
+    }),
 
-export const DUNGEON_PROP_ART: Record<string, PropArt> = {
-  torch: (_v, alt, M) => {
-    return M(8, 16, (p) => {
-      p.r(2, 12, 4, 2, IR.d); p.r(3, 9, 2, 4, IR.m);
-      p.r(2, 5, 4, 3, IR.m); p.r(2, 5, 4, 1, IR.l);
-      p.r(3, 2, 2, 4, WD.m); p.p(3, 2, WD.l);
-      if (!alt) p.r(3, 1, 2, 2, "#120e0c");
-      else p.g(3, 1, 2, 2, "#ff9a3a");
-    });
-  },
-  banner: (v, _alt, M) => {
-    return M(14, 16, (p, r) => {
-      p.r(0, 1, 14, 1, IR.l); p.p(0, 0, IR.h); p.p(13, 0, IR.h);
-      for (let y = 2; y < 15; y++)
-        for (let x = 2; x < 12; x++) {
-          let cut = 15;
-          if (v === 0) cut = 13 + ((r() * 3) | 0) - (x % 3 === 0 ? 2 : 0);
-          if (v === 1) cut = x < 7 ? 9 + ((r() * 2) | 0) : 14 - ((r() * 2) | 0);
-          if (v === 2) cut = 4 + x;
-          if (y > cut) continue;
-          const border = x === 2 || x === 11;
-          let c = border ? GD.d : y % 5 === 0 ? CL.d : CL.m;
-          if (x === 3 || x === 10) c = CL.l;
-          p.p(x, y, c);
+  // Horned anvil on an iron-hooped oak stump with burnished face and smith's hammer (shared with Westwake smithy!).
+  anvil: (_v, _alt, M) =>
+    M(18, 16, (p) => {
+      cast(p, 2, 14, 14, 2);
+      // heavy cracked oak stump with double riveted iron hoops
+      p.r(3, 9, 12, 7, OK.o);
+      p.r(4, 10, 10, 5, OK.m); p.r(4, 10, 3, 5, OK.h); p.r(11, 10, 3, 5, OK.d);
+      p.p(6, 11, OK.c); p.p(9, 13, OK.c); p.p(10, 14, OK.c); // wood checking cracks
+      ironBand(p, 3, 11, 12, 2, false);
+      ironBand(p, 3, 14, 12, 3, true);
+      // chamfered iron anvil foot & waist
+      p.r(4, 7, 10, 3, FE.o); p.r(5, 8, 8, 1, FE.m); p.r(5, 8, 3, 1, FE.l);
+      p.r(5, 6, 8, 2, FE.d); p.p(6, 6, FE.m);
+      // anvil heel, burnished face & tapered bick horn
+      p.r(2, 2, 14, 5, FE.o);
+      p.r(3, 3, 12, 1, FE.g); p.r(4, 3, 5, 1, "#dce6ee"); p.p(13, 3, FE.c); // hardy hole
+      p.r(3, 4, 12, 1, FE.l); p.r(11, 4, 4, 1, FE.m);
+      p.r(4, 5, 10, 1, FE.d);
+      // pointed tapered horn on left
+      p.r(0, 3, 3, 2, FE.o); p.r(1, 3, 2, 1, FE.h); p.p(0, 3, FE.l); p.p(1, 4, FE.d);
+      // smith's hammer resting across the face
+      p.r(10, 1, 7, 2, OK.o); p.r(11, 1, 5, 1, OK.s); p.p(15, 1, OK.w);
+      p.r(7, 0, 4, 3, FE.o); p.r(8, 0, 2, 2, FE.h); p.p(8, 0, FE.g); p.p(9, 2, FE.d);
+    }),
+
+  cradle: (_v, _alt, M) =>
+    // Iconic iron golem-assembly gantry right where the player wakes! Open center so the golem shines inside it.
+    M(30, 34, (p) => {
+      cast(p, 0, 32, 30, 2);
+      // chamfered dressed stone anchor plinth with recessed iron foot-plates
+      p.r(0, 29, 30, 5, ST.o);
+      p.r(1, 30, 28, 1, ST.g); p.r(22, 30, 7, 1, ST.l);
+      p.r(1, 31, 28, 2, ST.m); p.r(1, 31, 4, 2, ST.h); p.r(24, 31, 5, 2, ST.d);
+      for (const bx of [1, 24]) { p.r(bx, 30, 5, 2, FE.d); p.p(bx + 1, 30, FE.h); p.p(bx + 3, 30, FE.l); }
+      // riveted channel-iron gantry uprights with diagonal top knee-braces
+      for (const ux of [2, 24]) {
+        p.r(ux, 0, 4, 31, FE.o);
+        p.r(ux + 1, 1, 1, 29, ux < 10 ? FE.h : FE.l);
+        p.r(ux + 2, 1, 1, 29, ux < 10 ? FE.m : FE.d);
+        for (let ry = 6; ry < 29; ry += 5) { p.p(ux + 1, ry, FE.g); p.p(ux + 2, ry, ry === 16 ? RU.w : FE.c); }
+      }
+      // corner gusset braces
+      p.line(6, 8, 9, 5, FE.o); p.line(6, 7, 8, 5, FE.l);
+      p.line(23, 8, 20, 5, FE.o); p.line(23, 7, 21, 5, FE.m);
+      // heavy crossbeam with riveted top flange & pulley hoist trolley
+      p.r(0, 1, 30, 5, FE.o);
+      p.r(1, 2, 28, 1, FE.g); p.r(21, 2, 8, 1, FE.l);
+      p.r(1, 3, 28, 1, FE.m); p.r(1, 4, 28, 1, FE.d);
+      for (let rx = 3; rx < 28; rx += 4) p.p(rx, 3, rx === 19 ? RU.l : FE.h);
+      // central pulley wheel housing
+      p.r(12, 0, 6, 7, FE.o); p.r(13, 1, 4, 5, FE.m); p.r(13, 1, 2, 2, AU.l); p.p(14, 3, AU.h);
+      // hanging articulated hoist chains & curved open golem-lifting shackles
+      for (const [cx, len] of [[9, 10], [20, 7]] as const) {
+        p.r(cx - 1, 5, 3, 2, FE.o); p.p(cx, 5, FE.h);
+        for (let j = 0; j < len; j++) {
+          p.p(cx, 7 + j, j % 2 === 0 ? FE.h : j === 5 ? RU.l : FE.m);
+          if (j % 2 === 0) p.p(cx - 1, 7 + j, FE.o);
         }
-      // sigil: eye in triangle
-      if (v !== 2) { p.r(6, 5, 2, 1, GD.m); p.r(5, 6, 4, 1, GD.m); p.r(4, 7, 6, 1, GD.d); p.p(6, 6, "#1a0808"); p.p(7, 6, "#1a0808"); }
-    });
-  },
-  chains: (_v, _alt, M) => {
-    return M(10, 16, (p) => {
-      p.r(1, 1, 8, 2, IR.d);
-      for (let j = 0; j < 5; j++) { p.p(2, 3 + j * 2, j % 2 ? IR.l : IR.m); p.p(7, 3 + j * 2, j % 2 ? IR.m : IR.l); }
-      p.o(1, 12, 3, 3, IR.d, IR.l); p.o(6, 12, 3, 3, IR.d, IR.l);
-    });
-  },
-  bookshelf: (v, _alt, M) => {
-    return M(16, 28, (p, r) => {
-      p.o(0, 0, 16, 28, WD.d, WD.o);
-      p.r(1, 1, 14, 3, WD.l); p.r(1, 1, 14, 1, WD.h);
-      for (let s = 0; s < 3; s++) {
-        const y = 5 + s * 7;
-        p.r(1, y, 14, 6, "#140c08");
-        if (v === 1) {
-          for (let k = 0; k < 3; k++) if (r() < 0.8) { const x = 2 + k * 4; p.r(x, y + 2, 3, 4, ["#3a5a4a", "#5a4a3a", "#4a4a6a"][k]); p.p(x + 1, y + 1, "#7a7a6a"); p.p(x, y + 3, "#8aa090"); }
-        } else if (v === 3) {
-          for (let k = 0; k < 3; k++) if (r() < 0.8) { const x = 2 + k * 4; p.r(x, y + 2, 3, 4, "#7a4a2a"); p.r(x, y + 2, 3, 1, "#9a6a40"); }
-        } else books(p, 1, y + 1, 14, 5, r, v === 2 ? 0.35 : 0);
-        p.r(1, y + 6, 14, 1, WD.m);
+        const sy = 7 + len;
+        p.r(cx - 2, sy, 5, 4, FE.o);
+        p.r(cx - 1, sy, 3, 1, FE.h); p.p(cx - 1, sy + 1, FE.l); p.p(cx + 1, sy + 1, FE.d);
+        p.p(cx - 1, sy + 2, RU.m); p.p(cx + 1, sy + 2, FE.m);
       }
-      if (v === 2) { p.r(2, 14, 12, 1, "#140c08"); p.line(2, 13, 13, 18, WD.m); }
-    });
-  },
-  shelfrow: (v, _alt, M) => {
-    return M(16, 22, (p, r) => {
-      p.o(0, 0, 16, 22, WD.d, WD.o);
-      p.r(1, 1, 14, 4, WD.l); p.r(1, 1, 14, 1, WD.h);
-      for (let s = 0; s < 2; s++) { const y = 6 + s * 7; p.r(1, y, 14, 6, "#140c08"); books(p, 1, y + 1, 14, 5, r, v * 0.12); p.r(1, y + 6, 14, 1, WD.m); }
-    });
-  },
-  shelf_fallen: (_v, _alt, M) => {
-    return M(34, 18, (p, r) => {
-      for (let i = 0; i < 9; i++) { const c = ["#6a2a2a", "#2a3a6a", "#3a5a2a", "#6a5a2a"][(r() * 4) | 0]; const bx = (r() * 32) | 0, by = 11 + ((r() * 6) | 0); p.r(bx, by, 3, 2, c); p.p(bx, by, "#c0b090"); }
-      p.o(2, 2, 30, 11, WD.m, WD.o);
-      p.r(3, 3, 28, 2, WD.l);
-      for (let x = 8; x < 30; x += 7) p.r(x, 3, 1, 9, WD.d);
-      p.r(3, 12, 28, 1, WD.o);
-    });
-  },
-  table: (v, _alt, M) => {
-    return M(28, 16, (p) => {
-      p.r(2, 11, 2, 5, WD.o); p.r(24, 11, 2, 5, WD.o);
-      p.o(0, 0, 28, 12, WD.l, WD.o);
-      p.r(1, 1, 26, 1, WD.h); p.r(1, 5, 26, 1, WD.m); p.r(1, 9, 26, 2, WD.d);
-      if (v === 1) {
-        p.r(4, 3, 8, 5, "#a89a7c"); p.r(8, 3, 1, 5, "#6a604c"); p.r(5, 4, 2, 1, "#5a5040"); p.r(9, 5, 2, 1, "#5a5040");
-        p.r(20, 3, 3, 4, "#d8d0b8"); p.r(20, 7, 3, 1, "#8a826a");
+      // stray short guide hook under pulley
+      p.r(14, 7, 2, 3, FE.d); p.p(14, 7, FE.h); p.p(15, 9, FE.l);
+    }),
+
+  slab: (_v, _alt, M) =>
+    // Heavy stone assembly table bearing a cracked, dormant ochre-slate golem husk.
+    M(38, 20, (p) => {
+      cast(p, 1, 18, 36, 2);
+      // thick carved stone trestle legs & lower tie-beam
+      p.r(5, 16, 28, 2, ST.o); p.r(5, 16, 28, 1, ST.d);
+      for (const lx of [2, 31]) {
+        p.r(lx, 13, 5, 7, ST.o);
+        p.r(lx + 1, 14, 2, 5, lx < 10 ? ST.l : ST.m);
+        p.r(lx + 3, 14, 1, 5, ST.d);
       }
-    });
-  },
-  lectern: (_v, _alt, M) => {
-    return M(14, 22, (p) => {
-      p.o(4, 9, 6, 11, S.m, S.o); p.r(5, 10, 1, 9, S.h);
-      p.o(2, 19, 10, 3, S.l, S.o);
-      p.o(0, 3, 14, 8, WD.m, WD.o); p.r(1, 4, 12, 2, WD.l);
-      p.r(2, 5, 10, 4, "#9a8e72"); p.r(7, 5, 1, 4, "#6a604c");
-    });
-  },
-  chair: (_v, _alt, M) => {
-    return M(10, 14, (p) => {
-      p.o(1, 0, 8, 6, WD.m, WD.o); p.r(2, 1, 6, 1, WD.l);
-      p.o(0, 6, 10, 5, WD.l, WD.o);
-      p.r(1, 11, 2, 3, WD.o); p.r(7, 11, 2, 3, WD.o);
-    });
-  },
-  chair_fallen: (_v, _alt, M) => {
-    return M(14, 10, (p) => {
-      p.o(0, 3, 9, 6, WD.l, WD.o); p.o(8, 1, 6, 8, WD.m, WD.o); p.r(1, 2, 2, 2, WD.o); p.r(5, 1, 2, 2, WD.o);
-    });
-  },
-  /**
-   * A barracks cot. v bit 0: one nobody made again (the blanket dragged half off, the straw mattress stained
-   * and split, a rail and the footboard cracked): the wear is all inside the frame, which stays whole, so it
-   * never reads as two halves with a gap in the floor between them. v bit 1: the head lies to the south, for
-   * a row along a south wall (its footlocker then stands at its foot, like the north row's).
-   */
-  bed: (v, _alt, M) => {
-    const rough = (v & 1) === 1, south = (v & 2) === 2;
-    return M(16, 30, (p, r) => {
-      // rows are given head-first (0 = the head end) and turned round for a south-facing bed
-      const R = (x: number, y: number, w: number, h: number, c: string) => p.r(x, south ? 30 - y - h : y, w, h, c);
-      p.o(0, 0, 16, 30, WD.m, WD.o);
-      p.r(1, 1, 14, 1, WD.l); p.r(1, 28, 14, 1, WD.d);
-      // headboard and footboard
-      R(1, 1, 14, 2, WD.l); R(1, 1, 14, 1, WD.h); R(1, 27, 14, 2, WD.d);
-      // straw mattress
-      p.r(2, 3, 12, 24, "#4a4234");
-      for (let i = 0; i < 20; i++) p.p(2 + ((r() * 12) | 0), 3 + ((r() * 24) | 0), "#3a3428");
-      // pillow (knocked askew on an unmade bed)
-      const px = rough ? 4 : 3;
-      R(px, 4, 10, 5, "#2a261e"); R(px + 1, 5, 8, 3, "#6a6250"); R(px + 1, 5, 8, 1, "#7c7460");
-      for (let y = 11; y < 27; y++) for (let x = 2; x < 14; x++) {
-        const fray = y > 22 && r() < 0.3;
-        // made: the blanket lies square across the bed. Unmade: it has slid to one side and down to the foot.
-        if (rough ? (x - 2) + (y - 11) * 0.8 < 9 : fray) continue;
-        R(x, y, 1, 1, y === 11 && !rough ? "#52607a" : (x + y) % 4 === 0 ? "#2a3444" : "#3a4658");
-      }
-      if (rough) {
-        // the bared mattress: an old stain, a split seam with the straw coming out
-        R(4, 12, 4, 3, "#3a3428"); R(5, 13, 3, 1, "#2e2a20");
-        R(3, 17, 5, 1, "#2a261e"); R(4, 16, 1, 1, "#a8945a"); R(6, 18, 1, 1, "#a8945a"); R(5, 17, 2, 1, "#8a7a48"); R(7, 16, 1, 1, "#8a7a48");
-        // a cracked side rail and a split footboard (splinters, not a gap)
-        R(0, 19, 1, 1, WD.h); R(0, 20, 1, 2, WD.d); R(1, 20, 1, 1, WD.h);
-        R(9, 27, 1, 2, WD.o); R(10, 27, 1, 1, WD.h); R(8, 28, 1, 1, WD.l);
-      }
-    });
-  },
-  footlocker: (_v, alt, M) => {
-    return M(14, 11, (p) => {
-      if (alt) {
-        p.o(1, 0, 12, 4, WD.d, WD.o);
-        p.o(0, 3, 14, 8, WD.m, WD.o); p.r(1, 4, 12, 3, "#120c08");
-        p.r(0, 8, 14, 1, IR.m);
-      } else {
-        p.o(0, 1, 14, 10, WD.m, WD.o);
-        p.r(1, 2, 12, 3, WD.l); p.r(1, 5, 12, 1, WD.o);
-        p.r(3, 1, 1, 10, IR.m); p.r(10, 1, 1, 10, IR.m);
-        p.r(6, 5, 2, 2, GD.d);
-      }
-    });
-  },
-  // A long rack, all but empty. v0: one sword left in its notch, rusted to the scabbard colour, and the butt of a
-  // snapped spear. v1: nothing on it, the top rail broken, a blade lying under it.
-  weaponrack: (v, _alt, M) => {
-    return M(26, 24, (p) => {
-      p.r(3, 22, 20, 2, "rgba(0,0,0,0.3)");
-      p.r(1, 3, 2, 21, WD.o); p.r(23, 3, 2, 21, WD.o); p.r(1, 4, 1, 19, WD.d); p.r(23, 4, 1, 19, WD.d);
-      p.r(0, 22, 4, 2, WD.d); p.r(22, 22, 4, 2, WD.d);
-      p.r(0, 17, 26, 2, WD.m); p.r(0, 17, 26, 1, WD.l); p.r(0, 19, 26, 1, WD.o);
-      const top = v === 1 ? 14 : 26;
-      p.r(0, 5, top, 2, WD.m); p.r(0, 5, top, 1, WD.l); p.r(0, 7, top, 1, WD.o);
-      for (const x of [4, 8, 12, 16, 20]) { if (x < top) p.p(x, 5, WD.o); p.p(x, 18, WD.o); }
-      if (v === 1) {
-        // the broken end of the rail hangs by a splinter; a blade lies where it fell
-        p.line(14, 6, 19, 11, WD.m); p.p(14, 5, WD.h); p.p(20, 12, WD.l);
-        p.r(5, 21, 11, 1, RU.m); p.p(5, 21, RU.l); p.r(16, 20, 1, 3, IR.d);
-      } else {
-        // hilt up, as it was racked: pommel, grip, guard, and a blade the rust has pitted
-        p.p(8, 0, IR.l); p.r(8, 1, 1, 3, "#3a2a20"); p.r(7, 4, 3, 1, IR.m); p.r(8, 5, 1, 13, RU.m); p.p(8, 8, RU.l); p.p(8, 12, RU.d); p.p(8, 15, RU.l);
-        p.r(16, 9, 1, 11, WD.l); p.p(16, 8, WD.h); p.p(17, 8, WD.l); p.p(15, 9, WD.m);
-      }
-      // cobweb in the corner where nothing has been drawn for an age
-      for (const [x, y] of [[21, 8], [22, 9], [20, 9], [21, 10], [22, 11], [19, 10]] as [number, number][]) p.p(x, y, "rgba(214,214,224,0.34)");
-    });
-  },
-  limbrack: (_v, alt, M) => {
-    return M(22, 28, (p) => {
-      p.r(1, 0, 3, 28, IR.d); p.r(18, 0, 3, 28, IR.d); p.r(1, 0, 1, 28, IR.l); p.r(18, 0, 1, 28, IR.l);
-      p.r(0, 2, 22, 3, IR.m); p.r(0, 2, 22, 1, IR.l);
-      p.r(0, 24, 22, 3, IR.d);
-      for (const x of [7, 11, 15]) { p.r(x, 5, 1, 3, IR.l); p.p(x + 1, 7, IR.l); }
-      if (alt) { p.p(7, 9, IR.m); p.p(7, 11, IR.d); p.p(15, 9, IR.m); }
-    });
-  },
-  // v0: a stand still wearing what is left of a cuirass, holed and rust-brown, its helm long gone from the peg.
-  // v1: one that has gone over, the helm rolled clear. v2: a bare stand, a cobweb where the harness hung.
-  armorstand: (v, _alt, M) => {
-    if (v === 1)
-      return M(20, 10, (p) => {
-        p.r(1, 8, 18, 2, "rgba(0,0,0,0.3)");
-        p.r(1, 6, 16, 2, WD.m); p.r(1, 6, 16, 1, WD.l); p.r(5, 2, 2, 8, WD.m); p.r(5, 2, 1, 8, WD.l); p.r(0, 5, 2, 4, WD.d);
-        p.o(13, 1, 7, 6, RU.m, "#1a1210"); p.r(14, 3, 5, 1, "#0e0a08"); p.p(14, 2, RU.l); p.p(18, 5, RU.d);
-      });
-    return M(14, 24, (p) => {
-      p.r(2, 22, 10, 2, "rgba(0,0,0,0.3)");
-      p.r(6, 3, 2, 19, WD.m); p.r(6, 3, 1, 19, WD.l); p.r(1, 8, 12, 2, WD.m); p.r(1, 8, 12, 1, WD.l); p.r(1, 10, 12, 1, WD.o);
-      p.r(3, 21, 8, 2, WD.d); p.r(3, 21, 8, 1, WD.m); p.r(5, 1, 4, 2, WD.l); p.p(5, 1, WD.h);
-      if (v === 2) {
-        for (const [x, y] of [[8, 11], [9, 12], [10, 11], [11, 11], [9, 13], [8, 14], [10, 13]] as [number, number][]) p.p(x, y, "rgba(214,214,224,0.34)");
-        p.r(2, 10, 1, 3, "#3a2a20");
-        return;
-      }
-      p.o(3, 9, 8, 9, RU.m, "#1a1210"); p.r(4, 10, 3, 1, RU.l); p.r(4, 11, 1, 5, RU.l); p.r(9, 11, 1, 6, RU.d);
-      p.r(5, 12, 2, 3, "#0e0a08"); p.p(8, 15, "#0e0a08"); p.p(7, 10, "#0e0a08");
-      p.r(2, 10, 1, 5, "#3a2a20"); p.r(11, 10, 1, 3, "#3a2a20"); p.r(4, 18, 6, 1, RU.d); p.p(5, 19, RU.d); p.p(8, 19, RU.d);
-    });
-  },
-  barrel: MARKET_ART.barrel,
-  crate: MARKET_ART.crate,
-  sack: MARKET_ART.sack,
-  statue: (v, _alt, M) => {
-    return M(20, 38, (p) => {
-      // pedestal
-      p.o(0, 28, 20, 10, S.l, S.o); p.r(1, 29, 18, 1, S.h); p.r(1, 32, 18, 1, S.m); p.r(1, 36, 18, 1, S.d);
-      // legs
-      p.o(4, 22, 5, 7, S.l, S.o); p.o(11, 22, 5, 7, S.l, S.o);
-      // torso
-      p.o(2, 10, 16, 13, S.l, S.o); p.r(3, 11, 14, 2, S.h); p.r(14, 13, 3, 9, S.m);
-      p.r(8, 15, 4, 3, S.m);
-      // arms + greatsword planted
-      p.o(0, 11, 4, 11, S.l, S.o); p.o(16, 11, 4, 11, S.m, S.o);
-      p.r(9, 16, 2, 22, IR.d); p.r(9, 16, 1, 22, IR.l); p.r(6, 20, 8, 2, IR.m);
-      if (v === 1) {
-        p.r(7, 8, 6, 3, S.d); p.p(8, 8, S.o); p.p(11, 9, S.o);
-        p.p(10, 13, S.o); p.p(11, 14, S.o); p.p(11, 15, S.o); p.p(12, 16, S.o);
-      } else {
-        p.o(5, 3, 10, 9, S.l, S.o); p.r(6, 4, 8, 2, S.h); p.r(7, 7, 6, 1, "#1a1620"); p.r(12, 5, 2, 6, S.m);
-      }
-    });
-  },
-  statue_fallen: (v, _alt, M) => {
-    return M(36, 18, (p, r) => {
-      p.o(2, 4, 22, 12, S.l, S.o); p.r(3, 5, 20, 2, S.h); p.r(3, 13, 20, 2, S.d);
-      p.o(0, 2, 6, 6, S.m, S.o); p.o(18, 0, 6, 5, S.l, S.o);
-      p.p(10, 8, S.o); p.p(11, 9, S.o); p.p(12, 9, S.o); p.p(13, 10, S.o);
-      if (v === 0) { p.o(27, 6, 9, 8, S.l, S.o); p.r(29, 9, 1, 4, "#1a1620"); p.r(28, 7, 7, 1, S.h); }
-      stoneBlob(p, 24, 12, 5, 5, r); stoneBlob(p, 30, 13, 4, 4, r);
-    });
-  },
-  throne: (_v, _alt, M) => {
-    return M(32, 36, (p, r) => {
-      p.o(0, 28, 32, 8, S.l, S.o); p.r(1, 29, 30, 1, S.h); p.r(1, 34, 30, 1, S.d);
-      // back
-      p.o(6, 0, 20, 22, S.m, S.o);
-      p.r(7, 1, 18, 2, GD.d); p.r(8, 4, 16, 16, CL.d);
-      for (let i = 0; i < 30; i++) p.p(8 + ((r() * 16) | 0), 4 + ((r() * 16) | 0), CL.m);
-      p.r(7, 3, 1, 18, GD.m); p.r(24, 3, 1, 18, GD.d);
-      p.r(15, 1, 2, 3, GD.l);
-      // broken top-right chunk
-      for (let x = 19; x < 26; x++) for (let y = 0; y < 26 - x; y++) p.r(x, y, 1, 1, "rgba(0,0,0,0)");
-      p.ctx.clearRect(p.flip ? 0 : 19, 0, 7, 6);
-      p.line(18, 0, 26, 7, S.o);
-      p.line(12, 6, 16, 14, "#140808"); p.line(16, 14, 14, 19, "#140808");
-      // seat
-      p.o(3, 18, 26, 11, S.l, S.o); p.r(5, 19, 22, 6, CL.m); p.r(5, 19, 22, 1, CL.l); p.r(4, 26, 24, 1, GD.d);
-      // armrests (right broken)
-      p.o(0, 14, 6, 15, S.l, S.o); p.r(1, 15, 4, 1, GD.l);
-      p.o(26, 22, 6, 7, S.d, S.o);
-      p.r(1, 2, 1, 1, S.o);
-    });
-  },
-  maptable: (_v, alt, M) => {
-    return M(30, 18, (p) => {
-      p.r(3, 12, 2, 6, WD.o); p.r(25, 12, 2, 6, WD.o);
-      p.o(0, 0, 30, 13, WD.l, WD.o); p.r(1, 11, 28, 1, WD.d);
-      if (!alt) {
-        p.r(3, 2, 14, 8, "#2a4a7a"); p.r(4, 3, 12, 6, "#34588a");
-        for (let i = 0; i < 4; i++) p.r(5 + i * 3, 4, 1, 4, "#a8c0e0");
-        p.r(5, 4, 10, 1, "#a8c0e0"); p.r(5, 7, 10, 1, "#a8c0e0");
-        p.r(19, 3, 9, 2, "#3a5a9a"); p.r(19, 3, 1, 2, "#d0d8e8"); p.r(27, 3, 1, 2, "#d0d8e8");
-      } else {
-        p.r(4, 3, 5, 4, "#8a7e64"); p.r(18, 6, 4, 3, "#7a6e54"); p.r(12, 2, 2, 2, "#141414");
-      }
-    });
-  },
-  altar: (_v, _alt, M) => {
-    return M(30, 20, (p) => {
-      p.o(0, 4, 30, 16, S.l, S.o); p.r(1, 5, 28, 4, S.h); p.r(1, 17, 28, 2, S.d);
-      p.r(10, 5, 10, 14, CL.m); p.r(10, 5, 10, 1, CL.l); p.r(10, 17, 10, 2, GD.d); p.r(14, 11, 2, 4, GD.m); p.r(13, 12, 4, 1, GD.m);
-      for (const x of [3, 6, 24]) { p.r(x, 1, 2, 5, "#d8d0b0"); p.g(x, 0, 1, 1, "#ffb050"); p.g(x + 1, 0, 1, 1, "#ffe090"); }
-      p.r(26, 3, 2, 3, "#c8c0a0");
-    });
-  },
-  pew: (_v, _alt, M) => {
-    return M(38, 13, (p) => {
-      p.o(0, 0, 38, 5, WD.m, WD.o); p.r(1, 1, 36, 1, WD.l);
-      p.o(0, 5, 38, 5, WD.l, WD.o);
-      p.r(2, 10, 2, 3, WD.o); p.r(34, 10, 2, 3, WD.o); p.r(18, 10, 2, 3, WD.o);
-    });
-  },
-  workbench: (_v, _alt, M) => {
-    return M(32, 30, (p) => {
-      p.o(2, 0, 28, 10, WD.d, WD.o);
-      p.r(5, 2, 1, 6, IR.l); p.r(4, 2, 3, 2, IR.m);
-      p.r(10, 2, 1, 6, WD.l); p.r(9, 2, 3, 1, IR.l);
-      p.r(15, 3, 4, 4, "#0e0a08"); p.r(15, 3, 4, 1, IR.m);
-      p.line(22, 2, 26, 7, IR.l);
-      p.r(3, 24, 2, 6, WD.o); p.r(27, 24, 2, 6, WD.o);
-      p.o(0, 10, 32, 15, WD.l, WD.o); p.r(1, 11, 30, 1, WD.h); p.r(1, 22, 30, 2, WD.d);
-      p.r(1, 17, 30, 1, WD.m);
-      p.o(24, 12, 6, 5, IR.m, IR.d);
-      p.r(3, 13, 6, 2, "#9a907a"); p.r(4, 18, 3, 3, IR.d);
-    });
-  },
-  // ---------- buildables (content/build.ts)
-  // (The CRAFTING BENCH recipe builds the dungeon's own `workbench` prop, so it has no sprite of its own.)
-  /** Sharpened stakes lashed to a rail. */
-  barricade: (_v, _alt, M) => {
-    return M(18, 18, (p) => {
-      p.r(1, 16, 16, 2, "rgba(0,0,0,0.35)");
-      for (const x of [1, 7, 13]) {
-        p.r(x, 3, 4, 14, WD.o); p.r(x + 1, 3, 2, 13, WD.m); p.r(x + 1, 4, 1, 12, WD.l);
-        p.r(x + 1, 1, 2, 2, "#b08a5a"); p.p(x + 1, 0, WD.h); p.p(x + 2, 2, WD.l);
-      }
-      p.o(0, 9, 18, 4, WD.m, WD.o); p.r(1, 10, 16, 1, WD.l); p.r(1, 12, 16, 1, WD.d);
-      for (const x of [2, 8, 14]) { p.r(x, 9, 2, 4, "#8a7a5a"); p.p(x, 10, "#b0a07a"); }
-    });
-  },
-  // The smelter (kind `forge`): a stone furnace under a flue. An arched fire mouth behind an iron grate, the fire
-  // rune on its keystone still keeping the coals alive, a bellows at one side, a tapping spout and an ingot mould
-  // with cold iron left in it at the other.
-  forge: (_v, _alt, M) => {
-    return M(32, 34, (p, r) => {
-      p.r(1, 32, 30, 2, "rgba(0,0,0,0.35)");
-      // flue and hood
-      p.o(11, 0, 10, 6, S.m, S.o); p.r(12, 1, 8, 1, S.h); p.r(12, 3, 8, 1, S.d); p.r(13, 0, 6, 1, "#0c0808");
-      p.o(7, 5, 18, 6, S.l, S.o); p.r(8, 6, 16, 1, S.h); p.r(7, 9, 18, 1, IR.d); p.p(9, 9, IR.l); p.p(22, 9, IR.l);
-      // the body: coursed stone
-      p.o(1, 10, 30, 21, S.l, S.o); p.r(2, 11, 28, 1, S.h); p.r(2, 28, 28, 2, S.d);
-      for (const y of [16, 22]) p.r(2, y, 28, 1, S.m);
-      for (const [x, y] of [[6, 12], [15, 12], [25, 12], [4, 17], [27, 17], [6, 23], [26, 23]] as [number, number][]) p.r(x, y, 1, 4, S.m);
-      for (let i = 0; i < 10; i++) p.p(2 + ((r() * 28) | 0), 12 + ((r() * 16) | 0), S.m);
-      // soot over the mouth, the mouth, the grate, the coals
-      p.r(9, 13, 14, 2, S.d); p.r(11, 12, 10, 1, S.m);
-      p.r(9, 15, 14, 11, "#0a0606"); p.p(9, 15, S.d); p.p(22, 15, S.d); p.r(8, 16, 1, 10, S.o); p.r(23, 16, 1, 10, S.o);
-      p.g(11, 22, 10, 1, "#4a1806"); p.g(10, 23, 12, 1, "#6a2208");
-      for (const [x, y, c] of [[10, 24, "#7a2a08"], [11, 23, "#c24a10"], [12, 24, "#ff7a20"], [14, 24, "#a03a0a"], [15, 23, "#ffb040"], [16, 24, "#ff7a20"], [18, 24, "#c24a10"], [19, 23, "#7a2a08"], [20, 24, "#a03a0a"], [21, 24, "#5a1e06"], [13, 22, "#c24a10"], [17, 22, "#a03a0a"]] as [number, number, string][]) p.g(x, y, 1, 1, c);
-      for (const x of [11, 14, 17, 20]) p.r(x, 18, 1, 8, IR.d);
-      p.r(9, 25, 14, 1, IR.m); p.r(9, 18, 14, 1, IR.d);
-      p.gp(15, 13, "#ff9a40"); p.gp(16, 13, "#ffc070"); p.gp(15, 14, "#c85a18");
-      // bellows nozzle (left), tapping spout and ingot mould (right)
-      p.o(0, 17, 5, 9, "#4a3020", WD.o); p.r(1, 18, 3, 1, "#6a4a30"); p.r(1, 21, 3, 1, "#2e1c12"); p.r(4, 21, 4, 2, IR.m); p.p(4, 21, IR.l);
-      p.r(24, 19, 5, 2, IR.m); p.r(24, 19, 5, 1, IR.l); p.p(28, 21, IR.d); p.p(28, 22, IR.d);
-      p.o(23, 26, 9, 5, IR.d, "#14161a"); p.r(24, 27, 7, 1, "#14161a"); p.r(25, 27, 2, 1, IR.l); p.r(28, 27, 2, 1, IR.l);
-      p.r(0, 31, 32, 1, S.d); p.r(0, 30, 32, 1, S.m);
-    });
-  },
-  // A horned anvil on an iron-banded oak block, the smith's hammer left lying across its face.
-  anvil: (_v, _alt, M) => {
-    return M(18, 16, (p) => {
-      p.r(3, 15, 12, 1, "rgba(0,0,0,0.35)");
-      p.o(4, 9, 10, 7, WD.m, WD.o); p.r(5, 10, 8, 1, WD.l); p.r(5, 14, 8, 1, WD.d); p.r(4, 12, 10, 1, IR.d); p.p(6, 12, IR.l); p.p(11, 12, IR.l);
-      p.o(5, 6, 8, 4, IR.d, "#14161a"); p.r(6, 8, 6, 1, IR.m);
-      p.o(3, 2, 13, 5, IR.m, "#14161a"); p.r(4, 3, 11, 1, IR.h); p.r(4, 5, 11, 1, IR.d); p.p(14, 3, "#e6eef4");
-      p.r(0, 3, 3, 2, "#14161a"); p.r(1, 3, 2, 1, IR.l); p.p(0, 4, IR.d);
-      p.line(10, 1, 16, 1, WD.l); p.r(8, 0, 3, 3, "#14161a"); p.r(8, 0, 3, 2, IR.l); p.p(8, 0, IR.h);
-    });
-  },
-  cradle: (_v, _alt, M) => {
-    return M(30, 34, (p, r) => {
-      p.o(0, 30, 30, 4, S.m, S.o); p.r(4, 31, 22, 1, S.h);
-      p.r(2, 0, 3, 31, IR.d); p.r(2, 0, 1, 31, IR.l);
-      p.r(25, 0, 3, 31, IR.d); p.r(25, 0, 1, 31, IR.l);
-      p.r(0, 2, 30, 3, IR.m); p.r(0, 2, 30, 1, IR.h);
-      for (const x of [9, 20]) {
-        const len = 6 + ((r() * 8) | 0);
-        for (let j = 0; j < len; j++) p.p(x, 5 + j, j % 2 ? IR.l : IR.m);
-        p.o(x - 1, 5 + len, 3, 3, IR.d, IR.l);
-      }
-      p.r(13, 5, 1, 4, IR.m); p.r(16, 5, 1, 3, IR.m);
-    });
-  },
-  slab: (_v, _alt, M) => {
-    return M(38, 20, (p) => {
-      p.r(3, 14, 3, 6, S.o); p.r(32, 14, 3, 6, S.o);
-      p.o(0, 4, 38, 12, S.l, S.o); p.r(1, 5, 36, 1, S.h); p.r(1, 13, 36, 2, S.d);
-      // husk of a golem lying down
-      p.o(9, 2, 18, 10, "#5a5650", "#24221f"); p.r(10, 3, 16, 2, "#7a756c");
-      p.o(26, 3, 8, 8, "#5a5650", "#24221f"); p.r(27, 6, 1, 3, "#101010");
-      p.o(4, 4, 6, 4, "#4a4640", "#24221f");
-      p.line(14, 4, 18, 10, "#24221f"); p.line(18, 10, 21, 9, "#24221f");
-      p.r(17, 6, 2, 2, "#1a1410");
-    });
-  },
-  parts: (_v, _alt, M) => {
-    return M(20, 12, (p, r) => {
-      stoneBlob(p, 0, 5, 7, 6, r);
-      p.o(5, 1, 8, 7, "#5a5650", "#24221f"); p.r(7, 4, 4, 1, "#101010"); p.r(6, 2, 6, 1, "#7a756c");
-      p.o(12, 6, 8, 5, "#5a5650", "#24221f"); p.r(13, 7, 2, 1, "#7a756c"); p.r(17, 9, 1, 2, "#24221f");
-      p.r(2, 9, 6, 1, IR.d);
-    });
-  },
-  hearth: (_v, alt, M) => {
-    return M(36, 28, (p, r) => {
-      p.o(0, 2, 36, 26, S.m, S.o);
-      for (let j = 0; j < 6; j++) for (let i = 0; i < 5; i++) { const bx = 1 + i * 7 + (j % 2 ? 3 : 0), by = 3 + j * 4; p.r(bx, by, 6, 3, r() < 0.5 ? S.l : S.m); }
-      p.o(0, 0, 36, 4, S.l, S.o); p.r(1, 1, 34, 1, S.h);
-      p.r(8, 9, 20, 17, "#080606"); p.r(9, 8, 18, 1, "#080606");
-      p.r(9, 21, 18, 4, "#3a3634");
-      for (let i = 0; i < 16; i++) p.p(9 + ((r() * 18) | 0), 21 + ((r() * 4) | 0), r() < 0.5 ? "#55504c" : "#2a2624");
-      p.r(11, 20, 8, 2, WD.o); p.r(16, 19, 9, 2, "#1e140c");
-      if (!alt) for (const [x, y, c] of [[12, 22, "#8a2e08"], [15, 23, "#c4500c"], [19, 22, "#6a2206"], [22, 23, "#a8400c"], [17, 21, "#ff8a2a"]] as [number, number, string][]) p.g(x, y, 1, 1, c);
-      p.r(1, 26, 34, 2, S.d);
-    });
-  },
-  longtable: (_v, _alt, M) => {
-    return M(52, 17, (p) => {
-      p.r(3, 12, 2, 5, WD.o); p.r(47, 12, 2, 5, WD.o); p.r(25, 12, 2, 5, WD.o);
-      p.o(0, 0, 52, 13, WD.l, WD.o); p.r(1, 1, 50, 1, WD.h); p.r(1, 6, 50, 1, WD.m); p.r(1, 10, 50, 2, WD.d);
-      for (const x of [6, 18, 34, 44]) { p.r(x, 3, 5, 3, IR.l); p.r(x + 1, 4, 3, 1, IR.d); }
-      p.r(28, 7, 3, 2, IR.m); p.r(39, 2, 2, 2, "#7a4a2a");
-    });
-  },
-  bench: (_v, _alt, M) => {
-    return M(46, 7, (p) => {
-      p.o(0, 0, 46, 4, WD.m, WD.o); p.r(1, 1, 44, 1, WD.l); p.r(2, 4, 2, 3, WD.o); p.r(42, 4, 2, 3, WD.o);
-    });
-  },
-  chest: (v, alt, M) => {
-    if (v === 2)
-      return M(20, 14, (p) => {
-        p.o(0, 4, 14, 10, WD.m, WD.o); p.r(1, 5, 12, 4, "#120c08"); p.r(0, 10, 14, 1, IR.m);
-        p.o(13, 6, 7, 7, WD.d, WD.o); p.r(14, 8, 5, 1, IR.m);
-      });
-    return M(16, 14, (p) => {
-      if (alt) {
-        p.o(0, 0, 16, 5, WD.d, WD.o); p.r(1, 1, 14, 1, IR.m);
-        p.o(0, 4, 16, 10, WD.m, WD.o); p.r(1, 5, 14, 4, "#0e0806");
-        p.r(0, 10, 16, 1, IR.m); p.r(3, 4, 1, 10, IR.m); p.r(12, 4, 1, 10, IR.m);
-      } else {
-        p.o(0, 2, 16, 12, WD.m, WD.o);
-        p.r(1, 3, 14, 4, WD.l); p.r(1, 3, 14, 1, WD.h); p.r(0, 7, 16, 1, WD.o);
-        p.r(3, 2, 1, 12, IR.m); p.r(12, 2, 1, 12, IR.m);
-        p.o(6, 6, 4, 4, GD.m, "#3a2a08"); p.p(7, 8, "#000");
-      }
-    });
-  },
-  pot: (v, _alt, M) => {
-    if (v === 1)
-      return M(14, 8, (p) => {
-        p.r(1, 4, 4, 3, "#7a4a2a"); p.r(6, 5, 3, 2, "#5a3420"); p.r(10, 3, 3, 4, "#7a4a2a"); p.p(10, 3, "#9a6a40");
-      });
-    return M(10, 12, (p) => {
-      p.o(0, 3, 10, 9, "#7a4a2a", "#24140a"); p.r(1, 4, 3, 5, "#9a6a40"); p.r(6, 5, 3, 6, "#5a3420");
-      p.o(2, 0, 6, 4, "#6a3e22", "#24140a"); p.r(3, 1, 4, 1, "#1a0e06");
-    });
-  },
-  /**
-   * An iron fire bowl on a tripod. The legs have to read on every floor, the dark marble and the wet cobbles
-   * included, or the bowl looks as if it were lying on the ground: so each is a bright core inside a dark
-   * outline (one of the two always stands out), they splay to feet wider than the bowl, a brace ties them,
-   * and the bowl's shadow lies on the floor between them. v 1: an old one, with ash spilled at its feet.
-   */
-  brazier: (v, alt, M) => {
-    return M(16, 18, (p) => {
-      const K = "#121418";
-      p.r(2, 16, 12, 2, "rgba(0,0,0,0.38)"); p.r(4, 15, 8, 1, "rgba(0,0,0,0.25)");
-      // brace between the legs (behind them)
-      p.r(3, 13, 10, 1, K); p.r(4, 13, 8, 1, IR.m);
-      // side legs, splaying outwards on the way down
-      for (const [x, y, h] of [[3, 10, 2], [2, 12, 2], [1, 14, 3], [12, 10, 2], [13, 12, 2], [14, 14, 3]]) { p.r(x - 1, y, 3, h, K); p.r(x, y, 1, h, x < 8 ? IR.h : IR.l); }
-      // front leg
-      p.r(6, 10, 4, 7, K); p.r(7, 10, 1, 7, IR.h); p.r(8, 10, 1, 7, IR.m);
-      // feet
-      p.r(0, 17, 3, 1, IR.l); p.r(13, 17, 3, 1, IR.m); p.r(6, 17, 4, 1, IR.l);
-      // the bowl: lit rim, body, and a narrower underside so it reads as a dish, not a box
-      p.o(1, 4, 14, 5, IR.m, K); p.r(2, 5, 12, 1, IR.h); p.r(2, 7, 12, 1, IR.d);
-      p.r(2, 9, 12, 1, K); p.r(3, 9, 10, 1, IR.d);
-      if (alt) { p.g(3, 3, 10, 2, "#c84a10"); p.g(4, 3, 3, 1, "#ffb040"); p.g(9, 3, 2, 1, "#ff8020"); }
-      else { p.r(3, 3, 10, 2, "#3a3634"); p.p(6, 3, "#55504c"); p.p(10, 3, "#2a2624"); }
-      if (v === 1) { p.r(10, 16, 2, 1, "#3a3634"); p.p(11, 15, "#55504c"); p.p(4, 16, "#2a2624"); p.p(3, 6, IR.d); p.p(12, 6, IR.d); }
-    });
-  },
-  fountain: (_v, _alt, M) => {
-    return M(34, 24, (p, r) => {
-      for (let y = 0; y < 18; y++) for (let x = 0; x < 34; x++) {
-        const dx = (x - 16.5) / 17, dy = (y - 10) / 8;
-        const d = dx * dx + dy * dy;
-        if (d > 1) continue;
-        let c = d > 0.62 ? (dy < 0 ? S.h : S.l) : d > 0.5 ? S.o : "#2a2620";
-        if (c === "#2a2620" && r() < 0.15) c = "#3a3428";
-        if (d <= 0.5 && r() < 0.04) c = "#3e4a2a";
-        p.p(x, y + 4, c);
-      }
-      p.r(0, 14, 34, 1, "rgba(0,0,0,0)");
-      p.o(13, 4, 8, 10, S.l, S.o); p.r(14, 5, 6, 1, S.h);
-      p.o(15, 0, 4, 5, S.m, S.o);
-      p.r(2, 18, 30, 2, S.d); p.p(18, 10, S.o); p.p(19, 11, S.o);
-    });
-  },
-  pedestal: (_v, _alt, M) => {
-    return M(12, 16, (p) => {
-      p.o(0, 12, 12, 4, S.l, S.o);
-      p.o(2, 4, 8, 9, S.m, S.o); p.r(3, 5, 2, 7, S.h);
-      p.o(0, 1, 12, 4, S.l, S.o); p.r(3, 2, 6, 2, "#141016");
-    });
-  },
-  mushrooms: (_v, _alt, M) => {
-    return M(12, 10, (p) => {
-      for (const [x, y, s] of [[1, 4, 3], [5, 1, 4], [8, 5, 3]] as [number, number, number][]) {
-        p.r(x + 1, y + 2, 1, 10 - y - 3, "#a8b8a8");
-        p.g(x, y, s, 2, "#2aa890"); p.g(x + 1, y, s - 2 || 1, 1, "#7ff8e0");
-      }
-    });
-  },
-  skeleton: (v, _alt, M) => {
-    return M(18, 14, (p) => {
-      p.r(7, 0, 4, 4, BN.l); p.p(8, 1, "#1a1410"); p.p(10, 1, "#1a1410"); p.r(8, 3, 2, 1, BN.d);
-      for (let j = 0; j < 4; j++) p.r(6, 5 + j * 2, 6, 1, BN.m);
-      p.r(8, 4, 1, 8, BN.d);
-      p.r(3, 5, 1, 5, BN.m); p.r(14, 5, 1, 5, BN.m);
-      p.r(5, 12, 8, 1, BN.m); p.r(4, 13, 3, 1, BN.l); p.r(11, 13, 4, 1, BN.l);
-      if (v === 2) { p.r(2, 0, 1, 6, IR.m); p.r(15, 0, 1, 6, IR.m); p.r(1, 5, 3, 2, IR.d); p.r(14, 5, 3, 2, IR.d); }
-      if (v === 1) { p.r(13, 10, 4, 3, "#9a907a"); p.r(14, 11, 2, 1, "#5a5040"); }
-    });
-  },
-  candles: (v, _alt, M) => {
-    // burnt-down stubs on an iron dish: three apart from one another, black wicks, a run of wax over the lip
-    return M(12, 12, (p) => {
-      p.r(0, 9, 12, 2, "#141016"); p.r(1, 9, 10, 1, IR.m); p.p(1, 9, IR.h); p.r(3, 11, 6, 1, "#141016");
-      for (const [x, y] of v === 1 ? [[1, 5], [5, 6], [9, 3]] : [[1, 6], [5, 2], [9, 5]]) {
-        p.r(x, y, 2, 9 - y, "#a89e80"); p.r(x, y, 1, 9 - y, "#cfc6a6"); p.p(x, y - 1, "#241c14"); p.p(x + 1, y, "#8a8064");
-      }
-      p.p(4, 9, "#cfc6a6"); p.p(4, 10, "#a89e80");
-    });
-  },
-  ladder: (_v, _alt, M) => {
-    return M(12, 30, (p) => {
-      p.r(1, 0, 2, 30, WD.m); p.r(9, 0, 2, 30, WD.m); p.r(1, 0, 1, 30, WD.l);
-      for (let y = 3; y < 30; y += 5) p.r(3, y, 6, 1, WD.l);
-      p.r(3, 13, 6, 1, "rgba(0,0,0,0)");
-    });
-  },
-  bucket: (_v, _alt, M) => {
-    return M(8, 8, (p) => {
-      p.o(0, 2, 8, 6, WD.m, WD.o); p.r(0, 4, 8, 1, IR.m); p.r(1, 2, 6, 1, "#100c08"); p.r(2, 0, 4, 1, IR.l);
-    });
-  },
-  // ---------- the artificery
-  // A tool board: pegs, and the painted outline of everything that hung from them. One file is still there.
+      // bevelled dressed stone operating slab with brass clamp brackets & carved runnel
+      p.r(0, 4, 38, 11, ST.o);
+      p.r(1, 5, 36, 7, ST.l); p.r(1, 5, 36, 1, ST.g); p.r(1, 6, 36, 1, ST.h);
+      p.r(2, 10, 34, 1, ST.m); p.r(1, 12, 36, 2, ST.d); p.r(1, 12, 10, 1, ST.m);
+      for (const bx of [2, 34]) { p.r(bx, 5, 2, 2, AU.m); p.p(bx, 5, AU.h); }
+      // supine cracked stone-and-clay golem husk (echoes the player golem's silhouette!)
+      // legs / lower casing (left)
+      p.r(3, 4, 7, 7, "#201b16");
+      p.r(4, 5, 5, 2, "#6c6152"); p.r(4, 5, 4, 1, "#8e816e");
+      p.r(4, 8, 5, 2, "#584f43"); p.r(4, 8, 3, 1, "#726758");
+      // broad bevelled torso barrel with exposed dark hollow core socket
+      p.r(9, 1, 18, 11, "#201b16");
+      p.r(10, 2, 16, 9, "#6a5f50");
+      p.r(10, 2, 16, 2, "#928470"); p.r(11, 2, 8, 1, "#aca08a");
+      p.r(10, 9, 16, 2, "#463e34");
+      // brass/iron chest strap & empty core cavity
+      p.r(14, 2, 2, 9, FE.d); p.p(14, 2, FE.h); p.p(14, 9, RU.m);
+      p.r(18, 4, 4, 4, "#100c08"); p.r(18, 4, 4, 1, AU.m); p.p(18, 4, AU.h); p.p(21, 7, AU.d);
+      // jagged fracture across torso
+      p.line(12, 4, 16, 8, "#18130e"); p.line(16, 8, 15, 10, "#18130e"); p.p(13, 4, "#aca08a");
+      // rounded visored golem head (right)
+      p.r(26, 2, 8, 9, "#201b16");
+      p.r(27, 3, 6, 7, "#6e6354"); p.r(27, 3, 5, 2, "#968874"); p.r(27, 8, 6, 2, "#463e34");
+      p.r(29, 5, 1, 4, "#0d0b0a"); p.p(30, 5, FE.l); // dark visor slit
+      // detached dangling arm iron rod on front lip
+      p.r(12, 11, 8, 1, FE.m); p.p(13, 11, FE.h);
+    }),
+
+  parts: (_v, _alt, M) =>
+    // Heap of spare sculpted golem head, curved shoulder pauldron, forearm casing, iron axle & stone chips.
+    M(20, 12, (p) => {
+      cast(p, 0, 10, 20, 2);
+      stoneChip(p, 0, 5, 6, 5, ST);
+      // iron axle rod protruding under heap
+      p.r(1, 9, 10, 2, FE.o); p.r(2, 9, 8, 1, FE.l); p.p(3, 9, FE.g); p.p(7, 9, RU.w);
+      // spare visored stone golem head tilted up
+      p.r(5, 0, 9, 8, "#201b16");
+      p.r(6, 1, 7, 6, "#6c6152"); p.r(6, 1, 6, 2, "#988a76"); p.r(6, 1, 3, 1, "#b4a690");
+      p.r(11, 3, 2, 4, "#4a4238");
+      p.r(7, 4, 4, 1, "#0d0a08"); p.p(10, 3, AU.m); // visor slit & brass brow rivet
+      p.p(9, 2, "#201b16"); p.p(9, 5, "#201b16"); // crack
+      // curved terracotta-iron pauldron & forearm shell
+      p.r(12, 5, 8, 6, "#201b16");
+      p.r(13, 6, 6, 4, TC.m); p.r(13, 6, 5, 1, TC.h); p.r(17, 7, 2, 3, TC.d);
+      p.r(13, 8, 6, 1, FE.m); p.p(14, 8, FE.h);
+    }),
+
   toolboard: (_v, _alt, M) => {
-    const PALE = "rgba(214,204,180,0.42)";
+    const PALE = "rgba(222,212,188,0.44)";
     return M(26, 15, (p) => {
-      p.o(0, 1, 26, 13, "#4a3424", WD.o); p.r(1, 2, 24, 1, WD.l); p.r(1, 12, 24, 1, WD.d); p.r(8, 2, 1, 11, "#3d2a1c"); p.r(17, 2, 1, 11, "#3d2a1c");
-      for (const x of [4, 10, 14, 19, 23]) p.p(x, 3, IR.l);
+      // wall drop shadow
+      p.r(1, 14, 25, 1, "rgba(0,0,0,0.34)");
+      // dark aged tongue-and-groove framed oak board with iron corner plates
+      p.r(0, 1, 26, 13, OK.o);
+      p.r(1, 2, 24, 11, "#442f1e");
+      p.r(1, 2, 24, 1, OK.h); p.r(1, 12, 24, 1, OK.c);
+      p.r(1, 3, 1, 9, OK.l); p.r(24, 3, 1, 9, OK.c);
+      for (const bx of [7, 13, 19]) p.r(bx, 3, 1, 9, "#312014");
+      for (const [cx, cy] of [[1, 2], [24, 2], [1, 12], [24, 12]]) p.p(cx, cy, FE.l);
+      // iron hanging pegs with tiny rust drip underneath
+      for (const x of [4, 10, 14, 19, 23]) { p.p(x, 3, FE.g); p.p(x, 4, RU.d); }
+      // pale painted outlines of the missing tools
       p.r(3, 4, 3, 2, PALE); p.r(4, 6, 1, 5, PALE);                        // hammer
       p.line(9, 4, 10, 11, PALE); p.line(11, 4, 10, 11, PALE);             // tongs
-      p.r(14, 4, 1, 6, RU.m); p.p(14, 5, RU.l); p.r(13, 9, 3, 3, WD.l); p.p(13, 9, WD.h); // the file that is left
       p.r(19, 4, 1, 5, PALE); p.r(18, 8, 3, 4, PALE);                      // shovel
       p.r(21, 5, 4, 1, PALE); p.r(23, 5, 1, 7, PALE);                      // pick
-      p.p(2, 11, RU.d); p.p(6, 12, RU.d);
+      // the one cross-hatched steel file still hanging on its peg
+      p.r(14, 4, 1, 6, RU.m); p.p(14, 5, FE.l); p.p(14, 7, RU.l); p.p(15, 5, "rgba(0,0,0,0.3)");
+      p.r(13, 9, 3, 3, OK.o); p.r(13, 9, 2, 2, OK.l); p.p(13, 9, OK.s); p.p(14, 11, AU.m);
+      // tiny rust flakes along lower ledge
+      p.p(2, 11, RU.w); p.p(6, 11, RU.m); p.p(14, 12, RU.m);
     });
   },
-  // The rune-cutter's table: a stone top scored with guide lines, an iron clamp holding the last stone anyone
-  // started, its sigil still alight, blanks stacked beside it, mallet and chisel where they were put down.
-  runetable: (_v, _alt, M) => {
-    return M(30, 26, (p) => {
-      p.r(2, 24, 26, 2, "rgba(0,0,0,0.3)");
-      p.r(3, 20, 2, 6, S.o); p.r(25, 20, 2, 6, S.o); p.r(3, 20, 1, 5, S.d); p.r(25, 20, 1, 5, S.d);
-      p.o(0, 8, 30, 13, S.l, S.o); p.r(1, 9, 28, 1, S.h); p.r(1, 18, 28, 2, S.d);
-      p.r(3, 12, 8, 1, S.m); p.r(3, 15, 8, 1, S.m); p.r(6, 11, 1, 6, S.m);
-      p.r(4, 10, 3, 2, WD.l); p.r(7, 10, 3, 1, WD.m); p.p(4, 10, WD.h);
-      p.o(13, 7, 10, 6, IR.d, "#14161a"); p.r(14, 8, 8, 1, IR.l); p.r(22, 9, 2, 2, IR.m);
-      p.o(15, 3, 6, 7, "#5a5562", S.o); p.r(16, 4, 4, 1, "#7a7484");
-      for (const [x, y, c] of [[17, 5, "#c8aaff"], [18, 6, "#b08aff"], [17, 7, "#c8aaff"], [16, 6, "#8a6ae0"], [18, 8, "#8a6ae0"]] as [number, number, string][]) p.gp(x, y, c);
-      p.o(23, 13, 6, 4, "#4b4552", S.o); p.r(24, 14, 4, 1, "#6a6372"); p.o(24, 10, 5, 4, "#4b4552", S.o); p.r(25, 11, 3, 1, "#6a6372");
-      p.line(11, 13, 14, 16, IR.l); p.p(10, 12, WD.l);
-      p.p(9, 16, "#d8d0c0"); p.p(12, 11, "#d8d0c0"); p.p(20, 15, "#d8d0c0");
-    });
-  },
-  // The slip vat: staves and two iron hoops, and inside it the clay, dried and cracked across.
-  clayvat: (_v, _alt, M) => {
-    return M(16, 14, (p) => {
-      p.r(2, 13, 12, 1, "rgba(0,0,0,0.35)");
-      p.o(1, 3, 14, 10, WD.m, WD.o); p.r(2, 4, 1, 8, WD.l);
-      for (const x of [5, 8, 11]) p.r(x, 4, 1, 8, WD.d);
-      p.r(1, 6, 14, 1, IR.d); p.r(1, 10, 14, 1, IR.d); p.p(3, 6, IR.l); p.p(3, 10, IR.l);
-      p.r(2, 1, 12, 3, "#1a110b"); p.r(3, 1, 10, 2, "#8a4a34"); p.r(3, 1, 4, 1, "#a86048");
-      for (const [x, y] of [[5, 2], [6, 1], [7, 2], [9, 1], [10, 2], [11, 1]] as [number, number][]) p.p(x, y, "#4a2418");
-    });
-  },
-  // An unfinished worker body on its casting stand: the red clay barrel and stump legs, a neck ring with no
-  // head on it, the core hatch empty, and a split down the front where it dried too fast.
-  husk: (_v, _alt, M) => {
-    return M(14, 25, (p) => {
-      p.r(1, 23, 12, 2, "rgba(0,0,0,0.3)");
-      p.o(1, 21, 12, 3, WD.d, WD.o); p.r(2, 22, 10, 1, WD.m);
-      p.r(7, 0, 1, 5, IR.d); p.r(5, 0, 5, 1, IR.d);
-      p.r(4, 17, 2, 5, "#7a3e2c"); p.r(8, 17, 2, 5, "#7a3e2c"); p.p(4, 17, "#9a5038"); p.p(8, 17, "#9a5038");
-      p.o(2, 7, 10, 11, "#9a5038", "#3a1a12"); p.r(3, 8, 2, 8, "#b4664a"); p.r(9, 9, 2, 8, "#7a3e2c");
-      p.r(5, 5, 4, 2, IR.m); p.r(5, 5, 4, 1, IR.l);
-      p.r(2, 13, 10, 1, IR.d); p.p(3, 13, IR.l);
-      p.r(6, 10, 2, 2, "#0e0a08");
-      p.line(8, 7, 7, 12, "#2a100a"); p.line(7, 13, 6, 17, "#2a100a");
-    });
-  },
+
+  runetable: (_v, _alt, M) =>
+    // Rune-cutter's carved slate bench: scored guide circle, iron vise holding a glowing half-cut rune tablet.
+    M(30, 26, (p) => {
+      cast(p, 1, 24, 28, 2);
+      // sturdy carved stone legs & tie stretcher
+      p.r(5, 22, 20, 2, AS.o); p.r(5, 22, 20, 1, AS.d);
+      for (const lx of [2, 24]) {
+        p.r(lx, 19, 4, 7, AS.o);
+        p.r(lx + 1, 20, 1, 5, lx < 10 ? AS.l : AS.m);
+        p.r(lx + 2, 20, 1, 5, AS.d);
+      }
+      // thick dark blue-violet slate slab top
+      p.r(0, 8, 30, 13, AS.o);
+      p.r(1, 9, 28, 9, AS.m);
+      p.r(1, 9, 28, 1, AS.g); p.r(21, 9, 8, 1, AS.l);
+      p.r(1, 10, 4, 7, AS.l); p.r(25, 10, 4, 7, AS.d);
+      p.r(1, 18, 28, 2, AS.x); p.r(1, 18, 10, 1, AS.d);
+      // incised geometric compass guide lines & stone carving dust
+      p.r(3, 12, 8, 1, AS.h); p.r(3, 15, 8, 1, AS.d); p.r(6, 11, 1, 6, AS.d);
+      p.p(4, 11, AS.rl); p.p(8, 16, AS.r);
+      // wooden carver's mallet & steel chisel laid down on the left
+      p.r(3, 10, 4, 3, OK.o); p.r(3, 10, 3, 2, OK.l); p.p(3, 10, OK.s);
+      p.r(7, 11, 4, 1, OK.w); p.p(10, 11, OK.m);
+      p.line(10, 13, 13, 16, FE.g); p.p(10, 13, OK.s); p.p(11, 14, OK.w);
+      // heavy forged-iron screw vise clamp holding the rune stone
+      p.r(12, 7, 11, 7, FE.o);
+      p.r(13, 8, 9, 5, FE.d); p.r(13, 8, 9, 1, FE.h); p.r(13, 12, 9, 1, FE.m);
+      p.r(22, 9, 3, 3, FE.o); p.r(22, 10, 2, 1, FE.g); // crank screw
+      // standing half-cut rune tablet with live glowing violet sigil!
+      p.r(14, 2, 8, 9, AS.o);
+      p.r(15, 3, 6, 7, AS.d); p.r(15, 3, 6, 1, AS.g); p.r(15, 4, 1, 6, AS.l);
+      const glowPts: [number, number, string][] = [
+        [17, 4, "#dfc8ff"], [18, 5, "#c49eff"], [16, 6, "#9c78f0"],
+        [17, 6, "#f0e4ff"], [18, 7, "#b68eff"], [17, 8, "#8e66e4"],
+      ];
+      for (const [gx, gy, gc] of glowPts) p.gp(gx, gy, gc);
+      // stacked uncut slate blanks on the right
+      p.r(23, 13, 6, 4, AS.o); p.r(24, 14, 4, 2, AS.d); p.r(24, 14, 4, 1, AS.h);
+      p.r(24, 10, 5, 4, AS.o); p.r(25, 11, 3, 2, AS.m); p.r(25, 11, 3, 1, AS.g);
+      // pale stone-chipping dust flecks
+      p.p(9, 16, PA.g); p.p(10, 16, PA.l); p.p(12, 15, PA.h); p.p(20, 15, PA.g); p.p(15, 16, PA.l);
+    }),
+
+  clayvat: (_v, _alt, M) =>
+    // Rounded coopered oak tub filled with deeply mud-cracked dried terracotta slip clay.
+    M(16, 14, (p) => {
+      cast(p, 1, 12, 14, 2);
+      // curved barrel body
+      p.r(1, 3, 14, 10, OK.o); p.r(0, 5, 16, 6, OK.o);
+      const staves = [OK.w, OK.l, OK.s, OK.l, OK.d, OK.l, OK.w, OK.d, OK.m, OK.w, OK.d, OK.m, OK.d, OK.c];
+      staves.forEach((c, i) => p.r(1 + i, 4, 1, 8, c));
+      // two riveted iron hoops casting faint shade lines
+      ironBand(p, 0, 6, 16, 3, false); p.r(1, 7, 14, 1, "rgba(0,0,0,0.3)");
+      ironBand(p, 0, 10, 16, 3, true);
+      // dried clay splatters on rim & staves
+      p.p(5, 5, TC.l); p.p(10, 8, TC.m); p.p(6, 9, TC.h);
+      // sunken circular clay cake seen from above, deeply cracked dry
+      p.r(2, 0, 12, 5, OK.o); p.r(1, 1, 14, 3, OK.o);
+      p.r(2, 1, 12, 3, OK.h); p.r(2, 1, 12, 1, OK.s);
+      p.r(3, 1, 10, 3, TC.m); p.r(3, 1, 5, 2, TC.l); p.r(4, 1, 2, 1, TC.h); p.r(10, 2, 3, 2, TC.s);
+      for (const [cx, cy] of [[5, 2], [6, 1], [6, 3], [8, 2], [9, 1], [10, 2], [11, 3], [4, 3]] as const) p.p(cx, cy, TC.o);
+    }),
+
+  husk: (_v, _alt, M) =>
+    // Unfinished worker golem clay body on its wooden casting stand, split down the front from drying too fast.
+    M(14, 25, (p) => {
+      cast(p, 1, 23, 12, 2);
+      // heavy wooden casting stand plinth
+      p.r(0, 20, 14, 4, OK.o);
+      p.r(1, 21, 12, 1, OK.h); p.r(9, 21, 4, 1, OK.m);
+      p.r(1, 22, 12, 1, OK.d);
+      // vertical iron plumb/armature rod rising out of neck
+      p.r(6, 0, 2, 6, FE.o); p.r(6, 0, 1, 5, FE.l);
+      p.r(4, 0, 6, 1, FE.m); p.p(4, 0, FE.h);
+      // clay stump legs
+      for (const lx of [3, 8]) {
+        p.r(lx, 17, 3, 5, TC.o);
+        p.r(lx + 1, 17, 1, 4, lx < 6 ? TC.l : TC.m);
+        p.p(lx + 1, 17, TC.h);
+      }
+      // kiln-clay barrel torso (matching worker golem proportions!)
+      p.r(1, 7, 12, 11, TC.o);
+      p.r(2, 8, 10, 9, TC.m);
+      p.r(2, 8, 3, 8, TC.l); p.r(2, 8, 2, 4, TC.h);
+      p.r(9, 8, 3, 9, TC.s); p.r(11, 9, 1, 8, TC.d);
+      // empty shoulder sockets
+      p.r(1, 9, 1, 3, TC.o); p.r(12, 9, 1, 3, TC.o);
+      // forged iron neck ring & waist hoop
+      p.r(4, 5, 6, 3, FE.o); p.r(5, 6, 4, 1, FE.h); p.p(8, 6, FE.m); p.p(5, 5, FE.g);
+      ironBand(p, 1, 14, 12, 3, true);
+      // recessed dark empty core hatch
+      p.r(5, 9, 4, 4, TC.o); p.r(6, 10, 2, 2, "#0c0705"); p.p(5, 9, AU.m); p.p(8, 9, AU.d);
+      // deep jagged shrinkage crack splitting down the torso
+      p.line(9, 8, 7, 13, TC.o); p.line(7, 14, 6, 17, TC.o);
+      p.p(8, 8, TC.h); p.p(8, 15, TC.h);
+    }),
+
   // ---------- the armory
-  // The wardens' staff rack: two socketed rails. One staff is left standing, its head stone gone dull; the stump
-  // of another, and a length of a third on the floor.
-  staffrack: (_v, _alt, M) => {
-    return M(22, 26, (p) => {
-      p.r(2, 24, 18, 2, "rgba(0,0,0,0.3)");
-      p.r(2, 9, 2, 16, WD.o); p.r(18, 9, 2, 16, WD.o); p.r(2, 9, 1, 15, WD.d); p.r(18, 9, 1, 15, WD.d);
-      p.o(1, 7, 20, 4, WD.m, WD.o); p.r(2, 8, 18, 1, WD.l);
-      p.o(1, 18, 20, 4, WD.m, WD.o); p.r(2, 19, 18, 1, WD.l);
-      for (const x of [5, 9, 13, 17]) { p.r(x, 8, 2, 1, "#0e0a08"); p.r(x, 19, 2, 1, "#0e0a08"); }
-      p.r(5, 2, 1, 21, WD.l); p.r(6, 3, 1, 20, WD.d); p.o(4, 0, 4, 4, "#6a6a74", "#24242a"); p.p(5, 1, "#9a9aa4"); p.p(6, 2, "#4a4a54");
-      p.r(13, 13, 1, 9, WD.m); p.p(13, 12, WD.l); p.p(14, 13, WD.l);
-      p.r(8, 24, 9, 1, WD.m); p.p(8, 24, WD.l); p.p(17, 24, "#5a5a64");
-      for (const [x, y] of [[17, 11], [18, 12], [16, 12], [17, 13], [18, 14]] as [number, number][]) p.p(x, y, "rgba(214,214,224,0.3)");
+  weaponrack: (v, _alt, M) =>
+    // Long timber weapon rack, nearly stripped bare. v0: one pitted rusted sword & snapped spear shaft. v1: broken rail & fallen blade.
+    M(26, 24, (p) => {
+      cast(p, 1, 22, 24, 2);
+      // splayed timber foot bases & upright posts
+      p.r(0, 21, 5, 3, OK.o); p.r(1, 22, 3, 1, OK.m); p.p(1, 22, OK.h);
+      p.r(21, 21, 5, 3, OK.o); p.r(22, 22, 3, 1, OK.d); p.p(22, 22, OK.w);
+      for (const ux of [1, 22]) {
+        p.r(ux, 2, 3, 20, OK.o);
+        p.r(ux + 1, 3, 1, 18, ux < 10 ? OK.l : OK.m);
+        p.p(ux + 1, 3, ux < 10 ? OK.s : OK.h);
+      }
+      // lower notched cross-rail
+      p.r(0, 16, 26, 4, OK.o);
+      p.r(1, 17, 24, 1, OK.h); p.r(1, 18, 24, 1, OK.m);
+      // upper notched cross-rail (snapped on v=1)
+      const top = v === 1 ? 14 : 25;
+      p.r(0, 4, top + 1, 4, OK.o);
+      p.r(1, 5, top - 1, 1, OK.s); p.r(1, 6, top - 1, 1, OK.w);
+      for (const nx of [5, 9, 13, 17, 21]) {
+        if (nx < top) p.p(nx, 5, OK.o);
+        p.p(nx, 17, OK.o);
+      }
+      if (v === 1) {
+        // snapped top rail drooping by bright pale splinters + rusted blade lying on floor
+        p.line(14, 6, 20, 12, OK.o); p.line(14, 5, 20, 11, OK.w); p.p(14, 5, OK.s); p.p(19, 10, OK.h);
+        p.r(5, 21, 12, 2, RU.o); p.r(5, 21, 11, 1, RU.w); p.p(6, 21, RU.h); p.p(10, 21, FE.l);
+        p.r(16, 19, 1, 4, FE.d); p.p(16, 19, FE.h); p.r(17, 21, 3, 1, OK.d);
+      } else {
+        // one remaining longsword racked hilt-up, heavily pitted with rust
+        p.r(8, 0, 2, 1, AU.l); p.p(8, 0, AU.g); // pommel
+        p.r(8, 1, 2, 3, "#3b2418"); p.p(8, 2, OK.w); // leather grip
+        p.r(6, 4, 6, 2, FE.o); p.r(7, 4, 4, 1, FE.h); p.p(10, 4, RU.l); // crossguard
+        p.r(8, 6, 2, 13, RU.o); p.r(8, 6, 1, 12, RU.w); p.r(9, 6, 1, 12, RU.d);
+        p.p(8, 8, FE.l); p.p(8, 12, RU.h); p.p(8, 15, FE.m);
+        // butt of a snapped wooden pike/spear leaning beside it
+        p.r(16, 8, 2, 13, OK.o); p.r(16, 9, 1, 11, OK.l); p.p(16, 8, OK.s); p.p(17, 8, OK.h);
+      }
+      web(p, [[21, 8, 0.34], [22, 9, 0.3], [20, 9, 0.24], [21, 10, 0.24], [22, 11, 0.2], [19, 10, 0.16], [19, 8, 0.22]]);
+    }),
+
+  limbrack: (_v, alt, M) =>
+    // Forged-iron golem harness rack holding the iconic iron arm (itemZ: 10). Center stays open so the arm pops!
+    M(22, 28, (p) => {
+      cast(p, 0, 26, 22, 2);
+      // heavy stepped iron-bound foot base
+      p.r(0, 23, 22, 5, FE.o);
+      p.r(1, 24, 20, 1, FE.h); p.r(15, 24, 6, 1, FE.m);
+      p.r(1, 25, 20, 2, FE.d); p.r(1, 25, 4, 2, FE.m);
+      for (const rx of [2, 18]) p.p(rx, 24, AU.l);
+      // riveted channel-iron side uprights
+      for (const ux of [1, 17]) {
+        p.r(ux, 1, 4, 24, FE.o);
+        p.r(ux + 1, 2, 1, 22, ux < 10 ? FE.h : FE.l);
+        p.r(ux + 2, 2, 1, 22, ux < 10 ? FE.m : FE.d);
+        for (let ry = 7; ry < 22; ry += 5) p.p(ux + 1, ry, ry === 12 ? RU.l : FE.g);
+      }
+      // arched heavy suspension crossbar with top brass finials
+      p.r(0, 1, 22, 5, FE.o);
+      p.r(1, 2, 20, 1, FE.g); p.r(15, 2, 6, 1, FE.l);
+      p.r(1, 3, 20, 2, FE.m); p.r(14, 3, 7, 2, FE.d);
+      p.r(2, 0, 2, 1, AU.h); p.r(18, 0, 2, 1, AU.m);
+      // hanging forged iron limb-sling hooks
+      for (const hx of [6, 10, 14]) {
+        p.r(hx, 6, 2, 3, FE.o); p.r(hx, 6, 1, 2, FE.h); p.p(hx + 1, 8, FE.l);
+      }
+      if (alt) {
+        // empty dangling sling chain & leather strap once the iron arm is taken
+        p.p(6, 9, FE.l); p.p(6, 10, FE.m); p.p(6, 11, RU.w); p.p(7, 12, FE.h);
+        p.p(14, 9, OK.w); p.p(14, 10, OK.d);
+      }
+      web(p, [[15, 6, 0.25], [16, 7, 0.28], [16, 8, 0.2]]);
+    }),
+
+  armorstand: (v, _alt, M) => {
+    if (v === 1) {
+      // knocked-over wooden cross-stand with rusted bucket helm rolled clear
+      return M(20, 10, (p) => {
+        cast(p, 0, 8, 20, 2);
+        p.r(0, 5, 16, 3, OK.o); p.r(1, 6, 14, 1, OK.l); p.p(2, 6, OK.s); p.r(0, 4, 2, 5, OK.d);
+        p.r(4, 1, 3, 9, OK.o); p.r(5, 2, 1, 7, OK.l); p.p(5, 2, OK.s);
+        // rolled rusted iron helm with dark visor slit
+        p.r(12, 1, 8, 7, RU.o);
+        p.r(13, 2, 6, 5, RU.m); p.r(13, 2, 5, 2, RU.l); p.p(14, 2, RU.h); p.p(17, 2, FE.l);
+        p.r(14, 4, 5, 1, "#0d0908"); p.r(16, 5, 1, 2, "#0d0908");
+        p.r(13, 6, 6, 1, RU.d);
+      });
+    }
+    return M(14, 24, (p) => {
+      cast(p, 2, 22, 10, 2);
+      // cross-foot wooden base & central post with head peg
+      p.r(2, 20, 10, 3, OK.o); p.r(3, 21, 8, 1, OK.w); p.r(3, 21, 4, 1, OK.h);
+      p.r(5, 2, 4, 19, OK.o); p.r(6, 3, 1, 18, OK.l); p.r(7, 3, 1, 18, OK.m);
+      p.r(4, 0, 6, 3, OK.o); p.r(5, 1, 4, 1, OK.s); p.p(8, 1, OK.w);
+      // shoulder crossbar
+      p.r(0, 7, 14, 4, OK.o); p.r(1, 8, 12, 1, OK.h); p.r(1, 9, 12, 1, OK.m);
+      if (v === 2) {
+        // bare stand with hanging rotting leather strap & cobweb
+        p.r(2, 10, 1, 4, "#3b2518"); p.p(2, 11, OK.w);
+        web(p, [[8, 11, 0.34], [9, 12, 0.3], [10, 11, 0.28], [11, 11, 0.24], [9, 13, 0.22], [8, 14, 0.18], [10, 13, 0.18]]);
+        return;
+      }
+      // holed & rusted iron breastplate still hanging from leather straps
+      p.r(2, 8, 10, 11, RU.o);
+      p.r(3, 9, 8, 9, RU.m);
+      p.r(3, 9, 3, 7, RU.w); p.r(3, 9, 2, 3, RU.h); p.p(4, 10, FE.l); // trace of old steel
+      p.r(9, 10, 2, 8, RU.d);
+      p.r(5, 8, 4, 1, OK.w); // neck cutout
+      // rusted-through holes & jagged lower tasset edge
+      p.r(5, 12, 2, 3, "#0d0908"); p.p(5, 12, RU.o); p.p(8, 15, "#0d0908"); p.p(7, 10, RU.o);
+      p.r(2, 10, 1, 5, "#3b2518"); p.r(11, 10, 1, 4, "#2c1b12"); // hanging straps
+      p.r(3, 18, 7, 1, RU.d); p.p(4, 19, RU.w); p.p(9, 19, RU.d);
     });
   },
-  // Pegs on the wall, and the pale shapes of what hung on them. v1 still holds a rusted sword and a split buckler.
+
+  staffrack: (_v, _alt, M) =>
+    // Wardens' socketed staff rack: one dead grey-crystal staff standing, one snapped stump, one rolled below.
+    M(22, 26, (p) => {
+      cast(p, 1, 24, 20, 2);
+      // side uprights
+      for (const ux of [1, 18]) {
+        p.r(ux, 8, 3, 17, OK.o);
+        p.r(ux + 1, 9, 1, 15, ux < 10 ? OK.l : OK.m);
+      }
+      // upper & lower thick socketed rails
+      for (const ry of [6, 18]) {
+        p.r(0, ry, 22, 5, OK.o);
+        p.r(1, ry + 1, 20, 1, OK.s); p.r(1, ry + 2, 20, 1, OK.w); p.r(1, ry + 3, 20, 1, OK.d);
+        for (const sx of [4, 8, 12, 16]) p.r(sx, ry + 1, 2, 1, "#100a06");
+      }
+      // surviving warden's staff on the left with dull cracked focus stone in brass prongs
+      p.r(4, 3, 2, 20, OK.o); p.r(4, 4, 1, 19, OK.h); p.r(5, 4, 1, 19, OK.d);
+      p.r(3, 3, 4, 1, AU.m); p.p(3, 3, AU.h);
+      p.r(3, 0, 4, 4, AS.o); p.r(4, 1, 2, 2, "#6c6c7c"); p.p(4, 1, "#a8a8b8"); p.p(5, 2, "#42424e");
+      // snapped staff stump in third socket
+      p.r(12, 12, 2, 11, OK.o); p.r(12, 13, 1, 9, OK.w); p.p(12, 12, OK.s); p.p(13, 13, OK.h);
+      // broken upper length lying on floor in front
+      p.r(7, 23, 11, 2, OK.o); p.r(8, 24, 9, 1, OK.l); p.p(17, 24, "#8a8a9a");
+      web(p, [[16, 11, 0.32], [17, 12, 0.28], [15, 12, 0.22], [16, 13, 0.22], [17, 14, 0.18]]);
+    }),
+
   wallhooks: (v, _alt, M) => {
-    const PALE = "rgba(196,190,206,0.2)";
+    const PALE = "rgba(208,202,216,0.22)";
     return M(18, 14, (p) => {
-      p.r(0, 2, 18, 1, IR.d); p.p(0, 2, IR.l); p.p(17, 2, IR.l);
-      for (const x of [2, 6, 12, 16]) { p.r(x, 3, 1, 2, IR.m); p.p(x, 4, IR.l); }
+      p.r(0, 3, 18, 1, "rgba(0,0,0,0.32)");
+      // iron rail bolted to armory wall
+      p.r(0, 1, 18, 2, FE.o); ironBand(p, 0, 2, 18, 2, true);
+      for (const x of [2, 6, 12, 16]) { p.r(x, 3, 1, 2, FE.m); p.p(x, 4, FE.g); }
+      // pale dust silhouettes where weapons used to hang
       p.r(6, 5, 1, 8, PALE); p.r(5, 6, 3, 1, PALE);
       p.r(16, 5, 1, 7, PALE); p.r(15, 6, 3, 1, PALE);
       if (v === 1) {
-        p.r(2, 5, 1, 2, "#3a2a20"); p.r(1, 7, 3, 1, IR.d); p.r(2, 8, 1, 6, RU.m); p.p(2, 10, RU.l); p.p(2, 13, RU.d);
-        p.o(9, 5, 7, 8, RU.d, "#1a1210"); p.r(10, 6, 5, 1, RU.l); p.r(12, 8, 1, 2, IR.m); p.line(11, 6, 13, 12, "#0e0a08");
-      } else { p.r(2, 5, 1, 8, PALE); p.r(1, 6, 3, 1, PALE); p.r(10, 6, 5, 6, PALE); }
-    });
-  },
-  // What fell off the stands: breastplate, mail and a helm, rusted into one heap.
-  armorpile: (_v, _alt, M) => {
-    return M(18, 12, (p) => {
-      p.r(1, 11, 16, 1, "rgba(0,0,0,0.4)");
-      p.o(1, 5, 9, 6, RU.d, "#1a1210"); p.r(2, 6, 6, 1, RU.m); p.p(3, 8, "#0e0a08");
-      p.o(6, 2, 8, 8, RU.m, "#1a1210"); p.r(7, 3, 5, 1, RU.l); p.r(7, 4, 1, 4, RU.l); p.r(9, 6, 2, 2, "#0e0a08");
-      p.o(11, 6, 6, 5, IR.d, "#14161a"); p.r(12, 8, 4, 1, "#0a0a0a"); p.p(12, 7, IR.m);
-      for (const [x, y] of [[3, 9], [5, 10], [8, 10], [10, 10], [4, 10]] as [number, number][]) p.p(x, y, IR.m);
-      p.p(15, 10, RU.l); p.p(2, 10, RU.l);
-    });
-  },
-  // ---------- the stair up to the surface
-  // The newel post at the foot of a cheek wall: a squared block of the stair's own stone (art/stairs.ts), seen as
-  // everything standing is, its top and its south face. The west one (0) is whole, under a capstone. The east
-  // one (1) broke off short when the vault came down: a stump with a raked, split top.
-  stairpost: (v, _alt, M) => {
-    return M(12, 19, (p) => {
-      const g = (t: number) => { const c = stairRGB(t); return rgb(c[0], c[1], c[2]); }, O = "#141016";
-      if (!(v & 1)) {
-        p.o(0, 0, 12, 8, g(132), O); p.r(1, 1, 10, 1, g(164)); p.r(1, 6, 10, 1, g(112)); p.p(1, 2, g(150)); p.p(8, 4, g(116)); p.p(4, 3, g(142));
-        p.o(1, 7, 10, 12, g(74), O); p.r(2, 8, 8, 1, g(46)); p.r(2, 9, 1, 9, g(96)); p.r(2, 13, 8, 1, g(42)); p.p(6, 10, g(52)); p.p(6, 11, g(52)); p.p(4, 15, g(52)); p.p(4, 16, g(52)); p.p(8, 16, g(60));
-        p.r(2, 17, 8, 1, g(54)); p.p(3, 17, "#4e3c2a"); p.p(7, 17, "#5a4630"); p.p(9, 17, "#3e2e20");
+        // one rusted shortsword & a split iron-bossed round buckler
+        p.r(2, 5, 1, 2, OK.w); p.r(1, 7, 3, 1, FE.l); p.r(2, 8, 1, 6, RU.w); p.p(2, 10, RU.h); p.p(2, 13, RU.d);
+        p.r(9, 5, 7, 8, RU.o); p.r(10, 6, 5, 6, RU.m); p.r(10, 6, 4, 2, RU.l); p.p(10, 6, RU.h);
+        p.r(12, 8, 2, 2, FE.h); p.p(12, 8, FE.g); // center boss
+        p.line(11, 6, 13, 12, "#0d0908"); // axe-split cleft
       } else {
-        p.o(1, 7, 10, 12, g(70), O);
-        p.r(1, 7, 10, 2, O); p.r(1, 6, 5, 1, O); p.r(1, 5, 3, 1, O);                 // the break: raked down to the east
-        p.r(2, 7, 4, 1, g(140)); p.r(2, 6, 2, 1, g(150)); p.r(2, 8, 7, 1, g(124)); p.r(6, 9, 4, 1, g(108)); p.p(9, 9, O); p.p(5, 8, g(84)); p.p(4, 7, g(96));
-        p.r(2, 10, 1, 8, g(92)); p.r(2, 13, 8, 1, g(40)); p.p(7, 10, g(46)); p.p(7, 11, g(46)); p.p(6, 12, g(46)); p.p(5, 15, g(50)); p.p(5, 16, g(50));
-        p.r(2, 17, 8, 1, g(52)); p.p(4, 17, "#5a4630"); p.p(8, 17, "#4e3c2a");
+        p.r(2, 5, 1, 8, PALE); p.r(1, 6, 3, 1, PALE); p.r(10, 6, 5, 6, PALE);
       }
     });
   },
-  // A cheek wall's footprint: nothing to draw (the wall is baked with the steps it stands beside).
-  staircheek: (_v, _alt, M) => M(2, 2, () => {}),
-  // The toe of the fall: the last of the earth and vault stone, spilled out of the hall's mouth onto the
-  // Vestibule's floor. It goes when the stair is dug out.
-  stairfall: (_v, _alt, M) => M(40, 11, (p) => paintStairFall(p)),
-  // No sprite of its own: it owns the daylight that comes down the stair once it is open (content/props.ts).
-  stairlight: (_v, _alt, M) => M(2, 2, () => {}),
+
+  armorpile: (_v, _alt, M) =>
+    // Heap of fallen plate, riveted mail links, and dented helm fused with rust.
+    M(18, 12, (p) => {
+      cast(p, 0, 10, 18, 2);
+      // pauldrons & mail skirt underneath
+      p.r(0, 5, 10, 6, RU.o); p.r(1, 6, 8, 4, RU.d); p.r(1, 6, 6, 1, RU.w); p.p(2, 6, RU.h); p.p(3, 8, "#0d0908");
+      // mail ring glints spilling in front
+      for (const [mx, my] of [[2, 9], [4, 10], [6, 9], [8, 10], [10, 10], [3, 10]] as const) p.p(mx, my, (mx + my) % 2 ? FE.l : FE.m);
+      // domed rusted cuirass resting atop
+      p.r(5, 1, 9, 9, RU.o); p.r(6, 2, 7, 7, RU.m); p.r(6, 2, 5, 2, RU.l); p.p(7, 2, RU.h); p.p(6, 4, FE.l);
+      p.r(9, 6, 2, 2, "#0d0908"); p.r(11, 4, 2, 5, RU.d);
+      // dented steel-and-rust helm tucked on right
+      p.r(11, 5, 7, 6, FE.o); p.r(12, 6, 5, 4, FE.d); p.r(12, 6, 4, 1, FE.h); p.p(13, 7, RU.w);
+      p.r(12, 8, 5, 1, "#0b0908"); // visor slit
+      p.p(15, 10, RU.l); p.p(1, 10, RU.w);
+    }),
+};
+
+export const DUNGEON_PROP_ART: Record<string, PropArt> = {
+  ...STONE_PROP_ART,
+  ...FURN_PROP_ART,
+  ...WORKSHOP_ARMORY_ART,
+  barrel: MARKET_ART.barrel,
+  crate: MARKET_ART.crate,
+  sack: MARKET_ART.sack,
 };

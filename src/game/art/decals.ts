@@ -8,6 +8,7 @@ import { S, WD, IR, GD } from "./palette";
 import { drawTownDecal, townDecalExtent } from "./town";
 import { soilColor } from "./fall";
 import { drawHallDecal, hallDecalExtent } from "./halls/decals";
+import { vn } from "./halls/noise";
 
 /**
  * Pixel bounds [left, top, right, bottom] of a decal relative to its (x, y),
@@ -25,7 +26,7 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
     case "flowers": return [-6, -4, 5, 4];
     case "roots": return [-9, 0, 9, 9];
     case "debris": return [0, 0, 8, 8];
-    case "puddle": return [0, 0, (w || 30) + 1, (h || 12) + 1];
+    case "puddle": return [-2, -2, (w || 30) + 3, (h || 12) + 3];
     case "hump": case "hollow": case "earthspill": {
       const rx = Math.min(dc.kind === "earthspill" ? 38 : 36, (w || 40) >> 1) + 1, ry = Math.min(30, (h || 20) >> 1) + 1;
       return [-rx, -ry, rx, ry];
@@ -168,13 +169,40 @@ export function drawDecal(p: Pen, dc: DecalDef) {
       break;
     }
     case "puddle": {
-      const rx = Math.round((dc.w ?? 30) / 2), ry = Math.round((dc.h ?? 12) / 2);
-      ellipseFill(p, x + rx, y + ry, rx, ry, (ex, ey, edge) => {
-        if (hash2(ex + x, ey + y, 4) < (edge ? 0.35 : 0)) return null;
-        if (ey === -ry + 1 && hash2(ex, ey, 2) < 0.5) return "#3a5670";
-        if (hash2(ex + x, ey + y, 5) < 0.04) return "#4c6e8a";
-        return edge ? "#1f2a33" : "#151d26";
-      });
+      // organic noise-warped translucent stagnant water: darkened damp rim, glossy water letting floor paving show dimly through
+      const rx = Math.max(4, Math.round((dc.w ?? 30) / 2)), ry = Math.max(3, Math.round((dc.h ?? 12) / 2));
+      const cx = x + rx, cy = y + ry, seed = 70 + (dc.v & 7);
+      for (let ey = -ry - 2; ey <= ry + 2; ey++)
+        for (let ex = -rx - 2; ex <= rx + 2; ex++) {
+          const wx = cx + ex, wy = cy + ey;
+          const warp = (vn(wx, wy, 7, seed) - 0.5) * 0.42 + (vn(wx, wy, 3, seed + 9) - 0.5) * 0.16;
+          const d = Math.hypot(ex / rx, ey / ry) + warp;
+          if (d > 1.12) continue;
+          if (d > 0.92) {
+            // darkened damp absorption halo round the pool
+            if (hash2(wx, wy, 4) > 0.32) p.p(wx, wy, "rgba(8,14,18,0.34)");
+            continue;
+          }
+          // delicate meniscus catch-light along the far upper-left rim
+          if (d > 0.80 && ey < 0 && ex < rx * 0.48 && hash2(wx >> 1, wy, 3) < 0.75) {
+            p.p(wx, wy, "rgba(112,152,178,0.28)");
+            continue;
+          }
+          // subtle lower-right rim refraction
+          if (d > 0.85 && ey > 0 && hash2(wx, wy, 2) < 0.45) {
+            p.p(wx, wy, "rgba(14,24,32,0.55)");
+            continue;
+          }
+          // glossy semi-transparent dark water body letting refined paving dimly read through
+          p.p(wx, wy, d < 0.46 ? "rgba(10,21,30,0.68)" : "rgba(16,30,42,0.52)");
+          // soft diagonal vault sheen band + tiny ripple glint
+          const sheen = Math.abs((ex * 0.45 + ey) + ry * 0.25);
+          if (d < 0.68 && sheen < 0.72 && Math.abs(ex) < rx * 0.45 && hash2(wx >> 1, wy, 5) < 0.55) {
+            p.p(wx, wy, "rgba(128,168,196,0.22)");
+          } else if (d < 0.6 && hash2(wx, wy, 6) < 0.018) {
+            p.p(wx, wy, "rgba(172,208,230,0.36)");
+          }
+        }
       break;
     }
     case "paper": {
@@ -189,11 +217,19 @@ export function drawDecal(p: Pen, dc: DecalDef) {
       break;
     }
     case "books": {
-      const cols = ["#5a2a2a", "#2a3a5a", "#3a4a2a", "#5a4a2a", "#4a2a4a"];
+      const cols = ["#6e282d", "#2a3f68", "#36562e", "#72582a", "#5a2d5a"];
       const c = cols[(r() * cols.length) | 0];
-      if (dc.v < 2) { p.r(x, y, 4, 3, c); p.r(x, y + 3, 4, 1, "#1a1210"); p.p(x + 1, y, "#b0a080"); }
-      else { p.r(x, y, 3, 4, c); p.r(x + 3, y, 1, 4, "#1a1210"); p.r(x, y + 1, 1, 2, "#a89878"); }
-      if (dc.v === 3) { p.r(x + 4, y + 1, 4, 3, "#b0a888"); p.r(x + 6, y + 1, 1, 3, "#706858"); }
+      if (dc.v < 2) {
+        p.r(x, y + 3, 5, 1, "rgba(0,0,0,0.36)");
+        p.r(x, y, 5, 3, "#1a120c"); p.r(x, y, 4, 3, c); p.r(x + 1, y, 3, 1, "#cfc3a4"); p.p(x, y + 1, GD.m);
+      } else {
+        p.r(x + 1, y + 4, 3, 1, "rgba(0,0,0,0.36)");
+        p.r(x, y, 4, 4, "#1a120c"); p.r(x, y, 3, 4, c); p.r(x, y + 1, 1, 2, "#c6b998"); p.p(x + 2, y + 1, GD.d);
+      }
+      if (dc.v === 3) {
+        p.r(x + 4, y + 4, 5, 1, "rgba(0,0,0,0.32)");
+        p.r(x + 4, y + 1, 5, 3, "#d0c6a8"); p.r(x + 4, y + 1, 2, 1, "#ebe2c6"); p.r(x + 6, y + 1, 1, 3, "#6e644e");
+      }
       break;
     }
     case "chalk": {
@@ -209,18 +245,44 @@ export function drawDecal(p: Pen, dc: DecalDef) {
       break;
     }
     case "weapon": {
-      if (dc.v === 0) { p.r(x, y, 7, 1, IR.l); p.p(x + 7, y, IR.h); p.r(x - 2, y - 1, 1, 3, WD.m); p.r(x - 4, y, 2, 1, WD.d); }
-      else if (dc.v === 1) { ellipseFill(p, x + 3, y + 3, 3, 2, (_a, _b, e) => (e ? IR.d : "#5a3a24")); p.p(x + 3, y + 3, IR.l); }
-      else { p.r(x, y, 1, 8, WD.m); p.r(x - 1, y - 2, 3, 2, IR.l); }
+      if (dc.v === 0) {
+        // dropped weathered broadsword with fuller glint, crossguard & leather hilt
+        p.r(x - 4, y + 1, 12, 1, "rgba(0,0,0,0.34)");
+        p.r(x - 4, y, 3, 1, WD.d); p.p(x - 4, y, GD.m);
+        p.r(x - 1, y - 1, 1, 3, IR.h); p.p(x - 1, y + 1, IR.d);
+        p.r(x, y, 7, 1, IR.l); p.p(x + 2, y, "#7a4628"); p.p(x + 5, y, IR.h); p.p(x + 7, y, "#c4ced8");
+      } else if (dc.v === 1) {
+        // split iron-rimmed round wooden buckler
+        p.r(x, y + 5, 7, 1, "rgba(0,0,0,0.34)");
+        ellipseFill(p, x + 3, y + 3, 3, 2, (ex, ey, e) => (e ? (ey < 0 ? IR.l : IR.d) : ex < 0 ? "#7a5234" : "#523420"));
+        p.p(x + 3, y + 3, IR.h); p.p(x + 2, y + 2, "#1a100a"); p.p(x + 4, y + 4, "#1a100a");
+      } else {
+        // snapped rusted spear lying on the flagstones
+        p.r(x + 1, y - 1, 1, 10, "rgba(0,0,0,0.32)");
+        p.r(x, y, 1, 8, WD.l); p.p(x, y + 4, WD.m); p.p(x, y + 8, "#b08a5a");
+        p.r(x - 1, y - 2, 3, 2, IR.m); p.p(x, y - 3, IR.h); p.p(x - 1, y - 2, "#8e5a38");
+      }
       break;
     }
     case "bars_broken": {
-      p.r(x + 2, y + 6, 10, 1, IR.d); p.r(x + 3, y + 10, 9, 1, IR.m); p.r(x + 1, y + 13, 7, 1, IR.d);
-      p.r(x + 4, y + 2, 1, 6, IR.m);
+      // bent, wrenched-out gaol cell bars lying across the middle cell threshold
+      p.r(x + 5, y + 1, 5, 2, IR.d); p.p(x + 6, y + 1, IR.h); // torn top socket
+      p.r(x + 2, y + 7, 11, 1, "rgba(0,0,0,0.36)");
+      p.line(x + 2, y + 6, x + 12, y + 5, IR.d); p.line(x + 3, y + 5, x + 9, y + 5, IR.l); p.p(x + 10, y + 5, "#8e5a38");
+      p.r(x + 3, y + 11, 10, 1, "rgba(0,0,0,0.36)");
+      p.line(x + 3, y + 10, x + 12, y + 11, IR.m); p.p(x + 4, y + 10, IR.h); p.p(x + 9, y + 11, "#7a4628");
+      p.r(x + 1, y + 14, 8, 1, "rgba(0,0,0,0.34)");
+      p.r(x + 1, y + 13, 8, 1, IR.d); p.r(x + 2, y + 13, 3, 1, IR.m);
+      p.r(x + 5, y + 1, 1, 6, IR.l); p.p(x + 5, y + 7, "#8e5a38"); // jagged hanging stub
+      p.r(x + 8, y + 1, 1, 3, IR.m);
       break;
     }
     case "door_open": {
-      p.r(x, y - 2, 4, 15, WD.o); p.r(x + 1, y - 1, 2, 13, WD.m); p.r(x, y + 2, 4, 1, IR.m); p.r(x, y + 8, 4, 1, IR.m);
+      // unlocked heavy iron-bound vault door swung flush against the jamb
+      p.r(x + 4, y - 1, 2, 15, "rgba(0,0,0,0.34)");
+      p.r(x, y - 2, 4, 15, WD.o); p.r(x + 1, y - 1, 2, 13, WD.m); p.r(x + 1, y - 1, 1, 13, WD.l);
+      for (const dy of [1, 6, 10]) { p.r(x, y + dy, 4, 1, IR.h); p.p(x + 3, y + dy, IR.d); }
+      p.p(x + 3, y + 4, GD.l);
       break;
     }
     default:

@@ -354,7 +354,7 @@ export function buildMap(seed: number): MapData {
   FF("h_arrow", [[37.5, 7.4, 1], [38.2, 6.8, 2], [37.0, 13.4, 4], [34.0, 12.6, 2]]);
   F("h_grime", 31.2, 10.3, ALGAE, 70, 50);
   F("h_grime", 31.0, 9.6, DAMP, 44, 30);
-  F("puddle", 30.1, 10.2, 0, 24, 10);
+  F("puddle", 30.2, 9.5, 0, 26, 11);
   F("h_beam", 27.9, 10.6, 1, 62, 6);
   F("h_rubble", 31.4, 10.4, 1, 56, 34);
   FF("h_sprout", [[30.3, 9.3, 1], [32.3, 10.3], [31.0, 12.7], [29.7, 11.5, 1], [32.6, 8.7]]);
@@ -364,13 +364,15 @@ export function buildMap(seed: number): MapData {
   F("h_rubble", 30.3, 13.9, 0, 36, 20); F("h_block", 31.0, 14.1, 1);
   F("h_rubble", 27.7, 8.6, 0, 42, 18);
   F("h_banner", 26.9, 4.3, 0);
+  F("h_ash", 33.5, 12.6); F("h_ash", 38.5, 12.6);
   FF("crack", [[28.2, 6.0], [40.6, 7.6, 1], [37.9, 10.4, 2], [43.8, 13.6, 1]]);
   F("h_web", 26, 2, 0, 30, 22); F("h_web", 44.1, 2, 1, 30, 22);
-  P("throne", 35.5, 3);
-  P("maptable", 39.5, 5, { item: "schematic", itemZ: 12 });
-  P("statue", 32, 3);
-  P("statue", 39, 3, { v: 1 });
-  P("statue_fallen", 27.5, 8);
+  // Seated squarely on the dais top platform (nosing lies at y=58..62; keep original prop ids)
+  P("throne", 35.5, 2.42, { id: "throne@35.5,3" });
+  P("maptable", 40.0, 5.25, { id: "maptable@39.5,5", item: "schematic", itemZ: 12 });
+  P("statue", 31.6, 3.0, { id: "statue@32,3" });
+  P("statue", 39.4, 3.0, { id: "statue@39,3", v: 1 });
+  P("statue_fallen", 27.25, 8.2, { id: "statue_fallen@27.5,8" });
   // (the banners hang on the pilasters either side of the dais; the west one keeps its old id)
   P("banner", 28, 1, { id: "banner@27,1", v: 0 });
   P("banner", 31, 1, { v: 1 });
@@ -396,8 +398,8 @@ export function buildMap(seed: number): MapData {
   F("h_rubble", 36.5, 31.3, 0, 52, 20);
   F("h_grime", 29.7, 25.0, DAMP, 26, 52); F("h_grime", 42.4, 36.4, ALGAE, 22, 44);
   F("puddle", 29.2, 24.9, 1, 22, 10);
-  for (const [x, y] of [[33.5, 23.1], [38.5, 39.1]] as const) F("h_grime", x, y, SOOT, 26, 12);
-  F("h_ash", 38.4, 23.2); F("h_ash", 33.6, 39.2);
+  for (const [x, y] of [[33.5, 23.7], [38.5, 39.7]] as const) F("h_grime", x, y, SOOT, 26, 12);
+  F("h_ash", 38.5, 23.7); F("h_ash", 33.5, 39.7);
   FF("crack", [[30.0, 27.6], [38.4, 27.4, 1], [33.2, 33.0, 2], [41.2, 39.0, 1], [37.6, 21.6, 3]]);
   F("rootfall", 41.8, 20, 1);
   // (the four statues stand two pixels clear of the side walls: at the tile's centre their plinths were in the
@@ -437,7 +439,7 @@ export function buildMap(seed: number): MapData {
   // banner a tile and a half to the west. Both keep the ids they had, which saves and the tests know them by.)
   F("h_inlay", 22.55, 47.05, 2, 78, 36);
   F("h_seal", 25, 49.5, 0, 22);
-  FF("h_wax", [[22.9, 49.2], [26.6, 49.0], [23.6, 47.3]]);
+  FF("h_wax", [[23.1, 48.9], [26.9, 48.9], [20.5, 49.8]]);
   F("h_banner", 26.3, 52.3, 0);
   F("h_beam", 20.3, 50.3, 1, 40, 6);
   F("h_books", 26.6, 50.9); F("h_books", 22.7, 52.9);
@@ -500,9 +502,10 @@ export function buildMap(seed: number): MapData {
   F("h_hole", 15.2, 26.6, 0, 26, 16);
   F("h_grime", 4.6, 28.2, ALGAE, 56, 64);
   F("h_grime", 7.8, 29.9, DAMP, 40, 22);
-  F("puddle", 4, 27.4, 0, 40, 18);
-  F("puddle", 6.4, 29.25, 1, 30, 12);
-  drips.push({ x: 5 * TS, y: 28 * TS }, { x: 7 * TS, y: 29 * TS + 8 });
+  // Kept clear of the rotted floor holes at 3.2,26.0 and 7.4,29.7 so water pools on intact planks
+  F("puddle", 4.35, 27.45, 0, 34, 14);
+  F("puddle", 5.6, 29.38, 1, 22, 10);
+  drips.push({ x: 5 * TS + 4, y: 28 * TS }, { x: 6 * TS + 4, y: 29 * TS + 10 });
   FF("h_books", [[8.5, 23.9], [8.2, 21.7], [15.7, 24.3], [14.2, 27.7], [7.4, 28.5], [10.4, 23.6], [3.9, 22.0], [16.8, 28.4], [4.6, 24.7], [12.6, 21.4]]);
   FF("h_page", [[9.6, 22.2, 0], [13.2, 24.8, 2], [10.9, 30.1, 1], [12.9, 28.6, 0], [6.4, 24.4, 1]]);
   FF("books", [[8.6, 25.6, 1], [9.2, 21.2, 2], [16.2, 29.6, 3], [13.4, 29.9, 0]]);
@@ -513,11 +516,12 @@ export function buildMap(seed: number): MapData {
   for (const x of [5, 6, 7, 11, 12, 13, 14]) P("shelfrow", x, 23, { v: x % 3 });
   for (const x of [5, 6, 11, 12, 14]) P("shelfrow", x, 26, { v: (x + 1) % 3 });
   P("shelf_fallen", 8, 27);
-  P("shelf_fallen", 15.25, 27.25);
+  P("shelf_fallen", 15.25, 27.85, { id: "shelf_fallen@15.25,27.25" });
   P("table", 11, 29, { v: 1, item: "book_build", itemZ: 11 });
   P("chair", 9.7, 29);
   P("chair_fallen", 12.5, 29.2);
-  P("candles", 13.7, 28.6, { v: 1 });
+  F("h_wax", 14.3, 29.4);
+  P("candles", 13.8, 28.6, { id: "candles@13.7,28.6", v: 1 });
   P("lectern", 5, 29, { item: "glyph1", itemZ: 12 });
   loose.push({ id: "book_repair", item: "book_repair", x: 9 * TS + 4, y: 28 * TS + 12 });
   P("mushrooms", 3, 30);
@@ -534,8 +538,8 @@ export function buildMap(seed: number): MapData {
   FF("chalk", [[7.2, 5.4, 0], [14.6, 5.0, 1], [6.4, 9.2, 2], [16.2, 9.8, 0], [8.4, 13.4, 1], [13.8, 13.8, 2], [5.2, 12.2, 0]]);
   FF("h_page", [[16.2, 7.2, 0], [17.6, 7.6, 1], [15.4, 6.4, 2], [17.1, 12.4, 1], [18.6, 13.0, 0]]);
   F("h_books", 18.4, 7.4); F("h_books", 4.4, 11.8);
-  FF("h_wax", [[6.9, 6.8], [6.8, 13.9], [16.9, 13.9]]);
-  F("bones", 17.4, 14.6, 2);
+  FF("h_wax", [[6.5, 6.8], [6.5, 13.8], [16.5, 13.8]]);
+  F("bones", 15.6, 14.8, 1);
   F("rootfall", 4.1, 3, 0);
   F("h_web", 3, 3, 0, 30, 22);
   P("torch", 7, 2, { lit: true });
@@ -603,7 +607,8 @@ export function buildMap(seed: number): MapData {
   FF("h_shards", [[59.4, 19.7, 3], [61.9, 17.3, 2], [67.4, 21.3, 0]]);
   F("h_banner", 65.8, 14.7, 1);
   F("weapon", 66.2, 21.6, 0); F("weapon", 53.5, 14.9, 1);
-  F("h_ash", 67.4, 18.9);
+  F("h_ash", 67.75, 18.7);
+  F("h_grime", 60.2, 17.6, WORN, 88, 20);
   F("bones", 55.2, 20.8, 2);
   F("h_web", 53, 13, 0, 30, 22); F("h_web", 67.2, 13, 1, 30, 22); F("h_web", 53, 22.4, 0, 22, 16);
   FF("crack", [[58.8, 16.2], [66.4, 17.2, 1]]);
@@ -616,7 +621,7 @@ export function buildMap(seed: number): MapData {
   P("footlocker", 63, 21, { container: true, item: "glyph2" });
   P("table", 60.5, 18);
   P("chair", 58.6, 18);
-  P("chair_fallen", 62.5, 19);
+  P("chair_fallen", 62.15, 18.2, { id: "chair_fallen@62.5,19" });
   P("brazier", 67.25, 18);
   P("barrel", 68, 23);
   P("crate", 66.9, 23, { v: 1 });
@@ -651,13 +656,13 @@ export function buildMap(seed: number): MapData {
   P("chains", 59, 27);
   P("torch", 57, 27, { lit: true });
   P("barrel", 53, 39);
-  P("bucket", 60, 38);
+  P("bucket", 60.2, 38.4, { id: "bucket@60,38" });
   P("brazier", 58, 35);
 
   // Kitchen: the great hearth in the north wall, a cutting table and crock shelves beside it, the long table in the
   // middle of the floor and stores along the south. Sacks have burst and crockery is trodden into the tiles.
-  F("h_grime", 61.0, 44.3, SOOT, 46, 22);
-  F("h_ash", 61.2, 44.4);
+  F("h_grime", 61.0, 44.0, SOOT, 46, 20);
+  F("h_ash", 61.0, 44.05);
   FF("h_shards", [[57.2, 44.6, 0], [64.6, 44.7, 1], [55.4, 47.9, 0], [62.7, 49.3, 2], [58.4, 49.9, 0], [66.4, 44.3, 0]]);
   F("h_grime", 54.2, 50.2, FLOUR, 30, 14); F("h_grime", 65.6, 50.4, FLOUR, 24, 12);
   F("h_grime", 59.8, 47.6, GREASE, 72, 24);
@@ -670,8 +675,8 @@ export function buildMap(seed: number): MapData {
   P("hearth", 60.5, 43, { container: true, item: "glyph0" });
   lights.push({ x: 60.5 * TS + 8, y: 43 * TS + 10, rad: 52, col: [1, 0.48, 0.22], int: 0.5, flick: 0.25 });
   P("longtable", 59.5, 47, { item: "goblet", itemZ: 9 });
-  P("bench", 59.5, 45);
-  P("bench", 59.5, 48);
+  P("bench", 59.5, 45.65, { id: "bench@59.5,45" });
+  P("bench", 59.5, 47.78, { id: "bench@59.5,48" });
   P("barrel", 53, 43);
   P("barrel", 54, 43, { v: 1 });
   P("crate", 67, 49);
