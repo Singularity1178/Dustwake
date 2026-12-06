@@ -542,10 +542,13 @@ export const DUNGEON_PROP_ART: Record<string, PropArt> = {
     });
   },
   candles: (v, _alt, M) => {
-    return M(10, 6, (p) => {
-      p.r(1, 2, 2, 4, "#c8c0a0"); p.r(5, 0, 2, 6, "#d8d0b0"); p.r(8, 3, 2, 3, "#b8b090");
-      p.p(5, 0, "#2a2420"); p.p(1, 2, "#2a2420");
-      if (v === 1) p.r(0, 5, 10, 1, "#a8a080");
+    // burnt-down stubs on an iron dish: three apart from one another, black wicks, a run of wax over the lip
+    return M(12, 12, (p) => {
+      p.r(0, 9, 12, 2, "#141016"); p.r(1, 9, 10, 1, IR.m); p.p(1, 9, IR.h); p.r(3, 11, 6, 1, "#141016");
+      for (const [x, y] of v === 1 ? [[1, 5], [5, 6], [9, 3]] : [[1, 6], [5, 2], [9, 5]]) {
+        p.r(x, y, 2, 9 - y, "#a89e80"); p.r(x, y, 1, 9 - y, "#cfc6a6"); p.p(x, y - 1, "#241c14"); p.p(x + 1, y, "#8a8064");
+      }
+      p.p(4, 9, "#cfc6a6"); p.p(4, 10, "#a89e80");
     });
   },
   ladder: (_v, _alt, M) => {

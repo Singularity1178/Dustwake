@@ -140,8 +140,13 @@ import { rleEncode, rleDecode } from "./rle";
  * v27: fallen stone in the halls can be broken up. An area may save `tileDmg` (pick damage per rubble tile; absent
  *      while none), and the dungeon's falls moved: MIGRATIONS[26] leaves a tile open wherever a save already has
  *      a body, a built prop or a dropped stack where rock now lies.
+ * v28: the halls were redressed (art/halls/, content/halls.ts). The grid is unchanged; some furniture moved or is new
+ *      (a bookshelf pair and a desk in the translocation room, a lectern, a chapel statue, library chair and fallen
+ *      shelf, a treasury chest, barracks stores, kitchen table and shelf), and three props are gone (a ladder, a bucket,
+ *      a shelf row; a save's state for a prop that no longer exists is ignored). MIGRATIONS[27] sets a body down
+ *      beside any of the new footprints it stands in. Props the player built are left where they are.
 */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -169,7 +174,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 27;
+  version: 28;
   seed: number;
   rng: number;
   time: number;
@@ -429,6 +434,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   24: (s) => ({ ...s, version: 25, zoning: s.zoning ?? { zones: [], types: ["Storage", "Farm", "Room"], nextId: 1, hidden: false } }),
   25: (s) => ({ ...s, version: 26, work: s.work ?? { lists: [{ id: 1, name: "Standard", priorities: { mining: 5, lumbering: 5 } }], nextId: 2 } }),
   26: (s) => toHallFalls(s),
+  // v28: nobody is left standing inside the halls' new furniture (see V28_SOLID).
+  27: (s) => ({ ...s, version: 28, actors: (s.actors ?? []).map((a: any) => setDown(a, V28_SOLID, V28_ROOMS)) }),
 };
 
 /**
@@ -785,6 +792,22 @@ const V27_FALLS: readonly (readonly [number, number])[] = [
   [22, 50], [22, 51], [63, 46], [64, 46], [64, 47],
 ];
 const V27_W = 72;
+
+/**
+ * The footprints v28 added or moved in the halls, frozen as placed then, and the rooms (px) they stand in: the
+ * translocation room's shelves, desk, chair and lectern; the library's chair and fallen shelf; the chapel's second
+ * statue; the treasury's third chest; the barracks' brazier, barrel and crate; the kitchen's table and shelf.
+ */
+const V28_SOLID: Record<string, Rect[]> = {
+  dungeon: [
+    [437, 838, 455, 848], [238, 442, 266, 452], [159.2, 475, 167.2, 480], [272, 56, 288, 64], [288, 56, 304, 64], [270, 94, 298, 104],
+    [282.4, 115, 290.4, 120], [67, 170, 77, 176], [932, 120, 948, 128], [1078, 298, 1090, 304], [1090, 377, 1102, 384],
+    [1071.4, 376, 1085.4, 384], [1002, 702, 1030, 712], [1056, 696, 1072, 704],
+  ],
+};
+const V28_ROOMS: Record<string, Rect[]> = {
+  dungeon: [[48, 48, 320, 256], [48, 320, 288, 496], [304, 752, 464, 864], [832, 48, 960, 144], [848, 208, 1104, 384], [848, 688, 1104, 816]],
+};
 
 /** Rock never lands on what a save already holds: the tile under a body, a built prop or a dropped stack stays open. */
 function toHallFalls(s: any): any {

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { player, getArea, currentArea, setFlag, type World } from "../src/game/world/world";
 import { FLAGS } from "../src/game/content/flags";
-import { serialize, deserialize, migrate } from "../src/game/world/save";
+import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { buildDungeon, HALL_FALLS } from "../src/game/map";
 import { T, TS } from "../src/game/content/tiles";
 import { isDeepFall } from "../src/game/sim/rubble";
@@ -97,6 +97,17 @@ test("a v26 save keeps the tile open where a body already stands under the new r
   const up = deserialize(migrate(old));
   assert.equal(getArea(up, "dungeon").tile(35, 27), T.FLOOR);
   assert.equal(getArea(up, "dungeon").tile(36, 27), T.RUBBLE);
+});
+
+test("a v27 save standing where the halls' new desk is steps clear of it, in the same room", () => {
+  const w = newWorld(), pl = player(w);
+  pl.area = "dungeon"; pl.x = 284; pl.y = 100; // inside the translocation room's new desk (270..298 x 94..104)
+  const old = JSON.parse(JSON.stringify({ ...serialize(w), version: 27 }));
+  const up = deserialize(migrate(old)), me = up.actors.find((a) => a.id === up.playerId)!;
+  const inDesk = me.x + 5 > 270 && me.x - 5 < 298 && me.y > 94 && me.y - 5 < 104;
+  assert.ok(!inDesk, `${me.x},${me.y}`);
+  assert.ok(me.x - 5 >= 48 && me.x + 5 <= 320 && me.y - 5 >= 48 && me.y <= 256, "still in the room");
+  assert.equal((migrate(old) as { version: number }).version, SAVE_VERSION);
 });
 
 /** Tiles walkable from the start, treating solid prop footprints' own tiles as open (the audit checks those). */

@@ -4,9 +4,10 @@
 // Presentation only.
 import type { DecalDef } from "../map";
 import { hash2, Pen, Rng, mulberry } from "../util";
-import { S, WD, IR, CL, GD, BN } from "./palette";
+import { S, WD, IR, GD } from "./palette";
 import { drawTownDecal, townDecalExtent } from "./town";
 import { soilColor } from "./fall";
+import { drawHallDecal, hallDecalExtent } from "./halls/decals";
 
 /**
  * Pixel bounds [left, top, right, bottom] of a decal relative to its (x, y),
@@ -17,12 +18,13 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
   const w = dc.w ?? 0, h = dc.h ?? 0;
   const town = townDecalExtent(dc);
   if (town) return town;
+  const hall = hallDecalExtent(dc);
+  if (hall) return hall;
   switch (dc.kind) {
     case "tuft": return [-4, -5, 4, 1];
     case "flowers": return [-6, -4, 5, 4];
     case "roots": return [-9, 0, 9, 9];
     case "debris": return [0, 0, 8, 8];
-    case "carpet": return [0, 0, w || 32, h || 64];
     case "puddle": return [0, 0, (w || 30) + 1, (h || 12) + 1];
     case "hump": case "hollow": case "earthspill": {
       const rx = Math.min(dc.kind === "earthspill" ? 38 : 36, (w || 40) >> 1) + 1, ry = Math.min(30, (h || 20) >> 1) + 1;
@@ -117,6 +119,8 @@ export function drawDecal(p: Pen, dc: DecalDef) {
   p.ox = 0; p.oy = 0;
   // the market town's buildings, rugs, ruts and the rest (art/town.ts)
   if (drawTownDecal(p, dc, r)) return;
+  // the old halls' inlays, ruin and litter (art/halls/decals.ts)
+  if (drawHallDecal(p, dc, x, y, r)) return;
   switch (dc.kind) {
     case "tuft": {
       const cols = ["#4e7a3a", "#628e44", "#3a5e2c"];
@@ -148,17 +152,6 @@ export function drawDecal(p: Pen, dc: DecalDef) {
       for (let i = 0; i < 3; i++) { let rx = x, ry = y; for (let k = 0; k < 8; k++) { p.p(rx, ry, "#4a3420"); rx += ((r() * 3) | 0) - 1; ry += r() < 0.6 ? 1 : 0; } }
       break;
     }
-    case "crack": {
-      let cx = x, cy = y;
-      const len = 5 + ((r() * 7) | 0);
-      for (let i = 0; i < len; i++) {
-        p.p(cx, cy, "#1c1816");
-        if (r() < 0.3) p.p(cx + 1, cy + 1, "#6a625a");
-        cx += r() < 0.6 ? 1 : 0;
-        cy += r() < 0.5 ? 1 : r() < 0.5 ? -1 : 0;
-      }
-      break;
-    }
     case "debris": {
       const k = 2 + ((r() * 3) | 0);
       for (let i = 0; i < k; i++) {
@@ -168,24 +161,6 @@ export function drawDecal(p: Pen, dc: DecalDef) {
         p.r(x + dx, y + dy, s, s, r() < 0.5 ? S.l : S.m);
         if (s === 2) p.p(x + dx, y + dy, S.h);
       }
-      break;
-    }
-    case "bones": {
-      if (dc.v === 0) {
-        p.r(x, y, 3, 3, BN.m); p.p(x, y + 1, BN.d); p.p(x + 2, y + 1, BN.d); p.p(x + 1, y + 3, BN.d);
-        p.r(x + 4, y + 2, 5, 1, BN.m); p.p(x + 4, y + 1, BN.l); p.p(x + 8, y + 3, BN.l);
-      } else {
-        p.r(x, y, 6, 1, BN.m); p.p(x - 1, y - 1, BN.l); p.p(x - 1, y + 1, BN.l); p.p(x + 6, y - 1, BN.l); p.p(x + 6, y + 1, BN.l);
-        if (dc.v === 2) { p.r(x + 2, y + 3, 1, 4, BN.d); }
-      }
-      break;
-    }
-    case "cobweb": {
-      const fx = dc.v ? -1 : 1, bx = dc.v ? x + 15 : x;
-      for (let i = 0; i < 9; i++) { if (i % 2 === 0) p.p(bx + fx * i, y + i, "#6e6a74"); }
-      for (let i = 0; i < 10; i++) { p.p(bx + fx * i, y, "#56525c"); if (i < 9) p.p(bx, y + i, "#56525c"); }
-      for (let i = 0; i < 6; i++) { p.p(bx + fx * (5 - i + (i >> 1)), y + i + 1, "#4a4650"); }
-      p.p(bx + fx * 3, y + 3, "#7a7680");
       break;
     }
     case "moss": {
@@ -200,34 +175,6 @@ export function drawDecal(p: Pen, dc: DecalDef) {
         if (hash2(ex + x, ey + y, 5) < 0.04) return "#4c6e8a";
         return edge ? "#1f2a33" : "#151d26";
       });
-      break;
-    }
-    case "carpet": {
-      const w = dc.w ?? 32, h = dc.h ?? 64;
-      for (let j = 0; j < h; j++)
-        for (let i = 0; i < w; i++) {
-          const wx = x + i, wy = y + j;
-          const hole = hash2(wx >> 2, wy >> 2, 40 + dc.v);
-          const endFray = j < 10 || j > h - 14 ? 0.55 : 0.12;
-          if (hole < endFray && hash2(wx, wy, 41) < 0.8) continue;
-          const border = i === 1 || i === w - 2;
-          const edge = i === 0 || i === w - 1;
-          let c = edge ? CL.d : border ? GD.d : (i + j) % 8 === 0 && i > 4 && i < w - 5 ? CL.l : CL.m;
-          if (!edge && !border && i > 6 && i < w - 7 && j % 16 === 8 && Math.abs(i - w / 2) < 3) c = GD.d;
-          if (hash2(wx, wy, 42) < 0.15) c = CL.d;
-          p.p(wx, wy, c);
-        }
-      break;
-    }
-    case "dais": {
-      const w = dc.w ?? 96, h = dc.h ?? 48;
-      p.ctx.globalAlpha = 0.12;
-      p.r(x, y, w, h - 3, "#c8c0d8");
-      p.ctx.globalAlpha = 1;
-      p.r(x, y + h - 3, w, 1, "#9a92a8");
-      p.r(x, y + h - 2, w, 2, "#24202a");
-      p.r(x, y, 1, h - 2, "#9a92a8");
-      p.r(x + w - 1, y, 1, h - 2, "#24202a");
       break;
     }
     case "paper": {

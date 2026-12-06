@@ -13,6 +13,9 @@ import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
+import { isHallFS, isHallWS, HALL_WALL_OF, HW } from "../content/halls";
+import { hallFloorPix } from "./halls/floors";
+import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
@@ -25,6 +28,8 @@ function floorPix(style: number, tx: number, ty: number, lx: number, ly: number)
   const wx = tx * TS + lx, wy = ty * TS + ly;
   const n = (hash2(wx, wy, 7) - 0.5) * 12;
   if (isGroundFS(style)) return groundPix(style, tx, ty, wx, wy, n);
+  // the old halls' paving (art/halls/floors.ts)
+  if (isHallFS(style)) return hallFloorPix(style, wx, wy, n);
   // the market town's pavings and floors (art/tilesTown.ts)
   if (style >= FS.SETT) { const c = townFloorPix(style, tx, ty, lx, ly, n); if (c) return c; }
   if (style === FS.MARBLE) {
@@ -265,6 +270,28 @@ function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: numbe
   return [16 + n, 13 + n, 19 + n];
 }
 
+/**
+ * The wall style of a tile that bakes as wall in the old halls, or 0 if it is not one of theirs. A cracked wall and a
+ * locked door carry a floor style (what shows once they are gone), so theirs is the style that goes with that floor.
+ */
+function hallWall(st: number): number {
+  return isHallWS(st) ? st : isHallFS(st) ? HALL_WALL_OF[st] ?? HW.ROUGH : 0;
+}
+/** Which neighbours of a hall wall-top tile it looks down on: open ground, or the head of a wall's face. */
+let hallM: BakeSource | null = null, hallTx = -1, hallTy = -1;
+const hallOpen: TopOpen = { l: false, r: false, u: false, d: false, ul: false, ur: false, dl: false, dr: false };
+function hallTopOpen(m: BakeSource, tx: number, ty: number): TopOpen {
+  if (m !== hallM || tx !== hallTx || ty !== hallTy) {
+    hallM = m; hallTx = tx; hallTy = ty;
+    const open = (x: number, y: number) => !isWall(m, x, y);
+    // (south of a top is also open where the tile below shows a face: the coping above it gives the wall its depth)
+    const below = (x: number, y: number) => !isWall(m, x, y) || !isWall(m, x, y + 1);
+    hallOpen.l = open(tx - 1, ty); hallOpen.r = open(tx + 1, ty); hallOpen.u = open(tx, ty - 1); hallOpen.d = below(tx, ty + 1);
+    hallOpen.ul = open(tx - 1, ty - 1); hallOpen.ur = open(tx + 1, ty - 1); hallOpen.dl = below(tx - 1, ty + 1); hallOpen.dr = below(tx + 1, ty + 1);
+  }
+  return hallOpen;
+}
+
 /** Ambient occlusion at the foot of a wall (rows down from it) and beside one (columns out from it). */
 const AO_FOOT = [0.4, 0.52, 0.63, 0.73, 0.81, 0.88, 0.94, 0.98];
 const AO_SIDE = [0.6, 0.74, 0.85, 0.93, 0.98];
@@ -314,6 +341,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const wall = t === T.WALL || t === T.CRACKED;
       const face = wall && !isWall(m, tx, ty + 1);
       const st = m.style[ty * MW + tx];
+      const hw = wall ? hallWall(st) : 0;
       // (the edge of the map casts no shadow: where ground runs to it, the tiles simply end)
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
       const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
@@ -336,6 +364,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
         for (let lx = 0; lx < TS; lx++) {
           let c: C3;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
+          else if (wall && hw) c = face ? hallFacePix(hw, tx, ty, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx, ty, lx, ly, hallTopOpen(m, tx, ty));
           else if (wall) c = face ? (st >= WS.PLASTER ? townWallFacePix(st, tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
@@ -505,27 +534,49 @@ export function rubbleSprite(v: number, cracked: boolean): Sprite {
   );
 }
 
+/** The halls' columns: a moulded capital, a fluted drum that has cracked and gone green at the foot, a square plinth. */
 export function pillarSprite(broken: boolean): Sprite {
+  // (the shaft's flutes, left to right: lit from the upper left, turning into shade)
+  const FLUTE = [S.l, "#9b94a6", "#6e677a", "#8c8598", "#665f72", "#7a7386", "#565062", "#625c6e", "#47414f", "#4e4858", "#37323f", S.d];
+  const shaft = (p: Pen, y0: number, i: number, h: number) => p.r(4 + i, y0, 1, h, FLUTE[i]);
+  const plinth = (p: Pen, y: number) => {
+    p.r(1, y, 18, 8, S.o); p.r(2, y + 1, 16, 2, "#9a93a4"); p.r(2, y + 3, 16, 4, S.m); p.r(2, y + 3, 16, 1, S.o);
+    p.r(2, y + 4, 1, 3, S.l); p.r(16, y + 4, 2, 3, S.d); p.r(12, y + 4, 1, 3, S.d);
+    p.p(3, y + 6, "#4e6630"); p.r(4, y + 6, 3, 1, "#3c5026"); p.p(5, y + 5, "#566e34");
+  };
   return cached(`pil${broken}`, () =>
     broken
       ? makeSprite(20, 22, 10, 20, 7, (p, r) => {
-          p.o(1, 12, 18, 8, S.l, S.o); p.r(2, 13, 16, 1, S.h);
-          for (let i = 3; i < 17; i++) {
-            const top = 2 + ((r() * 5) | 0);
-            p.r(i, top, 1, 13 - top, i === 3 || i === 16 ? S.o : i > 13 ? S.d : S.m);
-            p.p(i, top, i === 3 || i === 16 ? S.o : S.h);
+          plinth(p, 12);
+          p.r(3, 11, 14, 2, S.o); p.r(4, 11, 12, 1, S.l);
+          // the stump: snapped on the slant, its flutes ending ragged
+          for (let i = 0; i < 12; i++) {
+            const top = 2 + Math.round(i * 0.45) + ((r() * 3) | 0);
+            shaft(p, top, i, 11 - top);
+            p.p(4 + i, top, i > 8 ? S.m : "#b4adbc"); p.p(4 + i, top - 1, S.o);
           }
-          p.r(5, 5, 1, 7, S.h); p.r(9, 5, 1, 7, S.l); p.r(13, 5, 1, 7, S.d);
-          p.p(8, 8, S.o); p.p(9, 9, S.o); p.p(9, 10, S.o);
+          p.r(3, 5, 1, 7, S.o); p.r(16, 8, 1, 4, S.o);
+          p.p(8, 7, S.o); p.p(9, 8, S.o); p.p(9, 9, S.o); p.p(10, 10, S.o);
           stoneBlob(p, 0, 16, 6, 5, r); stoneBlob(p, 15, 15, 5, 6, r);
         })
       : makeSprite(20, 48, 10, 44, 8, (p) => {
-          p.o(1, 38, 18, 7, S.l, S.o); p.r(2, 39, 16, 1, S.h); p.r(2, 43, 16, 1, S.d);
-          p.o(3, 7, 14, 32, S.m, S.o);
-          for (let i = 0; i < 4; i++) { p.r(5 + i * 3, 8, 1, 30, S.h); p.r(6 + i * 3, 8, 1, 30, S.l); }
-          p.r(14, 8, 2, 30, S.d);
-          p.o(1, 1, 18, 7, S.l, S.o); p.r(2, 2, 16, 2, S.h); p.r(2, 6, 16, 1, S.d);
-          p.p(7, 18, S.o); p.p(8, 19, S.o); p.p(8, 20, S.o); p.p(9, 21, S.o);
+          plinth(p, 37);
+          // the base mouldings
+          p.r(3, 34, 14, 4, S.o); p.r(4, 35, 12, 1, "#8e879a"); p.r(4, 36, 12, 1, S.m);
+          // the shaft
+          p.r(3, 9, 14, 26, S.o);
+          for (let i = 0; i < 12; i++) shaft(p, 9, i, 25);
+          // a joint between its drums
+          p.r(4, 21, 12, 1, "#2a2532"); p.r(4, 22, 8, 1, "#a8a1b2");
+          // the capital: a square abacus over a flared bell
+          p.r(0, 0, 20, 4, S.o); p.r(1, 1, 18, 1, "#aca5b6"); p.r(1, 2, 18, 1, S.m);
+          p.r(1, 4, 18, 3, S.o); p.r(2, 4, 16, 2, S.l); p.r(14, 4, 4, 2, S.m);
+          p.r(2, 7, 16, 2, S.o); p.r(3, 7, 14, 1, "#8e879a"); p.r(13, 7, 4, 1, S.d);
+          for (const x of [4, 8, 12]) { p.p(x, 5, S.d); p.p(x + 1, 4, S.h); }
+          // twenty years: a crack from the capital, a spall, moss at the foot
+          p.p(7, 9, S.o); p.p(7, 10, S.o); p.p(8, 11, S.o); p.p(8, 12, S.o); p.p(9, 13, S.o); p.p(8, 14, S.o); p.p(9, 15, S.o);
+          p.r(12, 27, 3, 4, "#2e2a36"); p.r(12, 31, 3, 1, "#8e879a"); p.p(15, 28, "#2e2a36"); p.p(18, 3, S.o); p.p(17, 1, S.o);
+          p.r(4, 32, 2, 3, "#3c5026"); p.p(6, 34, "#4e6630"); p.p(4, 31, "#566e34"); p.p(5, 30, "#3c5026"); p.r(7, 35, 3, 1, "#465c2c");
         })
   );
 }

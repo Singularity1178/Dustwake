@@ -70,7 +70,11 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // decals, now the same clods as lie under the fall). No tile, style or decal moved. props and items: unmoved.
 // The item icon retexture: every icon but the iron arm, aether core, silver goblet and old coin was redrawn
 // (art/items.ts), so this golden was updated deliberately.
-const GOLDEN = { props: "108afa11", items: "207d5142", bake: "66544fce" };
+// The halls retexture (docs/art/halls.md): bake (was "66544fce"): every dungeon floor and wall is repainted (art/halls/:
+// a paving and a masonry per room, coping along the wall tops) and the decals are the halls' own; the grid, the tile
+// plan and the styles' meanings elsewhere are as they were. props (was "108afa11"): `candles` is an iron dish of burnt
+// stubs, a different sprite size; no other legacy sprite moved. items: unmoved.
+const GOLDEN = { props: "5a4f230d", items: "207d5142", bake: "4211ae3c" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

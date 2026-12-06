@@ -64,7 +64,10 @@ import type { ItemId } from "../src/game/content/items";
 // the tree as it was, only `buriedgate` differs.
 // The item icon retexture: every icon but the iron arm, aether core, silver goblet and old coin was redrawn
 // (art/items.ts), so this golden was updated deliberately.
-const GOLDEN = { props: "167b0bf6", items: "daacd00", tiles: "c9958a0", glyphs: "25b715f1", surface: "6b2c4609" };
+// The halls retexture (docs/art/halls.md): props (was "167b0bf6"): `candles` only (burnt stubs on an iron dish). tiles (was
+// "c9958a0"): `pillarSprite` only: a moulded capital, fluted shaft and plinth, cracked and mossed at the foot; rubble,
+// cracked wall, door and bars are as they were. items, glyphs and surface: unmoved.
+const GOLDEN = { props: "962fbc20", items: "daacd00", tiles: "dc1ebb23", glyphs: "25b715f1", surface: "6b2c4609" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

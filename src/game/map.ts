@@ -6,6 +6,7 @@ import type { ItemId } from "./content/items";
 import type { Slot } from "./content/inventory";
 import { propDef } from "./content/props";
 import { socketPositions } from "./content/ritual";
+import { HF, HW, HALL_WALL_OF } from "./content/halls";
 import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
 
 export { TS, T, FS, isSolidT, isOpaqueT } from "./content/tiles";
@@ -227,21 +228,21 @@ export function buildMap(seed: number): MapData {
   };
 
   // ---- Rooms ----
-  room(1, "THRONE HALL", 26, 2, 20, 14, FS.MARBLE);
-  room(2, "GREAT HALL", 29, 20, 14, 21, FS.MARBLE);
-  room(3, "TRANSLOC. RM", 3, 3, 17, 13, FS.FLAG);
-  room(4, "LIBRARY", 3, 20, 15, 11, FS.WOOD);
-  room(5, "ARTIFICERY", 4, 36, 13, 10, FS.FLAG);
-  room(6, "CHAPEL", 19, 47, 10, 7, FS.FLAG);
-  room(7, "VESTIBULE", 31, 44, 10, 6, FS.MARBLE);
-  room(8, "TREASURY", 52, 3, 8, 6, FS.MARBLE);
-  room(9, "ARMORY", 62, 3, 7, 8, FS.FLAG);
-  room(10, "BARRACKS", 53, 13, 16, 11, FS.WOOD);
-  room(11, "GAOL", 53, 28, 16, 12, FS.COBBLE);
-  room(12, "KITCHEN", 53, 43, 16, 8, FS.FLAG);
+  room(1, "THRONE HALL", 26, 2, 20, 14, HF.THRONE);
+  room(2, "GREAT HALL", 29, 20, 14, 21, HF.COURT);
+  room(3, "TRANSLOC. RM", 3, 3, 17, 13, HF.SLATE);
+  room(4, "LIBRARY", 3, 20, 15, 11, HF.PLANK);
+  room(5, "ARTIFICERY", 4, 36, 13, 10, HF.WORKS);
+  room(6, "CHAPEL", 19, 47, 10, 7, HF.CHAPEL);
+  room(7, "VESTIBULE", 31, 44, 10, 6, HF.ROSE);
+  room(8, "TREASURY", 52, 3, 8, 6, HF.VAULT);
+  room(9, "ARMORY", 62, 3, 7, 8, HF.SETTS);
+  room(10, "BARRACKS", 53, 13, 16, 11, HF.BOARDS);
+  room(11, "GAOL", 53, 28, 16, 12, HF.CELL);
+  room(12, "KITCHEN", 53, 43, 16, 8, HF.QUARRY);
 
   // ---- Corridors ----
-  const B = FS.BRICK;
+  const B = HF.PASSAGE;
   rect(21, 1, 2, 46, T.FLOOR, B);
   rect(20, 9, 1, 2, T.FLOOR, B);
   rect(18, 25, 3, 1, T.FLOOR, B);
@@ -253,19 +254,19 @@ export function buildMap(seed: number): MapData {
   rect(43, 36, 6, 2, T.FLOOR, B);
   rect(46, 10, 3, 2, T.FLOOR, B);
   rect(51, 17, 2, 2, T.FLOOR, B);
-  rect(65, 11, 2, 2, T.FLOOR, FS.FLAG);
+  rect(65, 11, 2, 2, T.FLOOR, HF.SETTS);
   rect(51, 33, 2, 2, T.FLOOR, B);
   rect(51, 46, 2, 2, T.FLOOR, B);
-  rect(35, 41, 2, 3, T.FLOOR, FS.MARBLE);
+  rect(35, 41, 2, 3, T.FLOOR, HF.ROSE);
   // The way up to the surface (content/geography.ts): the halls are the first cellar floor. A short flagged hall
   // leaves the Vestibule to the south, and from its end the stair climbs south to the buried stair head above.
   // As built it is open: hall, then steps all the way.
   rect(GATE_HALL.x, GATE_HALL.y, GATE_HALL.w, GATE_HALL.h, T.FLOOR, FS.FLAG);
   rect(GATE_STAIR.x, GATE_STAIR.y, GATE_STAIR.w, GATE_STAIR.h, T.FLOOR, FS.STAIR);
-  rect(29, 48, 2, 1, T.FLOOR, FS.FLAG);
-  rect(34, 16, 4, 4, T.FLOOR, FS.MARBLE);
-  rect(69, 46, 2, 2, T.FLOOR, FS.FLAG);
-  set(51, 5, T.LOCKED, FS.MARBLE);
+  rect(29, 48, 2, 1, T.FLOOR, HF.CHAPEL);
+  rect(34, 16, 4, 4, T.FLOOR, HF.COURT);
+  rect(69, 46, 2, 2, T.FLOOR, HF.PASSAGE);
+  set(51, 5, T.LOCKED, HF.VAULT);
 
   // ---- Pillars ----
   for (const y of [22, 26, 30, 34, 38]) for (const x of [31, 40]) set(x, y, T.PILLAR);
@@ -280,7 +281,20 @@ export function buildMap(seed: number): MapData {
   for (let x = 63; x <= 68; x++) { set(x, 31, T.WALL); set(x, 35, T.WALL); }
   set(62, 29, T.BARS);
   set(62, 37, T.BARS);
-  set(62, 33, T.FLOOR, FS.COBBLE);
+  set(62, 33, T.FLOOR, HF.CELL);
+
+  // ---- Masonry: every wall is built like the room it shows its face to (else the room it flanks)
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    if (grid[y * MW + x] !== T.WALL) continue;
+    let ws: number = HW.ROUGH;
+    for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1], [-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (!inb(nx, ny) || grid[ny * MW + nx] === T.WALL) continue;
+      const found = HALL_WALL_OF[style[ny * MW + nx]];
+      if (found !== undefined) { ws = found; break; }
+    }
+    style[y * MW + x] = ws;
+  }
 
   const plan = grid.slice();
 
@@ -321,27 +335,71 @@ export function buildMap(seed: number): MapData {
     return p;
   };
   const D = (kind: string, x: number, y: number, v = 0, w?: number, h?: number) => decals.push({ kind, x, y, v, w, h });
+  /** A decal placed in tiles: the top left of what it covers, or its middle for the scattered kinds (art/halls/decals.ts). */
+  const F = (kind: string, tx: number, ty: number, v = 0, w?: number, h?: number) => D(kind, Math.round(tx * TS), Math.round(ty * TS), v, w, h);
+  /** Several of one scattered thing. */
+  const FF = (kind: string, at: readonly (readonly [number, number, number?])[]) => { for (const [x, y, v] of at) F(kind, x, y, v ?? 0); };
+  // h_grime tints
+  const DAMP = 0, SOOT = 1, ALGAE = 2, RUST = 3, DUST = 4, STAIN = 5, WORN = 6, GREASE = 7, FLOUR = 8;
 
-  // Throne hall
-  D("dais", 33 * TS, 2 * TS, 0, 6 * TS, 3 * TS);
+  // Throne hall. Where the house made its last stand: the crown lies where its wearer fell, below the dais. The roof
+  // has broken open over the west side, and twenty years of rain and light have grown a green patch under the hole.
+  F("h_inlay", 26.6, 2.75, 0, 300, 204);
+  F("dais", 33, 2, 0, 6 * TS, 3 * TS);
   // one runner from the dais to the great hall's south end: it lies unbroken under the fall between the two halls
   D("carpet", 35 * TS, 5 * TS, 0, 2 * TS, 36 * TS);
+  F("h_grime", 33.7, 6.7, STAIN, 30, 18);
+  F("bones", 33.6, 7.3, 0);
+  F("weapon", 34.0, 6.0, 0);
+  FF("h_arrow", [[37.5, 7.4, 1], [38.2, 6.8, 2], [37.0, 13.4, 4], [34.0, 12.6, 2]]);
+  F("h_grime", 31.2, 10.3, ALGAE, 70, 50);
+  F("h_grime", 31.0, 9.6, DAMP, 44, 30);
+  F("puddle", 30.1, 10.2, 0, 24, 10);
+  F("h_beam", 27.9, 10.6, 1, 62, 6);
+  F("h_rubble", 31.4, 10.4, 1, 56, 34);
+  FF("h_sprout", [[30.3, 9.3, 1], [32.3, 10.3], [31.0, 12.7], [29.7, 11.5, 1], [32.6, 8.7]]);
+  FF("leaves", [[31.6, 9.2], [32.4, 11.7], [29.6, 9.8], [30.8, 13.2]]);
+  // the two broken columns: their drums and capitals where they rolled
+  F("h_rubble", 41.6, 10.2, 0, 46, 26); F("h_block", 41.3, 11.2, 1); F("h_block", 43.7, 10.8, 2);
+  F("h_rubble", 30.3, 13.9, 0, 36, 20); F("h_block", 31.0, 14.1, 1);
+  F("h_rubble", 27.7, 8.6, 0, 42, 18);
+  F("h_banner", 26.9, 4.3, 0);
+  FF("crack", [[28.2, 6.0], [40.6, 7.6, 1], [37.9, 10.4, 2], [43.8, 13.6, 1]]);
+  F("h_web", 26, 2, 0, 30, 22); F("h_web", 44.1, 2, 1, 30, 22);
   P("throne", 35.5, 3);
   P("maptable", 39.5, 5, { item: "schematic", itemZ: 12 });
   P("statue", 32, 3);
   P("statue", 39, 3, { v: 1 });
   P("statue_fallen", 27.5, 8);
-  for (const x of [27, 31, 40]) P("banner", x, 1, { v: x % 3 });
+  // (the banners hang on the pilasters either side of the dais; the west one keeps its old id)
+  P("banner", 28, 1, { id: "banner@27,1", v: 0 });
+  P("banner", 31, 1, { v: 1 });
+  P("banner", 40, 1, { v: 1 });
+  P("banner", 43, 1, { v: 2 });
   P("brazier", 33, 12);
   P("brazier", 38, 12, { v: 1 });
   loose.push({ id: "crown", item: "crown", x: 33 * TS + 2, y: 6 * TS + 4 });
   // the sky through the broken roof: moonlight as authored, a sunbeam by day (`sky`)
   lights.push({ x: 31 * TS, y: 10 * TS, rad: 84, col: [0.55, 0.68, 1], int: 1.0, flick: 0.02, id: "moon", sky: true });
   lights.push({ x: 46 * TS + 8, y: 10 * TS + 16, rad: 30, col: [0.55, 0.68, 1], int: 0.35, flick: 0.02, sky: true });
-  for (let i = 0; i < 14; i++) D("debris", 31 * TS + (rng() - 0.5) * 48, 10 * TS + (rng() - 0.5) * 40, (rng() * 4) | 0);
-  D("bones", 41 * TS, 12 * TS, 0);
 
-  // Great hall
+  // Great hall. The way in to the throne: a grey inlay marks the nave between the columns, hangings flank the north
+  // door, and the fight for it is still on the floor.
+  F("h_inlay", 32.25, 20.4, 1, 120, 324);
+  FF("h_arrow", [[34.0, 37.2, 3], [37.6, 38.5, 5], [33.2, 29.2, 1], [39.0, 24.6, 4]]);
+  F("weapon", 37.9, 36.7, 1); F("weapon", 33.4, 25.6, 0);
+  F("bones", 32.5, 39.4, 1); F("bones", 38.9, 21.9, 2); F("bones", 33.0, 36.2, 0);
+  F("h_grime", 33.3, 36.6, STAIN, 20, 12); F("h_grime", 36.9, 39.4, STAIN, 24, 12);
+  F("h_banner", 40.2, 36.7, 0);
+  F("h_rubble", 40.1, 31.4, 0, 42, 26); F("h_block", 39.0, 31.7, 1); F("h_block", 41.0, 29.6, 3);
+  F("h_rubble", 32.2, 35.1, 0, 42, 26); F("h_block", 32.8, 35.7, 1); F("h_block", 30.2, 36.4, 2);
+  F("h_rubble", 36.5, 31.3, 0, 52, 20);
+  F("h_grime", 29.7, 25.0, DAMP, 26, 52); F("h_grime", 42.4, 36.4, ALGAE, 22, 44);
+  F("puddle", 29.2, 24.9, 1, 22, 10);
+  for (const [x, y] of [[33.5, 23.1], [38.5, 39.1]] as const) F("h_grime", x, y, SOOT, 26, 12);
+  F("h_ash", 38.4, 23.2); F("h_ash", 33.6, 39.2);
+  FF("crack", [[30.0, 27.6], [38.4, 27.4, 1], [33.2, 33.0, 2], [41.2, 39.0, 1], [37.6, 21.6, 3]]);
+  F("rootfall", 41.8, 20, 1);
   // (the four statues stand two pixels clear of the side walls: at the tile's centre their plinths were in the
   // masonry. Their ids are the ones they have always had.)
   P("statue", 29.125, 28, { id: "statue@29,28" });
@@ -352,32 +410,69 @@ export function buildMap(seed: number): MapData {
   P("brazier", 38, 23);
   P("brazier", 33, 39);
   P("brazier", 38, 39, { lit: true });
-  P("banner", 30, 19, { v: 1 });
-  P("banner", 41, 19, { v: 2 });
+  P("banner", 30.5, 19, { id: "banner@30,19", v: 1 });
+  P("banner", 32.5, 19, { v: 0 });
+  P("banner", 38.5, 19, { v: 1 });
+  P("banner", 40.5, 19, { id: "banner@41,19", v: 2 });
   P("statue_fallen", 36, 31);
-  for (let i = 0; i < 10; i++) D("debris", 35.5 * TS + (rng() - 0.5) * 64, 21 * TS + rng() * 20, (rng() * 4) | 0);
 
-  // Vestibule
+  // Vestibule. The entrance from above: a rose in the paving round a fountain that ran dry, and everything the fall
+  // on the stair carried down with it.
+  F("h_inlay", 31.5, 44.45, 1, 144, 84);
+  F("h_grime", 36.2, 46.6, ALGAE, 30, 16);
+  F("h_sprout", 34.5, 46.7); F("h_sprout", 36.9, 45.9, 1);
+  F("h_rubble", 38.7, 45.6, 0, 38, 18);
+  FF("leaves", [[34.1, 48.3], [37.9, 48.6], [36.6, 47.5], [32.3, 48.9], [39.4, 49.2]]);
+  F("h_arrow", 33.1, 46.9, 2); F("weapon", 33.1, 47.9, 1); F("bones", 39.2, 47.4, 2);
+  FF("crack", [[32.0, 46.4], [38.2, 47.0, 1]]);
+  F("h_grime", 35.5, 49.0, DUST, 100, 34);
   P("fountain", 35.5, 46);
   P("statue", 32, 45);
   P("statue_fallen", 38.5, 45, { v: 1 });
   P("torch", 33, 43, { lit: true });
   P("torch", 38, 43);
-  for (let i = 0; i < 12; i++) D("debris", 35.5 * TS + (rng() - 0.5) * 90, 49 * TS + rng() * 14, (rng() * 4) | 0);
 
-  // Chapel
-  // One axis: the banner on the wall, the altar under it, the pews facing them. (The altar used to stand a
-  // tile and a half to the east of its pews, against the side door, and the banner a tile and a half to the
-  // west. Both keep the ids they had, which saves and the tests know them by.)
+  // Chapel. One axis: the hanging on the wall, the altar under it on its step, the seal of the house before it and the
+  // pews facing. (The altar used to stand a tile and a half to the east of its pews, against the side door, and the
+  // banner a tile and a half to the west. Both keep the ids they had, which saves and the tests know them by.)
+  F("h_inlay", 22.55, 47.05, 2, 78, 36);
+  F("h_seal", 25, 49.5, 0, 22);
+  FF("h_wax", [[22.9, 49.2], [26.6, 49.0], [23.6, 47.3]]);
+  F("h_banner", 26.3, 52.3, 0);
+  F("h_beam", 20.3, 50.3, 1, 40, 6);
+  F("h_books", 26.6, 50.9); F("h_books", 22.7, 52.9);
+  F("bones", 27.3, 50.3, 1);
+  F("h_grime", 20.0, 53.2, DAMP, 34, 18);
+  F("rootfall", 20.2, 47, 0);
+  FF("crack", [[26.4, 52.2, 1], [20.6, 48.2]]);
   P("altar", 24.5, 48, { id: "altar@26,48", item: "glyph3", itemZ: 13 });
   lights.push({ x: 24.5 * TS + 8, y: 48 * TS + 8, rad: 58, col: [1, 0.7, 0.4], int: 0.6, flick: 0.15 });
   P("pew", 24.5, 50);
   P("pew", 24.5, 52);
   P("statue", 19.5, 52, { v: 1 });
+  P("statue", 27.375, 52);
   P("banner", 24.5, 46, { id: "banner@23,46", v: 0 });
   P("candles", 20, 49);
+  P("candles", 22.6, 48.1);
+  P("candles", 26.4, 48.1, { v: 1 });
 
-  // Artificery (start)
+  // Artificery (start). The workshop where tools, runes and golems were made, in stations round the walls: the
+  // smelter with its coal and quench in the north-west, the casting stand and bench along the north, the slip vat and
+  // rune-cutter's table in the south, stores in the south-east. A coal shovel's head lies rusted through by the bin.
+  F("h_grime", 6.0, 38.7, SOOT, 62, 30);
+  F("h_ash", 7.4, 38.5); F("h_ash", 4.8, 39.3);
+  F("h_grime", 6.7, 40.7, GREASE, 40, 22);
+  F("h_drain", 5.9, 41.6);
+  F("h_chain", 8.2, 36.9);
+  F("h_grime", 4.9, 44.1, DUST, 46, 30);
+  FF("h_shards", [[5.7, 44.5, 3], [4.8, 43.3, 3], [11.2, 43.9, 1], [14.6, 41.9, 1]]);
+  FF("h_page", [[12.5, 38.2, 0], [14.6, 38.6, 1], [13.4, 39.3, 2], [8.25, 44.4, 1], [11.9, 36.8, 0]]);
+  F("h_wax", 8.9, 45.4);
+  F("chalk", 6.25, 44.15, 1); F("chalk", 9.4, 44.5, 2);
+  F("h_straw", 15.1, 44.3, 1, 30, 20);
+  F("h_drag", 12.4, 44.9, 1, 34);
+  F("h_grime", 10.0, 39.8, WORN, 80, 36);
+  FF("crack", [[10.4, 42.0], [15.0, 39.4, 1]]);
   P("cradle", 9, 37);
   P("forge", 5.5, 37);
   lights.push({ x: 5.5 * TS + 8, y: 37 * TS + 8, rad: 46, col: [1, 0.42, 0.18], int: 0.6, flick: 0.3 });
@@ -389,55 +484,129 @@ export function buildMap(seed: number): MapData {
   P("crate", 16, 44);
   P("crate", 16, 45, { v: 1 });
   P("bookshelf", 16, 36, { v: 1 });
-  for (let i = 0; i < 6; i++) D("paper", 11 * TS + rng() * 64, 38 * TS + rng() * 40, (rng() * 3) | 0);
-  D("scorch", 5.5 * TS, 38 * TS + 4, 0);
+  P("coalbin", 4, 37);
+  P("quench", 4.5, 40);
+  P("toolboard", 11.5, 35);
+  P("runetable", 7.5, 45);
+  P("clayvat", 4.25, 45);
+  P("husk", 4.5, 42);
+  loose.push({ id: "rusted_shovel", item: "head_shovel_rusted", x: 4 * TS + 14, y: 38 * TS + 12 });
 
-  // Library
+  // Library. Stacks either side of a middle aisle and a reading corner at its foot. Water has come through the west
+  // vault for years: the boards there are black and holed, the shelves have gone over, and their books lie swollen.
+  F("h_rug", 9.3, 27.7, 0, 72, 44);
+  F("h_hole", 3.2, 26.0, 0, 22, 18);
+  F("h_hole", 7.4, 29.7, 0, 24, 15);
+  F("h_hole", 15.2, 26.6, 0, 26, 16);
+  F("h_grime", 4.6, 28.2, ALGAE, 56, 64);
+  F("h_grime", 7.8, 29.9, DAMP, 40, 22);
+  F("puddle", 4, 27.4, 0, 40, 18);
+  F("puddle", 6.4, 29.25, 1, 30, 12);
+  drips.push({ x: 5 * TS, y: 28 * TS }, { x: 7 * TS, y: 29 * TS + 8 });
+  FF("h_books", [[8.5, 23.9], [8.2, 21.7], [15.7, 24.3], [14.2, 27.7], [7.4, 28.5], [10.4, 23.6], [3.9, 22.0], [16.8, 28.4], [4.6, 24.7], [12.6, 21.4]]);
+  FF("h_page", [[9.6, 22.2, 0], [13.2, 24.8, 2], [10.9, 30.1, 1], [12.9, 28.6, 0], [6.4, 24.4, 1]]);
+  FF("books", [[8.6, 25.6, 1], [9.2, 21.2, 2], [16.2, 29.6, 3], [13.4, 29.9, 0]]);
+  F("h_beam", 9.0, 24.7, 3, 40, 6);
+  F("h_web", 3, 20.6, 0, 34, 26); F("h_web", 15.9, 21, 1, 34, 26);
+  F("h_grime", 14.6, 25.3, WORN, 66, 18);
   for (const x of [5, 6, 7, 9, 10, 11, 13, 14, 15, 16, 17]) P("bookshelf", x, 20, { v: x % 2 ? 0 : 2 });
-  for (const x of [5, 6, 7, 8, 11, 12, 13, 14]) P("shelfrow", x, 23, { v: x % 3 });
+  for (const x of [5, 6, 7, 11, 12, 13, 14]) P("shelfrow", x, 23, { v: x % 3 });
   for (const x of [5, 6, 11, 12, 14]) P("shelfrow", x, 26, { v: (x + 1) % 3 });
   P("shelf_fallen", 8, 27);
+  P("shelf_fallen", 15.25, 27.25);
   P("table", 11, 29, { v: 1, item: "book_build", itemZ: 11 });
+  P("chair", 9.7, 29);
   P("chair_fallen", 12.5, 29.2);
+  P("candles", 13.7, 28.6, { v: 1 });
   P("lectern", 5, 29, { item: "glyph1", itemZ: 12 });
   loose.push({ id: "book_repair", item: "book_repair", x: 9 * TS + 4, y: 28 * TS + 12 });
   P("mushrooms", 3, 30);
-  D("puddle", 4 * TS, 27 * TS + 6, 0, 40, 18);
-  D("puddle", 6 * TS + 6, 29 * TS + 4, 1, 30, 12);
-  drips.push({ x: 5 * TS, y: 28 * TS }, { x: 7 * TS, y: 29 * TS + 8 });
-  for (let i = 0; i < 18; i++) D("books", 4 * TS + rng() * 13 * TS, 21 * TS + rng() * 9 * TS, (rng() * 4) | 0);
+  P("mushrooms", 3, 24);
 
-  // Translocation room
+  // Translocation room. A study built round its circle: dark slate laid in rings, signs cut in the walls, the
+  // scholar's desk and rune books in the north-east. Whatever the last attempt was, it burned the floor east of the
+  // circle and nobody swept up after.
   const ritual = { x: 11 * TS + 8, y: 9 * TS + 8 };
+  F("h_inlay", 3.5, 3.6, 3, 256, 190);
+  F("h_grime", 15.1, 11.5, SOOT, 44, 30);
+  F("h_ash", 15.3, 11.7);
+  FF("crack", [[14.4, 10.9, 1], [15.9, 12.3, 0], [6.6, 11.0, 2], [8.0, 4.4]]);
+  FF("chalk", [[7.2, 5.4, 0], [14.6, 5.0, 1], [6.4, 9.2, 2], [16.2, 9.8, 0], [8.4, 13.4, 1], [13.8, 13.8, 2], [5.2, 12.2, 0]]);
+  FF("h_page", [[16.2, 7.2, 0], [17.6, 7.6, 1], [15.4, 6.4, 2], [17.1, 12.4, 1], [18.6, 13.0, 0]]);
+  F("h_books", 18.4, 7.4); F("h_books", 4.4, 11.8);
+  FF("h_wax", [[6.9, 6.8], [6.8, 13.9], [16.9, 13.9]]);
+  F("bones", 17.4, 14.6, 2);
+  F("rootfall", 4.1, 3, 0);
+  F("h_web", 3, 3, 0, 30, 22);
   P("torch", 7, 2, { lit: true });
   P("torch", 15, 2);
+  P("bookshelf", 17, 3, { v: 2 });
+  P("bookshelf", 18, 3, { v: 0 });
+  P("table", 17.25, 5.5, { v: 1 });
+  P("chair", 17.4, 6.5);
+  P("lectern", 4, 10);
   P("candles", 6, 6);
   P("candles", 16, 13, { v: 1 });
   P("candles", 6, 13);
-  P("ladder", 17, 6);
-  P("bucket", 16, 4);
   P("skeleton", 18, 14, { v: 1 });
   lights.push({ x: ritual.x, y: ritual.y, rad: 165, col: [0.6, 0.38, 1], int: 0.52, flick: 0.06, id: "circle" });
-  for (let i = 0; i < 10; i++) D("chalk", 5 * TS + rng() * 12 * TS, 4 * TS + rng() * 10 * TS, (rng() * 3) | 0);
 
-  // Treasury: looted long ago. The aether core, the last thing it held, is
-  // with its guardian (an NPC actor, spawned from `npcs` below).
+  // Treasury: looted long ago, in a hurry. Pale squares show where the coffers stood, scrapes and dropped coin run to
+  // the door. The aether core, the last thing it held, is with its guardian (an NPC actor, spawned from `npcs` below).
+  F("h_clean", 58.1, 3.35, 0, 22, 12);
+  F("h_clean", 58.1, 5.1, 0, 22, 12);
+  F("h_clean", 56.3, 7.9, 0, 24, 12);
+  F("h_clean", 52.3, 3.35, 0, 20, 11);
+  F("h_drag", 53.0, 5.9, 0, 44);
+  F("h_drag", 55.8, 6.4, 2, 36);
+  FF("coins", [[52.2, 5.4, 1], [52.8, 5.7], [53.5, 6.1, 1], [54.2, 6.6], [57.3, 4.8, 1], [57.9, 5.0], [56.6, 5.5], [56.9, 7.2, 1], [59.2, 6.4], [53.1, 4.2, 2], [58.4, 8.4, 1]]);
+  F("h_shards", 58.4, 8.3, 1); F("h_shards", 52.9, 7.9, 3);
+  F("h_web", 58.25, 3, 1, 28, 20);
   P("chest", 57, 4, { open: true });
   P("chest", 54, 4, { v: 2 });
+  P("chest", 58.25, 7, { open: true });
   P("pot", 59, 8);
   P("pot", 52, 8, { v: 1 });
   loose.push({ id: "coin", item: "coin", x: 55 * TS + 8, y: 7 * TS + 8 });
-  for (let i = 0; i < 12; i++) D("coins", 52 * TS + rng() * 8 * TS, 3 * TS + rng() * 6 * TS, (rng() * 3) | 0);
 
-  // Armory
+  // Armory: it held racks of blades, rows of harness and the wardens' staves. Time took most of it: a second rack
+  // stands all but empty, the pegs on the wall hold one sword, the staff rack one dead staff, a bare stand waits in
+  // the corner, and what fell has rusted into a heap. One old axe head is still worth mending.
+  F("h_grime", 67.3, 4.9, RUST, 32, 18);
+  F("h_grime", 66.8, 8.2, RUST, 34, 20);
+  F("h_grime", 63.2, 3.9, RUST, 34, 14);
+  F("h_clean", 63.9, 9.4, 0, 28, 9);
+  F("h_straw", 62.9, 8.3, 1, 24, 16);
+  F("h_beam", 62.3, 7.8, 0, 34, 5);
+  F("weapon", 65.1, 8.4, 1); F("weapon", 63.55, 9.1, 2); F("weapon", 65.6, 5.4, 0); F("weapon", 64.2, 4.8, 2);
+  F("h_arrow", 65.4, 9.3, 4); F("h_arrow", 65.0, 9.7, 5); F("h_arrow", 63.6, 5.9, 0);
+  F("h_chain", 66.3, 9.6, 1);
+  lights.push({ x: 63 * TS, y: 9 * TS, rad: 40, col: [0.55, 0.65, 0.95], int: 0.4, flick: 0.02 });
   P("limbrack", 65.5, 3, { item: "arm", itemZ: 10 });
   P("weaponrack", 63, 3);
   P("armorstand", 63, 7);
   P("armorstand", 67.5, 6, { v: 1 });
-  lights.push({ x: 63 * TS, y: 9 * TS, rad: 40, col: [0.55, 0.65, 0.95], int: 0.4, flick: 0.02 });
-  for (let i = 0; i < 6; i++) D("weapon", 62 * TS + rng() * 7 * TS, 4 * TS + rng() * 6 * TS, (rng() * 3) | 0);
+  P("wallhooks", 67.75, 2, { v: 1 });
+  P("weaponrack", 67.25, 4.25, { v: 1 });
+  P("staffrack", 62.75, 5.5);
+  P("armorstand", 62.5, 9.5, { v: 2 });
+  P("armorpile", 66.75, 8);
+  loose.push({ id: "rusted_axe", item: "head_axe_rusted", x: 64 * TS + 10, y: 6 * TS + 8 });
 
-  // Barracks
+  // Barracks: two rows of cots with their lockers, a table where the watch sat between shifts, a brazier and the
+  // stores at the east end. Roof timbers have come down across it, and the straw is out of the mattresses.
+  FF("h_straw", [[57.9, 15.2, 0], [64.2, 15.1, 0], [55.1, 22.2, 0], [61.1, 22.1, 0]]);
+  F("h_beam", 53.6, 16.9, 1, 60, 6);
+  F("h_beam", 63.3, 19.7, 2, 42, 6);
+  F("h_rubble", 55.8, 19.0, 1, 54, 34); F("h_rubble", 65.5, 19.6, 1, 28, 20);
+  F("h_grime", 60.9, 19.4, GREASE, 40, 20);
+  FF("h_shards", [[59.4, 19.7, 3], [61.9, 17.3, 2], [67.4, 21.3, 0]]);
+  F("h_banner", 65.8, 14.7, 1);
+  F("weapon", 66.2, 21.6, 0); F("weapon", 53.5, 14.9, 1);
+  F("h_ash", 67.4, 18.9);
+  F("bones", 55.2, 20.8, 2);
+  F("h_web", 53, 13, 0, 30, 22); F("h_web", 67.2, 13, 1, 30, 22); F("h_web", 53, 22.4, 0, 22, 16);
+  FF("crack", [[58.8, 16.2], [66.4, 17.2, 1]]);
   for (const x of [54, 57, 60, 63, 68]) P("bed", x, 14, { v: x % 2 });
   // the south row lies head to the south wall (bed v bit 1), so its footlockers stand at the foot like the north row's
   for (const x of [54, 57, 60, 63]) P("bed", x, 23, { v: 2 + ((x + 1) % 2) });
@@ -448,9 +617,30 @@ export function buildMap(seed: number): MapData {
   P("table", 60.5, 18);
   P("chair", 58.6, 18);
   P("chair_fallen", 62.5, 19);
+  P("brazier", 67.25, 18);
+  P("barrel", 68, 23);
+  P("crate", 66.9, 23, { v: 1 });
   P("torch", 57, 12, { lit: true });
+  P("torch", 62, 12);
 
-  // Gaol
+  // Gaol: a guard room, and three cells behind bars with a gutter run along their fronts. Wet, green, and the last
+  // prisoners never left.
+  F("h_gutter", 61.1, 28.4, 0, 6, 178);
+  F("h_drain", 61.3, 39.55);
+  for (const [x, y] of [[64.3, 29.4], [67.2, 29.7], [64.1, 33.5], [67.4, 32.8], [64.0, 38.2], [66.9, 37.5]] as const) F("h_straw", x, y, 1, 34, 20);
+  F("h_tally", 63.4, 27.3, 1); F("h_tally", 66.6, 31.3, 0); F("h_tally", 63.5, 35.3, 2);
+  F("h_chain", 66.4, 29.3, 1); F("h_chain", 63.4, 33.9, 0); F("h_chain", 66.4, 38.9, 1);
+  F("h_grime", 53.4, 34.0, ALGAE, 20, 66);
+  F("h_grime", 55.5, 36.4, DAMP, 56, 28);
+  F("h_grime", 68.6, 38.6, ALGAE, 24, 40);
+  F("h_grime", 65.2, 33.6, STAIN, 22, 12);
+  F("puddle", 55, 36, 0, 34, 14);
+  F("puddle", 66.8, 38.9, 1, 22, 10);
+  drips.push({ x: 56 * TS, y: 36 * TS + 6 });
+  FF("bones", [[65.7, 29.5, 1], [64.8, 37.6, 2], [67.8, 33.6, 0], [58.2, 38.6, 2]]);
+  F("h_wax", 56.9, 31.0);
+  F("h_shards", 54.8, 31.4, 3);
+  F("bars_broken", 62, 33);
   P("skeleton", 65, 28, { v: 2 });
   P("skeleton", 66, 32, { container: true, item: "key" });
   P("skeleton", 64, 36, { v: 2 });
@@ -463,12 +653,20 @@ export function buildMap(seed: number): MapData {
   P("barrel", 53, 39);
   P("bucket", 60, 38);
   P("brazier", 58, 35);
-  D("bars_broken", 62 * TS, 33 * TS, 0);
-  D("puddle", 55 * TS, 36 * TS, 0, 34, 14);
-  drips.push({ x: 56 * TS, y: 36 * TS + 6 });
-  for (let i = 0; i < 6; i++) D("bones", 53 * TS + rng() * 15 * TS, 28 * TS + rng() * 11 * TS, (rng() * 3) | 0);
 
-  // Kitchen
+  // Kitchen: the great hearth in the north wall, a cutting table and crock shelves beside it, the long table in the
+  // middle of the floor and stores along the south. Sacks have burst and crockery is trodden into the tiles.
+  F("h_grime", 61.0, 44.3, SOOT, 46, 22);
+  F("h_ash", 61.2, 44.4);
+  FF("h_shards", [[57.2, 44.6, 0], [64.6, 44.7, 1], [55.4, 47.9, 0], [62.7, 49.3, 2], [58.4, 49.9, 0], [66.4, 44.3, 0]]);
+  F("h_grime", 54.2, 50.2, FLOUR, 30, 14); F("h_grime", 65.6, 50.4, FLOUR, 24, 12);
+  F("h_grime", 59.8, 47.6, GREASE, 72, 24);
+  F("h_drain", 55.6, 45.5);
+  F("h_straw", 67.1, 50.0, 1, 34, 18);
+  F("h_beam", 61.8, 45.3, 3, 46, 6);
+  F("h_rubble", 64.2, 46.8, 1, 46, 30);
+  F("bones", 66.2, 45.4, 2);
+  FF("crack", [[56.4, 49.0, 1], [66.8, 47.6]]);
   P("hearth", 60.5, 43, { container: true, item: "glyph0" });
   lights.push({ x: 60.5 * TS + 8, y: 43 * TS + 10, rad: 52, col: [1, 0.48, 0.22], int: 0.5, flick: 0.25 });
   P("longtable", 59.5, 47, { item: "goblet", itemZ: 9 });
@@ -481,43 +679,44 @@ export function buildMap(seed: number): MapData {
   P("sack", 66, 50);
   P("sack", 53, 50);
   P("pot", 56, 43);
+  P("table", 63, 43.5);
   P("bookshelf", 65, 43, { v: 3 });
+  P("bookshelf", 66, 43, { v: 3 });
 
-  // Corridors
+  // Corridors: trodden pale down the middle, drains, damp where the water comes in, and what was dropped on the way out.
+  for (const x of [22, 50]) for (let y = 8; y <= 44; y += 4) F("h_grime", x, y, WORN, 16, 62);
+  for (const y of [25, 37]) for (const x of [25.5, 46]) F("h_grime", x, y, WORN, 70, 16);
+  FF("h_drain", [[22.0, 18.5], [50.0, 30.5], [50.0, 45.5], [22.0, 40.5]]);
+  F("puddle", 21, 20, 1, 28, 12);
+  drips.push({ x: 21 * TS + 10, y: 20 * TS + 6 });
+  F("puddle", 49.25, 38, 0, 26, 16);
+  drips.push({ x: 49 * TS + 16, y: 38 * TS + 8 });
+  F("h_grime", 21.8, 20.4, ALGAE, 30, 30); F("h_grime", 50.1, 38.4, ALGAE, 30, 30); F("h_grime", 22.4, 6.6, DUST, 26, 20);
+  F("bones", 21.5, 33.4, 2); F("bones", 50.3, 20.7, 0);
+  F("h_arrow", 25.6, 24.9, 0); F("h_arrow", 45.2, 37.2, 3); F("h_arrow", 50.6, 12.8, 1);
+  F("h_banner", 23.6, 36.1, 1);
+  F("h_books", 19.4, 25.5);
+  F("h_shards", 50.4, 46.2, 0);
   for (const [x, y] of [[21, 15], [22, 33], [50, 9], [49, 27], [50, 42], [22, 44]]) P("mushrooms", x, y);
   P("torch", 26, 23, { lit: true });
   P("torch", 46, 23);
   P("torch", 25, 35);
-  D("puddle", 21 * TS, 20 * TS, 1, 28, 12);
-  drips.push({ x: 21 * TS + 10, y: 20 * TS + 6 });
-  D("puddle", 49 * TS + 4, 38 * TS, 0, 26, 16);
-  drips.push({ x: 49 * TS + 16, y: 38 * TS + 8 });
 
-  // ---- Procedural decals ----
+  // ---- Procedural litter: grit by the falls, webs in the corners, splits and moss. One rng, in reading order.
   const G = (x: number, y: number) => (inb(x, y) ? grid[y * MW + x] : T.WALL);
-  // The scatter draws from one rng in reading order, so a tile that starts or stops being floor would re-roll
-  // every crack, bone and cobweb after it. The throne hall's pillars were re-spaced after the scatter was
-  // settled: the pass still walks those ten tiles as they lay before (the rows the pillars left get nothing,
-  // the rows they moved to keep what they had, under the pillar), and the rest of the dungeon stays as it was.
-  const key = (x: number, y: number) => y * MW + x;
-  const wasPillar = new Set([5, 8, 11, 14].flatMap((y) => [key(29, y), key(42, y)]));
-  const nowPillar = new Set([5, 9, 13].flatMap((y) => [key(29, y), key(42, y)]));
   for (let y = 1; y < MH - 1; y++)
     for (let x = 1; x < MW - 1; x++) {
-      const t = G(x, y);
-      const k = key(x, y);
-      if (wasPillar.has(k) || (t !== T.FLOOR && !(nowPillar.has(k) && !wasPillar.has(k)))) continue;
+      if (G(x, y) !== T.FLOOR) continue;
       const bx = x * TS, by = y * TS;
       const r = rng();
       const nearRubble = [G(x - 1, y), G(x + 1, y), G(x, y - 1), G(x, y + 1)].some((n) => n === T.RUBBLE || n === T.CRACKED);
-      if (nearRubble) for (let k = 0; k < 3; k++) D("debris", bx + rng() * 16, by + rng() * 16, (rng() * 4) | 0);
-      if (r < 0.07) D("crack", bx + rng() * 8, by + rng() * 8, (rng() * 4) | 0);
-      else if (r < 0.12) D("debris", bx + rng() * 14, by + rng() * 14, (rng() * 4) | 0);
-      else if (r < 0.13) D("bones", bx + 4, by + 6, (rng() * 3) | 0);
-      if (G(x, y - 1) === T.WALL && G(x - 1, y) === T.WALL && rng() < 0.6) D("cobweb", bx, by, 0);
-      if (G(x, y - 1) === T.WALL && G(x + 1, y) === T.WALL && rng() < 0.6) D("cobweb", bx, by, 1);
+      if (nearRubble) for (let k = 0; k < 2; k++) D("debris", bx + rng() * 10, by + rng() * 10, (rng() * 4) | 0);
+      if (r < 0.018) D("crack", bx + 2 + rng() * 8, by + 2 + rng() * 6, (rng() * 4) | 0);
+      else if (r < 0.065) D("debris", bx + rng() * 10, by + rng() * 10, (rng() * 4) | 0);
+      if (G(x, y - 1) === T.WALL && G(x - 1, y) === T.WALL && rng() < 0.7) D("cobweb", bx, by, 0);
+      if (G(x, y - 1) === T.WALL && G(x + 1, y) === T.WALL && rng() < 0.7) D("cobweb", bx, by, 1);
       const wallN = G(x - 1, y) === T.WALL || G(x + 1, y) === T.WALL || G(x, y - 1) === T.WALL;
-      if (wallN && rng() < 0.12) D("moss", bx + rng() * 8, by + rng() * 8, (rng() * 3) | 0);
+      if (wallN && rng() < 0.07) D("moss", bx + 3 + rng() * 6, by + 3 + rng() * 6, (rng() * 3) | 0);
     }
 
   // ---- Ritual pedestals (one per socket; appended last so draw order is unchanged) ----
@@ -586,34 +785,6 @@ export function buildMap(seed: number): MapData {
     lights.push({ x: cx, y: top + 4 * TS, rad: 120, col: [0.55, 0.68, 1], int: 0.9, flick: 0.02, id: "gateleak", owner: "stairlight", sky: true });
   }
 
-  // ---- The artificery and the armory, redone (fixed places, no rng, appended: no id, light or scatter above moves).
-  // Artificery: the workshop where tools, runes and golems were made. Round the smelter its coal bin (and the coal
-  // shovel's head, rusted through, on the floor beside it) and by the anvil a quench trough; a tool board on the
-  // north wall with little left on it; in the south a rune-cutter's table whose last stone still glows, the slip
-  // vat the worker bodies were cast from, and by it one unfinished body still on its casting stand.
-  P("coalbin", 4, 37);
-  P("quench", 4.5, 40);
-  P("toolboard", 11.5, 35);
-  P("runetable", 7.5, 45);
-  P("clayvat", 4.25, 45);
-  P("husk", 4.5, 42);
-  loose.push({ id: "rusted_shovel", item: "head_shovel_rusted", x: 4 * TS + 14, y: 38 * TS + 12 });
-  D("chalk", 6 * TS + 4, 44 * TS + 2, 1);
-  D("chalk", 9 * TS + 6, 44 * TS + 8, 2);
-  D("scorch", 6 * TS - 2, 41 * TS, 0);
-  D("paper", 8 * TS + 4, 44 * TS + 6, 1);
-  // Armory: it held racks of blades, rows of harness and the wardens' staves. Time took most of it: a second
-  // rack stands all but empty, the pegs on the wall hold one sword, the staff rack one dead staff, a bare stand
-  // waits in the corner, and what fell has rusted into a heap. One old axe head is still worth mending.
-  P("wallhooks", 67.75, 2, { v: 1 });
-  P("weaponrack", 67.25, 4.25, { v: 1 });
-  P("staffrack", 62.75, 5.5);
-  P("armorstand", 62.5, 9.5, { v: 2 });
-  P("armorpile", 66.75, 8);
-  loose.push({ id: "rusted_axe", item: "head_axe_rusted", x: 64 * TS + 10, y: 6 * TS + 8 });
-  D("weapon", 65 * TS + 2, 8 * TS + 6, 1);
-  D("weapon", 63 * TS + 9, 9 * TS + 2, 2);
-
   // ---- What lies under a fall that can be broken up (own rng, appended: nothing above moves): split flags and
   // grit, so cleared ground reads as ground the roof landed on. Hidden by the rock until then.
   {
@@ -623,6 +794,10 @@ export function buildMap(seed: number): MapData {
       if (grid[y * MW + x] !== R || deep(x, y) || (x >= GATE_PASSAGE.x && x < GATE_PASSAGE.x + GATE_PASSAGE.w && y >= GATE_PASSAGE.y)) continue;
       if (fr() < 0.55) D("crack", x * TS + 1 + fr() * 6, y * TS + 2 + fr() * 6, (fr() * 4) | 0);
       for (let i = 0, n = 1 + ((fr() * 2) | 0); i < n; i++) D("debris", x * TS + fr() * 9, y * TS + fr() * 9, (fr() * 4) | 0);
+      // an apron of grit round the heap, drawn in from any wall beside it so it never runs up the masonry
+      const wallAt = (i: number, j: number) => grid[(y + j) * MW + x + i] === T.WALL;
+      const left = wallAt(-1, 0) ? 0 : 5, right = wallAt(1, 0) ? 0 : 5, up = wallAt(0, -1) ? 0 : 4, down = wallAt(0, 1) ? 0 : 4;
+      D("h_rubble", x * TS + 8 + (right - left) / 2, y * TS + 8 + (down - up) / 2, 0, 12 + left + right, 10 + up + down);
     }
   }
 
