@@ -150,6 +150,7 @@ export class HiHud {
     if (p.kind === "prop") return [p.p.open ? "open" : "", p.p.lit ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
+    if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;
     if (a.task) return `busy: ${a.task.kind}`;
     return "";
@@ -301,7 +302,7 @@ export class HiHud {
       if (a.life) lines.push(`Doing: ${a.life.act} (${a.life.state})`, `Place held: ${a.life.spot ?? "none"}`);
       if (a.task) lines.push(`Task: ${a.task.kind} ${Math.round((a.task.t / Math.max(0.001, a.task.dur)) * 100)}%`);
       if (a.job) lines.push(`Order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`);
-      if (a.powerCore !== undefined && a.kind !== "folk") lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
+      if (a.powerCore !== undefined && a.kind !== "folk" && a.kind !== "hauler") lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
       const held = a.inventory.filter(Boolean).map((s) => `${titled(ITEM_NAMES[s!.item])} x${s!.n}`);
       lines.push(held.length ? `Carries: ${held.join(", ")}` : "Carries nothing");
     } else {

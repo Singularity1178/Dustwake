@@ -783,7 +783,7 @@ function roundTheCounter(w: World, a: Actor, area: Area, g: { x: number; y: numb
 function resumeAfter(L: Life) { L.spot = L.spot; /* the pause keeps the goal; "do" ends -> idle -> same goal is chosen again */ L.visit--; }
 
 /** String pulling: from each point, jump to the farthest later point in a straight free line (looks ahead 8). */
-function smooth(from: { x: number; y: number }, pts: { x: number; y: number }[], free: (x: number, y: number) => boolean) {
+export function smooth(from: { x: number; y: number }, pts: { x: number; y: number }[], free: (x: number, y: number) => boolean) {
   const out: { x: number; y: number }[] = [];
   let cur = from, i = 0;
   while (i < pts.length) {

@@ -15,6 +15,7 @@ export type { Slot } from "../content/inventory";
 import { START_HOUR, type DayPhase } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
 import { populateFolk, type Person, type Life } from "../sim/folk";
+import { populateHaulers, type Hauler } from "../sim/haulers";
 import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
 import type { LodState } from "../sim/lod";
@@ -56,6 +57,8 @@ export interface Actor {
   person?: Person;
   /** What a townsperson is doing right now (sim/folk.ts). Saved, so a load resumes mid-stride. */
   life?: Life;
+  /** A labour golem's colour and place in its run (sim/haulers.ts). Saved (v29). */
+  hauler?: Hauler;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
   keeper?: KeeperState;
 }
@@ -242,6 +245,8 @@ export function getArea(w: World, id: string): Area {
     populateFolk(w, id);
     // and the keeper of the shop, if this is a shop's room (sim/shops.ts)
     populateKeepers(w, id);
+    // and Westwake's labour golems (sim/haulers.ts)
+    populateHaulers(w, id);
   }
   return a;
 }

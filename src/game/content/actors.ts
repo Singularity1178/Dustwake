@@ -63,6 +63,12 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "SHOPKEEPER", body: { box: [10, 4], height: 22, reach: 18 }, art: { key: "keeper" },
     speed: 15, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["talk"],
   },
+  // Westwake's labour golems (sim/haulers.ts): hired hauling bodies on a fixed run. Soft like townsfolk, with no
+  // power socket, pack or orders. The art key "hauler" is the worker's body in the golem's own colour (haulerArt.ts).
+  labour_golem: {
+    name: "LABOUR GOLEM", body: { box: [8, 4], height: 20, reach: 18 }, art: { key: "hauler" },
+    speed: 16, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["move"],
+  },
   // Fixture-only (tests): no builder, NPCS row or migration produces one, and its "human" art is a stand-in.
   npc_worker: {
     name: "WORKER", body: { box: [8, 6], height: 22, reach: 18 }, art: { key: "human" },
