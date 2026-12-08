@@ -99,7 +99,7 @@ export function buildTown(): AreaData {
   pave(Wl.x1 + 1, hs.y0 - 1, W - 1, hs.y0 - 1, FS.DIRT); pave(Wl.x1 + 1, hs.y1 + 1, W - 1, hs.y1 + 1, FS.DIRT);
   pave(0, hs.y0 - 1, Wl.westX0 - 1, hs.y0 - 1, FS.DIRT); pave(0, hs.y1 + 1, Wl.westX0 - 1, hs.y1 + 1, FS.DIRT);
   pave(Wl.x1 + 1, hs.y0, W - 1, hs.y1, FS.ROAD);
-  pave(0, hs.y0, Wl.westX0 - 1, hs.y1, FS.ROAD);                  // the west road beyond the bar: four days to anywhere larger
+  pave(0, hs.y0, Wl.westX0 - 1, hs.y1, FS.ROAD);                  // the west road beyond the Bar: four days to anywhere larger
   pave(sq.x0, sq.y0, sq.x1, sq.y1, FS.SETT); pave(sq.x0 + 1, sq.y0 + 1, sq.x1 - 1, sq.y1 - 1, FS.WEAVE);
   pave(33, 27, 36, 29, FS.SETT); pave(58, 27, 61, 29, FS.SETT);  // the corners by the tailor and the jeweller
   pave(60, 17, 61, 29, FS.SETT);                                 // Lamp Street
@@ -184,10 +184,10 @@ export function buildTown(): AreaData {
     to: { area: "surface", portal: "west_road" }, arrive: { x: (W - 4) * TS + 8, y: hs.y0 * TS + 28 }, label: `${TOWN_NAME}, MARKET TOWN`,
   });
   // ...and the West Bar, where the road goes on to places that matter more: the same gate at the other end of
-  // the street, shut for the night. The bar lies across the passage between its towers, so there is no way round it.
+  // the street, standing open and kept by the watch (content/folk.ts: WATCH).
   const wn = BUILDINGS.find((b) => b.id === "bar_n")!, barFoot = (wn.y + wn.h) * TS;
   P("rune_sconce", (wn.x + 2) * TS, barFoot - 10); P("banner", (wn.x + 1) * TS, barFoot - 12, { v: 1 }); P("banner", (wn.x + 3) * TS, barFoot - 12, { v: 1 });
-  P("tollbar", ((Wl.westX0 + Wl.westX1 + 1) / 2) * TS, (hs.y1 + 1) * TS); Pt("rune_lamp", 9, 29);
+  Pt("rune_lamp", 9, 29);
 
   // ---- the market square: the charter stone, the pitches, the board
   Pt("marketcross", 47, 32.3);
@@ -263,7 +263,8 @@ export function buildTown(): AreaData {
   for (const [x, y] of [[65, 30], [75, 32], [28, 30], [44, 37]]) D("drain", x * TS + 8, y * TS + 8);
   for (const [x, y, w] of [[11, 46, 30], [17, 45, 24], [32, 59, 34], [73, 60, 30], [84, 52, 22], [47, 55, 20], [11, 59, 40]]) D("puddle", x * TS, y * TS + 4, (rng() * 2) | 0, w, 8 + rng() * 6);
   // the gate watch, and the corners people stand on
-  spot("watch.n", "idle", 86.5 * TS, 30.5 * TS, "down"); spot("watch.s", "idle", 86.5 * TS, 32.9 * TS, "up");
+  spot("watch.n", "post", 87.4 * TS, 30.5 * TS, "down"); spot("watch.s", "post", 87.4 * TS, 32.9 * TS, "up");
+  spot("watch.w.n", "post", 7.5 * TS, 30.5 * TS, "down"); spot("watch.w.s", "post", 7.5 * TS, 32.9 * TS, "up");
   spot("idle.crown", "idle", 47.5 * TS, 45.6 * TS, "up"); spot("idle.lamp", "idle", 60.8 * TS, 28 * TS, "down"); spot("idle.lowwest", "idle", 23 * TS, 46.4 * TS, "right");
 
   // ---- trees and shade (by hand: each one is somebody's)

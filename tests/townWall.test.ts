@@ -69,20 +69,16 @@ test("the town wall is a closed ring of rampart, open only where the High Street
   }
 });
 
-test("the West Bar is shut: the bar spans its passage, so the east gate is the only way through the wall", () => {
+test("both gates stand open: nothing bars the West Bar, and the road runs through it", () => {
   const a = new Area(SITE_BUILDERS[TOWN_ID]());
+  assert.ok(!a.props.some((p) => p.kind === "tollbar"), "no toll bar");
   const boxes: Box[] = a.props.filter(propBlocks).map((p) => p.box!);
-  const bar = a.props.find((p) => p.kind === "tollbar")!;
-  assert.ok(bar.box, "the bar is solid");
-  assert.ok(bar.box![1] <= Wl.gateY0 * TS && bar.box![3] >= (Wl.gateY1 + 1) * TS, "it reaches from tower to tower");
-  assert.ok(bar.box![0] >= Wl.westX0 * TS && bar.box![2] <= (Wl.westX1 + 1) * TS, "and lies within the thickness of the wall");
-  // as built, the golem can get out (by the east gate)...
-  const open = reachable(a, boxes, a.base.start);
-  assert.ok(open[(Wl.gateY0 + 1) * a.w + Wl.x1 + 2], "the road outside the east gate can be walked to");
-  // ...but with the east gate blocked as well, nowhere outside the wall can be reached: the bar cannot be passed or walked round
-  const shut: Box = [Wl.x0 * TS, Wl.gateY0 * TS, (Wl.x1 + 1) * TS, (Wl.gateY1 + 1) * TS];
-  const closed = reachable(a, [...boxes, shut], a.base.start);
-  assert.ok(closed[(Wl.gateY0 + 1) * a.w + Wl.westX1 + 2], "the street just inside the bar can still be walked to");
+  const shut = (x0: number, x1: number): Box => [x0 * TS, Wl.gateY0 * TS, (x1 + 1) * TS, (Wl.gateY1 + 1) * TS];
+  const row = (Wl.gateY0 + 1) * a.w;
+  // with the east gate blocked, the country west of the wall is still reached, through the Bar
+  assert.ok(reachable(a, [...boxes, shut(Wl.x0, Wl.x1)], a.base.start)[row + Wl.westX0 - 2], "out by the West Bar");
+  // and with both blocked the wall is closed: there is no third way out
+  const closed = reachable(a, [...boxes, shut(Wl.x0, Wl.x1), shut(Wl.westX0, Wl.westX1)], a.base.start);
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) if (outside(x, y)) assert.equal(closed[y * a.w + x], 0, `${x},${y} is outside the wall`);
 });
 
@@ -100,7 +96,7 @@ test("walking into the edge of the map: the golem stops where the tiles end, in 
   walk(-1, 0); walk(0, 1); walk(-1, 1);
   assert.equal(pl.area, OVER);
   assert.ok(pl.x >= 5 - 0.01 && pl.x < 12 && pl.y <= H + 0.01 && pl.y > H - 7, `stopped in the corner (${pl.x.toFixed(1)}, ${pl.y.toFixed(1)})`);
-  // the west road beyond the bar is a road that goes nowhere yet: pushing along it off the map changes nothing
+  // the west road beyond the Bar runs to the edge of the map: pushing along it off the map changes nothing
   pl.x = 40; pl.y = TOWN_AT.y + (STREETS.high.y0 + 1) * TS + 12; pl.vx = pl.vy = 0;
   walk(-1, 0, 400);
   assert.equal(pl.area, OVER);

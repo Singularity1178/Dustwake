@@ -304,7 +304,7 @@ test("a settlement nobody is near sleeps: its people cost nothing, and are where
   enableLod(w);
   enterArea(w, pl, OVERWORLD_ID, a.start.x, a.start.y);
   const folk = w.actors.filter((x) => isFolk(x) && x.person!.zone === "westwake");
-  assert.equal(folk.length, 17);
+  assert.equal(folk.length, 28);
   run(w, 3);
   assert.deepEqual([...w.lod!.awake], ["ruins"], "at the rune only the ruins are awake");
   assert.ok(folk.every((x) => lodTier(w, x, pl) === "far"), "Westwake's people are far: abstract");
@@ -393,7 +393,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 30);
+  assert.equal(SAVE_VERSION, 31);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -433,5 +433,5 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 30);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 31);
 });

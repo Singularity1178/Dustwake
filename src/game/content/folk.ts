@@ -37,6 +37,7 @@ export type Activity =
   | "tavern"     // inside the tavern, on a stool
   | "patrol"     // walk a watch route, stopping to look about
   | "post"       // stand watch at a gate
+  | "watch"      // on the town watch: the roster (sim/watch.ts) says whether that is a gate ("post") or a beat ("patrol")
   | "lamps"      // the lamplighter's round: every fire light, in the order it is lit (or doused)
   | "hunt"       // stalk from blind to blind, draw, loose
   | "forage"     // stoop and gather
@@ -137,25 +138,22 @@ const GATHER = Q(["gather"]);
 const TAVERN = Q(["seat"]);
 
 export const ROUTINES: Record<string, RoutineDef> = {
+  // the two companies of the watch (WATCH): twelve hours on, and the hours kept to the minute (no trait moves them)
   watch_day: { id: "watch_day", blocks: [
-    { from: 0, to: 5.6, act: "sleep", at: HOME },
-    { from: 5.6, to: 7.4, act: "lamps" },
-    { from: 7.4, to: 10.5, act: "post", at: Q(["idle"], ["watch."]) },
-    { from: 10.5, to: 12.5, act: "patrol" },
-    { from: 12.5, to: 13.5, act: "socialize", at: MEET },
-    { from: 13.5, to: 16, act: "patrol" },
-    { from: 16, to: 18.6, act: "post", at: Q(["idle"], ["watch."]) },
-    { from: 18.6, to: 19.4, act: "socialize", at: MEET },
-    { from: 19.4, to: 21.6, act: "lamps" },
+    { from: 0, to: 5.4, act: "sleep", at: HOME },
+    { from: 5.4, to: 6, act: "indoors", at: HOME },
+    { from: 6, to: 18, act: "watch" },
+    { from: 18, to: 19.4, act: "socialize", at: MEET },
+    { from: 19.4, to: 21.6, act: "lamps" },       // two of them; the rest are at their leisure
     { from: 21.6, to: 24, act: "sleep", at: HOME },
   ] },
   watch_night: { id: "watch_night", blocks: [
-    { from: 0, to: 6, act: "patrol" },
-    { from: 6, to: 7.6, act: "post", at: Q(["idle"], ["watch."]) },
+    { from: 0, to: 6, act: "watch" },
+    { from: 6, to: 7.6, act: "lamps" },           // two of them; the rest are at their leisure
     { from: 7.6, to: 15, act: "sleep", at: HOME },
     { from: 15, to: 17, act: "wander", at: WANDER },
-    { from: 17, to: 19.2, act: "gather", at: GATHER },
-    { from: 19.2, to: 24, act: "patrol" },
+    { from: 17, to: 18, act: "socialize", at: MEET },
+    { from: 18, to: 24, act: "watch" },
   ] },
   labourer: { id: "labourer", blocks: [
     { from: 0, to: 5.4, act: "sleep", at: HOME },
@@ -291,6 +289,18 @@ export const CENSUS: CensusRow[] = [
   { id: "folk.watch.1", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_day", route: "high" },
   { id: "folk.watch.2", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_night", route: "low" },
   { id: "folk.watch.3", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_w1", routine: "watch_day", route: "west" },
+  // (the rest of the two companies: seven each)
+  { id: "folk.watch.4", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_day" },
+  { id: "folk.watch.5", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_w2", routine: "watch_day" },
+  { id: "folk.watch.6", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_n", routine: "watch_day" },
+  { id: "folk.watch.7", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_day" },
+  { id: "folk.watch.8", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_l4", routine: "watch_day" },
+  { id: "folk.watch.9", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_night" },
+  { id: "folk.watch.10", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_w1", routine: "watch_night" },
+  { id: "folk.watch.11", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_w2", routine: "watch_night" },
+  { id: "folk.watch.12", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_n", routine: "watch_night" },
+  { id: "folk.watch.13", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.watch", routine: "watch_night" },
+  { id: "folk.watch.14", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "watch", home: "door.house_l4", routine: "watch_night" },
   { id: "folk.lab.1", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "labourer", home: "door.cot_s1" },
   { id: "folk.lab.2", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "labourer", home: "door.cot_s3" },
   { id: "folk.lab.3", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "labourer", home: "door.house_l1" },
@@ -320,6 +330,25 @@ export const ROUTES: Record<string, Record<string, string[]>> = {
     west: ["patrol.bar", "patrol.high.w", "patrol.lane.n", "patrol.old.w", "patrol.old.e", "patrol.lane.n", "patrol.square.nw", "patrol.square.ne", "patrol.high.e"],
   },
 };
+
+/**
+ * The watch (sim/watch.ts): two companies of seven, one by day and one by night. A company on watch keeps two
+ * sentries at each gate and three guards on the beats, and relieves one gate every `turnHours`.
+ */
+export const WATCH = {
+  /** The posts of each gate (spot ids, town.ts): the east gate, then the West Bar. */
+  gates: [["watch.n", "watch.s"], ["watch.w.n", "watch.w.s"]],
+  /** The three beats (ROUTES). */
+  beats: ["high", "low", "west"],
+  /** The hour each company's watch begins, by routine, and how long it lasts. */
+  start: { watch_day: 6, watch_night: 18 } as Record<string, number>,
+  length: 12,
+  turnHours: 3,
+  /** The longest a sentry waits past their time for a relief that does not come (hours). */
+  holdHours: 4,
+  /** The sides of town the two lamplighters of a company take (sim/folk.ts: lampRound). */
+  lamps: ["high", "west"],
+} as const;
 
 /** Interior areas folk may go into, from the town door spot to the area (the tavern is the only one so far). */
 export const FOLK_INTERIORS: Record<string, { area: string; door: string }> = {
@@ -355,6 +384,7 @@ export const ACTIVITY_LINES: Partial<Record<Activity, string[]>> = {
   tavern: ["PULL UP A STOOL. CAREFUL, THEY'RE NOT MADE FOR YOUR SORT."],
   lamps: ["EVERY LAMP IN ITS TURN. THE RUNES LIGHT THEMSELVES. THESE DON'T."],
   patrol: ["ON MY ROUND. ALL QUIET."],
+  post: ["CAN'T LEAVE THE GATE UNTIL I'M RELIEVED.", "I'VE THE GATE. STATE YOUR BUSINESS."],
   sit: ["AH, THE SUN ON THESE OLD BONES."],
   hunt: ["SHH."],
   camp: ["WARM YOURSELF. OR WHATEVER IT IS YOU DO."],

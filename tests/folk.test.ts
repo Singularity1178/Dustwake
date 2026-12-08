@@ -161,7 +161,12 @@ test("the plan is the routine at the person's own hour (traits and a daily jitte
       if (Math.floor(mid) !== day) return; // the shift is the day's the moment falls in: keep clear of midnight
       const p = planAt(w, a, mid);
       // (v19) the block itself, or a shop trip inside it, or the rest of the block after one (tests/shops.test.ts)
-      assert.ok(p.key === `${day}:${i}` || p.key.startsWith(`${day}:${i}:s`) || p.key.startsWith(`${day}:${i}+`), `${a.id}: ${p.key}`);
+      assert.ok(p.key === `${day}:${i}` || p.key.startsWith(`${day}:${i}:`) || p.key.startsWith(`${day}:${i}+`), `${a.id}: ${p.key}`);
+      // (v31) on watch the roster says gate or beat; after it, only two take the lamps (tests/watch.test.ts)
+      if (a.person!.archetype === "watch" && (b.act === "watch" || b.act === "lamps")) {
+        if (b.act === "watch") assert.ok(p.key.startsWith(`${day}:${i}:`) && (p.act === "post" ? !!p.post : p.act === "patrol" && !!p.route), `${a.id}: ${p.key} ${p.act}`);
+        return;
+      }
       assert.equal(p.act, p.trip ? "shop" : b.act, a.id);
       assert.equal(desiredArea(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].area : b.act === "tavern" ? "town_tavern" : a.person!.origin, `${a.id} ${b.act}`);
     });
@@ -265,7 +270,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 30);
+  assert.equal((migrate(v17) as { version: number }).version, 31);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");

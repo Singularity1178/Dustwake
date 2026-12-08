@@ -133,14 +133,6 @@ export const TOWN_PROP_ART: Record<string, PropArt> = {
   }),
   marketcross: MARKET_ART.marketcross,
   noticeboard: MARKET_ART.noticeboard,
-  // a counterweighted pole across the road, seen from above: it runs north-south, post to post
-  tollbar: (_v, _alt, M) => M(16, 60, (p) => {
-    p.r(7, 8, 6, 50, "rgba(0,0,0,0.25)");
-    p.r(6, 6, 3, 50, "#d8d0b8"); p.r(6, 6, 1, 50, "#f0e8d0"); p.r(9, 6, 1, 50, OUT);
-    for (let y = 10; y < 50; y += 12) p.r(6, y, 3, 6, "#a83a34");
-    p.o(4, 50, 7, 10, WD.m, WD.o); p.r(5, 51, 2, 8, WD.l); p.o(4, 0, 7, 9, WD.m, WD.o); p.r(5, 1, 2, 7, WD.l);
-    p.o(2, 2, 5, 6, ST.m, OUT); p.r(3, 3, 3, 1, ST.h); p.r(11, 52, 3, 1, IR.m); p.r(13, 52, 1, 4, IR.m);
-  }),
   waymark: (v, _alt, M) => M(18, 26, (p, r) => {
     sh(p, 5, 24, 9, 2);
     for (let y = 6; y < 25; y++) { const x = 9 + Math.round((25 - y) / 12); p.r(x, y, 2, 1, WD.m); p.p(x, y, WD.l); }

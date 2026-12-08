@@ -2,8 +2,8 @@
 // overworld (overworld.ts), authored in its own coordinates. Pure, deterministic builder (no DOM): fixed seed, stable
 // prop ids (kind@tx,ty).
 //
-// This is the road the empire's carriers arrive by, the one that "runs four days to anywhere larger" (the tollbar's
-// words). It is built like one: three lanes of cobbles on the High Street's rows, earth verges either side, kept
+// This is the road the empire's carriers arrive by, the one that "runs four days to anywhere larger" (as they
+// say in Westwake). It is built like one: three lanes of cobbles on the High Street's rows, earth verges either side, kept
 // clear by the town's labour golems for as far as their rounds go. Past the last milestone it wanders a little, as a
 // road does that was laid along the easy ground rather than ruled across it, bows north through the meadow and comes
 // back to the line (so it still meets the bar square-on), and runs off the edge of the map. Pasture and scattered

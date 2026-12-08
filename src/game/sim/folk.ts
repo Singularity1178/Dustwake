@@ -26,7 +26,7 @@
 // shoulder (`gazeAt`), a seated body keeps its seat and turns its head, and a head left over from before the body
 // turned is taken back (`naturalHead`, every tick, and again by folkArt.ts, which never paints a head the other way).
 import {
-  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, ACTIVITY_LINES,
+  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, ACTIVITY_LINES, WATCH,
   type Activity, type ArchetypeDef, type CensusRow, type ChatIcon, type PlaceQuery, type RoutineBlock, type TraitDef,
 } from "../content/folk";
 import { hash01, hourOf, wrapHour, DAY_SECONDS } from "../content/daycycle";
@@ -36,6 +36,7 @@ import type { Spot } from "../map";
 import type { Area, PropInst } from "../world/area";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import type { Facing } from "../golem";
+import { lampDuty, watchOrder } from "./watch";
 import { findPath, navGrid, planPath, sweptFree } from "./navigation";
 import { nearestFree } from "./collision";
 import { portalArrival } from "./portals";
@@ -109,6 +110,10 @@ export interface Life {
   lastEx?: string; lastSay?: string;
   /** Seconds spent walking without getting anywhere (walk gives the leg up after a moment). */
   stall?: number;
+  /** The watch: the gate post being manned, the one they are waiting to take over, and which stop of the beat is next. */
+  post?: string | null; relieving?: string | null; leg?: number;
+  /** A sentry whose time is up: since when (world.day), and the seconds left of the handover once the relief is there. */
+  heldFrom?: number | null; handover?: number;
 }
 
 export const FOLK_KIND = "folk";
@@ -197,16 +202,25 @@ export function populateFolk(w: World, area: string) {
   }
 }
 
+/** Enlist the watch a place has gained since a save made its people (world/save.ts): the rows it does not have yet. */
+export function recruitWatch(w: World) {
+  const taken = new Set(w.actors.filter(isFolk).map((a) => a.person!.name.split(" ")[0]));
+  for (const r of CENSUS) if (r.archetype === "watch" && w.flags.has(censusFlag(censusKey(r))) && !actorById(w, r.id)) w.actors.push(makeFolk(w, r, taken));
+}
+
 // ---------------------------------------------------------------- the plan: what the hour says
 const habitatAreas = (a: Actor) => HABITAT_AREAS[archetypeOf(a).habitat];
+/** The watch keeps its hours to the minute: no habit or trait moves or stretches them. */
+const onTheWatch = (p: Person) => p.routine in WATCH.start;
 /** The hours this person's day runs early or late today: traits, their own habit, and a little daily jitter. */
 export function shiftOf(w: World, a: Actor, day: number): number {
+  if (onTheWatch(a.person!)) return 0;
   return traitsOf(a.person!).reduce((s, t) => s + (t.shift ?? 0), 0) + (H(w, a.id, 11) - 0.5) * 0.9 + (H(w, a.id, 2000 + day) - 0.5) * 0.5;
 }
 
 /** The routine's blocks with this person's extensions applied (a thirsty labourer stays longer at the tavern). */
 export function blocksOf(a: Actor): RoutineBlock[] {
-  const base = ROUTINES[a.person!.routine].blocks, tr = traitsOf(a.person!);
+  const base = ROUTINES[a.person!.routine].blocks, tr = onTheWatch(a.person!) ? [] : traitsOf(a.person!);
   const b = base.map((x) => x.from).concat([24]);
   base.forEach((blk, i) => {
     const e = tr.reduce((s, t) => s + (t.extend?.[blk.act] ?? 0), 0);
@@ -217,7 +231,7 @@ export function blocksOf(a: Actor): RoutineBlock[] {
   return base.map((blk, i) => ({ ...blk, from: b[i], to: b[i + 1] })).filter((x) => x.to > x.from + 1e-6);
 }
 
-export interface Plan { key: string; act: Activity; at?: PlaceQuery; index: number; day: number; startDay: number; endDay: number; /** act "shop": the trip. */ trip?: Trip }
+export interface Plan { key: string; act: Activity; at?: PlaceQuery; index: number; day: number; startDay: number; endDay: number; /** act "shop": the trip. */ trip?: Trip; /** The watch: the post to stand, or the round to walk (a beat, or a side of town for the lamps). */ post?: string; route?: string }
 
 /** What this person is doing at calendar time `dayValue` (world.day). Pure. */
 export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
@@ -237,7 +251,79 @@ export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
     if (hour >= t.from && hour < t.to) return { key: `${day}:${i}:s${t.n}`, act: "shop", index: i, day, startDay: abs(t.from), endDay: abs(t.to), trip: t };
     if (t.to <= hour) { if (t.to >= from) { from = t.to; part = `+${t.n}`; } } else to = Math.min(to, t.from);
   }
-  return { key: `${day}:${i}${part}`, act: b.act, at: b.at, index: i, day, startDay: abs(from), endDay: abs(to) };
+  const plain: Plan = { key: `${day}:${i}${part}`, act: b.act, at: b.at, index: i, day, startDay: abs(from), endDay: abs(to) };
+  return onTheWatch(a.person!) ? watchPlan(a, plain, hour) : plain;
+}
+
+/** A guard's block as the roster has it: a gate or a beat while on watch; the lamps for two of them after. */
+function watchPlan(a: Actor, plan: Plan, hour: number): Plan {
+  const routine = a.person!.routine;
+  if (plan.act === "watch") {
+    const o = watchOrder(a.id, routine, plan.day, hour);
+    if (!o) return { ...plan, act: "patrol", route: a.person!.route };
+    const turnStart = plan.day + (WATCH.start[routine] + o.turn * WATCH.turnHours - (hour < WATCH.start[routine] ? 24 : 0)) / 24;
+    return { ...plan, key: `${plan.key}:${o.post ?? o.route}`, act: o.post ? "post" : "patrol", post: o.post, route: o.route, startDay: Math.max(plan.startDay, turnStart) };
+  }
+  if (plan.act === "lamps") {
+    const side = lampDuty(a.id, routine, plan.day, hour);
+    if (side) return { ...plan, route: side };
+    if (watchOrder(a.id, routine, plan.day, hour)) return routine === "watch_day" ? { ...plan, act: "wander", at: { kinds: ["wander", "idle", "bench"] } } : { ...plan, act: "socialize", at: { kinds: ["idle", "bench"], prefix: ["idle.cross", "idle.well", "idle.board", "idle.lamp", "bench"] } };
+  }
+  return plan;
+}
+
+// ---------------------------------------------------------------- the changing of the guard
+/** How far short of a post (towards the town) a relief waits for the sentry to step off it. */
+const RELIEF_GAP = 15;
+
+/** Another guard who is manning `post` right now, and is really there to be relieved. */
+function sentryAt(w: World, a: Actor, post: string): Actor | undefined {
+  return actorsIn(w, a.area).find((b) => b !== a && b.area === a.area && isFolk(b) && b.person!.zone === a.person!.zone && b.life!.post === post && w.time - b.life!.seen <= STALE);
+}
+
+/**
+ * A sentry does not leave a gate because the clock says so. While theirs is manned and their orders are something
+ * else, they stand on until the relief is waiting beside them (or has not come in WATCH.holdHours), hand over, and go.
+ */
+function holdPost(w: World, a: Actor, plan: Plan, dt: number): Plan {
+  const L = a.life!, post = L.post;
+  if (!post || plan.post === post || plan.key === "duty") {
+    L.heldFrom = null; L.handover = 0;
+    if (plan.key === "duty") L.post = null;
+    return plan;
+  }
+  L.heldFrom ??= w.day;
+  const relief = actorsIn(w, a.area).find((b) => b !== a && b.area === a.area && isFolk(b) && b.person!.zone === a.person!.zone && b.life!.relieving === post);
+  if (relief && !L.handover) {
+    if (L.chat) endChat(w, a);
+    L.handover = 3;
+    emit(w, { t: "folkSay", folk: a.id, to: relief.id, line: fromPool(w, a, MUTTERS.relief_off) });
+  }
+  if (L.handover) {
+    L.handover = Math.max(0, L.handover - dt);
+    if (relief) faceToward(a, relief.x, relief.y);
+  }
+  if ((L.handover === 0 && relief) || (w.day - L.heldFrom) * 24 > WATCH.holdHours) { L.post = null; L.heldFrom = null; L.handover = 0; return plan; }
+  // (nothing of the new orders is carried over: a shop trip they are now due for would walk them off the gate)
+  return { key: `hold:${post}`, act: "post", post, index: plan.index, day: plan.day, startDay: plan.startDay, endDay: plan.endDay };
+}
+
+/** The stop of a beat nearest to where a guard stands, as a leg of the walk there and back. */
+function nearestLeg(a: Actor, area: Area, route: string): number {
+  const stops = ROUTES[zoneFor(a, area) ?? area.id]?.[route] ?? [];
+  let best = 0, d = Infinity;
+  stops.forEach((id, i) => { const s = spotById(area, id, zoneFor(a, area)), e = s ? Math.hypot(s.x - a.x, s.y - a.y) : Infinity; if (e < d) { d = e; best = i; } });
+  return best;
+}
+
+/** A sentry's moments at the gate: to attention, easy on the spear, a look up the road, a stretch late in the night. */
+function sentryStop(w: World, a: Actor, r: number): { pose: FolkPose; wait: number } {
+  const L = a.life!, area = getArea(w, a.area), s = spotById(area, L.post!, zoneFor(a, area)), hour = hourOf(w.day), night = hour < 6 || hour >= 19;
+  if (s) a.facing = s.facing;
+  const pick = H(w, a.id, 8000 + L.visit);
+  if (pick < 0.3) { L.head = naturalHead(a.facing, L.post!.startsWith("watch.w.") ? "left" : "right"); L.glance = 2.5; }
+  mutter(w, a, night ? "sentry_night" : "sentry_day", 0.08);
+  return { pose: pick > (night ? 0.88 : 0.96) ? "stretch" : pick > 0.6 ? "lean" : "stand", wait: 3 + r * 5 };
 }
 
 /** The area this person should be in now: the tavern's room while they drink in it, else where they live. */
@@ -298,10 +384,10 @@ function pick(w: World, a: Actor, area: Area, q: PlaceQuery, salt: number, share
 function jitter(w: World, a: Actor, s: Spot, r: number, salt: number) { return { x: s.x + Math.round((H(w, a.id, salt) - 0.5) * 2 * r), y: s.y + Math.round((H(w, a.id, salt + 1) - 0.5) * r) }; }
 
 /** Fire lights where people keep them (the lamplighter's round), with when each is lit (dusk) or doused (dawn). */
-function lampRound(a: Actor, area: Area, hour: number): { id: string; x: number; y: number; at: number }[] {
+function lampRound(a: Actor, area: Area, hour: number, side = a.person!.route): { id: string; x: number; y: number; at: number }[] {
   const zone = zoneById(area, zoneFor(a, area));
   if (!(zone ? zone.tended : area.base.tended)) return [];
-  const dusk = hour > 12, route = a.person!.route, ox = zone?.ox ?? 0;
+  const dusk = hour > 12, route = side, ox = zone?.ox ?? 0;
   const out: { id: string; x: number; y: number; at: number }[] = [];
   for (const p of fireLights(area, zone)) {
     // (the two rounds split the town down the middle, in the town's own coordinates)
@@ -351,24 +437,34 @@ function nextGoal(w: World, a: Actor, area: Area, plan: Plan): Goal | null {
       return home ? { x: home.x, y: home.y, facing: "up", spot: home.id } : null;
     }
     case "patrol": {
-      const routes = ROUTES[zoneFor(a, area) ?? area.id], route = routes?.[a.person!.route ?? ""] ?? Object.values(routes ?? {})[0];
+      const routes = ROUTES[zoneFor(a, area) ?? area.id], route = routes?.[plan.route ?? a.person!.route ?? ""] ?? Object.values(routes ?? {})[0];
       if (!route) return asGoal(pick(w, a, area, { kinds: ["wander"] }, salt, true));
-      const n = route.length, k = L.visit % (2 * n - 2 || 1), i = k < n ? k : 2 * n - 2 - k;
+      const n = route.length, k = (L.leg ?? 0) % (2 * n - 2 || 1), i = k < n ? k : 2 * n - 2 - k;
       return asGoal(spotById(area, route[i], zoneFor(a, area)), 3);
     }
     case "lamps": {
-      const hour = wrapHour((w.day - Math.floor(w.day)) * 24), round = lampRound(a, area, hour);
+      const hour = wrapHour((w.day - Math.floor(w.day)) * 24), round = lampRound(a, area, hour, plan.route);
       const held = claimed(w, a, area.id); // two lamplighters never make for the same lamp
       const next = round.find((l) => l.at > hour - 0.04 && !L.spot?.endsWith(l.id) && !held.has(`lamp:${l.id}`)) ?? null;
       if (!next) return asGoal(pick(w, a, area, { kinds: ["patrol"] }, salt, true));
       return { x: next.x, y: next.y, facing: "up", spot: `lamp:${next.id}` };
     }
+    case "post": {
+      const s = plan.post ? spotById(area, plan.post, zoneFor(a, area)) : undefined;
+      if (!s) return plan.at ? asGoal(pick(w, a, area, plan.at, salt, true), 9) : null;
+      if (L.post !== s.id && sentryAt(w, a, s.id)) {
+        // the sentry is still on it: wait a pace short, on the town's side
+        const x = s.x + (s.id.startsWith("watch.w.") ? RELIEF_GAP : -RELIEF_GAP);
+        return { x, y: s.y, facing: s.id.startsWith("watch.w.") ? "left" : "right", spot: `relief:${s.id}` };
+      }
+      return { x: s.x, y: s.y, facing: s.facing, spot: s.id };
+    }
     case "work": {
       if (L.spot?.startsWith("work.haul")) return asGoal(pick(w, a, area, { kinds: ["work"], prefix: ["work.haul"] }, salt));
       return asGoal(pick(w, a, area, plan.at!, salt));
     }
-    case "gather": case "socialize": case "sit": case "camp": case "tavern": case "post":
-      return asGoal(pick(w, a, area, plan.at!, salt, plan.act === "socialize" || plan.act === "post"), plan.act === "socialize" || plan.act === "post" ? 9 : plan.act === "gather" ? 3 : 0);
+    case "gather": case "socialize": case "sit": case "camp": case "tavern":
+      return asGoal(pick(w, a, area, plan.at!, salt, plan.act === "socialize"), plan.act === "socialize" ? 9 : plan.act === "gather" ? 3 : 0);
     default:
       return plan.at ? asGoal(pick(w, a, area, plan.at, salt, plan.act === "wander"), plan.act === "wander" ? 6 : 0) : null;
   }
@@ -395,7 +491,9 @@ function stopFor(w: World, a: Actor, plan: Plan): { pose: FolkPose; wait: number
     case "errand": return { pose: "browse", wait: (2.5 + r * 3) * linger };
     case "wander": return { pose: L.spot?.startsWith("bench") ? "sit" : "stand", wait: (4 + r * 7) * linger };
     case "patrol": return { pose: r < 0.4 ? "lean" : "stand", wait: 2 + r * 3 };
-    case "post": return { pose: "lean", wait: 14 + r * 10 };
+    case "post":
+      if (L.relieving) return { pose: "stand", wait: 0.5 };
+      return L.post ? sentryStop(w, a, r) : { pose: "lean", wait: 14 + r * 10 };
     case "lamps": return { pose: "raise", wait: 1.2 };
     case "hunt": return { pose: r < 0.6 ? "aim" : "crouch", wait: 2.5 + r * 2.5 };
     case "forage": return { pose: "crouch", wait: (4 + r * 4) * linger };
@@ -424,7 +522,7 @@ export function tickFolk(w: World, dt: number) {
     if (!isFolk(a)) continue;
     const L = a.life!;
     // An assigned task or order is the ordinary work system's (stepWorld ticks it): it outranks the routine.
-    if (a.task || (a.job && a.job.status !== "done")) { L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; continue; }
+    if (a.task || (a.job && a.job.status !== "done")) { L.post = null; L.relieving = null; L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; continue; }
     if (a.area === here) {
       // LOD (sim/lod.ts): far from the player (a settlement nobody is near) a person is abstract. They are not stepped
       // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
@@ -502,7 +600,7 @@ function moveTo(w: World, a: Actor, area: string, x: number, y: number) {
   if (a.area !== area) presenceChanged();
   a.area = area; a.x = x; a.y = y; a.vx = 0; a.vy = 0; a.moving = false;
 }
-function resetLeg(L: Life) { L.path = []; L.goal = null; L.chat = null; L.attend = 0; L.wait = 0; L.dawdled = false; L.carry = false; }
+function resetLeg(L: Life) { L.path = []; L.goal = null; L.chat = null; L.attend = 0; L.wait = 0; L.dawdled = false; L.carry = false; L.relieving = null; }
 
 /**
  * Set someone down where the hour says: at the place of what they are doing now, doing it; or, if this block began
@@ -512,6 +610,7 @@ export function settle(w: World, a: Actor) {
   const L = a.life!, plan = planAt(w, a), want = desiredArea(w, a, plan);
   resetLeg(L);
   L.plan = plan.key; L.act = plan.act;
+  L.post = null; L.heldFrom = null; L.handover = 0;
   // a stop partway through a roving block, so a patrol is not always at its first post
   L.visit = Math.floor((w.day - plan.startDay) * DAY_SECONDS / 14) + Math.floor(H(w, a.id, 9) * 7);
   if (plan.trip) {
@@ -532,6 +631,14 @@ export function settle(w: World, a: Actor) {
     moveTo(w, a, want, g?.x ?? area.start.x, g?.y ?? area.start.y);
   }
   const area = getArea(w, a.area);
+  // arriving finds the gates manned, whoever was on them last
+  const gate = plan.post ? spotById(area, plan.post, zoneFor(a, area)) : undefined;
+  if (gate) {
+    a.x = gate.x; a.y = gate.y; a.facing = gate.facing;
+    L.post = gate.id; L.spot = gate.id; L.goal = { x: gate.x, y: gate.y, facing: gate.facing }; L.state = "do"; L.pose = "stand"; L.wait = 1 + H(w, a.id, 13) * 4;
+    return;
+  }
+  if (plan.route && plan.act === "patrol") L.leg = Math.floor((w.day - plan.startDay) * DAY_SECONDS / 14) + Math.floor(H(w, a.id, 9) * 7);
   const g = nextGoal(w, a, area, plan);
   L.spot = g?.spot ?? null;
   if ((plan.act === "sleep" || plan.act === "indoors") && indoorsAtHome(w, a)) {
@@ -558,12 +665,13 @@ export function settle(w: World, a: Actor) {
 
 function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
-  return arch.speed * dial(a.person!, "speed") * night * (a.life!.act === "errand" ? 1.15 : 1);
+  const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
+  return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
 }
 
 /** One person, one step: follow the plan, walk, stop, talk, notice the golem, make way. */
 function tickPerson(w: World, a: Actor, dt: number) {
-  const L = a.life!, area = getArea(w, a.area), plan = planAt(w, a), want = desiredArea(w, a, plan);
+  const L = a.life!, area = getArea(w, a.area), plan = holdPost(w, a, planAt(w, a), dt), want = desiredArea(w, a, plan);
   L.glance = Math.max(0, L.glance - dt); L.cool = Math.max(0, L.cool - dt); L.chatCool = Math.max(0, L.chatCool - dt);
   if (L.duty && L.duty.until <= w.day) L.duty = null;
   if (L.glance <= 0) L.head = null;
@@ -574,6 +682,7 @@ function tickPerson(w: World, a: Actor, dt: number) {
     const wasIndoors = L.state === "indoors";
     if (L.chat) endChat(w, a);
     L.plan = plan.key; L.act = plan.act; resetLeg(L); L.step = -1; L.beat = 0;
+    if (plan.route && plan.act === "patrol") L.leg = nearestLeg(a, area, plan.route);
     if (wasIndoors) {
       if ((plan.act === "sleep" || plan.act === "indoors") && want === a.area) { L.state = "indoors"; return; }
       // out of the door, a step into the street
@@ -633,7 +742,7 @@ function tickPerson(w: World, a: Actor, dt: number) {
     case "walk": {
       const r = walk(w, a, area, dt);
       if (r === "arrived") arrive(w, a, plan);
-      else if (r === "stuck") { L.visit++; L.state = "do"; L.pose = "stand"; L.wait = 1.5; L.goal = null; L.spot = null; }
+      else if (r === "stuck") { L.visit++; L.leg = (L.leg ?? 0) + 1; L.state = "do"; L.pose = "stand"; L.wait = 1.5; L.goal = null; L.spot = null; }
       break;
     }
     case "aside": {
@@ -644,19 +753,33 @@ function tickPerson(w: World, a: Actor, dt: number) {
     case "do": {
       L.wait -= dt;
       fidget(w, a, plan, dt);
+      // the post is free: step up to it at once
+      if (L.relieving && !sentryAt(w, a, L.relieving)) { L.relieving = null; L.state = "idle"; break; }
+      if (L.post) {
+        const pl = player(w);
+        if (pl.area === a.area && Math.hypot(pl.x - a.x, pl.y - a.y) < 48 && Math.hypot(pl.vx, pl.vy) > 6) mutter(w, a, "sentry_golem", 0.6);
+      }
       if (L.wait <= 0) {
         // a pause on the way (a dawdle, a chat, a step aside), not the stop: carry on, so a stool's pose is only ever
         // taken at the stool (it used to be struck wherever the pause was: sitting on the cobbles)
         if (L.goal && Math.hypot(L.goal.x - a.x, L.goal.y - a.y) > 3) { L.state = "idle"; break; }
+        if (plan.act === "post" && plan.post) {
+          // stepped off it (made way for something): back to the post. On it: the next of a sentry's moments
+          const s = spotById(area, plan.post, zoneFor(a, area));
+          L.visit++;
+          if (L.post !== plan.post || !s || Math.hypot(s.x - a.x, s.y - a.y) > 3) L.state = "idle";
+          else { const n = stopFor(w, a, plan); L.pose = n.pose; L.wait = n.wait; }
+          break;
+        }
         if (plan.act === "work" && L.spot?.startsWith("work.haul")) {
           // hauling: pick a load up here, carry it to the next pile, set it down there
           L.carry = !L.carry; L.visit++; L.state = "idle";
         } else if (plan.act === "lamps" && L.spot?.startsWith("lamp:")) {
-          const hour = wrapHour((w.day - Math.floor(w.day)) * 24), lamp = lampRound(a, area, hour).find((l) => `lamp:${l.id}` === L.spot);
+          const hour = wrapHour((w.day - Math.floor(w.day)) * 24), lamp = lampRound(a, area, hour, plan.route).find((l) => `lamp:${l.id}` === L.spot);
           if (lamp && lamp.at > hour + 0.01) { L.wait = 0.4; break; } // early: hold the pole up until it is time
           L.state = "idle"; L.visit++;
         } else if (plan.act === "shop") shopBeat(w, a, area, plan);
-        else if (ROVING[plan.act] || plan.key === "duty") { L.visit++; L.state = "idle"; }
+        else if (ROVING[plan.act] || plan.key === "duty") { L.visit++; if (plan.act === "patrol") L.leg = (L.leg ?? 0) + 1; L.state = "idle"; }
         else if (plan.at && !L.spot) { L.visit++; L.state = "idle"; } // nowhere was free: look again
         else { const s = stopFor(w, a, plan); L.pose = s.pose; L.wait = s.wait; L.visit++; if (plan.act !== "sleep" && roll(w, a) < 0.25) L.state = "idle"; }
       }
@@ -672,6 +795,13 @@ function arrive(w: World, a: Actor, plan: Plan) {
   const L = a.life!, g = L.goal!;
   a.facing = g.facing;
   if ((plan.act === "sleep" || plan.act === "indoors") && a.area === a.person!.origin && indoorsAtHome(w, a)) { L.state = "indoors"; L.pose = "stand"; L.carry = false; return; }
+  if (plan.act === "post" && plan.post) {
+    if (L.spot?.startsWith("relief:")) L.relieving = plan.post;
+    else if (L.post !== plan.post) {
+      L.post = plan.post; L.relieving = null;
+      emit(w, { t: "folkSay", folk: a.id, line: fromPool(w, a, MUTTERS.relief_on) });
+    }
+  }
   const s = stopFor(w, a, plan);
   L.state = "do"; L.pose = s.pose; L.wait = s.wait;
   // a hunter faces out into the wood, a lamplighter up at the lamp
@@ -713,7 +843,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   }
   let speed = speedOf(a);
   // a pause mid-walk now and then: stop, look about, carry on (idlers more, the brisk never)
-  if (!L.dawdled && L.state === "walk" && L.path.length > 3) {
+  if (!L.dawdled && L.state === "walk" && L.path.length > 3 && L.act !== "post") {
     L.dawdled = true;
     if (roll(w, a) < 0.12 * dial(a.person!, "dawdle") && L.act !== "lamps") { L.state = "do"; L.pose = "stand"; L.wait = 1.5 + roll(w, a) * 2.5; L.goal = g; resumeAfter(L); return "moving"; }
   }
@@ -850,7 +980,7 @@ function noticeGolem(w: World, a: Actor, area: Area) {
     a.facing = faceTo(dx, dy); L.head = null;
     if ((quirk === "wave" || archetypeOf(a).age === "young") && d < 70 && r < 0.6) { L.pose = "wave"; L.wait = Math.max(L.wait, 1.6); }
   }
-  if (n.react === "wary" && d < 34) {
+  if (n.react === "wary" && d < 34 && !L.post) {
     const f = nearestFree(area, a.x - dx / d * 18, a.y - dy / d * 18, [], [8, 4]);
     if (f) { L.path = [f]; L.goal = { x: f.x, y: f.y, facing: faceTo(dx, dy) }; L.state = "aside"; }
   } else if (n.react === "approach" && d > 30 && (L.act === "wander" || L.act === "socialize" || L.act === "camp") && L.state === "do") {
@@ -862,11 +992,11 @@ function noticeGolem(w: World, a: Actor, area: Area) {
 // ---------------------------------------------------------------- talking among themselves
 function seekChat(w: World, a: Actor, plan: Plan) {
   const L = a.life!;
-  if (!SOCIAL[plan.act] || L.chatCool > 0 || L.chat || L.pose === "lie") return;
+  if (!SOCIAL[plan.act] || L.chatCool > 0 || L.chat || L.pose === "lie" || L.relieving || L.handover) return;
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || !isFolk(b)) continue;
     const M = b.life!;
-    if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || !SOCIAL[M.act]) continue;
+    if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || M.relieving || M.handover || !SOCIAL[M.act]) continue;
     if (M.state !== "do" && !(M.state === "walk" && (M.act === "wander" || M.act === "errand"))) continue;
     if (inLine(L) || inLine(M)) continue; // nobody holds up the queue at a counter
     const d = Math.hypot(b.x - a.x, b.y - a.y);

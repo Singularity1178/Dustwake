@@ -87,6 +87,8 @@ export interface Spot {
   kind: "keeper" | "customer" | "seat" | "stall" | "idle" | "work" | "door"
     // the townsfolk's places (content/folk.ts): where people meet, sit, stroll, do chores, walk their rounds; the forest camp
     | "gather" | "bench" | "wander" | "chore" | "patrol" | "camp" | "bed" | "hunt" | "forage"
+    // a sentry's post at a gate (content/folk.ts: WATCH)
+    | "post"
     // inside the shops (content/shops.ts): a place at the shelves, a place in the queue, the keeper's shelves behind the counter
     | "browse" | "queue" | "tidy"
     // the labour golems' loading and unloading places (content/haulers.ts)

@@ -166,6 +166,13 @@ export const MUTTERS: Record<string, string[]> = {
   dear: ["TOO DEAR.", "FOR THAT? NO.", "I'LL THINK ON IT."],
   queue: ["ANY DAY NOW.", "...", "COME ON."],
   warm: ["AH. THAT'S BETTER.", "BLESS THIS FIRE."],
+  // the sentries at the gates
+  sentry_day: ["ROAD'S CLEAR.", "NOTHING BUT CARTS.", "MY FEET ACHE.", "STAND UP STRAIGHT. RIGHT."],
+  sentry_night: ["COLD ONE.", "WHAT WAS THAT? ...FOX.", "STAY AWAKE.", "HOW LONG TILL RELIEF?"],
+  sentry_golem: ["HOLD... OH. THE STONE ONE.", "PASS, STONE ONE.", "MIND HOW YOU GO."],
+  // the changing of the guard
+  relief_off: ["ALL YOURS. NOTHING TO REPORT.", "ABOUT TIME. MY LEGS ARE DONE.", "QUIET ROAD. IT'S YOURS."],
+  relief_on: ["I RELIEVE YOU.", "GO STRETCH YOUR LEGS.", "I HAVE THE GATE."],
   board: ["RATS. AGAIN.", "HM. FOUR SILVER.", "NOT FOR ME.", "WHO PINNED THIS?", "STILL NO TAKERS."],
 };
 
