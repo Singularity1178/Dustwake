@@ -133,3 +133,11 @@ test("notifications: repeats merge, alerts call back, and sim events become note
   assert.equal(noteForEvent(w, { t: "jobChanged", actor: w.playerId, status: "blocked" }), null, "the player's own orders are not news");
   assert.equal(noteForEvent(w, { t: "dayPhase", phase: "dawn", day: 2 })!.text, "Dawn, day 3");
 });
+
+test("a focused list with no row picked (-1) keeps to rows that exist", () => {
+  const g = new Gui(), drawn: number[] = [];
+  const body = (x: Gui) => x.list("l", rect(10, 10, 100, 14), 1, 12, -1, (i) => drawn.push(i));
+  g.focus = "l";
+  for (let i = 0; i < 3; i++) frame(g, {}, body);
+  assert.deepEqual(drawn, [0, 0, 0]);
+});

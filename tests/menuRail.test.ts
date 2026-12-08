@@ -189,3 +189,16 @@ test("sharing the left side: the inspector and a window put each other away; a s
   openMenu(g, "build");
   assert.equal(g.hud.inspect, null, "and a window closes the inspector");
 });
+
+test("selection panel: movement keys leave its list alone, with no row picked yet", () => {
+  const g = host();
+  const other = g.world.actors.find((a) => a.id !== g.world.playerId && a.area === g.area.id)!;
+  g.hud.selection = [other.id];
+  away(g, 2);
+  for (const k of ["w", "s", "arrowup", "arrowdown"]) {
+    press(g, k);
+    step(g, 3); // the crash came a couple of frames after the press
+    assert.equal(g.gui.focus, null, `${k} did not focus the list`);
+  }
+  assert.deepEqual(g.hud.selection, [other.id]);
+});

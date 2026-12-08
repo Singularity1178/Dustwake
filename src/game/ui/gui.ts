@@ -297,7 +297,7 @@ export class Gui {
       else if (k.up && sel > 0) { out = sel - 1; this.navTaken = true; }
       else if ((k.down && !f.down) || (k.up && !f.up)) this.navTaken = true; // held at the first or last row: stay in the list
       if (k.activate && sel >= 0) activated = sel;
-      if (out < scroll) scroll = out;
+      if (out >= 0 && out < scroll) scroll = out; // (-1: no row picked yet, nothing to scroll to)
       if (out >= scroll + visible) scroll = out - visible + 1;
     }
     this.scrolls.set(id, scroll);

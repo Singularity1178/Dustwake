@@ -287,7 +287,7 @@ export class HiHud {
       const p: Pick = { kind: "actor", a: sel[i] };
       gui.textIn(this.label(p), row.x + 3, row.y + 2, row.w * 0.55);
       gui.textIn(this.status(p), row.x + row.w * 0.57, row.y + 2, row.w * 0.42, THEME.dim);
-    });
+    }, { noFocus: true }); // mouse only: the movement keys are the golem's
     this.selRow = res.sel;
     if (res.clicked >= 0) this.showInspect({ kind: "actor", id: sel[res.clicked].id });
   }
