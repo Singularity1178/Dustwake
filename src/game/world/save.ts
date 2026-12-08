@@ -11,6 +11,7 @@
 import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
+import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
 import { populateFolk } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
 import { populateKeepers } from "../sim/shops";
@@ -148,8 +149,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      beside any of the new footprints it stands in. Props the player built are left where they are.
  * v29: Westwake's labour golems (sim/haulers.ts): actors of kind "hauler" carrying `hauler`. MIGRATIONS[28] only
  *      bumps the version: deserialize makes them for a save that has already visited the surface.
+ * v30: schedules (world/schedules.ts). `schedules`: the named 24-hour days a worker can be put on, and an actor may
+ *      carry `schedule`, the id of its own. Older saves gain the one schedule a new world starts with.
 */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -177,7 +180,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 29;
+  version: 30;
   seed: number;
   rng: number;
   time: number;
@@ -198,6 +201,8 @@ export interface SaveData {
   zoning: ZoningSave;
   /** v26: the work priority lists (world/workLists.ts). */
   work: WorkListsSave;
+  /** v30: the schedules (world/schedules.ts). */
+  schedules: SchedulesSave;
 }
 
 type Migration = (s: any) => any;
@@ -441,6 +446,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   27: (s) => ({ ...s, version: 28, actors: (s.actors ?? []).map((a: any) => setDown(a, V28_SOLID, V28_ROOMS)) }),
   // v29: labour golems are made on load (see deserialize); nothing saved needs rewriting.
   28: (s) => ({ ...s, version: 29 }),
+  // v30: schedules. An older save gains Standard, every hour Anything.
+  29: (s) => ({ ...s, version: 30, schedules: s.schedules ?? { list: [{ id: 1, name: "Standard", hours: Array.from({ length: 24 }, () => ({ first: "anything", then: null })) }], nextId: 2 } }),
 };
 
 /**
@@ -839,7 +846,7 @@ export function serialize(w: World): SaveData {
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
-    work: workListsToJson(w.work),
+    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules),
   } as SaveData);
 }
 
@@ -852,7 +859,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     areas: new Map(), actors: clone(s.actors), playerId: s.playerId, scheduled: clone(s.scheduled),
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
-    work: workListsFromJson(s.work),
+    work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)

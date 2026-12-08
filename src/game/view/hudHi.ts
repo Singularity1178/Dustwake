@@ -20,6 +20,7 @@ import { FLAGS } from "../content/flags";
 import { hasItem } from "../sim/inventory";
 import { MenuRail, HUD_LEFT } from "./menuRail";
 import { WorkUi } from "./workUi";
+import { ScheduleUi } from "./scheduleUi";
 import { ZoneUi } from "./zoneUi";
 import type { PropInst } from "../world/area";
 
@@ -44,7 +45,8 @@ export class HiHud {
 
   /** The work priority lists: the Work window's grid (view/workUi.ts). */
   readonly work: WorkUi;
-  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); this.work = new WorkUi(g); }
+  readonly schedule: ScheduleUi;
+  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); this.work = new WorkUi(g); this.schedule = new ScheduleUi(g); }
 
   reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; this.zones?.areaChanged(); }
   /** Esc on the play screen: close the menu / zone drawing / management window / inspector / selection first. True if there was one. */
@@ -77,7 +79,8 @@ export class HiHud {
       else this.worldPointer();
       zones.endFrame();
       this.work.endFrame();
-    } else { this.zones.leave(); this.work.leave(); }
+      this.schedule.endFrame();
+    } else { this.zones.leave(); this.work.leave(); this.schedule.leave(); }
   }
 
   // ------------------------------------------------------------ speed and feed

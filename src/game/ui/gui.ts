@@ -24,6 +24,8 @@ export interface GuiInput {
   /** Pointer in the layer's logical px (NaN when it is off the canvas). */
   mx: number; my: number;
   down: boolean; pressed: boolean; released: boolean; rpressed: boolean;
+  /** The right button is held (absent: not). */
+  rdown?: boolean;
   /** Wheel this frame (+ is down / toward the user). */
   wheel: number;
   keys: GuiKeys;

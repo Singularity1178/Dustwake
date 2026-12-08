@@ -6,7 +6,7 @@
 // At rest it is narrow and see-through. Under the pointer it turns solid and slides out to name every icon. With a
 // window open it stays narrow (it would cover the window) and names just the icon pointed at.
 //
-// The Zones window is built (view/zoneUi.ts), and Work's Priorities tab (view/workUi.ts). The rest are placeholders
+// The Zones window is built (view/zoneUi.ts), and Work's two tabs (view/workUi.ts, view/scheduleUi.ts). The rest are placeholders
 // (ui/menus.ts): their category tabs switch, nothing else does anything yet.
 import type { Game } from "../game";
 import { THEME, inside, type Rect } from "../ui/gui";
@@ -16,6 +16,7 @@ import { MONO } from "../ui/monologue";
 import { BASE_H } from "./zoom";
 import { PAGE_TITLES, ZONE_MENU_H } from "./zoneUi";
 import { WORK_HINT } from "./workUi";
+import { SCHEDULE_HINT } from "./scheduleUi";
 
 export const RAIL = {
   /** Gap to the screen's left edge, and the rail's width at rest and slid out (logical px of the hi layer). */
@@ -44,13 +45,14 @@ export class MenuRail {
   constructor(private g: Game) {}
 
   /** A new session: nothing open. */
-  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.g.hud?.work.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
+  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.g.hud?.work.reset(); this.g.hud?.schedule.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
 
   open(id: MenuId) {
     // a window puts zone drawing away, and the zone menu starts at its first page
     this.g.hud.zones.stopPaint(false);
     this.g.hud.zones.closed();
     this.g.hud.work.closed();
+    this.g.hud.schedule.closed();
     this.current = id;
     this.k = 0; this.want = false;
     // the window takes the inspector's place
@@ -61,6 +63,7 @@ export class MenuRail {
     if (!this.current) return false;
     this.g.hud.zones.closed();
     this.g.hud.work.closed();
+    this.g.hud.schedule.closed();
     this.current = null;
     this.overT = 0;
     return true;
@@ -98,12 +101,13 @@ export class MenuRail {
   /**
    * The open window's place: beside the rail, level with its top. Narrow enough to leave the golem (mid screen) in
    * sight, and ending above the notice and item toast at the foot of the screen. The Work window is the exception in
-   * width: its grid of priorities takes what it needs (both its tabs, so the tabs don't move under the pointer).
+   * width: its grids take what they need (the schedule's day of boxes more than the priorities; the tabs keep to the
+   * narrower of the two, so they don't move under the pointer).
    */
   windowRect(): Rect {
     const L = this.g.hiLayout(), y = this.rect().y;
     const w = this.current === "work"
-      ? Math.min(this.g.hud.work.preferredWidth(), L.lw - HUD_LEFT - 3)
+      ? Math.min((this.tab("work") === 0 ? this.g.hud.work : this.g.hud.schedule).preferredWidth(), L.lw - HUD_LEFT - 3)
       : Math.min(210, Math.round(L.lw / 2) - HUD_LEFT - 42);
     const bottom = Math.floor((L.lh * (BASE_H - 44)) / BASE_H);
     // (the zone menu's first page is just its buttons: no taller than they need)
@@ -125,7 +129,7 @@ export class MenuRail {
       if (this.covers(inp.mx, inp.my)) {
         gui.over = true;
         gui.wantsWheel = true; // scrolling over the interface never zooms the world
-        // (but on the priority numbers the right button is theirs: it steps them down)
+        // (but on the Work menu's grids the right button is theirs: it steps a number down, or erases an hour)
         if (this.current && inp.rpressed && !this.takesRight(inp.mx, inp.my)) { this.close(); return this.drawRail(); }
       }
       this.slide();
@@ -136,7 +140,7 @@ export class MenuRail {
 
   /** Is the point somewhere in the open window where a right-click means something other than "close"? */
   private takesRight(x: number, y: number): boolean {
-    return this.current === "work" && this.tab("work") === 0 && inside(this.bodyRect(), x, y);
+    return this.current === "work" && inside(this.bodyRect(), x, y);
   }
 
   /** The open window's body, below its tabs and above its footer. */
@@ -224,7 +228,8 @@ export class MenuRail {
     }
     if (zones) return zones.drawWindow(r);
     // category tabs
-    const at = this.tab(def.id), tw = (r.w - 8) / def.tabs.length;
+    const at = this.tab(def.id);
+    const tw = ((def.id === "work" ? Math.min(r.w, this.g.hud.work.preferredWidth()) : r.w) - 8) / def.tabs.length;
     def.tabs.forEach((t, i) => {
       const tr = { x: Math.round(r.x + 4 + i * tw), y: r.y + HEAD + 2, w: Math.round(tw) - 2, h: TABS - 2 };
       const s = gui.hit(`menu.${def.id}.tab${i}`, tr), sel = i === at;
@@ -237,6 +242,11 @@ export class MenuRail {
     if (shape.kind === "priorities") {
       this.g.hud.work.draw(body);
       gui.textIn(WORK_HINT, r.x + 4, r.y + r.h - 10, r.w - 8, THEME.dim, "center");
+      return;
+    }
+    if (shape.kind === "schedule") {
+      this.g.hud.schedule.draw(body);
+      gui.textIn(SCHEDULE_HINT, r.x + 4, r.y + r.h - 10, r.w - 8, THEME.dim, "center");
       return;
     }
     gui.fill(body, THEME.bg); gui.stroke(body, THEME.edge);
@@ -277,15 +287,6 @@ export class MenuRail {
         for (let j = 0, y = r.y + 12; j < rows(r.y + 12, 11); j++, y += 11) {
           gui.fill({ x: r.x, y, w: r.w, h: 10 }, j % 2 ? THEME.rowAlt : THEME.row);
           at.forEach((c, i) => blank(c.x + 3, y + 4, len(i + j * 2, c.w - 8)));
-        }
-        break;
-      }
-      case "matrix": {
-        const side = 44, cell = 11, cols = Math.floor((r.w - side) / cell);
-        for (let i = 0; i < cols; i++) blank(r.x + side + i * cell + 3, r.y + (i % 2 ? 1 : 5), 4);
-        for (let j = 0, y = r.y + 11; j < rows(r.y + 11, cell); j++, y += cell) {
-          blank(r.x + 2, y + 4, len(j, side - 8));
-          for (let i = 0; i < cols; i++) box({ x: r.x + side + i * cell, y, w: cell - 2, h: cell - 2 });
         }
         break;
       }

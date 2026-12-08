@@ -391,16 +391,14 @@ test("the craft form: ZONE first, ANYWHERE by default, and its order is the one 
 });
 
 // ------------------------------------------------------------------ placeholders, lint
-test("SCHEDULE and CUSTOM ORDERS are there and do nothing yet", () => {
+test("CUSTOM ORDERS is there and does nothing yet", () => {
   const { w, sh, ui } = open();
   const before = JSON.stringify(serialize(w));
-  for (const [label, note] of [["CUSTOM ORDERS", "CUSTOM ORDERS ARE NOT BUILT YET"], ["SCHEDULE", "SCHEDULES ARE NOT BUILT YET"]]) {
-    goto(sh, ui, label);
-    assert.ok(!ui.menu[ui.row].ok);
-    sh.press("e");
-    assert.equal(last(sh.notes), note);
-    assert.equal(ui.view, "main"); assert.ok(sh.host.screens.is("manage"));
-  }
+  goto(sh, ui, "CUSTOM ORDERS");
+  assert.ok(!ui.menu[ui.row].ok);
+  sh.press("e");
+  assert.equal(last(sh.notes), "CUSTOM ORDERS ARE NOT BUILT YET");
+  assert.equal(ui.view, "main"); assert.ok(sh.host.screens.is("manage"));
   assert.equal(JSON.stringify(serialize(w)), before);
 });
 

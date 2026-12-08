@@ -24,6 +24,7 @@ import { actorMessage } from "./messages";
 import { cleanPropName, defaultPropName, propName } from "./orders";
 import type { JobOrder } from "../world/jobs";
 import { workListWithId } from "../world/workLists";
+import { scheduleWithId } from "../world/schedules";
 
 export type DropResult = "ok" | "empty" | "undroppable" | "noRoom";
 
@@ -254,6 +255,21 @@ export function setAutoWork(w: World, a: Actor, targetId: string, list: number |
   if (refused) return say(false, refused);
   setWorkerOrder(w, a, targetId, autoWorkOrder(list));
   return say(true, text);
+}
+
+export const SCHEDULE_TEXT = { gone: "THAT SCHEDULE IS GONE" } as const;
+/**
+ * The management screen's SCHEDULE: put the worker on schedule `id`, behind the same reach and sight rules as any
+ * order. Its order is left alone, and it needs no power.
+ */
+export function setWorkerSchedule(w: World, a: Actor, targetId: string, id: number): OrderOutcome {
+  const say = (ok: boolean, text: string): OrderOutcome => { actorMessage(w, a, text); return { ok, text }; };
+  const why = workerRefusal(w, a, targetId);
+  if (why) return say(false, why);
+  const chosen = scheduleWithId(w.schedules, id);
+  if (!chosen) return say(false, SCHEDULE_TEXT.gone);
+  actorById(w, targetId)!.schedule = id;
+  return say(true, `SCHEDULE: ${chosen.name.toUpperCase()}`);
 }
 
 export type WorkerControl = "pause" | "resume" | "cancel";

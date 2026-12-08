@@ -23,6 +23,7 @@ import { presenceChanged } from "./presence";
 import { discover, discoverAt, type Discovered } from "./discovery";
 import { newZoning, type Zoning } from "./playerZones";
 import { newWorkLists, type WorkLists } from "./workLists";
+import { newSchedules, type Schedules } from "./schedules";
 
 /** Gear worn on the body, by slot (Actor.gear). */
 export type Gear = Partial<Record<GearSlot, ItemId>>;
@@ -49,6 +50,8 @@ export interface Actor {
   inventory: Slot[];
   /** Gear worn on the body, by slot (the basket on the back; sim/gear.ts). Actor-owned like the pack; worn items are not in it. */
   gear: Gear;
+  /** The schedule this body is on (World.schedules). Absent: the first. Saved with the actor. */
+  schedule?: number;
   /** Optional dialogue identity. The body and art always come from definition. */
   npc?: string;
   /** A name the player gave this body (orderable workers): shown ahead of its kind, "BOB - WORKER GOLEM". Saved with the actor. */
@@ -192,6 +195,8 @@ export interface World {
   zoning: Zoning;
   /** The work priority lists Auto-Work goes by (world/workLists.ts). Saved (v26). */
   work: WorkLists;
+  /** The schedules a worker can be put on (world/schedules.ts). Saved (v30). */
+  schedules: Schedules;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -200,7 +205,7 @@ export function createWorld(seed: number): World {
   const w: World = {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
-    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(),
+    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

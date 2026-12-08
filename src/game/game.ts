@@ -737,8 +737,8 @@ export class Game {
   updatePlay(dt: number) {
     const w = this.world, pl = this.pl, lk = this.look;
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
-    // Typing in a zone field (view/zoneUi.ts) or a work list's name (view/workUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
-    const field = this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : null, typing = !!field;
+    // Typing in a zone field (view/zoneUi.ts) or a work list's or schedule's name (view/workUi.ts, view/scheduleUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
+    const field = this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : this.hud.schedule.typing ? this.hud.schedule : null, typing = !!field;
     if (field) {
       field.keys(this.typed, this.hit("enter"), this.hit("escape"));
       this.pressed.clear(); this.uiPressed = new Set();
@@ -1525,7 +1525,7 @@ export class Game {
 
   // ---------------------------------------------------------------- Phase 0: mouse (App.tsx), base-layer px
   pointerMove(x: number, y: number) { this.mouse.x = x; this.mouse.y = y; }
-  pointerLeave() { this.mouse.x = NaN; this.mouse.y = NaN; this.mouse.down = false; }
+  pointerLeave() { this.mouse.x = NaN; this.mouse.y = NaN; this.mouse.down = false; this.mouse.rdown = false; }
   pointerDown(button: number, x: number, y: number) {
     this.pointerMove(x, y);
     if (button === 2) { this.mouse.rdown = true; this.mouse.rpressed = true; return; }
@@ -1545,7 +1545,7 @@ export class Game {
     const rk = this.screens.is("play") ? null : this.uiRepeat, step = (...ks: string[]) => has(...ks) || (rk !== null && ks.includes(rk));
     const fresh = { up: has("arrowup", "w"), down: has("arrowdown", "s"), left: has("arrowleft", "a"), right: has("arrowright", "d"), activate: has("enter", "e", " "), back: has("escape"), prevTab: has("q"), nextTab: has("r") };
     return {
-      mx: (this.mouse.x * lw) / W, my: (this.mouse.y * lh) / H, down: this.mouse.down, pressed: this.mouse.pressed, released: this.mouse.released, rpressed: this.mouse.rpressed, wheel: this.mouse.wheel,
+      mx: (this.mouse.x * lw) / W, my: (this.mouse.y * lh) / H, down: this.mouse.down, pressed: this.mouse.pressed, released: this.mouse.released, rpressed: this.mouse.rpressed, wheel: this.mouse.wheel, rdown: this.mouse.rdown,
       keys: { ...fresh, up: step("arrowup", "w"), down: step("arrowdown", "s"), left: step("arrowleft", "a"), right: step("arrowright", "d"), prevTab: step("q"), nextTab: step("r") },
       fresh,
       t: this.t, dt: this.frameDt,

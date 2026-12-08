@@ -10,8 +10,6 @@ export type MenuBody =
   | { kind: "tiles" }
   /** Column headings over empty rows. `cols`: heading and share of the width. */
   | { kind: "table"; cols: readonly (readonly [string, number])[] }
-  /** People down the side, work types across, a cell for each priority. */
-  | { kind: "matrix" }
   /** Linked nodes, with a strip for the picked one's details. */
   | { kind: "tree" }
   /** A list on the left, the picked entry's details on the right. */
@@ -21,7 +19,9 @@ export type MenuBody =
   /** Timestamped lines. */
   | { kind: "feed" }
   /** Built: the work priority lists (view/workUi.ts). */
-  | { kind: "priorities" };
+  | { kind: "priorities" }
+  /** Built: the schedules (view/scheduleUi.ts). */
+  | { kind: "schedule" };
 
 export interface MenuDef {
   id: MenuId;
@@ -116,7 +116,7 @@ export const MENUS: readonly MenuDef[] = [
     ],
     tabs: [
       { label: "Priorities", body: { kind: "priorities" } },
-      { label: "Schedule", body: { kind: "matrix" } },
+      { label: "Schedule", body: { kind: "schedule" } },
     ],
   },
   {

@@ -8,11 +8,14 @@
 //   right  buttons in groups: ORDERS (GATHER, CRAFT, AUTO-WORK, the CUSTOM
 //          ORDERS placeholder, and on a row of their own the two about places,
 //          GO TO and FOLLOW ME), CURRENT ORDER (pause / resume, cancel),
-//          MANAGE (MODIFY, TRANSFER, the SCHEDULE placeholder, RENAME)
+//          MANAGE (MODIFY, TRANSFER, SCHEDULE, RENAME)
 //
 // AUTO-WORK is a switch: lit while the worker finds its own work by a work
 // priority list (the Work menu, view/workUi.ts). With more than one list it
 // opens a pick list of them (and TURN OFF, while on). Any order turns it off.
+// SCHEDULE opens a pick list of the schedules (the Work menu, view/scheduleUi.ts),
+// the worker's own marked, even when there is only one.
+//
 //   below  what the chosen row does (or why it can't), and the keys
 //
 // The right side also holds the forms (each field a labelled value) and, over
@@ -29,7 +32,7 @@
 // name renames, the key hints are buttons, and the x closes.
 //
 // Presentation only. Orders go through sim/commands.ts: giveWorkerOrder
-// (setWorkerOrder, its refusals said in words), toggleFollow, setAutoWork,
+// (setWorkerOrder, its refusals said in words), toggleFollow, setAutoWork, setWorkerSchedule,
 // controlWorker (pause / resume / cancel), orderCoreSwap for the core and equipActor /
 // unequipActor (from MODIFY) for what it wears. Everything a form offers is derived from the
 // World (sim/orders.ts, sim/stations.ts), so only valid targets show; nothing
@@ -51,9 +54,12 @@ import { equipSlots } from "../sim/equipment";
 import { CORE_TEXT, coreActionFor } from "../sim/power";
 import { craftReason } from "../sim/crafting";
 import { gatherOrder, craftOrder, walkOrder, zoneWalkOrder, isAutoWorking, isFollowing, workerRefusal } from "../sim/jobs";
-import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor, setAutoWork, toggleFollow } from "../sim/commands";
+import { controlWorker, giveWorkerOrder, orderCoreSwap, renameActor, setAutoWork, setWorkerSchedule, toggleFollow } from "../sim/commands";
 import { activeWork } from "../sim/autoWork";
 import { priorityOf, workListOr, type WorkList } from "../world/workLists";
+import { blockNow, blockText, dayRuns, hourLabel, scheduleOfActor } from "../sim/schedules";
+import type { Schedule } from "../world/schedules";
+import { worldHour } from "../sim/daytime";
 import {
   AMOUNTS, areaName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
   walkOptions, walkZones, workerStatus, type Tone,
@@ -233,7 +239,7 @@ export class ManageUi {
         ? { label: "MODIFY...", ok: true, note: ["SEE AND CHANGE WHAT IT HAS EQUIPPED:", `${slots.map((x) => x.name).join(", ")}.`], act: () => { this.equip.reset(); this.go("modify"); } }
         : { label: "MODIFY...", ok: false, note: ["THERE IS NOTHING ABOUT IT TO CHANGE."] },
       { label: "TRANSFER...", ok: true, note: ["SEE YOUR PACK BESIDE ITS PACK: GIVE IT ITEMS, TAKE", "THEM BACK."], act: () => this.openTransfer?.(a.id) },
-      { label: "SCHEDULE...", ok: false, note: ["SCHEDULES ARE NOT BUILT YET.", "YOU WILL SET HOW IT SPENDS ITS DAY HERE."] },
+      this.scheduleRow(a),
       { label: "RENAME...", ok: true, note: [a.name ? `IT IS CALLED ${actorLabel(a)}. GIVE IT A NEW NAME,` : "GIVE IT A NAME OF YOUR OWN. IT GOES BEFORE ITS KIND:", a.name ? "OR LEAVE IT EMPTY TO CLEAR IT." : `${actorDef(a).name} BECOMES BOB - ${actorDef(a).name}.`], act: () => this.startRename() },
     ];
   }
@@ -263,6 +269,26 @@ export class ManageUi {
           ...lists.map((l) => ({ label: l.name, current: used?.id === l.id, note: summary(l), pick: () => this.autoWork(l.id) })),
         ]
         : undefined,
+    };
+  }
+
+  /** SCHEDULE: always a pick list of the schedules, so one alone is still seen and can be picked. */
+  private scheduleRow(a: Actor): Row {
+    const w = this.g.world, used = scheduleOfActor(w, a);
+    const summary = (s: Schedule) => {
+      const runs = dayRuns(s);
+      if (!runs.length) return ["ANYTHING ALL DAY."];
+      // (a busy day is cut short: the panel has no room for all of it)
+      const more = runs.length - 4;
+      return [`${runs.slice(0, 4).join(", ").toUpperCase()}${more > 0 ? ` AND ${more} MORE` : ""}.`, "OTHER HOURS: ANYTHING."].slice(0, more > 0 ? 1 : 2);
+    };
+    return {
+      label: "SCHEDULE...", ok: true,
+      note: [
+        `ON ${used.name.toUpperCase()}. NOW ${hourLabel(Math.floor(worldHour(w)))}: ${blockText(blockNow(w, a)).toUpperCase()}.`,
+        "SCHEDULES DO NOT CHANGE WHAT IT DOES YET.",
+      ],
+      list: () => w.schedules.list.map((s) => ({ label: s.name, current: used.id === s.id, note: summary(s), pick: () => this.setSchedule(s.id) })),
     };
   }
 
@@ -377,6 +403,10 @@ export class ManageUi {
 
   private autoWork(list: number | null) {
     if (this.targetId) this.report(setAutoWork(this.g.world, this.g.pl, this.targetId, list).ok);
+  }
+
+  private setSchedule(id: number) {
+    if (this.targetId) this.report(setWorkerSchedule(this.g.world, this.g.pl, this.targetId, id).ok);
   }
 
   private issue(order: ReturnType<typeof gatherOrder>) {
