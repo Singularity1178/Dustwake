@@ -5,6 +5,7 @@
 // a context menu, an inspector panel for whatever was picked, and the
 // performance readout. Presentation only: it acts through the host (a press of
 // E on the next tick, the speed, the selection), never on the World directly.
+import { golemDead } from "../sim/combat";
 import type { Game } from "../game";
 import { BASE_W, BASE_H } from "./zoom";
 import { THEME, inside, type Rect } from "../ui/gui";
@@ -62,7 +63,7 @@ export class HiHud {
   }
 
   render() {
-    const g = this.g, play = g.screens.is("play"), sys = g.screens.is("system");
+    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), sys = g.screens.is("system");
     if (play) this.worldMarks();
     // (the rail's window is drawn over the notices: where it covers one, that one does not feel the pointer)
     if (play || sys) { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); }

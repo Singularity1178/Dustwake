@@ -12,7 +12,7 @@ import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
-import { populateFolk, recruitWatch } from "../sim/folk";
+import { populateFolk, recruitWatch, calm } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
@@ -154,8 +154,10 @@ import { rleEncode, rleDecode } from "./rle";
  * v31: the town watch (sim/watch.ts) grew to two companies of seven. A guard's `life` may carry `post`, `relieving`,
  *      `leg`, `heldFrom` and `handover`. MIGRATIONS[30] only bumps the version: deserialize enlists the new guards
  *      for an older save that already has Westwake's people (recruitWatch).
+ * v32: golem health (sim/combat.ts). An actor may carry `hp`; absent means full, so MIGRATIONS[31] only bumps the
+ *      version. A guard's fight is not carried over a load: they go back to their routine.
 */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -183,7 +185,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 31;
+  version: 32;
   seed: number;
   rng: number;
   time: number;
@@ -453,6 +455,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   29: (s) => ({ ...s, version: 30, schedules: s.schedules ?? { list: [{ id: 1, name: "Standard", hours: Array.from({ length: 24 }, () => ({ first: "anything", then: null })) }], nextId: 2 } }),
   // v31: the larger watch is enlisted on load (see deserialize); nothing saved needs rewriting.
   30: (s) => ({ ...s, version: 31 }),
+  // v32: golem health. An older save has no `hp`, which is full health.
+  31: (s) => ({ ...s, version: 32 }),
 };
 
 /**
@@ -875,6 +879,8 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
+  // loading is a fresh start with the watch: nobody comes back mid-fight
+  for (const a of w.actors) if (a.life?.fight) calm(a);
   return w;
 }
 

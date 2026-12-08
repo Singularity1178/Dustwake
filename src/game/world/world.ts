@@ -64,6 +64,8 @@ export interface Actor {
   hauler?: Hauler;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
   keeper?: KeeperState;
+  /** The golem's health (sim/combat.ts). Absent: full. Saved (v32). */
+  hp?: number;
 }
 
 /** A delayed effect. `area` is where it was scheduled: it always applies there, even if the actor has travelled. */
@@ -153,7 +155,13 @@ export type SimEvent =
    * `folk` (a townsperson or a shopkeeper) said `line` aloud: to `to` in a conversation of their own, or to nobody (a
    * mutter). Presentation: a speech bubble over the speaker, never a dialogue screen (sim/folk.ts, sim/shops.ts).
    */
-  | { t: "folkSay"; folk: string; to?: string; line: string };
+  | { t: "folkSay"; folk: string; to?: string; line: string }
+  /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */
+  | { t: "guardSwing"; folk: string }
+  /** The golem lost `amount` health to a blow from (x, y) (sim/combat.ts). */
+  | { t: "golemHurt"; actor: string; amount: number; x: number; y: number }
+  /** The golem's health reached 0. */
+  | { t: "golemDied"; actor: string };
 
 /**
  * Inner-monologue state (saved, sim/monologue.ts). `said`: one-shot lines already

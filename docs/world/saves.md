@@ -31,4 +31,6 @@ Player-facing save/load is deliberately minimal: `K` on the play screen writes t
 
 **v30** (schedules): the save gains `schedules` (the named 24-hour schedules and the next id), and an actor may carry `schedule` ([schedules.md](../sim/schedules.md)). `MIGRATIONS[29]` gives an older save the one schedule STANDARD, every hour Anything.
 
+**v32** (golem health): an actor may carry `hp` ([health.md](../sim/health.md)); absent means full, so `MIGRATIONS[31]` only bumps the version. A guard's `life.fight` is cleared on load.
+
 **v31** (the larger watch): a guard's `life` may carry `post`, `relieving`, `leg`, `heldFrom` and `handover`. `MIGRATIONS[30]` only bumps the version; `deserialize` enlists the new guards (`recruitWatch`) for an older save that already has Westwake's people. The toll bar is gone from the builder, so nothing saved refers to it.

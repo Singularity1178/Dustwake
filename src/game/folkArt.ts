@@ -253,6 +253,8 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
       case "point": off = far(0, dn); main = near(-4, f ? -3 : -2); break;
       case "note": off = far(-3, 2); main = near(f ? -2 : -3, 1); break;
       case "crouch": off = far(-3, -shoulderY - 2); main = near(-3 - f, -shoulderY - 2 - f); break;
+      // frame 0 drawn back, 1 thrust home, 2 on guard
+      case "strike": off = far(f === 1 ? -5 : f === 0 ? 0 : -3, 3); main = near(f === 1 ? -6 : f === 0 ? 4 : -1, f === 1 ? 2 : 3); break;
       default: off = far(sw, dn - (sw ? 1 : 0)); main = near(-sw, dn - (sw ? 1 : 0));
     }
   } else {
@@ -276,6 +278,10 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
       case "point": off = L_(0, dn); main = R_(f ? 3 : 2, -4); break;
       case "note": off = L_(2, 2); main = R_(f ? -2 : -1, 2); break;
       case "crouch": off = L_(1, -shoulderY - 2 - f); main = R_(-1, -shoulderY - 2 - (1 - f)); break;
+      case "strike": {
+        const reach = back ? (f === 1 ? -3 : f === 0 ? 3 : 0) : f === 1 ? 5 : f === 0 ? 0 : 3;
+        off = L_(2, reach); main = R_(1, reach); break;
+      }
       default: off = L_(0, dn + Math.min(0, lu)); main = R_(0, dn + Math.min(0, -lu));
     }
   }
@@ -287,6 +293,19 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
         const x = m.x + (side ? -1 : 0);
         gd.line(x, -1, x, -27 + (sitting ? 3 : 0), WOOD_D);
         gd.px(x, -28, STEEL); gd.px(x, -29, STEEL); gd.px(x - 1, -28, IRON); gd.px(x + 1, -28, IRON); gd.px(x, -30, IRON);
+        break;
+      }
+      case "thrust": {
+        if (side) {
+          // levelled at the golem (painted facing left)
+          const tip = m.x - (f === 1 ? 9 : 7), butt = m.x + (f === 1 ? 7 : 8);
+          gd.line(butt, m.y, tip, m.y, WOOD);
+          gd.px(tip - 1, m.y, STEEL); gd.px(tip - 2, m.y, STEEL); gd.px(tip - 3, m.y, IRON); gd.px(tip - 1, m.y - 1, IRON); gd.px(tip - 1, m.y + 1, IRON);
+        } else {
+          const d = back ? -1 : 1, len = f === 1 ? 10 : f === 0 ? 4 : 7, x = m.x + 1, tip = m.y + d * len;
+          gd.line(x, m.y - d * (16 - len), x, tip, WOOD);
+          gd.px(x, tip + d, STEEL); gd.px(x, tip + 2 * d, STEEL); gd.px(x, tip + 3 * d, IRON); gd.px(x - 1, tip + d, IRON); gd.px(x + 1, tip + d, IRON);
+        }
         break;
       }
       case "pole": {
@@ -333,7 +352,7 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
 
   // what each garb carries, by pose
   const held: string[] = [];
-  if (garb === "watch") held.push(p.pole ? "pole" : "spear");
+  if (garb === "watch") held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
   if (p.lantern) held.push("lantern");
   if (garb === "elder" && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("cane");
   if (garb === "resident" && l.acc === 0 && (pose === "walk" || pose === "browse" || pose === "stand")) held.push("basket");
@@ -353,9 +372,9 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
     case "note": held.push("slate"); break;
   }
   // the watch's spear rests in the off hand while the main hand works or waves
-  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk") { const t = main; main = off; off = t; }
+  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike") { const t = main; main = off; off = t; }
   for (const k of held) tool(k);
-  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk") { const t = main; main = off; off = t; }
+  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike") { const t = main; main = off; off = t; }
 
   // ---- the head (it may look elsewhere than the body faces, a quarter turn at most: never round to the back)
   const hf: Facing = naturalHead(p.facing, p.head) ?? p.facing;

@@ -22,6 +22,7 @@ import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerRow } from "../sim/haulers";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
+import { GUARD_FIGHT } from "../content/combat";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
 
@@ -107,16 +108,24 @@ export function folkLantern(w: World, a: Actor): boolean {
   return dark && (a.life.act === "patrol" || a.life.act === "post" || a.life.act === "lamps") && a.area === a.person.origin;
 }
 
+/** Which frame of the spear thrust: 0 drawn back, 1 thrust home, 2 on guard. */
+function strikeFrame(L: NonNullable<Actor["life"]>): number {
+  const t = L.fight?.t ?? -1;
+  if (t < 0) return 2;
+  return t < GUARD_FIGHT.windup - 0.06 ? 0 : t < GUARD_FIGHT.windup + 0.18 ? 1 : 2;
+}
+
 /** The pose a townsperson is drawn in this frame: the sim's posture plus presentation timing (step, motion, blink). */
 export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   const L = a.life!, off = hash01(a.id, 3) * 10;
   const rate = POSE_RATE[L.pose] ?? 0;
   let frame = L.pose === "walk" ? Math.floor(L.phase) % 4 : rate ? Math.floor(t * rate + off) % 2 : 0;
+  if (L.pose === "strike") frame = strikeFrame(L);
   if (L.pose === "drink") frame = (t + off) % 5 < 1.3 ? 1 : 0;
   return {
     // a shake of the head is the head turning a quarter turn each way in turn
     facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: L.pose, frame, carry: L.carry,
-    lantern: folkLantern(w, a), pole: L.act === "lamps", blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
+    lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
   };
 }
 
@@ -200,6 +209,10 @@ function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w:
     sc.fillRect(x - 5, y - 1, 11, 2); sc.fillRect(x - 3, y - 2, 7, 4);
   }
   const s = folkSprite(arch.garb, arch.age, a.person.look, pose);
+  // the thrust carries the body a few px forward with it
+  const lunge = pose.pose === "strike" && pose.frame === 1 ? 3 : 0;
+  x += a.facing === "left" ? -lunge : a.facing === "right" ? lunge : 0;
+  y += a.facing === "up" ? -lunge : a.facing === "down" ? lunge : 0;
   sc.drawImage(s.a, x - s.ax, y - s.ay);
   ec.drawImage(s.e, x - s.ax, y - s.ay);
 }

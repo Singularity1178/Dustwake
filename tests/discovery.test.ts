@@ -119,7 +119,7 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
 });
 
 test("save v22: a save from before discovery knows where it shows the golem has been, and what its orders already name", () => {
-  assert.equal(SAVE_VERSION, 31);
+  assert.equal(SAVE_VERSION, 32);
   /** A world of today as v21 saved it: no record of where the golem has been, and the land laid out as it was before the Throne's roads (v23). */
   const v21 = (w: World, edit: (s: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(w))); delete s.discovered; edit(s); return { ...asV22Layout(s), version: 21 }; };
   const found = (s: unknown) => (migrate(s) as { version: number; discovered: Record<string, string[]> }).discovered;

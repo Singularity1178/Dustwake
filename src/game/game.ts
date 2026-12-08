@@ -90,6 +90,10 @@ import { Settings, applyPalette, browserStorage, type Action } from "./ui/settin
 import { SaveStore, MemoryBackend, slotName, type LoadResult } from "./world/saveStore";
 import { createArea } from "./world/world";
 import { SystemMenu } from "./screens/system";
+import { DeathUi } from "./screens/death";
+import { golemDead } from "./sim/combat";
+import { DEATH_DUR, BREAK_AT } from "./view/golemDeath";
+import { drawHealthBar, healthBarClearance, HealthBarState } from "./view/healthBar";
 
 /** The number keys that pick a game speed, in GAME_SPEEDS order (pause, 1x, 2x, 4x, 8x). */
 const SPEED_KEYS = ["1", "2", "3", "4", "5"];
@@ -173,7 +177,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "build" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system", Screen>;
+  S!: Record<"title" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "build" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -183,6 +187,11 @@ export class Game {
   /** Stepping through a doorway or along a road into the next area: a short fade up from dark. */
   doorFade = 0;
   hideGolem = false;
+  /** Presentation of the golem's health: the last blow (its jolt), the bar's draining chunk, seconds into its death. */
+  hurt: { t: number; dx: number; dy: number } | null = null;
+  healthBar = new HealthBarState();
+  deathT = 0;
+  deathUi!: DeathUi;
   /** Seconds left of the surge through the halls' circle as the aether core lands in its socket (view/coreSocket.ts). */
   coreSurge = 0;
   /**
@@ -317,6 +326,7 @@ export class Game {
     this.world = world;
     this.applyLod();
     this.clock.reset(); this.interp.clear(); this.mouseUse = false;
+    this.hurt = null; this.deathT = 0; this.healthBar.reset();
     this.latch = { use: false, attack: false, core: false, toggleScan: false };
     this.hud?.reset();
     this.hud?.rail.reset();
@@ -362,6 +372,8 @@ export class Game {
 
   /** Save the world into a slot of the save store (K: the quick slot). True if it was written. */
   saveGame(slot = "quick"): boolean {
+    // never write over a save with a fallen golem
+    if (golemDead(this.pl)) return false;
     try {
       const m = this.store.save(slot, this.world);
       this.say("GAME SAVED"); this.sfx.tone(520, 0.1, "triangle", 0.05);
@@ -600,6 +612,7 @@ export class Game {
     this.introUi = new IntroCutscene(this);
     this.crossingUi = new CrossingCutscene(this);
     this.systemMenu = new SystemMenu(this);
+    this.deathUi = new DeathUi(this);
     this.hud = new HiHud(this);
     // the overlay screens are laid out as a 320x180 box: centred on the scaled UI canvas (the build tool places itself)
     this.screens.drawWith = (sc, draw) => (FRAMED_SCREENS.has(sc.id) ? inFrame(this.ctx, draw) : draw());
@@ -638,6 +651,7 @@ export class Game {
       inv: this.packUi.screen,
       schem: this.schemUi.screen,
       system: this.systemMenu.screen,
+      death: this.deathUi.screen,
     };
   }
 
@@ -683,6 +697,8 @@ export class Game {
     // The speed's look shows over the play screen only (a menu or cutscene over the world puts it away), and only if the setting is on.
     this.timeFx.update(dt, this.speed, this.screens.is("play") && this.settings.bool("timeFx"));
     this.notes.update(dt);
+    if (this.hurt && (this.hurt.t += dt) > 0.6) this.hurt = null;
+    this.healthBar.update(dt, this.pl);
     if (dt > 0) this.perf.fps += (1 / dt - this.perf.fps) * 0.1;
     // A key held across a change of screen does not carry on repeating into the new one.
     if (this.screens.top !== this.repeatScreen) this.repeat.stop();
@@ -736,6 +752,7 @@ export class Game {
 
   updatePlay(dt: number) {
     const w = this.world, pl = this.pl, lk = this.look;
+    if (golemDead(pl)) return this.updateDeath(dt);
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
     // Typing in a zone field (view/zoneUi.ts) or a work list's or schedule's name (view/workUi.ts, view/scheduleUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
     const field = this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : this.hud.schedule.typing ? this.hud.schedule : null, typing = !!field;
@@ -806,6 +823,33 @@ export class Game {
       for (let i = 0; i < 30 * this.zoom * this.zoom; i++) this.spawn({ x: this.cam.x + Math.random() * this.vw, y: this.cam.y + Math.random() * this.vh, z: 60 + Math.random() * 40, vz: -10, life: 4, kind: "debris", col: Math.random() < 0.5 ? "#6a6372" : "#4b4552", g: 60 });
     }
     this.presentFrame(dt);
+  }
+
+  /** The golem's health ran out (view/reactions.ts): close whatever the HUD had open and start the fall. */
+  onGolemDied() {
+    this.deathT = 0; this.target = null; this.hurt = null;
+    this.speed = 1; this.latch = { use: false, attack: false, core: false, toggleScan: false };
+    this.autosave.soon = -1;
+    this.hud.reset();
+    this.sfx.rumble();
+  }
+
+  /** The play screen once the golem has fallen: no controls, its death plays out, then the prompt to load a save. */
+  private updateDeath(dt: number) {
+    this.stepDeath(dt);
+    this.worldFrame(dt);
+    if (this.deathT >= DEATH_DUR + 0.4) this.deathUi.open();
+  }
+
+  /** Advance the death animation: the crash and dust as the body breaks up. */
+  stepDeath(dt: number) {
+    const before = this.deathT, at = DEATH_DUR * BREAK_AT, pl = this.pl;
+    this.deathT += dt;
+    if (before < at && this.deathT >= at) {
+      this.sfx.smash(); this.shake(0.5, 2.5);
+      for (let i = 0; i < 30; i++)
+        this.spawn({ x: pl.x + (Math.random() - 0.5) * 18, y: pl.y + (Math.random() - 0.5) * 4, z: Math.random() * 16, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 16, vz: 4 + Math.random() * 18, life: 0.9 + Math.random(), kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#6a6372", g: 24, size: Math.random() < 0.4 ? 2 : 1 });
+    }
   }
 
   /**
@@ -1349,8 +1393,11 @@ export class Game {
   renderHud() {
     // Cinema and screen-wide fades are drawn on the fixed layer; the readouts on the scaled UI canvas (ctx), anchored to its edges.
     const ctx = this.fctx, ui = this.ctx, e = edge();
+    const alive = !golemDead(this.pl);
+    // the health bar, top left: on the play screen, under talk, and behind the death prompt (not over a cutscene's letterbox)
+    const showHealth = (this.screens.is("play") || this.screens.is("dialogue") || this.screens.is("death")) && this.bars.v < 0.05;
     // interaction marker (world space: drawn on the world layer)
-    if (this.screens.is("play") && this.target) {
+    if (this.screens.is("play") && this.target && alive) {
       const ctx = this.wctx;
       const it = this.target;
       const x = Math.round(it.x - this.cam.x), y = Math.round(it.y - this.cam.y - (it.itemZ ?? 10) - 14 + Math.sin(this.t * 4) * 1.5);
@@ -1365,7 +1412,8 @@ export class Game {
     this.renderBars();
     // below the letterbox while it is up; it rises with the bars as control is handed over
     const bar = this.bars.v * this.bars.v * (3 - 2 * this.bars.v);
-    drawMonologue(ctx, this.monologue, this.t, 7 + Math.round(12 * bar));
+    drawMonologue(ctx, this.monologue, this.t, showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : 7 + Math.round(12 * bar));
+    if (showHealth) drawHealthBar(ui, this.healthBar, this.pl, this.t, e.l, e.t);
     if (this.screens.is("play")) { this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); }
     // debug message
     if (this.debugMsg) {
@@ -1563,7 +1611,7 @@ export class Game {
   /** The autosave, with its rolling backups. Only from the play screen, never mid-cutscene. */
   autosaveNow(why: "timer" | "area") {
     this.autosave.t = 0;
-    if (!this.screens.is("play")) return;
+    if (!this.screens.is("play") || golemDead(this.pl)) return;
     try { this.store.autosave(this.world); this.notes.push(why === "area" ? "Autosaved (new area)" : "Autosaved", "info", "autosave"); }
     catch (e) { this.notes.push(`Autosave failed: ${(e as Error).message}`, "warn", "autosave"); }
   }

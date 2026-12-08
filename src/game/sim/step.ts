@@ -26,6 +26,7 @@ import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./l
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
+import { golemDead } from "./combat";
 
 export interface PlayerInput {
   ix: number; iy: number; use: boolean;
@@ -46,6 +47,8 @@ export interface PlayerStepResult { target: Interactable | null; ui: InteractUi 
 export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStepResult {
   const pl = player(w);
   const area = areaOf(w, pl);
+  // a fallen golem does nothing (the host shows its fall and asks for a save)
+  if (golemDead(pl)) return { target: null, ui: null };
   if (input.toggleScan) toggleScan(pl);
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.core)) cancelJob(w, pl);
   tickTask(w, pl, dt);

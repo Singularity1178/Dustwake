@@ -300,6 +300,23 @@ export class EventReactions {
           this.g.spawn({ x: cx + (Math.random() - 0.5) * 24, y: cy + (Math.random() - 0.5) * 24, z: Math.random() * 20, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 30, vz: Math.random() * 10, life: 2 + Math.random() * 2, kind: "smoke", col: "#7a7470", g: -2, size: 2 });
         break;
       }
+      case "guardSwing": {
+        const a = actorById(this.g.world, e.folk);
+        if (a && a.area === this.g.pl.area) this.g.sfx.slamSwing();
+        break;
+      }
+      case "golemHurt": {
+        const pl = this.g.pl, dx = pl.x - e.x, dy = pl.y - e.y, side = Math.abs(dx) >= Math.abs(dy);
+        this.g.hurt = { t: 0, dx: side ? Math.sign(dx) : 0, dy: side ? 0 : Math.sign(dy) };
+        this.g.sfx.impact();
+        this.g.shake(0.2, 1.6);
+        for (let i = 0; i < 10; i++)
+          this.g.spawn({ x: pl.x - Math.sign(dx) * 5 + (Math.random() - 0.5) * 4, y: pl.y + 1, z: 8 + Math.random() * 8, vx: Math.sign(dx) * 20 + (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 0.5 + Math.random() * 0.4, kind: "debris", col: Math.random() < 0.5 ? "#8a8392" : "#ffb060", g: 150 });
+        break;
+      }
+      case "golemDied":
+        this.g.onGolemDied();
+        break;
       case "slam": {
         // Both fists hit the ground: a deep thud, a ring of dust where they land, a small shake.
         // Whatever was hit adds its own feedback (wallBroken / withstood).

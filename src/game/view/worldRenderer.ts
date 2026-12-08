@@ -19,6 +19,8 @@ import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS
 import { itemIcon, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
+import { drawGolemDeath } from "./golemDeath";
+import { golemDead } from "../sim/combat";
 import { Light, lightOpts, LAMP_OVERRUN } from "../light";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
@@ -388,7 +390,7 @@ export class WorldRenderer {
       if (there > 0) {
         // lifted off the ground (a slam's hop), its contact shadow shrinks and fades, and its cast shadows thin away
         const z = Math.max(0, this.g.look.z);
-        const m = fx && gfx.actorShadows ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
+        const m = fx && gfx.actorShadows && !golemDead(pl) ? paintedMask((p, x, y) => drawGolem(p, x, y, this.playerPose())) : bodyMask(14, 22);
         const down = 1 - Math.min(1, Math.max(0, (z - 1) / 9));
         cast(m, Math.round(pl.x), Math.round(pl.y), 5, { id: pl.id, ao: there * clamp(1 - z / 14, 0.25, 1), castK: there * down, bw: 14 });
       }
@@ -683,7 +685,15 @@ export class WorldRenderer {
     }
     const a = pl.task;
     const pose = this.playerPose();
-    const ox = pl.x - camX + (a?.kind === "push" ? Math.round(Math.sin(a.t * 40)) : 0), oy = pl.y - camY - lk.z;
+    if (golemDead(pl)) {
+      drawGolemDeath(sc, false, pl.x - camX, pl.y - camY, pose, this.g.deathT);
+      drawGolemDeath(this.g.emit.ctx, true, pl.x - camX, pl.y - camY, pose, this.g.deathT);
+      this.g.selfPose = null;
+      return;
+    }
+    // struck: knocked a pixel or two away from the blow for a moment
+    const hurt = this.g.hurt, jolt = hurt && hurt.t < 0.18 ? (hurt.t < 0.09 ? 2 : 1) : 0;
+    const ox = pl.x - camX + (a?.kind === "push" ? Math.round(Math.sin(a.t * 40)) : 0) + (hurt ? hurt.dx * jolt : 0), oy = pl.y - camY - lk.z + (hurt ? hurt.dy * jolt : 0);
     drawGolem(new Pen(sc, false), ox, oy, pose);
     drawGolem(new Pen(this.g.emit.ctx, true), ox, oy, pose);
     this.g.selfPose = { pose, x: ox + camX, y: oy + camY };

@@ -10,6 +10,7 @@ import { HARVEST } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
+import { alertWatch } from "./folk";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
@@ -283,6 +284,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       for (const hp of harvestables) harvestProp(w, a, area, hp);
+      // the golem's slam near the watch is taken as an attack (placeholder fight, content/combat.ts)
+      if (a.id === w.playerId) alertWatch(w, area.id, p.x, p.y);
       break;
     }
     case "withstand":
