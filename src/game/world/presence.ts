@@ -7,7 +7,7 @@
 // again whenever someone changes area, or an actor is added) and shared:
 //
 //   solidActors(w)   the bodies that block movement (golems, workers, NPCs);
-//                    townsfolk and keepers are soft and never in it.
+//                    townsfolk, keepers and labour golems are soft and never in it.
 //   actorsIn(w, id)  everyone in an area, in `World.actors` order.
 //
 // The lists are caches, never state: nothing is saved, and the order within
@@ -28,7 +28,7 @@ function cacheOf(w: World): Cache {
   if (c && c.actors === w.actors && c.time === w.time && c.n === w.actors.length && c.epoch === epoch) return c;
   const solid: Actor[] = [], byArea = new Map<string, Actor[]>();
   for (const a of w.actors) {
-    if (a.kind !== "folk" && a.kind !== "keeper") solid.push(a);
+    if (a.kind !== "folk" && a.kind !== "keeper" && a.kind !== "hauler") solid.push(a);
     const list = byArea.get(a.area);
     if (list) list.push(a); else byArea.set(a.area, [a]);
   }

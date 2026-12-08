@@ -18,6 +18,8 @@ import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
+import { drawHauler, haulerPose } from "../haulerArt";
+import { haulerRow } from "../sim/haulers";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
 
@@ -42,6 +44,12 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     sc.fillStyle = "rgba(0,0,0,0.45)";
     sc.fillRect(x - hw, y - 1, hw * 2, 2);
     sc.fillRect(x - hw + 3, y - 3, hw * 2 - 6, 4);
+  }
+  if (a.hauler) {
+    const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
+    drawHauler(new Pen(sc, false), x, y, pose);
+    drawHauler(new Pen(ec, true), x, y, pose);
+    return;
   }
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {
@@ -140,6 +148,10 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     if (!a.keeper || !keeperPresent(a)) return null;
     const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
     return paintedMask((p, x, y) => paint(p, x, y, pose));
+  }
+  if (a.hauler) {
+    const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
+    return paintedMask((p, x, y) => drawHauler(p, x, y, pose));
   }
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {

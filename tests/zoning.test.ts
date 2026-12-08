@@ -130,7 +130,7 @@ test("save v25: zones, labels (removed presets stay removed) and the hidden over
   w.zoning.hidden = true;
   const save = JSON.parse(JSON.stringify(serialize(w)));
   assert.equal(save.version, SAVE_VERSION);
-  assert.equal(SAVE_VERSION, 28);
+  assert.equal(SAVE_VERSION, 29);
   const back = deserialize(save);
   assert.deepEqual(back.zoning, w.zoning);
   assert.deepEqual(serialize(back).zoning, save.zoning);
@@ -141,7 +141,7 @@ test("save v24 -> v25: an older save gets no zones and the preset types", () => 
   delete old.zoning;
   old.version = 24;
   const up = migrate(old) as { version: number };
-  assert.equal(up.version, 28);
+  assert.equal(up.version, 29);
   assert.deepEqual(deserialize(old).zoning, newZoning());
   assert.ok(!deserialize(old).zoning.zones.some((z) => z.cells.has(cellKey(0, 0))));
 });

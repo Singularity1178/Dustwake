@@ -88,7 +88,9 @@ export interface Spot {
     // the townsfolk's places (content/folk.ts): where people meet, sit, stroll, do chores, walk their rounds; the forest camp
     | "gather" | "bench" | "wander" | "chore" | "patrol" | "camp" | "bed" | "hunt" | "forage"
     // inside the shops (content/shops.ts): a place at the shelves, a place in the queue, the keeper's shelves behind the counter
-    | "browse" | "queue" | "tidy";
+    | "browse" | "queue" | "tidy"
+    // the labour golems' loading and unloading places (content/haulers.ts)
+    | "haul";
   x: number; y: number;
   facing: "down" | "up" | "left" | "right";
   /** The zone this place belongs to, in an area made of sites (world/compose.ts). Spot ids are unique within a zone. */

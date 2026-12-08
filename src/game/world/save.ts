@@ -12,6 +12,7 @@ import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { populateFolk } from "../sim/folk";
+import { populateHaulers } from "../sim/haulers";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
@@ -145,8 +146,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      shelf, a treasury chest, barracks stores, kitchen table and shelf), and three props are gone (a ladder, a bucket,
  *      a shelf row; a save's state for a prop that no longer exists is ignored). MIGRATIONS[27] sets a body down
  *      beside any of the new footprints it stands in. Props the player built are left where they are.
+ * v29: Westwake's labour golems (sim/haulers.ts): actors of kind "hauler" carrying `hauler`. MIGRATIONS[28] only
+ *      bumps the version: deserialize makes them for a save that has already visited the surface.
 */
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -174,7 +177,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 28;
+  version: 29;
   seed: number;
   rng: number;
   time: number;
@@ -436,6 +439,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   26: (s) => toHallFalls(s),
   // v28: nobody is left standing inside the halls' new furniture (see V28_SOLID).
   27: (s) => ({ ...s, version: 28, actors: (s.actors ?? []).map((a: any) => setDown(a, V28_SOLID, V28_ROOMS)) }),
+  // v29: labour golems are made on load (see deserialize); nothing saved needs rewriting.
+  28: (s) => ({ ...s, version: 29 }),
 };
 
 /**
@@ -856,6 +861,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateFolk(w, id);
   // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
   for (const id of w.areas.keys()) populateKeepers(w, id);
+  for (const id of w.areas.keys()) populateHaulers(w, id);
   return w;
 }
 

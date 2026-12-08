@@ -42,6 +42,8 @@ import { makeCanvas } from "../src/game/util";
 import { viewSize, ZOOM_STEPS } from "../src/game/view/zoom";
 import { events, frame, newWorld } from "./helpers";
 
+import { HAULERS } from "../src/game/content/haulers";
+import { isHauler } from "../src/game/sim/haulers";
 const TOWN_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId)];
 const areaOf = (id: string) => new Area(SITE_BUILDERS[id]());
 const boxesOf = (a: Area): Box[] => a.props.filter(propBlocks).map((p) => p.box!);
@@ -242,7 +244,7 @@ test("light is the town's map of itself: runes for the bright side, fire for eve
 });
 
 // ------------------------------------------------------------------ scope
-test("lived in, and every shop kept, but nothing for sale yet: the census's townsfolk and the six shopkeepers are the only people, and nothing can be bought, stored, crafted, taken or cut down", () => {
+test("lived in, and every shop kept, but nothing for sale yet: the census's townsfolk and the six shopkeepers are the only people (the labour golems aside), and nothing can be bought, stored, crafted, taken or cut down", () => {
   for (const id of TOWN_AREAS) {
     const d = SITE_BUILDERS[id]();
     assert.equal((d.npcs ?? []).length, 0, `${id}: the builder places nobody (no shopkeeper, golem or special NPC); townsfolk come from the census`);
@@ -255,7 +257,7 @@ test("lived in, and every shop kept, but nothing for sale yet: the census's town
       assert.ok(!p.item && !p.container, `${id}: ${p.id} holds nothing`);
     }
   }
-  // who does live here: exactly the census's Westwake rows, all townsfolk (sim/folk.ts), none of them a golem, a
+  // who does live here: exactly the census's Westwake rows, all townsfolk (sim/folk.ts), none of them a
   // shopkeeper or anyone with a dialogue script or a pack (talking to one is a line in a bubble, not a shop)
   const w = createWorld(7);
   for (const id of TOWN_AREAS) getArea(w, id === TOWN_ID ? "surface" : id);
@@ -265,12 +267,12 @@ test("lived in, and every shop kept, but nothing for sale yet: the census's town
   // (v19) and one keeper behind each of the six counters (sim/shops.ts), each in their own shop's room: placeholders
   // with a line to say, not yet a shop (no pack, no dialogue script, nothing made)
   const keepers = SHOP_IDS.map((e) => keeperId(e));
-  assert.deepEqual(here.map((a) => a.id).sort(), [...rows.map((r) => r.id), ...keepers].sort(), "everyone in Westwake is a census row or the keeper of one of its six shops, and all of them are there");
+  assert.deepEqual(here.map((a) => a.id).sort(), [...rows.map((r) => r.id), ...keepers, ...HAULERS.map((r) => r.id)].sort(), "everyone in Westwake is a census row, the keeper of one of its six shops or a labour golem, and all of them are there");
   for (const a of here) {
     if (isKeeper(a)) assert.equal(a.area, shopRoom(a.keeper!.shop as ShopId), `${a.id} keeps to their own shop`);
-    else assert.ok(isFolk(a), `${a.id} is a townsperson`);
+    else assert.ok(isFolk(a) || isHauler(a), `${a.id} is a townsperson or a labour golem`);
     assert.equal(a.npc, undefined, `${a.id}: no dialogue script`);
-    assert.ok(!capable(a, "worker") && !capable(a, "craft") && !actorDef(a).power, `${a.id}: not a golem, makes nothing`);
+    assert.ok(!capable(a, "worker") && !capable(a, "craft") && !actorDef(a).power, `${a.id}: takes no orders or cores, makes nothing`);
     assert.equal(actorDef(a).inventory.slots, 0, `${a.id}: carries nothing to sell or store`);
   }
 });
