@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import MobileControls, { mobileControlsRequested, type TouchSink } from "./MobileControls";
 import { Game, W, H } from "./game/game";
 import { HI_W, HI_H } from "./game/ui/scale";
 import { serialize } from "./game/world/save";
@@ -16,6 +17,8 @@ export default function App() {
   const fixedRef = useRef<HTMLCanvasElement>(null);
   const uiRef = useRef<HTMLCanvasElement>(null);
   const hiRef = useRef<HTMLCanvasElement>(null);
+  // Testing aid: ?mobilecontrol shows on-screen buttons that send the keyboard's keys (see MobileControls.tsx).
+  const [touchSink, setTouchSink] = useState<TouchSink | null>(null);
 
   useEffect(() => {
     // Four stacked layers with the same display rect. The world canvas is sized to the current view (W x H times
@@ -28,6 +31,13 @@ export default function App() {
     const canvas = ref.current!, fixed = fixedRef.current!, ui = uiRef.current!, hi = hiRef.current!;
     const game = new Game(canvas, ui, hi, fixed);
     let alive = true;
+    if (mobileControlsRequested()) {
+      setTouchSink({
+        keyDown: (k) => { game.sfx.init(); game.keyDown(k); },
+        keyUp: (k) => game.keyUp(k),
+        debugKey: (n) => game.debugKey(n),
+      });
+    }
     // Saves live in IndexedDB (world/saveStore.ts over view/persistence.ts); until it opens, a memory store stands in.
     openBrowserStore()
       .then(({ store, kind }) => {
@@ -168,6 +178,7 @@ export default function App() {
         <canvas ref={uiRef} width={W} height={H} className="absolute inset-0 block outline-none pointer-events-none" style={{ imageRendering: "pixelated" }} />
         <canvas ref={hiRef} width={HI_W} height={HI_H} tabIndex={0} className="absolute inset-0 block outline-none" style={{ imageRendering: "pixelated", touchAction: "none", cursor: "default" }} />
       </div>
+      {touchSink && <MobileControls sink={touchSink} />}
     </div>
   );
 }

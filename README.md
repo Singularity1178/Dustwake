@@ -2,6 +2,8 @@
 
 > A golem wakes in the ruins.
 
+> **Phone testing (not a planned feature):** open the page with `?mobilecontrol` (e.g. `index.html?mobilecontrol`) to get on-screen buttons that send the same keys as the keyboard: a d-pad (arrows), `E`, `Space`, `Esc`, `Q` / `R` / `I`, and a MORE panel with the other keys (`B V C Z M X T F G O K L P / Tab Enter Backspace PgUp PgDn 1`-`7`) and the Ctrl+0..6 debug keybinds. Without the flag nothing changes.
+
 ## Controls
 
 | Key | Action |
