@@ -3,7 +3,7 @@
 // Presentation only.
 import type { ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
-import { makeSprite, Sprite, Pen } from "../util";
+import { makeSprite, makeCanvas, Sprite, Pen } from "../util";
 import { IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
 import { cached } from "./common";
@@ -691,4 +691,56 @@ export function itemIcon(id: ItemId): Sprite {
   const orig = golemStyle() === "original" ? ORIGINAL_ART[id] : undefined;
   if (orig) return cached("item" + id + ".original", () => makeSprite(16, 16, 8, 15, 3, (p) => orig(p)));
   return cached("item" + id, () => makeSprite(16, 16, 8, 15, 3, (p) => ITEM_ART[id](p)));
+}
+
+// ---------------------------------------------------------------- dropped items
+// An item lying on the ground is drawn smaller than its 16x16 icon (the icon is sized for a pack slot; on the ground it
+// stood taller than the things that drop it, a slime's gel was bigger than the slime). Every item shrinks by the same
+// factor, the pixels with it, from the one icon, so there is no second set of art to keep in step.
+
+/** Side of a dropped item's sprite, in px (its icon is 16). */
+export const LOOSE_SIZE = 12;
+
+/** Less of a destination pixel than this is covered by the icon and it is left clear (so thin parts do not turn to dust). */
+const SHRINK_COVER = 0.5;
+
+/**
+ * `s` resampled to `w` x `h`, its anchor kept at the same fraction of its size (so what stood on the ground still does).
+ * Each new pixel is the average of the old pixels under it, weighted by how much of each it covers and by their
+ * opacity, so an outline that was one pixel wide stays a darkened edge and not a hole; it is drawn if at least
+ * `SHRINK_COVER` of it lay on the icon. Both layers go through the same weights, so the glow stays on the pixels it was on.
+ */
+export function shrinkSprite(s: Sprite, w: number, h: number = w): Sprite {
+  const read = (c: HTMLCanvasElement) => c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, s.w, s.h).data;
+  const A = read(s.a), E = read(s.e);
+  const out = [makeCanvas(w, h), makeCanvas(w, h)];
+  const oa = out[0].ctx.createImageData(w, h), oe = out[1].ctx.createImageData(w, h);
+  const kx = s.w / w, ky = s.h / h;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const x0 = x * kx, x1 = x0 + kx, y0 = y * ky, y1 = y0 + ky;
+      let tot = 0, cov = 0;
+      const a = [0, 0, 0], e = [0, 0, 0];
+      for (let j = Math.floor(y0); j < Math.min(s.h, Math.ceil(y1)); j++)
+        for (let i = Math.floor(x0); i < Math.min(s.w, Math.ceil(x1)); i++) {
+          const wt = (Math.min(x1, i + 1) - Math.max(x0, i)) * (Math.min(y1, j + 1) - Math.max(y0, j)), o = (j * s.w + i) * 4, al = A[o + 3] / 255;
+          tot += wt;
+          if (al <= 0) continue;
+          cov += wt * al;
+          for (let c = 0; c < 3; c++) { a[c] += wt * al * A[o + c]; e[c] += wt * al * E[o + c]; }
+        }
+      if (cov / tot < SHRINK_COVER) continue;
+      const o = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) { oa.data[o + c] = Math.round(a[c] / cov); oe.data[o + c] = Math.round(e[c] / cov); }
+      oa.data[o + 3] = oe.data[o + 3] = 255;
+    }
+  out[0].ctx.putImageData(oa, 0, 0);
+  out[1].ctx.putImageData(oe, 0, 0);
+  return { a: out[0].c, e: out[1].c, w, h, ax: Math.round((s.ax * w) / s.w), ay: Math.round((s.ay * h) / s.h) };
+}
+
+/** An item as it lies on the ground. */
+export function looseIcon(id: ItemId): Sprite {
+  const orig = golemStyle() === "original" && ORIGINAL_ART[id] ? ".original" : "";
+  return cached("loose" + id + orig, () => shrinkSprite(itemIcon(id), LOOSE_SIZE));
 }

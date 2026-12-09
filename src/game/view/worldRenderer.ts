@@ -16,7 +16,7 @@ import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
-import { itemIcon, glyphPattern } from "../art/items";
+import { itemIcon, looseIcon, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
 import { drawGolemDeath } from "./golemDeath";
@@ -303,8 +303,8 @@ export class WorldRenderer {
     }
     for (const l of area.loose) {
       if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
-      const icon = itemIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
-      cast(spriteMask(bare), l.x, l.y + 2, 3, { ao: 0.7, under: 0.42, bw: 7 });
+      const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
+      cast(spriteMask(bare), l.x, l.y + 2, 3, { ao: 0.7, under: 0.42, bw: 5 });
       if (drawn(l.x, l.y)) list.push({ y: l.y, f: () => spr(ic, l.x, l.y + 2) });
     }
     const AW = area.w;

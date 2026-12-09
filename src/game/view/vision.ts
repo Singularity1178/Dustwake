@@ -27,7 +27,7 @@ import { areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
 import type { Light } from "../light";
 import { propSprite } from "../art/props";
-import { itemIcon } from "../art/items";
+import { itemIcon, looseIcon } from "../art/items";
 import { rubbleSprite, doorSprite } from "../art/tiles";
 import { T } from "../content/tiles";
 import { ITEMS } from "../content/items";
@@ -112,7 +112,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   if (t.source === "loose") {
     const l = area.looseItem(t.id);
     if (!l) return null;
-    const ic = itemIcon(l.item);
+    const ic = looseIcon(l.item);
     return { list: [{ src: ic.a, x: Math.round(l.x - ic.ax), y: Math.round(l.y + 2 - ic.ay) }], dynamic: false };
   }
   if (t.source === "tile") {
