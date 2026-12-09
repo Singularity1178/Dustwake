@@ -27,7 +27,7 @@ import { areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
 import type { Light } from "../light";
 import { propSprite } from "../art/props";
-import { itemIcon, looseIcon } from "../art/items";
+import { looseIcon, propItemIcon } from "../art/items";
 import { rubbleSprite, doorSprite } from "../art/tiles";
 import { T } from "../content/tiles";
 import { ITEMS } from "../content/items";
@@ -98,7 +98,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
     if (!s) return null;
     const list: Stamp[] = [{ src: s.a, x: Math.round(p.x - s.ax), y: Math.round(p.y - s.ay) }];
     if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
-      const ic = itemIcon(p.item);
+      const ic = propItemIcon(p.item);
       list.push({ src: ic.a, x: Math.round(p.x + (def.itemDx ?? 0) - ic.ax), y: Math.round(p.y - (p.itemZ ?? 8) - ic.ay) });
     }
     let sway: StampSet["sway"];

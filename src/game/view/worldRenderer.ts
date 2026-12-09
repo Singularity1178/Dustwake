@@ -16,7 +16,7 @@ import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
-import { itemIcon, looseIcon, glyphPattern } from "../art/items";
+import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
 import { drawGolemDeath } from "./golemDeath";
@@ -294,7 +294,7 @@ export class WorldRenderer {
           if (!lies) body();
           if (p.lit && def.fire && lvl > 0.05) this.drawFlame(p, def.fire.big, camX, camY);
           if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
-            const ic = itemIcon(p.item);
+            const ic = propItemIcon(p.item);
             const bob = isGlyph(p.item) ? Math.round(Math.sin(this.g.envT * 2) * 0.6) : 0;
             spr(ic, p.x + (def.itemDx ?? 0), p.y - (p.itemZ ?? 8) + bob);
           }
@@ -623,15 +623,16 @@ export class WorldRenderer {
     const ec = this.g.emit.ctx;
     const topY = p.y - 15;
     if (g >= 0) {
-      spr(itemIcon(glyphItem(g)), p.x, topY + 4);
+      spr(propItemIcon(glyphItem(g)), p.x, topY + 4);
       if (r.active) {
-        const pen = new Pen(ec, true);
-        glyphPattern(pen, g, Math.round(p.x - camX) - 4, Math.round(topY - camY) - 7, GLYPHS[g].color, true);
+        // (the lit glyph over the seal, at the seal's size)
+        const gl = glyphGlow(g);
+        ec.drawImage(gl.e, Math.round(p.x - gl.ax - camX), Math.round(topY + 4 - gl.ay - camY));
       }
       if (r.wrong[i] && this.g.fizzT > 0 && Math.sin(this.g.envT * 30) > 0) {
         ec.fillStyle = "#ff2040";
         ec.globalAlpha = 0.6;
-        ec.fillRect(Math.round(p.x - camX) - 6, Math.round(topY - camY) - 8, 12, 12);
+        ec.fillRect(Math.round(p.x - camX) - 6, Math.round(topY - camY) - 7, 12, 12);
         ec.globalAlpha = 1;
       }
     }

@@ -1,7 +1,7 @@
 // Item icons: the ITEM_ART registry (item id -> 16x16 draw function), the
 // cached icon lookup, and glyph patterns (also drawn on lit pedestals).
 // Presentation only.
-import type { ItemId } from "../content/items";
+import { isGlyph, type ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
 import { makeSprite, makeCanvas, Sprite, Pen } from "../util";
 import { IR, GD } from "./palette";
@@ -743,4 +743,15 @@ export function shrinkSprite(s: Sprite, w: number, h: number = w): Sprite {
 export function looseIcon(id: ItemId): Sprite {
   const orig = golemStyle() === "original" && ORIGINAL_ART[id] ? ".original" : "";
   return cached("loose" + id + orig, () => shrinkSprite(itemIcon(id), LOOSE_SIZE));
+}
+
+/** An item shown standing on a prop or pedestal in the world: a glyph seal is drawn at the dropped size, anything else as its icon. */
+export const propItemIcon = (id: ItemId): Sprite => (isGlyph(id) ? looseIcon(id) : itemIcon(id));
+
+/**
+ * Only the lit glyph of a seal at the dropped size (use its `e` layer, anchored as `propItemIcon` is), for the glyph
+ * burning on a pedestal while the ritual is active.
+ */
+export function glyphGlow(gi: number): Sprite {
+  return cached("glyphglow" + gi, () => shrinkSprite(makeSprite(16, 16, 8, 15, 3, (p) => glyphPattern(p, gi, 4, 4, GLYPHS[gi].color, true)), LOOSE_SIZE));
 }
