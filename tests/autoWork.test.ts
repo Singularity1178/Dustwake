@@ -322,3 +322,24 @@ test("Work menu: click, right-click and wheel set numbers; lists are added, rena
     assert.equal(rail.current, null);
   }
 });
+
+// ------------------------------------------------------------------ stumps
+const wood = (w: World, a: Parameters<typeof countItem>[0]) => countItem(a, "wood") + chestCount(w, "wood");
+
+test("Lumbering fells a tree, then breaks up its stump and the woods' own", () => {
+  const { w, worker } = auto({ lumbering: 5 }), yard = getArea(w, "debug_yard"), tree = prop(w, "tree");
+  yard.addProp("stump", tree.x + 32, tree.y, {}, "stump.test");
+  until(w, () => !yard.prop(tree.id) && !yard.prop("stump.test"));
+  run(w, 2);
+  // the tree's 6, and 1 from each of the two stumps
+  assert.equal(wood(w, worker), 8);
+});
+
+test("a repeating wood order breaks up stumps, a worker with half a golem's power in one blow", () => {
+  const { w, worker } = fixture(), yard = getArea(w, "debug_yard"), tree = prop(w, "tree");
+  yard.setPropState(tree.id, { taken: true, dmg: 4 });
+  assert.ok(assignJob(w, worker, gatherOrder("wood", "debug_yard", CHEST, 1, true)));
+  until(w, () => !yard.prop(tree.id));
+  assert.equal(w.events.filter((e) => e.t === "harvestHit" && e.actor === worker.id).length, 1);
+  until(w, () => chestCount(w, "wood") === 1);
+});

@@ -282,10 +282,10 @@ test("a slam harvests the tree it lands in: one blow of work each, wood per blow
   const broke = harvestHits(stumpBlow)[0];
   assert.ok(broke?.t === "harvestHit" && broke.stump && broke.depleted && broke.prop === tree.id);
   assert.equal(area.prop(tree.id), undefined, "the stump is removed");
-  assert.equal(wood(w), felled + d.stump!.n);
+  assert.equal(wood(w), felled + HARVEST.stump.perHit.n);
   const after = slamFrom(w, at.x, at.y, "right");
   assert.ok(after.some((e) => e.t === "slam" && !e.hit) && !harvestHits(after).length);
-  assert.equal(wood(w), felled + d.stump!.n, "no more wood");
+  assert.equal(wood(w), felled + HARVEST.stump.perHit.n, "no more wood");
   // Rocks pay stone the same way.
   const rock = area.addProp("rock", pl.x + 14, pl.y + 40), rd = HARVEST.rock;
   for (let i = 0; i < rd.hp; i++) slamFrom(w, at.x, at.y + 40, "right");

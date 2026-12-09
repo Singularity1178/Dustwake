@@ -27,7 +27,7 @@ import { type UiHost, UI, frame, selEdge, describe, nav } from "../ui/kit";
 import type { HotSpots } from "../ui/spots";
 import { actorDef } from "../content/actors";
 import { slotDef, slotsOfKind } from "../content/gear";
-import { ITEMS, effectLines, isKeyItem, type GearSlot, type ItemId } from "../content/items";
+import { ITEMS, effectLines, type GearSlot, type ItemId } from "../content/items";
 import type { Actor, Slot } from "../world/world";
 import { capacity } from "../sim/inventory";
 import { actorLabel, powered } from "../sim/actorStats";
@@ -175,7 +175,6 @@ export class ModifyView {
   private itemRefusal(item: ItemId): string | null {
     const a = this.host.target(), to = this.fitFor(item);
     if (!a || !to) return TRANSFER_TEXT.noWear;
-    if (isKeyItem(item)) return TRANSFER_TEXT.critical;
     if (to === "power" && a.powerCore === item) return "IT HAS ONE IN ALREADY";
     return null;
   }

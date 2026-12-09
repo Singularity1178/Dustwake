@@ -141,3 +141,14 @@ test("the transfer screen through the keys: row on the management screen, cursor
   sh.press("escape"); assert.ok(sh.host.screens.is("play"));
   beside(w, wk);
 });
+
+test("transfer: every key item can be given to a worker and taken back", () => {
+  for (const id of ["chisel", "key", "core", "schematic", "glyph0", "glyph1", "glyph2", "glyph3"] as const) {
+    const { w, pl, worker: wk } = fixture();
+    pl.inventory[7] = { item: id, n: 1 };
+    assert.equal(transferWithActor(w, pl, wk.id, "give", 7, 1).moved, 1, id);
+    const at = wk.inventory.findIndex((s) => s?.item === id);
+    assert.equal(transferWithActor(w, pl, wk.id, "take", at, 1).moved, 1, id);
+    assert.equal(countItem(wk, id), 0, id);
+  }
+});

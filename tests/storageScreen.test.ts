@@ -89,7 +89,7 @@ test("a partly fitting stack moves as much as fits and says so; a full chest ref
   assert.equal(last(f2.sh.notes), "TOOK 3 OF 9 STONE. YOUR PACK IS FULL"); assert.equal(chestCount(f2.w, "stone"), 6); assert.equal(countItem(f2.pl, "stone"), 20);
 });
 
-test("an empty slot says so; the tutorial's key items are never stored", () => {
+test("an empty slot says so; the tutorial's key items store like any other", () => {
   const { w, pl, sh, ui } = open();
   ui.cursors.pack = 7;
   sh.press("e"); assert.equal(last(sh.notes), STORE_TEXT.empty);
@@ -97,8 +97,7 @@ test("an empty slot says so; the tutorial's key items are never stored", () => {
   sh.press("q"); assert.equal(last(sh.notes), STORE_TEXT.empty);
   ui.pane = "pack"; ui.cursors.pack = slotOf(w, "chisel");
   sh.press("e");
-  assert.equal(last(sh.notes), STORE_TEXT.critical); assert.equal(countItem(pl, "chisel"), 1); assert.equal(chestCount(w, "chisel"), 0);
-  assert.equal(ITEMS.chisel.keyItem, true);
+  assert.equal(countItem(pl, "chisel"), 0); assert.equal(chestCount(w, "chisel"), 1);
 });
 
 test("the cursor crosses between the panes on the same row, and stays inside the grids", () => {
@@ -192,4 +191,15 @@ test("the screen draws only font glyphs, inside its panel, with no text over tex
   ui.pane = "pack"; ui.cursors.pack = 15; assertTextFits("storage 16", sh.draw());
   for (const text of Object.values(STORE_TEXT)) assert.ok([...text].every((c) => FONT_GLYPHS.has(c)) && text.length <= 78, text);
   for (const id of Object.keys(ITEMS) as ItemId[]) assert.ok(ITEM_NAMES[id].length <= 24);
+});
+
+test("every key item can be stored and taken back", () => {
+  for (const id of (Object.keys(ITEMS) as ItemId[]).filter((i) => ITEMS[i].keyItem && !ITEMS[i].equip)) {
+    const { w, pl } = open();
+    pl.inventory[7] = { item: id, n: 1 };
+    assert.equal(moveStorageSlot(w, pl, CHEST.prop, "store", 7, 1).result, "ok", id);
+    const at = chestProp(w).inventory!.findIndex((s) => s?.item === id);
+    assert.equal(moveStorageSlot(w, pl, CHEST.prop, "take", at, 1).result, "ok", id);
+    assert.ok(countItem(pl, id) >= 1, id);
+  }
 });

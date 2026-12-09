@@ -14,7 +14,7 @@
 // unequipActor, applied at once.
 import { actorDef } from "../content/actors";
 import { slotDef, type GearKind } from "../content/gear";
-import { ITEMS, isKeyItem, type ItemId } from "../content/items";
+import { ITEMS, type ItemId } from "../content/items";
 import type { GearSlot } from "../content/items";
 import type { Actor, World } from "../world/world";
 import { lockedText, slotUsable, slotsFor, wornIn } from "./gear";
@@ -68,7 +68,7 @@ export function equipChoices(w: World, fitter: Actor, target: Actor, id: EquipSl
   const fits = (item: ItemId) => (id === "power" ? coreCheck(target, item).accepts : slotsFor(w, target, item).includes(id));
   const out: EquipChoice[] = [];
   fitter.inventory.forEach((s, index) => {
-    if (!s || s.item === slot.item || !ITEMS[s.item] || !fits(s.item) || isKeyItem(s.item)) return;
+    if (!s || s.item === slot.item || !ITEMS[s.item] || !fits(s.item)) return;
     const had = out.find((c) => c.item === s.item);
     if (had) had.n += s.n; else out.push({ item: s.item, index, n: s.n });
   });

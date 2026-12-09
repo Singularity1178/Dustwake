@@ -20,12 +20,12 @@
 //
 // Presentation only. Every move is sim/commands.ts: moveStorageSlot (through
 // sim/storage.ts: transferSlot), so it is applied at once, saved, deterministic
-// and testable headless. As much as fits moves; a full destination, an empty
-// source and the tutorial's key items are refused with a message.
+// and testable headless. As much as fits moves; a full destination or an
+// empty source is refused with a message.
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, TextField, nav, hintButtons, closeButton, type HintButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
-import { ITEMS, effectLines, isKeyItem } from "../content/items";
+import { ITEMS, effectLines } from "../content/items";
 import { propDef } from "../content/props";
 import { capacity } from "../sim/inventory";
 import { moveStorageSlot, renameStorage } from "../sim/commands";
@@ -252,9 +252,9 @@ export class StorageUi {
     const def = ITEMS[s.item], store = this.pane === "pack";
     ctx.drawImage(itemIcon(s.item).a, bx + 7, by + 8);
     const name = def.name + (s.n > 1 ? ` X${s.n}` : "");
-    const keys = store && isKeyItem(s.item) ? ["CAN'T STORE THIS"] : store ? ["E STORE STACK", "Q STORE ONE"] : ["E TAKE STACK", "Q TAKE ONE"];
+    const keys = store ? ["E STORE STACK", "Q STORE ONE"] : ["E TAKE STACK", "Q TAKE ONE"];
     // (the keys are not buttons while the chest's name is being typed)
-    const acts = this.nameField.active || (store && isKeyItem(s.item)) ? [] : [() => this.act(Infinity), () => this.act(1)];
+    const acts = this.nameField.active ? [] : [() => this.act(Infinity), () => this.act(1)];
     describe(ctx, bx + 31, by, bx + bw - 5, { name, sub: def.tags.join(", "), lines: def.desc ?? [], facts: effectLines(s.item), keys, acts, spots: this.spots });
   }
 }

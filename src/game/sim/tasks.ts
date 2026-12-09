@@ -7,7 +7,7 @@ import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { ITEMS, glyphItem, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
-import { HARVEST } from "../content/harvest";
+import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
@@ -23,8 +23,8 @@ import { actorBoxes } from "./collision";
 import { applyDialogueEffect } from "./dialogue";
 import { applyWear, applyTakeOff, gearRefusal } from "./gear";
 import { applyCraft } from "./crafting";
-import { powered, harvestPower } from "./actorStats";
-import { harvestReach, harvestStep, stumpReach } from "./harvesting";
+import { powered } from "./actorStats";
+import { harvestReach, harvestStep } from "./harvesting";
 import { rubbleReach, strikeRubble } from "./rubble";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
@@ -272,24 +272,22 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       // everything slammable within SLAM_RADIUS of the fists (not of the actor)
       // takes it. Targets are looked up now, in the world as it is at impact.
       // Harvestables (trees, rocks, logs) are slammable too: each one in reach
-      // takes one blow of work and pays out, however many there are. So are the
-      // stumps of felled trees, which one blow breaks up.
+      // takes one blow of work and pays out, however many there are. Stumps too:
+      // the reach is looked up before any tree is felled, so the blow that fells
+      // one leaves its stump standing.
       const p = strikePoint(a);
       const hits = slamReach(area, p.x, p.y, SLAM_RADIUS)
         .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
         .filter((h) => h.rule);
       const harvestables = harvestReach(area, p.x, p.y, SLAM_RADIUS);
-      // Looked up before any tree is felled, so the blow that fells one leaves its stump standing.
-      const stumps = stumpReach(area, p.x, p.y, SLAM_RADIUS);
       // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
       const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
       const slimes = slimeReach(w, area.id, p.x, p.y, SLAM_RADIUS);
-      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || stumps.length > 0 || !!rubble || slimes.length > 0 });
+      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 });
       for (const s of slimes) strikeSlime(w, a, s);
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       for (const hp of harvestables) harvestProp(w, a, area, hp);
-      for (const stump of stumps) breakStump(w, a, area, stump);
       // the golem's slam near the watch is taken as an attack (placeholder fight, content/combat.ts)
       if (a.id === w.playerId) alertWatch(w, area.id, p.x, p.y);
       break;
@@ -377,10 +375,17 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
  * nothing came of it (not harvestable, already depleted, or the actor can't).
  */
 function harvestProp(w: World, a: Actor, area: Area, p: PropInst): boolean {
-  const def = HARVEST[p.kind];
-  if (!def || p.taken || !capable(a, "harvest")) return false;
+  const def = harvestDefOf(p);
+  if (!def || !capable(a, "harvest")) return false;
   const hit = harvestStep(a, p);
   if (!hit) return false;
+  if (def.oneBlow) {
+    // A stump: removed outright (the save records it, so it stays gone and no longer blocks).
+    area.removeProp(p.id);
+    for (const reward of hit.rewards) giveItem(w, a, reward.item, reward.n);
+    emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: true, stump: true });
+    return true;
+  }
   area.damageProp(p.id, hit.damage);
   // Pay for cumulative work crossed, not the number of blows. Fractional,
   // mixed-actor and overkill hits conserve the original total yield.
@@ -391,19 +396,6 @@ function harvestProp(w: World, a: Actor, area: Area, p: PropInst): boolean {
   }
   emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: hit.depleted });
   return true;
-}
-
-/**
- * Break up the stump of a felled tree: one blow whatever the actor's power or
- * tool, pays the stump's yield, and the prop is removed (the save records it, so
- * it stays gone and no longer blocks).
- */
-function breakStump(w: World, a: Actor, area: Area, p: PropInst) {
-  const yields = HARVEST[p.kind]?.stump;
-  if (!yields || !p.taken || !capable(a, "harvest") || harvestPower(a) <= 0) return;
-  area.removeProp(p.id);
-  giveItem(w, a, yields.item, yields.n);
-  emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: true, stump: true });
 }
 
 /** Clear a vertical run of breakable tiles starting at the anchor and scatter debris. */

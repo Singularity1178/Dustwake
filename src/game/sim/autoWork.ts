@@ -7,7 +7,7 @@
 //              Within it: the nearest in the worker's own area, else one in another place the golem has been that the
 //              worker can get to. As with orders, nothing outside discovered ground is touched.
 //   storage    the nearest storage chest with room (its own area first). With none, it keeps it all in its pack.
-import { HARVEST } from "../content/harvest";
+import { HARVEST, harvestDefOf } from "../content/harvest";
 import { maxStack, type ItemId } from "../content/items";
 import { propReach } from "../content/props";
 import { capable } from "../content/actors";
@@ -71,7 +71,7 @@ export function findSource(w: World, a: Actor, t: WorkTypeDef, skip: ReadonlySet
     const area = w.areas.get(id);
     if (!area || !w.discovered.has(id) || (id !== a.area && !canReach(w, a, id))) continue;
     const here = id === a.area;
-    const candidates = area.props.filter((p) => !p.taken && isWorkOf(t, p.kind) && !skip.has(`${id}/${p.id}`) && knownAt(w, area, p.x, p.y)).sort(near(here ? a : area.start));
+    const candidates = area.props.filter((p) => !!harvestDefOf(p) && isWorkOf(t, p.kind) && !skip.has(`${id}/${p.id}`) && knownAt(w, area, p.x, p.y)).sort(near(here ? a : area.start));
     for (const p of candidates) {
       const hit = harvestStep(a, p);
       if (!hit) continue;
@@ -88,7 +88,7 @@ export function findSource(w: World, a: Actor, t: WorkTypeDef, skip: ReadonlySet
  * what the thing yields: it must not stand chipping at something it will only have to leave.
  */
 export function noRoomFor(w: World, a: Actor, p: PropInst, hit: NonNullable<ReturnType<typeof harvestStep>>): boolean {
-  return !roomFor(w, a, HARVEST[p.kind].perHit.item) || hit.rewards.some((r) => roomFor(w, a, r.item) < r.n);
+  return !roomFor(w, a, harvestDefOf(p)!.perHit.item) || hit.rewards.some((r) => roomFor(w, a, r.item) < r.n);
 }
 
 /** Does the storage prop `ref` still stand, with room for `item`? */

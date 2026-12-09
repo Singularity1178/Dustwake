@@ -1,7 +1,7 @@
 // Commands issued by UI screens (pack, build placement, reading). Each one
 // validates and then goes through the normal Task/Effect path, so it is data,
 // saveable and testable headless.
-import { ITEMS, ITEM_NAMES, isKeyItem, type GearSlot, type ItemId } from "../content/items";
+import { ITEMS, ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { RECIPES, DECONSTRUCT_DUR } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
@@ -142,11 +142,10 @@ export function coreKey(w: World, a: Actor, area: Area): boolean {
 }
 
 // ---------------------------------------------------------------- storage screen
-export type StoreResult = "ok" | "partial" | "empty" | "full" | "critical" | "gone" | "far";
+export type StoreResult = "ok" | "partial" | "empty" | "full" | "gone" | "far";
 export interface StoreOutcome { result: StoreResult; moved: number; text: string }
 export const STORE_TEXT = {
   empty: "NOTHING THERE TO MOVE",
-  critical: "TOO IMPORTANT TO STORE",
   gone: "THE STORAGE IS GONE",
   far: "STEP UP TO THE STORAGE",
   chestFull: "THE STORAGE IS FULL",
@@ -157,8 +156,7 @@ export const STORE_TEXT = {
  * The storage screen's one move: up to `n` of what pack slot `slot` holds into
  * the storage prop (`store`), or out of its slot into the pack (`take`). Applied
  * at once, like dropping, through sim/storage.ts: as much as fits moves, the
- * rest stays where it was, and a refusal changes nothing. The tutorial's key
- * items are never stored. Says what happened as a player message and returns it.
+ * rest stays where it was, and a refusal changes nothing. Says what happened as a player message and returns it.
  */
 export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store" | "take", slot: number, n: number): StoreOutcome {
   const out = (result: StoreResult, moved: number, text: string): StoreOutcome => { actorMessage(w, a, text); return { result, moved, text }; };
@@ -169,7 +167,6 @@ export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store"
   const from = dir === "store" ? pack : chest, to = dir === "store" ? chest : pack;
   const s = inventoryHandle(w, from)?.inventory[slot];
   if (!s) return out("empty", 0, STORE_TEXT.empty);
-  if (dir === "store" && isKeyItem(s.item)) return out("critical", 0, STORE_TEXT.critical);
   const item = s.item, want = Math.max(1, Math.min(Math.floor(n), s.n));
   const moved = transferSlot(w, from, to, slot, want), verb = dir === "store" ? "STORED" : "TOOK";
   const full = dir === "store" ? STORE_TEXT.chestFull : STORE_TEXT.packFull;
@@ -312,7 +309,6 @@ export function renameActor(w: World, a: Actor, targetId: string, name: string):
 export interface TransferOutcome { ok: boolean; moved: number; text: string }
 export const TRANSFER_TEXT = {
   empty: "NOTHING THERE TO MOVE",
-  critical: "TOO IMPORTANT TO GIVE AWAY",
   theirFull: "ITS PACK IS FULL",
   packFull: "YOUR PACK IS FULL",
   noWear: "IT CAN'T WEAR THAT",
@@ -321,7 +317,7 @@ export const TRANSFER_TEXT = {
 /**
  * The transfer screen's move: up to `n` of what slot `slot` holds goes from the commander's pack to the worker's
  * (`give`) or from the worker's to the commander's (`take`). As much as fits moves, the rest stays; a refusal
- * changes nothing. The tutorial's key items are never given away.
+ * changes nothing.
  */
 export function transferWithActor(w: World, a: Actor, targetId: string, dir: "give" | "take", slot: number, n: number): TransferOutcome {
   const out = (ok: boolean, moved: number, text: string): TransferOutcome => { actorMessage(w, a, text); return { ok, moved, text }; };
@@ -331,7 +327,6 @@ export function transferWithActor(w: World, a: Actor, targetId: string, dir: "gi
   const from = dir === "give" ? packRef(a) : packRef(target), to = dir === "give" ? packRef(target) : packRef(a);
   const s = inventoryHandle(w, from)?.inventory[slot];
   if (!s) return out(false, 0, TRANSFER_TEXT.empty);
-  if (dir === "give" && isKeyItem(s.item)) return out(false, 0, TRANSFER_TEXT.critical);
   const item = s.item, want = Math.max(1, Math.min(Math.floor(n), s.n));
   const moved = transferSlot(w, from, to, slot, want), full = dir === "give" ? TRANSFER_TEXT.theirFull : TRANSFER_TEXT.packFull;
   if (!moved) return out(false, 0, full);
@@ -360,7 +355,6 @@ export function equipActor(w: World, a: Actor, targetId: string, slot: number, i
   if (why) return out(false, why);
   const target = actorById(w, targetId)!, s = a.inventory[slot];
   if (!s) return out(false, TRANSFER_TEXT.empty);
-  if (isKeyItem(s.item)) return out(false, TRANSFER_TEXT.critical);
   const r = fitGear(w, a, target, slot, into);
   return r.ok ? out(true, `${actorLabel(target)} WEARS ${ITEM_NAMES[r.item]}`) : out(false, fitRefusal(r));
 }

@@ -242,8 +242,12 @@ test("weak, strong and mixed harvesters get exactly the same finite yield, inclu
       if (++hits === 1) assert.deepEqual(serialize(deserialize(serialize(w))), serialize(w));
     }
     assert.equal(p.dmg, 4); assert.equal(countItem(pl, "wood"), 6);
-    applyEffect(w, pl, { op: "harvest" }, { kind: "harvest", x: p.x, y: p.y, propId: p.id });
-    assert.equal(countItem(pl, "wood"), 6);
+    // the stump is one more blow and 1 wood, whoever strikes it; then there is nothing left
+    for (let i = 0; i < 2; i++) {
+      applyEffect(w, pl, { op: "harvest" }, { kind: "harvest", x: p.x, y: p.y, propId: p.id });
+      assert.equal(countItem(pl, "wood"), 7);
+      assert.equal(area.prop(p.id), undefined);
+    }
     if (powers[0] === 0.5) assert.equal(hits, 8);
     delete ACTORS.harvester;
   }

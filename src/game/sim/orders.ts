@@ -6,7 +6,7 @@
 // commands.ts: giveWorkerOrder. (What a craft order may name: sim/stations.ts.)
 import { actorDef, capable } from "../content/actors";
 import { AREA_NAMES } from "../content/geography";
-import { HARVEST } from "../content/harvest";
+import { HARVEST, harvestDefOf } from "../content/harvest";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { JOB_KINDS } from "../content/jobs";
 import { propDef } from "../content/props";
@@ -145,8 +145,11 @@ export function gatherResources(): ItemId[] {
   return out;
 }
 
-const yields = (p: PropInst, item: ItemId) => HARVEST[p.kind]?.perHit.item === item || HARVEST[p.kind]?.final?.item === item;
-export const sourceCount = (area: Area, item: ItemId) => area.props.filter((p) => !p.taken && yields(p, item)).length;
+const yields = (p: PropInst, item: ItemId) => {
+  const d = harvestDefOf(p);
+  return d?.perHit.item === item || d?.final?.item === item;
+};
+export const sourceCount = (area: Area, item: ItemId) => area.props.filter((p) => yields(p, item)).length;
 
 /** Areas the worker can get to that still hold something yielding `item`. */
 export interface GatherSource {
@@ -166,7 +169,7 @@ export interface GatherSource {
  */
 export function gatherSources(w: World, a: Actor, item: ItemId): GatherSource[] {
   const own = orderZones(w, a).flatMap((z): GatherSource[] => {
-    const count = w.areas.get(z.area)!.props.filter((p) => !p.taken && yields(p, item) && zoneHolds(z, z.area, p.x, p.y)).length;
+    const count = w.areas.get(z.area)!.props.filter((p) => yields(p, item) && zoneHolds(z, z.area, p.x, p.y)).length;
     return count ? [{ area: z.area, playerZone: z.id, label: playerZoneName(w, z), count }] : [];
   });
   return [...placeSources(w, a, item), ...own];
@@ -179,7 +182,7 @@ function placeSources(w: World, a: Actor, item: ItemId): GatherSource[] {
     const counts = new Map<string, number>();
     let rest = 0;
     for (const p of area.props) {
-      if (p.taken || !yields(p, item)) continue;
+      if (!yields(p, item)) continue;
       const z = zoneAt(area, p.x, p.y);
       if (z) counts.set(z.id, (counts.get(z.id) ?? 0) + 1); else rest++;
     }

@@ -15,12 +15,11 @@
 //
 // Presentation only. Every change is sim/commands.ts (transferWithActor):
 // applied at once, saved, deterministic and testable headless. As much as fits
-// moves; a full side, an empty slot and the tutorial's key items are
-// refused with a message.
+// moves; a full side or an empty slot is refused with a message.
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, nav, hintButtons, closeButton, type HintButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
-import { ITEMS, effectLines, isKeyItem } from "../content/items";
+import { ITEMS, effectLines } from "../content/items";
 import { actorById, type Actor, type Slot } from "../world/world";
 import { capacity } from "../sim/inventory";
 import { actorLabel } from "../sim/actorStats";
@@ -216,9 +215,8 @@ export class TransferUi {
     const def = ITEMS[item.item];
     ctx.drawImage(itemIcon(item.item).a, bx + 7, by + 8);
     const name = def.name + (item.n > 1 ? ` X${item.n}` : "");
-    const stuck = this.pane === "pack" && isKeyItem(item.item);
-    const keys = stuck ? ["CAN'T GIVE THIS"] : [this.pane === "pack" ? "E GIVE STACK" : "E TAKE STACK", this.pane === "pack" ? "Q GIVE ONE" : "Q TAKE ONE"];
-    const acts = stuck ? [] : [() => this.act(Infinity), () => this.act(1)];
+    const keys = [this.pane === "pack" ? "E GIVE STACK" : "E TAKE STACK", this.pane === "pack" ? "Q GIVE ONE" : "Q TAKE ONE"];
+    const acts = [() => this.act(Infinity), () => this.act(1)];
     describe(ctx, bx + 31, by, bx + bw - 5, { name, sub: def.tags.join(", "), lines: def.desc ?? [], facts: effectLines(item.item), keys, acts, spots: this.spots });
   }
 }

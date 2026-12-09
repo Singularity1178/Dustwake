@@ -2,7 +2,7 @@
 // plain data on Actor.job, including a receipt written at a task's fire point.
 import { JOB_KINDS } from "../content/jobs";
 import { actorDef, capable } from "../content/actors";
-import { HARVEST } from "../content/harvest";
+import { harvestDefOf } from "../content/harvest";
 import { ITEMS, type ItemId } from "../content/items";
 import { CRAFT_RECIPES, isStation, type StationId } from "../content/crafting";
 import { RUNE_NODES } from "../content/runes";
@@ -231,7 +231,7 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   if (j.completed >= quantity(j)) { finish(w, a); return; }
   const stock = countItem(a, item), remaining = quantity(j) - j.completed;
   const resource = j.target && w.areas.get(j.target.area)?.prop(j.target.prop);
-  if (stores && j.phase !== "deposit" && stock > 0 && (stock >= remaining || roomFor(w, a, item) === 0 || resource?.taken)) { j.phase = "deposit"; j.target = null; }
+  if (stores && j.phase !== "deposit" && stock > 0 && (stock >= remaining || roomFor(w, a, item) === 0 || (j.target && (!resource || !harvestDefOf(resource))))) { j.phase = "deposit"; j.target = null; }
   if (stores && j.phase === "deposit") {
     if (!stock) { j.phase = "gather"; j.target = null; return; }
     const ref = storage ?? chestInZone(w, a, j, dropIn!, item);
@@ -254,8 +254,8 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   const within = (p: { x: number; y: number }) => (!zone || inZone(zone, p.x, p.y)) && (!pz || zoneHolds(pz, source.id, p.x, p.y));
   let p = j.target ? source.prop(j.target.prop) : undefined;
   // (a zone repainted under the order leaves its chosen source behind)
-  if (!p || p.taken || (pz && !within(p))) {
-    const candidates = source.props.filter((p) => !p.taken && (HARVEST[p.kind]?.perHit.item === item || HARVEST[p.kind]?.final?.item === item) && within(p))
+  if (!p || !harvestDefOf(p) || (pz && !within(p))) {
+    const candidates = source.props.filter((p) => { const d = harvestDefOf(p); return (d?.perHit.item === item || d?.final?.item === item) && within(p); })
       .sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y) || (p.id < q.id ? -1 : 1));
     // (nearest first; whether it can be walked to is asked of the region graph, not by searching a path to each)
     p = candidates.find((p) => reachable(w, a, { x: p.x, y: p.y, range: propReach(p.kind) + 2 }));
@@ -446,7 +446,7 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
   }
 
   let source = j.target ? w.areas.get(j.target.area)?.prop(j.target.prop) : undefined;
-  if (!source || source.taken || !types.some((t) => isWorkOf(t, source!.kind))) {
+  if (!source || !harvestDefOf(source) || !types.some((t) => isWorkOf(t, source!.kind))) {
     source = undefined; j.target = null;
     if (carriesLoad(a) && findStore(w, a, skip)) { toStore(); return; }
     let full = false;

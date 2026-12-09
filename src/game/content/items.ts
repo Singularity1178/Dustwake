@@ -41,9 +41,8 @@ export interface ItemDef {
   /** Max units per inventory slot. Absent = 1 (tools and unique items don't stack). */
   stack?: number;
   /**
-   * A tutorial item. It can be dropped like anything else, but it can't be put in
-   * storage or given to another body, so it is only ever in the golem's pack, on
-   * the ground, or where the puzzle takes it.
+   * A tutorial item. It moves like any other (dropped, stored, given), but a prop
+   * holding one can't be taken apart (isCritical).
    */
   keyItem?: boolean;
   /** Rune glyph index, for glyph items. */
@@ -189,14 +188,13 @@ export const RELICS: ItemId[] = ITEM_IDS.filter((id) => ITEMS[id].tags.includes(
 export const isGlyph = (id: ItemId) => ITEMS[id].glyph !== undefined;
 export const glyphItem = (gi: number) => ("glyph" + gi) as ItemId;
 export const maxStack = (id: ItemId) => ITEMS[id].stack ?? 1;
-export const isKeyItem = (id: ItemId) => !!ITEMS[id].keyItem;
 /**
  * Progress hangs on it: the tutorial's items (`keyItem`) and
  * any book that teaches something. A prop holding one can't be taken apart until
  * the item is taken (sim/build.ts: deconstructCheck), so it is never put in play
  * loose by a deconstruction.
  */
-export const isCritical = (id: ItemId) => isKeyItem(id) || !!ITEMS[id].book?.grants;
+export const isCritical = (id: ItemId) => !!ITEMS[id].keyItem || !!ITEMS[id].book?.grants;
 
 /** The effect lines the pack shows for a worn item (generated from its data, so a new rune describes itself). The font has no percent sign: multipliers. */
 export function effectLines(id: ItemId): string[] {

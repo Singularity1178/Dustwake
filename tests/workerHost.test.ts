@@ -43,7 +43,6 @@ test("E on the chest opens the storage screen, E on the worker the management sc
 test("storage through the keys: the cursor, E and Q, crossing panes, the host's note, and the saved result", () => {
   const { g, w, pl } = host();
   besideChest(w); tick(g); press(g, "e"); tick(g, 30);
-  press(g, "e"); assert.equal(g.note?.text, "TOO IMPORTANT TO STORE", "the chisel stays");
   press(g, "d"); press(g, "d"); press(g, "e");
   assert.equal(chestCount(w, "planks"), 8); assert.equal(g.note?.text, "STORED 8 PLANKS");
   press(g, "d"); press(g, "d"); assert.equal(g.storageUi.pane, "chest");
