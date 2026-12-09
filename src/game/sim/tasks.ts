@@ -1,6 +1,7 @@
 // Performing work. An actor holds one current Task and a queue. Each tick the
 // task advances; at its fire point its Effect is applied to the world. This is
 // the single path by which interactions change the world, for any actor.
+import { slimeReach, strikeSlime } from "./slimes";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
@@ -280,7 +281,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       const harvestables = harvestReach(area, p.x, p.y, SLAM_RADIUS);
       // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
       const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
-      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble });
+      const slimes = slimeReach(w, area.id, p.x, p.y, SLAM_RADIUS);
+      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 });
+      for (const s of slimes) strikeSlime(w, a, s);
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       for (const hp of harvestables) harvestProp(w, a, area, hp);

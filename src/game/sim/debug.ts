@@ -207,7 +207,7 @@ export function debugPlaces(w: World): DebugPlace[] {
       const p = n.area === id ? area.prop(n.prop) : undefined;
       if (p) out.push({ label: `${name}: RUNE ${n.name}`, group: name, area: id, x: p.x + n.arrive.dx, y: p.y + n.arrive.dy });
     }
-    for (const a of w.actors) if (a.area === id && a.id !== w.playerId) out.push({ label: `${name}: ${npcDef(a.npc)?.name ?? actorDef(a).name}`, group: name, area: id, x: a.x, y: a.y + 14 });
+    for (const a of w.actors) if (a.area === id && a.id !== w.playerId && !a.slime) out.push({ label: `${name}: ${npcDef(a.npc)?.name ?? actorDef(a).name}`, group: name, area: id, x: a.x, y: a.y + 14 });
   }
   return out;
 }

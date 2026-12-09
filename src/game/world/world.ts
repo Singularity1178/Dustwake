@@ -16,6 +16,7 @@ import { START_HOUR, type DayPhase } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
 import { populateFolk, type Person, type Life } from "../sim/folk";
 import { populateHaulers, type Hauler } from "../sim/haulers";
+import { populateSlimes, type Slime } from "../sim/slimes";
 import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
 import type { LodState } from "../sim/lod";
@@ -62,6 +63,8 @@ export interface Actor {
   life?: Life;
   /** A labour golem's colour and place in its run (sim/haulers.ts). Saved (v29). */
   hauler?: Hauler;
+  /** A forest slime's health and hop (sim/slimes.ts). Saved (v33). */
+  slime?: Slime;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
   keeper?: KeeperState;
   /** The golem's health (sim/combat.ts). Absent: full. Saved (v32). */
@@ -90,6 +93,8 @@ export type SimEvent =
   | { t: "withstood"; actor: string; x: number; y: number; tx?: number; ty?: number }
   /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
+  /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
+  | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean }
   | { t: "containerOpened"; x: number; y: number }
   | { t: "doorUnlocked"; x: number; y: number }
   | { t: "wallBroken"; x: number; y: number }
@@ -260,6 +265,8 @@ export function getArea(w: World, id: string): Area {
     populateKeepers(w, id);
     // and Westwake's labour golems (sim/haulers.ts)
     populateHaulers(w, id);
+    // and the forest's slimes (sim/slimes.ts)
+    populateSlimes(w, id);
   }
   return a;
 }

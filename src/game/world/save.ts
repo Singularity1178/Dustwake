@@ -14,6 +14,7 @@ import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLi
 import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
 import { populateFolk, recruitWatch, calm } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
+import { populateSlimes } from "../sim/slimes";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
@@ -156,8 +157,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      for an older save that already has Westwake's people (recruitWatch).
  * v32: golem health (sim/combat.ts). An actor may carry `hp`; absent means full, so MIGRATIONS[31] only bumps the
  *      version. A guard's fight is not carried over a load: they go back to their routine.
+ * v33: forest slimes (sim/slimes.ts): actors of kind "slime" carrying `slime`; a slain one is a world flag
+ *      `<id>.slain`. MIGRATIONS[32] only bumps the version: deserialize makes them for a save that has the surface.
 */
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -185,7 +188,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 32;
+  version: 33;
   seed: number;
   rng: number;
   time: number;
@@ -457,6 +460,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   30: (s) => ({ ...s, version: 31 }),
   // v32: golem health. An older save has no `hp`, which is full health.
   31: (s) => ({ ...s, version: 32 }),
+  // v33: forest slimes are made on load (see deserialize); nothing saved needs rewriting.
+  32: (s) => ({ ...s, version: 33 }),
 };
 
 /**
@@ -879,6 +884,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
+  for (const id of w.areas.keys()) populateSlimes(w, id);
   // loading is a fresh start with the watch: nobody comes back mid-fight
   for (const a of w.actors) if (a.life?.fight) calm(a);
   return w;

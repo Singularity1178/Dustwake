@@ -126,7 +126,7 @@ export class HiHud {
     let best: Pick | null = null, by = -Infinity;
     for (const a of g.world.actors) {
       if (a.area !== area.id || (a.kind === "folk" && a.life?.state === "indoors")) continue;
-      if (wx >= a.x - 7 && wx <= a.x + 7 && wy >= a.y - 26 && wy <= a.y + 3 && a.y > by) { best = { kind: "actor", a }; by = a.y; }
+      if (wx >= a.x - 7 && wx <= a.x + 7 && wy >= a.y - (a.slime ? 12 : 26) && wy <= a.y + 3 && a.y > by) { best = { kind: "actor", a }; by = a.y; }
     }
     // (a prop's box reaches at most a few tiles from its point: only those standing near the click are asked)
     for (const p of area.propsIn(wx - 128, wy - 32, wx + 128, wy + 256)) {
@@ -154,6 +154,7 @@ export class HiHud {
     if (p.kind === "prop") return [p.p.open ? "open" : "", p.p.lit ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
+    if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
     if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;
     if (a.task) return `busy: ${a.task.kind}`;
@@ -257,7 +258,7 @@ export class HiHud {
     for (const id of this.selection) {
       const a = g.world.actors.find((x) => x.id === id);
       if (!a || a.area !== g.area.id) continue;
-      const p0 = this.layerOf(a.x - 8, a.y - 27), p1 = this.layerOf(a.x + 8, a.y + 3);
+      const p0 = this.layerOf(a.x - 8, a.y - (a.slime ? 13 : 27)), p1 = this.layerOf(a.x + 8, a.y + 3);
       const r = { x: Math.round(p0.x), y: Math.round(p0.y), w: Math.round(p1.x - p0.x), h: Math.round(p1.y - p0.y) }, k = 4;
       for (const [cx, cy, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w, r.y, -1, 1], [r.x, r.y + r.h, 1, -1], [r.x + r.w, r.y + r.h, -1, -1]]) {
         gui.fill({ x: sx > 0 ? cx : cx - k, y: cy, w: k, h: 1 }, col);

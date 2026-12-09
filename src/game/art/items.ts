@@ -343,6 +343,25 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     "................",
     "................",
   ], { ...STEEL, S: "#eef6fb" }, LINE),
+  // A soft green glob with a bright shine and two bubbles in it, a drip beside it.
+  slime_gel: art([
+    "................",
+    "................",
+    "................",
+    "......mmmm......",
+    "....mmhhmmmm....",
+    "...mhhlmmmmmm...",
+    "...mhmmmmmlmm...",
+    "..mmmmmmmmmmmm..",
+    "..mmmmlmmmmmmd..",
+    "..mmmmmmmmmmdd..",
+    "..dmmmmmmmmddd..",
+    "...dddmmddddd...",
+    ".....dddddd..m..",
+    ".............d..",
+    "................",
+    "................",
+  ], { d: "#37823a", m: "#58b348", l: "#a8ea84", h: "#e4ffd8" }, "#16301a"),
   // A mound of turned earth: clods, pebbles and a bit of pale root.
   dirt: art([
     "................",

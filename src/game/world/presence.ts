@@ -28,7 +28,7 @@ function cacheOf(w: World): Cache {
   if (c && c.actors === w.actors && c.time === w.time && c.n === w.actors.length && c.epoch === epoch) return c;
   const solid: Actor[] = [], byArea = new Map<string, Actor[]>();
   for (const a of w.actors) {
-    if (a.kind !== "folk" && a.kind !== "keeper" && a.kind !== "hauler") solid.push(a);
+    if (a.kind !== "folk" && a.kind !== "keeper" && a.kind !== "hauler" && a.kind !== "slime") solid.push(a);
     const list = byArea.get(a.area);
     if (list) list.push(a); else byArea.set(a.area, [a]);
   }

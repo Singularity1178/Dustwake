@@ -148,6 +148,15 @@ export class EventReactions {
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, z: tree && i % 2 ? 20 + Math.random() * 14 : 6 + Math.random() * 6, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 1 + Math.random(), kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: tree && i % 2 ? 30 : 120 });
         break;
       }
+      case "slimeHit": {
+        // a wet slap and green droplets; many more when it bursts
+        this.g.sfx.noise(0.12, 0.12, "lowpass", 900, 4, 0, 250);
+        this.g.sfx.tone(e.dead ? 260 : 340, e.dead ? 0.22 : 0.1, "sine", 0.12, e.dead ? 70 : 180);
+        const cols = ["#8fdc6a", "#58b348", "#37823a"];
+        for (let i = 0; i < (e.dead ? 18 : 6); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 8, y: e.y, z: 2 + Math.random() * 5, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 14 + Math.random() * 28, life: 0.5 + Math.random() * 0.4, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
+        break;
+      }
       case "deconstructed":
         this.g.sfx.clink(); this.g.sfx.noise(0.2, 0.1, "bandpass", 900, 2);
         for (let i = 0; i < 12; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: e.kind === "torch" || e.kind === "banner" ? 10 : 4, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 20, life: 0.7, kind: "debris", col: Math.random() < 0.5 ? "#7a5634" : "#6a6372", g: 120 });

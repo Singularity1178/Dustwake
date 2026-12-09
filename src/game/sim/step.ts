@@ -22,6 +22,7 @@ import { portalAt, portalOpen, walkThrough } from "./portals";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickHaulers, haulerCatchUp } from "./haulers";
+import { tickSlimes } from "./slimes";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
@@ -134,6 +135,8 @@ export function stepWorld(w: World, dt: number) {
   tickKeepers(w, dt);
   // the labour golems haul by day and stand by night (sim/haulers.ts)
   tickHaulers(w, dt);
+  // the forest's slimes hop about (sim/slimes.ts)
+  tickSlimes(w, dt);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
   reactToEvents(w);
 }

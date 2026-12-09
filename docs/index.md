@@ -42,6 +42,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Routes over runes and portals (v17)](sim/routes.md)
 - [The rune network](sim/runes.md)
 - [Golem health and the watch's attack](sim/health.md)
+- [Forest slimes](sim/slimes.md)
 - [Schedules (v30)](sim/schedules.md)
 - [Shops, keepers, talk and the board (v19)](sim/shops.md)
 - [Storage and shared crafting](sim/storage.md)

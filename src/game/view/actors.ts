@@ -20,6 +20,7 @@ import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
 import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerRow } from "../sim/haulers";
+import { drawSlime, slimePose } from "../slimeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
 import { GUARD_FIGHT } from "../content/combat";
@@ -39,6 +40,13 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY);
   if (d.art.key === "folk") { drawFolk(sc, ec, w, a, x, y, t); return; }
   if (d.art.key === "keeper") { drawKeeper(sc, ec, a, x, y, t); return; }
+  if (a.slime) {
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 5, y - 1, 10, 2); }
+    const pose = slimePose(a.slime, a.facing, t);
+    drawSlime(new Pen(sc, false), x, y, pose);
+    drawSlime(new Pen(ec, true), x, y, pose);
+    return;
+  }
   // (its shadow is the shadow pass's: actorShadowMask; the painted blob only with Graphics > Painted ground shadows)
   if (gfx.painted) {
     const hw = Math.round(d.body.box[0] / 2) + 2;
@@ -137,6 +145,7 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
   const d = actorDef(a);
   if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? bodyMask(9, 20) : null;
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 20) : null;
+  if (a.slime) return bodyMask(10, 8);
   const w = Math.max(8, Math.round(d.body.box[0]) + 2);
   return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
 }
@@ -157,6 +166,10 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     if (!a.keeper || !keeperPresent(a)) return null;
     const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
     return paintedMask((p, x, y) => paint(p, x, y, pose));
+  }
+  if (a.slime) {
+    const pose = slimePose(a.slime, a.facing, t);
+    return paintedMask((p, x, y) => drawSlime(p, x, y, pose));
   }
   if (a.hauler) {
     const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });

@@ -16,7 +16,7 @@ export type ItemId =
   | "wood" | "stone" | "planks" | "cut_stone" | "basket"
   | "rune_swift" | "rune_glow" | "ruby_core" | "large_ruby"
   | "book_build" | "book_repair"
-  | "iron_ore" | "iron_ingot" | "dirt"
+  | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel"
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
   | ToolItemId;
 
@@ -148,6 +148,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   iron_ingot: { name: "IRON INGOT", tags: ["material"], stack: 20, desc: ["A BAR OF SMELTED IRON, READY", "FOR THE ANVIL."] },
   // What digging earth yields (content/digging.ts).
   dirt: { name: "DIRT", tags: ["material"], stack: 20, desc: ["LOOSE EARTH. NO USE FOR IT", "YET."] },
+  slime_gel: { name: "SLIME GEL", tags: ["material"], stack: 20, desc: ["A WOBBLING LUMP OF GREEN GEL.", "NO USE FOR IT YET."] },
   ...toolRows(),
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.
