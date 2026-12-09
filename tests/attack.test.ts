@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { player, currentArea, getArea, setFlag, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
 import { hasItem, countItem } from "../src/game/sim/inventory";
+import { applyEffect } from "../src/game/sim/tasks";
 import { findTarget, interactables } from "../src/game/sim/interact";
 import { visionTargets } from "../src/game/sim/analysis";
 import { HARVEST } from "../src/game/content/harvest";
@@ -275,10 +276,16 @@ test("a slam harvests the tree it lands in: one blow of work each, wood per blow
   assert.ok(hit?.t === "harvestHit" && hit.depleted && hit.prop === tree.id && hit.actor === pl.id);
   assert.equal(tree.taken, true);
   assert.equal(wood(w), d.hp * d.perHit.n + d.final!.n);
-  // A stump isn't harvestable: the slam just hits the ground.
+  // One more blow breaks up the stump: it pays once and is gone.
+  const felled = d.hp * d.perHit.n + d.final!.n;
+  const stumpBlow = slamFrom(w, at.x, at.y, "right");
+  const broke = harvestHits(stumpBlow)[0];
+  assert.ok(broke?.t === "harvestHit" && broke.stump && broke.depleted && broke.prop === tree.id);
+  assert.equal(area.prop(tree.id), undefined, "the stump is removed");
+  assert.equal(wood(w), felled + d.stump!.n);
   const after = slamFrom(w, at.x, at.y, "right");
   assert.ok(after.some((e) => e.t === "slam" && !e.hit) && !harvestHits(after).length);
-  assert.equal(wood(w), d.hp * d.perHit.n + d.final!.n, "no more wood");
+  assert.equal(wood(w), felled + d.stump!.n, "no more wood");
   // Rocks pay stone the same way.
   const rock = area.addProp("rock", pl.x + 14, pl.y + 40), rd = HARVEST.rock;
   for (let i = 0; i < rd.hp; i++) slamFrom(w, at.x, at.y + 40, "right");
@@ -349,4 +356,22 @@ test("harvesting needs the attack to land: a slam saved mid-swing harvests after
   frame(w3, ATTACK);
   assert.equal(taskOf(w3)?.kind, "reach");
   assert.equal(t3.dmg, 0);
+});
+
+test("a broken stump of a built-in tree stays gone through a save, and no longer blocks", () => {
+  const w = newWorld(), surface = getArea(w, "surface");
+  for (const kind of ["tree", "towntree"]) {
+    const tree = surface.props.find((p) => p.kind === kind && !p.dyn)!;
+    const [x0, y0, x1, y1] = tree.box!;
+    surface.setPropState(tree.id, { taken: true, dmg: HARVEST[kind].hp });
+    assert.ok(surface.blockedBy(x0, y0, x1, y1, (p) => p === tree), `${kind}: the stump blocks`);
+    const pl = player(w);
+    pl.area = surface.id;
+    pl.x = tree.x - 14; pl.y = tree.y; pl.facing = "right";
+    applyEffect(w, pl, { op: "slam" });
+    assert.equal(surface.prop(tree.id), undefined, `${kind}: removed`);
+    assert.ok(!surface.blockedBy(x0, y0, x1, y1, (p) => p === tree));
+    const loaded = getArea(deserialize(JSON.parse(JSON.stringify(serialize(w)))), "surface");
+    assert.equal(loaded.prop(tree.id), undefined, `${kind}: still gone after loading`);
+  }
 });

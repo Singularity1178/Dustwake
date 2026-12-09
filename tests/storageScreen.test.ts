@@ -89,7 +89,7 @@ test("a partly fitting stack moves as much as fits and says so; a full chest ref
   assert.equal(last(f2.sh.notes), "TOOK 3 OF 9 STONE. YOUR PACK IS FULL"); assert.equal(chestCount(f2.w, "stone"), 6); assert.equal(countItem(f2.pl, "stone"), 20);
 });
 
-test("an empty slot says so; the tutorial's undroppable items are never stored", () => {
+test("an empty slot says so; the tutorial's key items are never stored", () => {
   const { w, pl, sh, ui } = open();
   ui.cursors.pack = 7;
   sh.press("e"); assert.equal(last(sh.notes), STORE_TEXT.empty);
@@ -98,7 +98,7 @@ test("an empty slot says so; the tutorial's undroppable items are never stored",
   ui.pane = "pack"; ui.cursors.pack = slotOf(w, "chisel");
   sh.press("e");
   assert.equal(last(sh.notes), STORE_TEXT.critical); assert.equal(countItem(pl, "chisel"), 1); assert.equal(chestCount(w, "chisel"), 0);
-  assert.equal(ITEMS.chisel.droppable, false);
+  assert.equal(ITEMS.chisel.keyItem, true);
 });
 
 test("the cursor crosses between the panes on the same row, and stays inside the grids", () => {

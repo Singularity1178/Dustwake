@@ -1,7 +1,7 @@
 // Commands issued by UI screens (pack, build placement, reading). Each one
 // validates and then goes through the normal Task/Effect path, so it is data,
 // saveable and testable headless.
-import { ITEMS, ITEM_NAMES, isDroppable, type GearSlot, type ItemId } from "../content/items";
+import { ITEMS, ITEM_NAMES, isKeyItem, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { RECIPES, DECONSTRUCT_DUR } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
@@ -26,7 +26,7 @@ import type { JobOrder } from "../world/jobs";
 import { workListWithId } from "../world/workLists";
 import { scheduleWithId } from "../world/schedules";
 
-export type DropResult = "ok" | "empty" | "undroppable" | "noRoom";
+export type DropResult = "ok" | "empty" | "noRoom";
 
 /**
  * Drop one unit from a slot (pack open, world paused). Applied immediately via
@@ -36,7 +36,6 @@ export type DropResult = "ok" | "empty" | "undroppable" | "noRoom";
 export function dropFromSlot(w: World, a: Actor, slot: number, n = 1): DropResult {
   const s = a.inventory[slot];
   if (!s) return "empty";
-  if (!isDroppable(s.item)) { emit(w, { t: "message", text: "THAT IS TOO IMPORTANT TO DROP" }); return "undroppable"; }
   if (!dropSpot(areaOf(w, a), a, actorBoxes(w, a.area, a.id))) { emit(w, { t: "message", text: "NO ROOM TO DROP IT HERE" }); return "noRoom"; }
   applyEffect(w, a, { op: "drop", slot, n });
   return "ok";
@@ -158,9 +157,8 @@ export const STORE_TEXT = {
  * The storage screen's one move: up to `n` of what pack slot `slot` holds into
  * the storage prop (`store`), or out of its slot into the pack (`take`). Applied
  * at once, like dropping, through sim/storage.ts: as much as fits moves, the
- * rest stays where it was, and a refusal changes nothing. Items the golem can't
- * even drop (the tutorial's) are never stored, so progress can't be put out of
- * reach. Says what happened as a player message and returns it.
+ * rest stays where it was, and a refusal changes nothing. The tutorial's key
+ * items are never stored. Says what happened as a player message and returns it.
  */
 export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store" | "take", slot: number, n: number): StoreOutcome {
   const out = (result: StoreResult, moved: number, text: string): StoreOutcome => { actorMessage(w, a, text); return { result, moved, text }; };
@@ -171,7 +169,7 @@ export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store"
   const from = dir === "store" ? pack : chest, to = dir === "store" ? chest : pack;
   const s = inventoryHandle(w, from)?.inventory[slot];
   if (!s) return out("empty", 0, STORE_TEXT.empty);
-  if (dir === "store" && !isDroppable(s.item)) return out("critical", 0, STORE_TEXT.critical);
+  if (dir === "store" && isKeyItem(s.item)) return out("critical", 0, STORE_TEXT.critical);
   const item = s.item, want = Math.max(1, Math.min(Math.floor(n), s.n));
   const moved = transferSlot(w, from, to, slot, want), verb = dir === "store" ? "STORED" : "TOOK";
   const full = dir === "store" ? STORE_TEXT.chestFull : STORE_TEXT.packFull;
@@ -323,7 +321,7 @@ export const TRANSFER_TEXT = {
 /**
  * The transfer screen's move: up to `n` of what slot `slot` holds goes from the commander's pack to the worker's
  * (`give`) or from the worker's to the commander's (`take`). As much as fits moves, the rest stays; a refusal
- * changes nothing. Items the golem can't even drop (the tutorial's) are never given away.
+ * changes nothing. The tutorial's key items are never given away.
  */
 export function transferWithActor(w: World, a: Actor, targetId: string, dir: "give" | "take", slot: number, n: number): TransferOutcome {
   const out = (ok: boolean, moved: number, text: string): TransferOutcome => { actorMessage(w, a, text); return { ok, moved, text }; };
@@ -333,7 +331,7 @@ export function transferWithActor(w: World, a: Actor, targetId: string, dir: "gi
   const from = dir === "give" ? packRef(a) : packRef(target), to = dir === "give" ? packRef(target) : packRef(a);
   const s = inventoryHandle(w, from)?.inventory[slot];
   if (!s) return out(false, 0, TRANSFER_TEXT.empty);
-  if (dir === "give" && !isDroppable(s.item)) return out(false, 0, TRANSFER_TEXT.critical);
+  if (dir === "give" && isKeyItem(s.item)) return out(false, 0, TRANSFER_TEXT.critical);
   const item = s.item, want = Math.max(1, Math.min(Math.floor(n), s.n));
   const moved = transferSlot(w, from, to, slot, want), full = dir === "give" ? TRANSFER_TEXT.theirFull : TRANSFER_TEXT.packFull;
   if (!moved) return out(false, 0, full);
@@ -362,7 +360,7 @@ export function equipActor(w: World, a: Actor, targetId: string, slot: number, i
   if (why) return out(false, why);
   const target = actorById(w, targetId)!, s = a.inventory[slot];
   if (!s) return out(false, TRANSFER_TEXT.empty);
-  if (!isDroppable(s.item)) return out(false, TRANSFER_TEXT.critical);
+  if (isKeyItem(s.item)) return out(false, TRANSFER_TEXT.critical);
   const r = fitGear(w, a, target, slot, into);
   return r.ok ? out(true, `${actorLabel(target)} WEARS ${ITEM_NAMES[r.item]}`) : out(false, fitRefusal(r));
 }

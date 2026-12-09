@@ -3,6 +3,7 @@
 // animation. Actor harvest power scales work; `final` is paid once on depletion.
 //
 // Depletion is permanent in v1: a tree becomes a stump, a rock is broken up.
+// A felled tree's stump (`stump`) can then be broken up for good with one blow.
 // The hook for regrowth is `regrow` (seconds of world time): when set, the
 // harvest effect schedules a `regrow` effect in the prop's area, which
 // restores it. Nothing uses it yet.
@@ -14,6 +15,8 @@ export interface HarvestDef {
   perHit: { item: ItemId; n: number };
   final?: { item: ItemId; n: number };
   regrow?: number;
+  /** The depleted prop is a stump: one blow of the slam removes it and pays this. */
+  stump?: { item: ItemId; n: number };
   /** Once depleted the prop no longer blocks movement (a broken rock vs. a stump). */
   clearBox?: boolean;
   /** The tool type that works this resource: one fitted (or wielded) multiplies each blow (content/tools.ts). Bare fists always work. */
@@ -21,9 +24,9 @@ export interface HarvestDef {
 }
 
 export const HARVEST: Record<string, HarvestDef> = {
-  tree: { hp: 4, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, tool: "axe" },
+  tree: { hp: 4, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, stump: { item: "wood", n: 1 }, tool: "axe" },
   /** Westwake's trees were once scenery only (the town was its own map); they are timber like any other tree now. */
-  towntree: { hp: 4, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, tool: "axe" },
+  towntree: { hp: 4, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, stump: { item: "wood", n: 1 }, tool: "axe" },
   /** A fallen, rotting trunk: quick wood, and the way opens once it's broken up. */
   log: { hp: 3, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 1 }, clearBox: true, tool: "axe" },
   rock: { hp: 3, perHit: { item: "stone", n: 1 }, final: { item: "stone", n: 2 }, clearBox: true, tool: "pickaxe" },

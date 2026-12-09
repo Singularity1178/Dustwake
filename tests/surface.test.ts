@@ -12,7 +12,7 @@ import { dropFromSlot, orderBuild, readItem, wearFromSlot } from "../src/game/si
 import { placement } from "../src/game/sim/build";
 import { travel, arrivalSpot } from "../src/game/sim/runes";
 import { checkRune } from "../src/game/sim/ritual";
-import { schedule, enqueueTask } from "../src/game/sim/tasks";
+import { schedule, enqueueTask, applyEffect } from "../src/game/sim/tasks";
 import { stepWorld } from "../src/game/sim/step";
 import { boxFree } from "../src/game/sim/collision";
 import { interactables } from "../src/game/sim/interact";
@@ -26,7 +26,7 @@ import { AreaView } from "../src/game/view/areaView";
 import { bakeRegion } from "../src/game/art/tiles";
 import { computeVis, makeLight } from "../src/game/light";
 import { makeCanvas } from "../src/game/util";
-import type { ItemId } from "../src/game/content/items";
+import { ITEMS, ITEM_IDS, type ItemId } from "../src/game/content/items";
 import { events, find, frame, frames, newWorld, useOn } from "./helpers";
 
 const total = (w: World, id: ItemId) => countItem(player(w), id) + [...w.areas.values()].reduce((s, a) => s + a.loose.filter((l) => !l.taken && l.item === id).reduce((k, l) => k + (l.n ?? 1), 0), 0);
@@ -116,14 +116,15 @@ test("drop with Q: one unit, in front of the golem, stable id, saves, and can be
   assert.equal(getArea(w2, "dungeon").looseItem("drop0")!.taken, true);
 });
 
-test("tutorial-critical items are not droppable", () => {
-  const w = newWorld(), pl = player(w);
-  for (const id of ["chisel", "schematic", "core", "key", "glyph1"] as ItemId[]) {
+test("every item can be dropped, the tutorial's included, and picked up again", () => {
+  for (const id of ITEM_IDS.filter((i) => !ITEMS[i].equip)) {
+    const w = newWorld(), pl = player(w), a = currentArea(w);
     addItems(w, pl, id, 1);
-    events(w);
-    assert.equal(dropFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === id)), "undroppable", id);
-    assert.ok(events(w).some((e) => e.t === "message"), "feedback");
-    assert.ok(hasItem(pl, id));
+    assert.equal(dropFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === id)), "ok", id);
+    assert.ok(!hasItem(pl, id), id);
+    const loose = a.loose.find((l) => l.dyn && l.item === id && !l.taken)!;
+    applyEffect(w, pl, { op: "takeLoose" }, { kind: "item", x: loose.x, y: loose.y, looseId: loose.id });
+    assert.ok(hasItem(pl, id), `${id} comes back`);
   }
 });
 

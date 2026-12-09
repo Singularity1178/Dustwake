@@ -143,9 +143,11 @@ export class EventReactions {
         if (tree) this.g.sfx.thud(); else this.g.sfx.clink();
         this.g.shake(e.depleted ? 0.35 : 0.12, e.depleted ? 2 : 1);
         if (e.depleted && !tree) this.g.sfx.smash();
-        const cols = tree ? ["#5b3d24", "#7a5634", "#3e6a30", "#5a8a40"] : ["#8a8392", "#6a6372", "#4b4552"];
+        // a stump has no crown: only chips of wood, thrown from low down
+        const crown = tree && !e.stump;
+        const cols = e.stump ? ["#5b3d24", "#7a5634"] : tree ? ["#5b3d24", "#7a5634", "#3e6a30", "#5a8a40"] : ["#8a8392", "#6a6372", "#4b4552"];
         for (let i = 0; i < (e.depleted ? 26 : 10); i++)
-          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, z: tree && i % 2 ? 20 + Math.random() * 14 : 6 + Math.random() * 6, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 1 + Math.random(), kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: tree && i % 2 ? 30 : 120 });
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, z: crown && i % 2 ? 20 + Math.random() * 14 : 6 + Math.random() * 6, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 1 + Math.random(), kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: crown && i % 2 ? 30 : 120 });
         break;
       }
       case "slimeHit": {

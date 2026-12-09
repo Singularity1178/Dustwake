@@ -404,7 +404,7 @@ export class PackUi {
           if (def.opens) keys.push("E READ");
           else if (def.wear) keys.push(targetSlot(w, pl, s.item) ? `E WEAR (${slotDef(targetSlot(w, pl, s.item)!).name})` : "NO FREE SLOT YET");
           if (keys.length) acts.push(() => this.use());
-          keys.push(def.droppable === false ? "CAN'T DROP" : "Q DROP");
+          keys.push("Q DROP");
           acts.push(() => this.drop());
         }
       } else { name = "EMPTY"; sub = `SLOT ${this.cursor + 1}`; ghost = false; lines = []; }

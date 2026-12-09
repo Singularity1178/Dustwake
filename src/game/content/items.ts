@@ -41,10 +41,11 @@ export interface ItemDef {
   /** Max units per inventory slot. Absent = 1 (tools and unique items don't stack). */
   stack?: number;
   /**
-   * Can be dropped from the pack with Q. Defaults to true. Tutorial-critical
-   * items are false so the puzzle can't be soft-locked by misplacing them.
+   * A tutorial item. It can be dropped like anything else, but it can't be put in
+   * storage or given to another body, so it is only ever in the golem's pack, on
+   * the ground, or where the puzzle takes it.
    */
-  droppable?: boolean;
+  keyItem?: boolean;
   /** Rune glyph index, for glyph items. */
   glyph?: number;
   /** What the item is, for the pack's description panel: up to 3 lines, at most 34 characters each (bitmap font). */
@@ -76,7 +77,7 @@ export interface ItemDef {
 }
 
 const glyph = (i: number): ItemDef => ({
-  name: GLYPHS[i].name, tags: ["glyph"], glyph: i, droppable: false,
+  name: GLYPHS[i].name, tags: ["glyph"], glyph: i, keyItem: true,
   desc: ["A CARVED RUNE GLYPH.", "IT BELONGS ON A PEDESTAL."],
   glow: { color: GLYPHS[i].color, rad: 30, int: 0.55, flick: 0.05 },
 });
@@ -126,15 +127,15 @@ function toolRows(): Record<ToolItemId, ItemDef> {
 }
 
 export const ITEMS: Record<ItemId, ItemDef> = {
-  chisel: { name: "RUNE CHISEL", tags: ["tool"], droppable: false, desc: ["A CHISEL FOR CARVING RUNES.", "CARRY IT TO CARVE. IT IS", "NEVER USED UP."] },
-  arm: { name: "IRON ARM", tags: ["part"], droppable: false, desc: ["AN IRON ARM FOR YOUR BROKEN", "SIDE. IT BOLTS ON AT ONCE."], equip: { flag: FLAGS.golemArm, task: { kind: "attach", dur: 1.8 } } },
-  key: { name: "RUSTED KEY", tags: ["key"], droppable: false, desc: ["A RUSTED KEY. IT FITS SOME", "OLD LOCK IN THE RUINS."] },
-  core: { name: "AETHER CORE", tags: ["power"], droppable: false, desc: ["AN AETHER CORE. THE CIRCLE", "NEEDS IT TO WAKE. IT STAYS", "IN YOUR PACK, NOT ON YOU."] },
+  chisel: { name: "RUNE CHISEL", tags: ["tool"], keyItem: true, desc: ["A CHISEL FOR CARVING RUNES.", "CARRY IT TO CARVE. IT IS", "NEVER USED UP."] },
+  arm: { name: "IRON ARM", tags: ["part"], keyItem: true, desc: ["AN IRON ARM FOR YOUR BROKEN", "SIDE. IT BOLTS ON AT ONCE."], equip: { flag: FLAGS.golemArm, task: { kind: "attach", dur: 1.8 } } },
+  key: { name: "RUSTED KEY", tags: ["key"], keyItem: true, desc: ["A RUSTED KEY. IT FITS SOME", "OLD LOCK IN THE RUINS."] },
+  core: { name: "AETHER CORE", tags: ["power"], keyItem: true, desc: ["AN AETHER CORE. THE CIRCLE", "NEEDS IT TO WAKE. IT STAYS", "IN YOUR PACK, NOT ON YOU."] },
   // The ruby chain: the crown's gem, carved at a bench into the one core that can power a worker golem.
   ruby_core: { name: "RUBY GOLEM CORE", tags: ["power"], desc: ["A FIRST-TIER CORE FOR A WORKER.", "FACE A GOLEM, C TO SLOT IT IN.", "C AGAIN TAKES IT BACK OUT."] },
   large_ruby: { name: "HIGH-GRADE RUBY", tags: ["material"], stack: 10, desc: ["A LARGE RUBY, CUT CLEAN AND", "DEEP RED. FINE ENOUGH TO", "CARVE INTO A GOLEM CORE."] },
   glyph0: glyph(0), glyph1: glyph(1), glyph2: glyph(2), glyph3: glyph(3),
-  schematic: { name: "SCHEMATIC", tags: ["document"], droppable: false, showOnProp: false, desc: ["THE PLAN OF THE CIRCLE.", "E TO STUDY IT AGAIN."], opens: "schematic", opensOnPickup: true },
+  schematic: { name: "SCHEMATIC", tags: ["document"], keyItem: true, showOnProp: false, desc: ["THE PLAN OF THE CIRCLE.", "E TO STUDY IT AGAIN."], opens: "schematic", opensOnPickup: true },
   crown: { name: "BROKEN CROWN", tags: ["relic"], desc: ["A BROKEN CROWN. NO ONE", "RULES HERE ANY MORE."] },
   goblet: { name: "SILVER GOBLET", tags: ["relic"], desc: ["A SILVER GOBLET, DULL WITH", "AGE."] },
   coin: { name: "OLD COIN", tags: ["relic"], desc: ["AN OLD COIN FROM A LOST", "REALM."] },
@@ -188,14 +189,14 @@ export const RELICS: ItemId[] = ITEM_IDS.filter((id) => ITEMS[id].tags.includes(
 export const isGlyph = (id: ItemId) => ITEMS[id].glyph !== undefined;
 export const glyphItem = (gi: number) => ("glyph" + gi) as ItemId;
 export const maxStack = (id: ItemId) => ITEMS[id].stack ?? 1;
-export const isDroppable = (id: ItemId) => ITEMS[id].droppable !== false;
+export const isKeyItem = (id: ItemId) => !!ITEMS[id].keyItem;
 /**
- * Progress hangs on it: the tutorial's items (the ones that can't be dropped) and
+ * Progress hangs on it: the tutorial's items (`keyItem`) and
  * any book that teaches something. A prop holding one can't be taken apart until
  * the item is taken (sim/build.ts: deconstructCheck), so it is never put in play
  * loose by a deconstruction.
  */
-export const isCritical = (id: ItemId) => ITEMS[id].droppable === false || !!ITEMS[id].book?.grants;
+export const isCritical = (id: ItemId) => isKeyItem(id) || !!ITEMS[id].book?.grants;
 
 /** The effect lines the pack shows for a worn item (generated from its data, so a new rune describes itself). The font has no percent sign: multipliers. */
 export function effectLines(id: ItemId): string[] {

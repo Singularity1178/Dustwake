@@ -13,9 +13,18 @@ import { toolBonus } from "./tools";
  * is deterministic. Depleted props are not harvestable and are left out.
  */
 export function harvestReach(area: Area, x: number, y: number, radius: number): PropInst[] {
+  return reached(area, x, y, radius, (p) => !p.taken && !!HARVEST[p.kind]);
+}
+
+/** The stumps of felled trees a blow at (x, y) reaches, by the same rule. */
+export function stumpReach(area: Area, x: number, y: number, radius: number): PropInst[] {
+  return reached(area, x, y, radius, (p) => p.taken && !!HARVEST[p.kind]?.stump);
+}
+
+function reached(area: Area, x: number, y: number, radius: number, wanted: (p: PropInst) => boolean): PropInst[] {
   const found: { p: PropInst; d2: number }[] = [];
   for (const p of area.props) {
-    if (p.taken || !HARVEST[p.kind]) continue;
+    if (!wanted(p)) continue;
     const b = p.box ?? [p.x, p.y, p.x, p.y];
     const dx = Math.max(b[0] - x, 0, x - b[2]), dy = Math.max(b[1] - y, 0, y - b[3]);
     const d2 = dx * dx + dy * dy;

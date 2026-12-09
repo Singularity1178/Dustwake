@@ -5,7 +5,7 @@ import { slimeReach, strikeSlime } from "./slimes";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
-import { ITEMS, glyphItem, isDroppable, type ItemId } from "../content/items";
+import { ITEMS, glyphItem, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { HARVEST } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
@@ -23,8 +23,8 @@ import { actorBoxes } from "./collision";
 import { applyDialogueEffect } from "./dialogue";
 import { applyWear, applyTakeOff, gearRefusal } from "./gear";
 import { applyCraft } from "./crafting";
-import { powered } from "./actorStats";
-import { harvestReach, harvestStep } from "./harvesting";
+import { powered, harvestPower } from "./actorStats";
+import { harvestReach, harvestStep, stumpReach } from "./harvesting";
 import { rubbleReach, strikeRubble } from "./rubble";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
@@ -248,7 +248,6 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
     case "drop": {
       const s = a.inventory[e.slot];
       if (!s) break;
-      if (!isDroppable(s.item)) { emit(w, { t: "message", text: "THAT IS TOO IMPORTANT TO DROP" }); break; }
       const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id));
       if (!spot) { emit(w, { t: "message", text: "NO ROOM TO DROP IT HERE" }); break; }
       const n = Math.min(e.n, s.n), item = s.item;
@@ -273,20 +272,24 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       // everything slammable within SLAM_RADIUS of the fists (not of the actor)
       // takes it. Targets are looked up now, in the world as it is at impact.
       // Harvestables (trees, rocks, logs) are slammable too: each one in reach
-      // takes one blow of work and pays out, however many there are.
+      // takes one blow of work and pays out, however many there are. So are the
+      // stumps of felled trees, which one blow breaks up.
       const p = strikePoint(a);
       const hits = slamReach(area, p.x, p.y, SLAM_RADIUS)
         .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
         .filter((h) => h.rule);
       const harvestables = harvestReach(area, p.x, p.y, SLAM_RADIUS);
+      // Looked up before any tree is felled, so the blow that fells one leaves its stump standing.
+      const stumps = stumpReach(area, p.x, p.y, SLAM_RADIUS);
       // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
       const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
       const slimes = slimeReach(w, area.id, p.x, p.y, SLAM_RADIUS);
-      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 });
+      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || stumps.length > 0 || !!rubble || slimes.length > 0 });
       for (const s of slimes) strikeSlime(w, a, s);
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       for (const hp of harvestables) harvestProp(w, a, area, hp);
+      for (const stump of stumps) breakStump(w, a, area, stump);
       // the golem's slam near the watch is taken as an attack (placeholder fight, content/combat.ts)
       if (a.id === w.playerId) alertWatch(w, area.id, p.x, p.y);
       break;
@@ -388,6 +391,19 @@ function harvestProp(w: World, a: Actor, area: Area, p: PropInst): boolean {
   }
   emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: hit.depleted });
   return true;
+}
+
+/**
+ * Break up the stump of a felled tree: one blow whatever the actor's power or
+ * tool, pays the stump's yield, and the prop is removed (the save records it, so
+ * it stays gone and no longer blocks).
+ */
+function breakStump(w: World, a: Actor, area: Area, p: PropInst) {
+  const yields = HARVEST[p.kind]?.stump;
+  if (!yields || !p.taken || !capable(a, "harvest") || harvestPower(a) <= 0) return;
+  area.removeProp(p.id);
+  giveItem(w, a, yields.item, yields.n);
+  emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: true, stump: true });
 }
 
 /** Clear a vertical run of breakable tiles starting at the anchor and scatter debris. */
