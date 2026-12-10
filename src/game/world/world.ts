@@ -15,6 +15,7 @@ export type { Slot } from "../content/inventory";
 import { START_HOUR, type DayPhase } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
 import { populateFolk, type Person, type Life } from "../sim/folk";
+import type { ReactionState, Recall } from "../sim/reactions";
 import { populateHaulers, type Hauler } from "../sim/haulers";
 import { populateSlimes, type Slime } from "../sim/slimes";
 import { populateKeepers, type KeeperState } from "../sim/shops";
@@ -69,6 +70,9 @@ export interface Actor {
   keeper?: KeeperState;
   /** The golem's health (sim/combat.ts). Absent: full. Saved (v32). */
   hp?: number;
+  /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Neither survives a load. */
+  reaction?: ReactionState | null;
+  recall?: Recall | null;
 }
 
 /** A delayed effect. `area` is where it was scheduled: it always applies there, even if the actor has travelled. */
@@ -160,7 +164,7 @@ export type SimEvent =
    * `folk` (a townsperson or a shopkeeper) said `line` aloud: to `to` in a conversation of their own, or to nobody (a
    * mutter). Presentation: a speech bubble over the speaker, never a dialogue screen (sim/folk.ts, sim/shops.ts).
    */
-  | { t: "folkSay"; folk: string; to?: string; line: string }
+  | { t: "folkSay"; folk: string; to?: string; line: string; /** A reaction to the golem: shown however full the street is of talk. */ urgent?: boolean }
   /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */
   | { t: "guardSwing"; folk: string }
   /** The golem lost `amount` health to a blow from (x, y) (sim/combat.ts). */

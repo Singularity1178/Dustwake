@@ -885,8 +885,11 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
   for (const id of w.areas.keys()) populateSlimes(w, id);
-  // loading is a fresh start with the watch: nobody comes back mid-fight
-  for (const a of w.actors) if (a.life?.fight) calm(a);
+  // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
+  for (const a of w.actors) {
+    if (a.life && (a.life.fight || a.reaction)) calm(a);
+    delete a.reaction; delete a.recall;
+  }
   return w;
 }
 

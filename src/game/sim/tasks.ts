@@ -11,7 +11,7 @@ import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
-import { alertWatch } from "./folk";
+import { witness } from "./reactions";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
@@ -287,9 +287,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       for (const s of slimes) strikeSlime(w, a, s);
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
-      for (const hp of harvestables) harvestProp(w, a, area, hp);
-      // the golem's slam near the watch is taken as an attack (placeholder fight, content/combat.ts)
-      if (a.id === w.playerId) alertWatch(w, area.id, p.x, p.y);
+      const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
+      // whoever can see it takes it in (sim/reactions.ts)
+      if (a.id === w.playerId) witness(w, area, { strike: p, harvested });
       break;
     }
     case "withstand":
@@ -329,6 +329,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       const job = a.job && a.task?.jobId === a.job.id && a.job.kind === "gatherDeposit" && a.job.args.storage === null ? a.job : null;
       const want = job ? (job.args.resource as ItemId) : null, before = want ? countItem(a, want) : 0;
       const ok = harvestProp(w, a, area, p);
+      if (ok && a.id === w.playerId) witness(w, area, { harvested: [p] });
       if (job && want) job.completed = Math.min(job.args.repeat === true ? Infinity : Number(job.args.amount), job.completed + Math.max(0, countItem(a, want) - before));
       return ok;
     }

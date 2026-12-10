@@ -73,6 +73,8 @@ export interface ArchetypeDef {
   title: string;
   habitat: FolkHabitat;
   garb: Garb;
+  /** How they take what the golem does: a REACTION_PROFILES row (content/reactions.ts). */
+  reactions: string;
   /** Walking speed (px/s) before traits. The golem limps at 48. */
   speed: number;
   /** Routine ids; a census row may pick one, else the person's hash does. */
@@ -225,41 +227,49 @@ export const ROUTINES: Record<string, RoutineDef> = {
 
 export const ARCHETYPES: Record<string, ArchetypeDef> = {
   watch: {
+    reactions: "watch",
     id: "watch", title: "TOWN WATCH", habitat: "town", garb: "watch", speed: 19, routines: ["watch_day", "watch_night"], age: "adult",
     topics: ["bang", "sword", "moon", "mug", "ask"],
     lines: ["MOVE ALONG. NOTHING TO SEE.", "THE CHARTER STONE NEVER SLEEPS, AND NEITHER DO WE. MOSTLY.", "YOU'RE ONE OF THE OLD ONES, AREN'T YOU? FROM THE KEEP?", "KEEP TO THE STREETS AFTER DARK. THE WOODS AREN'T OURS."],
   },
   labourer: {
+    reactions: "labourer",
     id: "labourer", title: "LABOURER", habitat: "town", garb: "labourer", speed: 17, routines: ["labourer"], age: "adult",
     topics: ["stone", "mug", "coin", "laugh", "sun"],
     lines: ["YOU COULD LIFT A WAGON, YOU. WANT WORK IN THE YARD?", "THE HAULING GOLEMS NEVER TALK BACK. YOU, THOUGH...", "ACHE IN MY BACK SAYS RAIN.", "STONE DON'T CARRY ITSELF. WELL. YOURS MIGHT."],
   },
   apprentice: {
+    reactions: "apprentice",
     id: "apprentice", title: "APPRENTICE", habitat: "town", garb: "apprentice", speed: 23, routines: ["apprentice"], age: "young",
     topics: ["hammer", "laugh", "ask", "coin", "heart"],
     lines: ["MASTER SAYS I'LL STRIKE MY OWN BLADE BY WINTER!", "ARE YOU A GOLEM? A REAL ONE? WHO MADE YOU?", "DON'T TELL ANYONE YOU SAW ME HERE.", "I COULD FIX THAT ARM OF YOURS. PROBABLY."],
   },
   adventurer: {
+    reactions: "adventurer",
     id: "adventurer", title: "ADVENTURER", habitat: "town", garb: "adventurer", speed: 20, routines: ["adventurer"], age: "adult",
     topics: ["sword", "coin", "skull", "mug", "laugh"],
     lines: ["NOTHING ON THE GUILD BOARD BUT RAT CELLARS AGAIN.", "BETWEEN CONTRACTS. IT'S A PROFESSION, I SWEAR.", "SAW RUINS EAST OF HERE ONCE. YOU WOULDN'T KNOW ANYTHING ABOUT THAT?", "IF YOU'RE FOR HIRE, THE GUILD PAYS IN SILVER."],
   },
   resident: {
+    reactions: "villager",
     id: "resident", title: "RESIDENT", habitat: "town", garb: "resident", speed: 18, routines: ["resident"], age: "adult",
     topics: ["bread", "heart", "sun", "coin", "ask"],
     lines: ["MIND THE WASHING, DEAR.", "THE BAKER'S LOAVES ARE SMALLER EVERY MARKET DAY.", "WESTWAKE'S QUIET. WE LIKE IT QUIET.", "MY GRANDMOTHER SAID THE KEEP'S STONE IS IN EVERY WALL HERE."],
   },
   elder: {
+    reactions: "elder",
     id: "elder", title: "ELDER", habitat: "town", garb: "elder", speed: 11, routines: ["elder"], age: "old",
     topics: ["moon", "ask", "heart", "note", "sun"],
     lines: ["I REMEMBER WHEN THE HIGH STREET WAS MUD.", "THERE WERE STORIES OF A KEEP UNDER THE HILL. I NEVER BELIEVED THEM. NOW, HERE YOU STAND.", "SIT A WHILE. NOBODY SITS ANY MORE.", "THE STATUE BY THE WELL CAME UP FROM THE OLD STONES. IT LOOKS A BIT LIKE YOU."],
   },
   hunter: {
+    reactions: "woodsfolk",
     id: "hunter", title: "HUNTER", habitat: "forest", garb: "hunter", speed: 19, routines: ["hunter"], age: "adult",
     topics: ["deer", "moon", "leaf", "bang", "laugh"],
     lines: ["QUIET. YOU'LL SPOOK THE DEER, STOMPING LIKE THAT.", "THE OLD CIRCLE IN THE CLEARING HUMS SOME NIGHTS. WE KEEP CLEAR.", "WESTWAKE'S A DAY'S WALK DOWN THE OLD ROAD. WE SELL PELTS THERE.", "SIT BY THE FIRE IF YOU LIKE. YOU DON'T FEEL THE COLD, I SUPPOSE."],
   },
   forager: {
+    reactions: "woodsfolk",
     id: "forager", title: "FORAGER", habitat: "forest", garb: "forager", speed: 17, routines: ["forager"], age: "adult",
     topics: ["leaf", "bread", "sun", "heart", "ask"],
     lines: ["MUSHROOMS COME UP AFTER RAIN. NOT THE RED ONES. NEVER THE RED ONES.", "THESE WOODS FEED ANYONE WHO KNOWS WHERE TO LOOK.", "YOU'RE STEPPING ON THE SORREL.", "I'VE SEEN LIGHTS IN THE OLD STONES. GREEN ONES."],

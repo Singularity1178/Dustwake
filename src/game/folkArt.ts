@@ -518,11 +518,18 @@ export const POSE_RATE: Partial<Record<FolkPose, number>> = {
 
 // ---------------------------------------------------------------- speech bubbles (drawn by the host on the world layer)
 const PAPER = "#f2ead6", INK = "#2a2024";
+/** Where a speech bubble went (px), so the next one does not cover it. */
+export interface SpeechRect { x: number; y: number; w: number; h: number }
+
 /** A line said to the golem, in a bubble over the speaker's head (`x`: their middle, `y`: the bubble's foot). */
-export function drawSpeech(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, viewW: number) {
+export function drawSpeech(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, viewW: number, placed: SpeechRect[] = []) {
   const lines = wrapText(text, 22).slice(0, 4);
   const w = Math.max(...lines.map((l) => textWidth(l))) + 8, h = lines.length * 7 + 5;
-  const bx = Math.round(Math.min(Math.max(x - w / 2, 2), viewW - w - 2)), by = Math.round(y - h - 3);
+  const bx = Math.round(Math.min(Math.max(x - w / 2, 2), viewW - w - 2));
+  let by = Math.round(y - h - 3);
+  // several shouting at once: a bubble that would cover one already up goes above it
+  for (let over: SpeechRect | undefined; (over = placed.find((r) => bx < r.x + r.w && bx + w > r.x && by < r.y + r.h && by + h > r.y));) by = over.y - h - 3;
+  placed.push({ x: bx, y: by, w, h });
   ctx.fillStyle = OUT; ctx.fillRect(bx + 1, by, w - 2, h); ctx.fillRect(bx, by + 1, w, h - 2);
   ctx.fillStyle = PAPER; ctx.fillRect(bx + 1, by + 1, w - 2, h - 2);
   ctx.fillStyle = "#d8ccb0"; ctx.fillRect(bx + 1, by + h - 2, w - 2, 1);

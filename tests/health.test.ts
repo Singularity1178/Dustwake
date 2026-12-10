@@ -9,6 +9,7 @@ g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => 
 import { Game } from "../src/game/game";
 import { player, enterArea, getArea, type Actor, type World } from "../src/game/world/world";
 import { GOLEM_MAX_HP, GUARD_FIGHT } from "../src/game/content/combat";
+import { REACT } from "../src/game/content/reactions";
 import { golemHp, golemDead, damageGolem } from "../src/game/sim/combat";
 import { isFolk, archetypeOf, folkPresent } from "../src/game/sim/folk";
 import { serialize, deserialize } from "../src/game/world/save";
@@ -77,7 +78,7 @@ test("a guard above the golem steps round to one side of it to thrust", () => {
 test("a slam far from every guard aggroes nobody", () => {
   const w = newWorld();
   const guard = besideGuard(w);
-  player(w).x = guard.x - GUARD_FIGHT.alert - 40;
+  player(w).x = guard.x - REACT.notice - 40;
   slam(w);
   assert.ok(watch(w).every((a) => !a.life!.fight));
 });

@@ -1,0 +1,392 @@
+// NPC reactivity (content/reactions.ts, sim/senses.ts, sim/reactions.ts, and townsfolk's part in sim/folk.ts):
+// line of sight, what is made of a slam and of harvesting, reporting to the watch, and the watch passing it on.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createWorld, getArea, player, type Actor, type World } from "../src/game/world/world";
+import { presenceChanged } from "../src/game/world/presence";
+import { serialize, deserialize } from "../src/game/world/save";
+import { teleportTo } from "../src/game/sim/debug";
+import { advanceDayTo } from "../src/game/sim/daytime";
+import { assignDuty, isFolk, archetypeOf } from "../src/game/sim/folk";
+import { consider, seesGolem, witness } from "../src/game/sim/reactions";
+import { clearLine, inSight } from "../src/game/sim/senses";
+import { COMMON_LINES, REACT, REACTION_PROFILES, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
+import { ARCHETYPES } from "../src/game/content/folk";
+import { LINE_MAX } from "../src/game/content/talk";
+import { golemHp } from "../src/game/sim/combat";
+import { GOLEM_MAX_HP, GUARD_FIGHT } from "../src/game/content/combat";
+import { T } from "../src/game/content/tiles";
+import type { Area } from "../src/game/world/area";
+import type { Facing } from "../src/game/golem";
+import { events, frames, slamAt } from "./helpers";
+import { OVER, RUINS, townStart } from "./support/places";
+
+/** A clear stretch of Westwake's high street, west of the East Gate. */
+const AT = { x: 1500, y: 556 };
+/** A town tree with open ground on its west side. */
+const TREE = "westwake/towntree@79,37";
+
+interface Stage { w: World; pl: Actor; add(archetype: string, dx: number, dy: number, facing: Facing): Actor; put(x: number, y: number, facing?: Facing): void }
+
+/**
+ * Westwake at noon with only the golem in it (facing east). `add` stands someone relative to it, to stay there,
+ * eyes front (a "browse" pose: someone standing idle looks about, and sees a different way each time).
+ */
+function stage(): Stage {
+  const w = createWorld(7), s = townStart(w), pl = player(w);
+  assert.ok(teleportTo(w, pl, OVER, s.x, s.y));
+  getArea(w, OVER);
+  advanceDayTo(w, 12);
+  const pool = w.actors.filter(isFolk);
+  w.actors = w.actors.filter((a) => !isFolk(a));
+  presenceChanged();
+  const put = (x: number, y: number, facing: Facing = "right") => { Object.assign(pl, { x, y, facing, vx: 0, vy: 0 }); };
+  put(AT.x, AT.y);
+  return {
+    w, pl, put,
+    add(archetype, dx, dy, facing) {
+      const a = pool.find((x) => x.person!.archetype === archetype && !w.actors.includes(x));
+      assert.ok(a, `someone of ${archetype}`);
+      const x = pl.x + dx, y = pl.y + dy;
+      a.area = OVER; a.x = x; a.y = y; a.facing = facing;
+      assignDuty(a, { act: "post", area: OVER, x, y, facing, until: w.day + 5 });
+      Object.assign(a.life!, { plan: "duty", act: "post", state: "do", goal: { x, y, facing }, spot: null, path: [], wait: 1e9, pose: "browse", head: null, glance: 0, cool: 1e9, chat: null, attend: 0, chatCool: 1e9, seen: w.time });
+      w.actors.push(a);
+      presenceChanged();
+      return a;
+    },
+  };
+}
+
+/** Run `f` with a profile's answer to a stimulus fixed to one chain of steps. */
+function fixed(profile: string, stimulus: Stimulus, steps: ReactionStep[], f: () => void) {
+  const row = REACTION_PROFILES[profile].on, was: Outcome[] | undefined = row[stimulus];
+  row[stimulus] = [{ weight: 1, steps }];
+  try { f(); } finally { if (was) row[stimulus] = was; else delete row[stimulus]; }
+}
+const said = (w: World) => events(w).flatMap((e) => (e.t === "folkSay" ? [e] : []));
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// ------------------------------------------------------------------ data
+test("every archetype has a reaction profile; every line fits a bubble; only the watch warns or attacks", () => {
+  for (const a of Object.values(ARCHETYPES)) assert.ok(REACTION_PROFILES[a.reactions], `${a.id}: ${a.reactions}`);
+  for (const [id, p] of Object.entries(REACTION_PROFILES)) {
+    for (const [s, row] of Object.entries(p.on)) {
+      assert.ok(STIMULI[s as Stimulus], `${id}: ${s}`);
+      assert.ok(row!.reduce((n, o) => n + o.weight, 0) > 0, `${id}.${s}`);
+      if (!p.authority) assert.ok(row!.every((o) => !o.steps.includes("warn") && !o.steps.includes("attack")), `${id}.${s}`);
+    }
+  }
+  const pools = [COMMON_LINES, ...Object.values(REACTION_PROFILES).map((p) => p.lines ?? {})];
+  for (const pool of pools) for (const line of Object.values(pool).flat()) {
+    assert.ok(line.length <= LINE_MAX, line);
+    assert.equal(line, line.toUpperCase(), line);
+  }
+});
+
+// ------------------------------------------------------------------ sight
+test("sight: a cone ahead, a small circle all round, a limit of range, and nothing through walls or house fronts", () => {
+  const s = { range: 100, fov: 120, near: 20 };
+  const open = { tileAtPx: () => T.FLOOR } as unknown as Area, eye = { x: 200, y: 200 };
+  const see = (dx: number, dy: number, facing: Facing = "right", area = open) => inSight(area, eye, facing, s, eye.x + dx, eye.y + dy);
+  assert.ok(see(80, 0), "ahead");
+  assert.ok(see(50, 60), "inside the cone, off to a side");
+  assert.ok(!see(10, 60), "outside the cone");
+  assert.ok(!see(-60, 0), "behind");
+  assert.ok(see(-18, 0), "behind but right at their shoulder");
+  assert.ok(!see(120, 0), "too far");
+  assert.ok(see(-60, 0, "left"), "turned round");
+  for (const t of [T.WALL, T.FRONT, T.THICKET]) {
+    const walled = { tileAtPx: (x: number) => (x >= 232 && x < 248 ? t : T.FLOOR) } as unknown as Area;
+    assert.ok(!see(80, 0, "right", walled), `tile ${t} hides`);
+    assert.ok(!clearLine(walled, 200, 200, 280, 200));
+  }
+  const barred = { tileAtPx: (x: number) => (x >= 232 && x < 248 ? T.BARS : T.FLOOR) } as unknown as Area;
+  assert.ok(see(80, 0, "right", barred), "bars do not");
+});
+
+// ------------------------------------------------------------------ the slam
+test("a slam nearby: who sees it may stop and stare, then carries on; who has their back turned notices nothing", () => {
+  fixed("villager", "slam", ["stare"], () => {
+    const t = stage();
+    const watching = t.add("resident", 70, 0, "left");
+    const away = t.add("resident", 70, 16, "right");
+    assert.ok(seesGolem(t.w, watching) && !seesGolem(t.w, away));
+    events(t.w);
+    slamAt(t.w);
+    assert.equal(watching.reaction?.stimulus, "slam");
+    assert.equal(watching.facing, "left");
+    assert.ok(!away.reaction);
+    const x = watching.x;
+    frames(t.w, 60 * (REACT.stare + 0.5));
+    assert.ok(!watching.reaction, "over");
+    assert.equal(watching.x, x, "never left the spot");
+  });
+});
+
+test("a walking villager stops to look, then goes on the way they were going", () => {
+  fixed("villager", "slam", ["stare"], () => {
+    const t = stage();
+    const a = t.add("resident", 80, 0, "left");
+    assignDuty(a, { act: "post", area: OVER, x: AT.x + 40, y: AT.y, facing: "left", until: t.w.day + 5 });
+    Object.assign(a.life!, { state: "walk", goal: { x: AT.x + 40, y: AT.y, facing: "left" }, path: [], dawdled: true });
+    frames(t.w, 20);
+    assert.ok(a.moving);
+    slamAt(t.w);
+    const x = a.x;
+    frames(t.w, 30);
+    assert.equal(a.x, x, "stopped");
+    frames(t.w, 60 * 6);
+    assert.ok(a.x < x - 5, "walking again");
+  });
+});
+
+test("hit by the slam, they run from the golem, back turned or not", () => {
+  fixed("villager", "struck", ["flee"], () => {
+    const t = stage();
+    const a = t.add("resident", 22, 0, "right");
+    const before = dist(a, t.pl);
+    slamAt(t.w);
+    assert.equal(a.reaction?.stimulus, "struck");
+    let far = 0;
+    for (let i = 0; i < 60 * 5; i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
+    assert.ok(far > before + 40, `${far}`);
+    assert.ok(!a.reaction);
+  });
+});
+
+// ------------------------------------------------------------------ harvesting
+/** Stand the golem west of the town tree, facing it. */
+function atTree(t: Stage) {
+  const tree = getArea(t.w, OVER).prop(TREE)!;
+  assert.ok(tree && !tree.taken);
+  t.put(tree.x - 14, tree.y, "right");
+  return tree;
+}
+
+test("harvesting a town tree: a villager who sees it asks what you are doing; one who does not, does not", () => {
+  fixed("villager", "harvest", ["confront"], () => {
+    const t = stage(), tree = atTree(t);
+    const sees = t.add("resident", -60, 0, "right");
+    const blind = t.add("resident", -60, 6, "left");
+    events(t.w);
+    slamAt(t.w);
+    assert.ok(tree.dmg > 0, "the blow landed on the tree");
+    assert.equal(sees.reaction?.stimulus, "harvest");
+    assert.ok(!blind.reaction);
+    assert.ok(said(t.w).some((e) => e.folk === sees.id && e.urgent && /WHAT ARE YOU DOING/.test(e.line)));
+  });
+});
+
+test("wood cut outside the town is nobody's: no complaint", () => {
+  const t = stage();
+  const A = getArea(t.w, OVER);
+  const wild = A.prop("tree@87,49") ?? A.props.find((p) => p.kind === "tree" && p.x > 3000)!;
+  t.put(wild.x - 14, wild.y, "right");
+  const a = t.add("resident", -70, 0, "right"), g = t.add("watch", -70, 8, "right");
+  witness(t.w, A, { harvested: [wild] });
+  assert.ok(!a.reaction && !g.reaction && !g.recall?.warnedAt);
+});
+
+// ------------------------------------------------------------------ the watch
+test("a guard warns for harvesting, and turns on the golem if it carries on", () => {
+  const t = stage();
+  atTree(t);
+  const g = t.add("watch", -60, 0, "right");
+  events(t.w);
+  slamAt(t.w);
+  assert.deepEqual(g.reaction?.steps, ["warn"]);
+  assert.ok(!g.life!.fight, "a warning first");
+  assert.ok(said(t.w).some((e) => e.folk === g.id && /WESTWAKE|LAST WARNING/.test(e.line)));
+  frames(t.w, 60);
+  slamAt(t.w);
+  assert.ok(g.life!.fight, "it carried on");
+});
+
+test("a guard warns for a slam among people, and turns if there is another; a lone slam only gets a look", () => {
+  const t = stage();
+  const g = t.add("watch", 80, 0, "left");
+  slamAt(t.w);
+  assert.equal(g.reaction?.stimulus, "slam", "nobody near the fists");
+  assert.ok(!g.recall?.warnedAt && !g.life!.fight);
+  frames(t.w, 60 * (REACT.shrug + 3));
+  t.add("hunter", 40, 20, "right"); // someone close to where it lands, looking elsewhere
+  slamAt(t.w);
+  assert.equal(g.reaction?.stimulus, "disturbance");
+  assert.ok(!g.life!.fight);
+  frames(t.w, 60);
+  slamAt(t.w);
+  assert.ok(g.life!.fight);
+});
+
+test("a warning is forgotten in time", () => {
+  const t = stage();
+  atTree(t);
+  const g = t.add("watch", -60, 0, "right");
+  slamAt(t.w);
+  frames(t.w, 60 * (REACT.warnMemory + 2));
+  slamAt(t.w);
+  assert.deepEqual(g.reaction?.steps, ["warn"]);
+  assert.ok(!g.life!.fight);
+});
+
+test("hitting someone where a guard can see it, or hitting the guard, needs no warning", () => {
+  const t = stage();
+  const victim = t.add("resident", 22, 0, "left");
+  const g = t.add("watch", 90, 8, "left");
+  const blind = t.add("watch", -90, 0, "left"); // back turned, and out of earshot of the other
+  slamAt(t.w);
+  assert.equal(victim.reaction?.stimulus, "struck");
+  assert.ok(g.life!.fight);
+  assert.ok(!blind.life!.fight);
+  const u = stage();
+  const hit = u.add("watch", 22, 0, "right");
+  slamAt(u.w);
+  assert.ok(hit.life!.fight, "hit from behind");
+});
+
+// ------------------------------------------------------------------ reporting
+test("a villager who goes to report runs to a guard, who then comes for the golem from far off", () => {
+  fixed("villager", "harvest", ["report"], () => {
+    const t = stage();
+    atTree(t);
+    const a = t.add("resident", -60, 0, "right");
+    // further west than the golem can be shaken off, and facing away
+    const g = t.add("watch", -280, 0, "left");
+    assert.ok(!seesGolem(t.w, g));
+    events(t.w);
+    slamAt(t.w);
+    assert.equal(a.reaction?.steps[0], "report");
+    assert.ok(!g.life!.fight);
+    let told = false;
+    for (let i = 0; i < 60 * 20 && !told; i++) { frames(t.w, 1); told = !!g.life!.fight; }
+    assert.ok(told, "the news arrived");
+    assert.ok(dist(a, g) <= REACT.tell + 2, "face to face");
+    assert.ok(dist(g, t.pl) > GUARD_FIGHT.leash, "from further off than the leash");
+    assert.ok(said(t.w).some((e) => e.folk === a.id && e.to === g.id));
+    for (let i = 0; i < 60 * 30 && golemHp(t.pl) === GOLEM_MAX_HP; i++) frames(t.w, 1);
+    assert.ok(golemHp(t.pl) < GOLEM_MAX_HP, "and the guard got there");
+  });
+});
+
+test("fleeing first, then reporting; with no guard to find they give it up", () => {
+  fixed("villager", "struck", ["flee", "report"], () => {
+    const t = stage();
+    const a = t.add("resident", 22, 0, "left");
+    slamAt(t.w);
+    assert.deepEqual(a.reaction?.steps, ["flee", "report"]);
+    let far = 0;
+    for (let i = 0; i < 60 * 6; i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
+    assert.ok(!a.reaction);
+    assert.ok(far > 50, `${far}`);
+  });
+});
+
+test("a guard who saw it and warned does not turn hostile on being told of the same thing", () => {
+  fixed("villager", "harvest", ["report"], () => {
+    const t = stage();
+    atTree(t);
+    const a = t.add("resident", -70, 0, "right");
+    const g = t.add("watch", -90, 0, "right");
+    events(t.w);
+    slamAt(t.w);
+    assert.deepEqual(g.reaction?.steps, ["warn"]);
+    frames(t.w, 60 * 5);
+    assert.ok(!a.reaction, "told");
+    assert.ok(!g.life!.fight);
+    assert.ok(said(t.w).some((e) => e.folk === g.id && /I SAW/.test(e.line)));
+  });
+});
+
+test("a guard on the way to the golem may tell another within earshot, who comes too", () => {
+  const run = (chance: number, gap: number) => {
+    const was = REACT.spread;
+    REACT.spread = chance;
+    try {
+      const t = stage();
+      const first = t.add("watch", -220, 0, "right");
+      // beside the way there, with their back to it all
+      const other = t.add("watch", -190, -gap, "up");
+      consider(t.w, first, ["struck"]);
+      assert.ok(first.life!.fight);
+      first.life!.fight!.hunt = GUARD_FIGHT.pursuit;
+      events(t.w);
+      frames(t.w, 60 * 3);
+      return { other, first, lines: said(t.w) };
+    } finally { REACT.spread = was; }
+  };
+  const heard = run(1, 20);
+  assert.ok(heard.other.life!.fight);
+  assert.ok(heard.lines.some((e) => e.folk === heard.first.id && e.to === heard.other.id));
+  assert.ok(!run(0, 20).other.life!.fight, "may, not must");
+  assert.ok(!run(1, 130).other.life!.fight, "out of earshot");
+});
+
+test("one chance each: a guard not told is not asked again on the same chase", () => {
+  const was = REACT.spread;
+  REACT.spread = 0;
+  try {
+    const t = stage();
+    const first = t.add("watch", -150, 0, "right"), other = t.add("watch", -140, -20, "up");
+    consider(t.w, first, ["struck"]);
+    frames(t.w, 60);
+    assert.deepEqual(first.life!.fight!.told, [other.id]);
+  } finally { REACT.spread = was; }
+});
+
+// ------------------------------------------------------------------ kinds, repeats, saves
+test("different kinds of people take the same thing differently", () => {
+  const t = stage();
+  atTree(t);
+  const hunter = t.add("hunter", -50, 0, "right"), guard = t.add("watch", -70, 0, "right");
+  assert.equal(archetypeOf(hunter).reactions, "woodsfolk");
+  fixed("woodsfolk", "slam", ["flee"], () => slamAt(t.w));
+  assert.deepEqual(guard.reaction?.steps, ["warn"]);
+  assert.equal(hunter.reaction?.stimulus, "slam", "the woodsfolk care nothing for the tree, only the noise");
+});
+
+test("having shrugged something off, they are not asked again at the next blow", () => {
+  fixed("villager", "slam", [], () => {
+    const t = stage();
+    const a = t.add("resident", 70, 0, "left");
+    slamAt(t.w);
+    assert.ok(!a.reaction && a.recall?.until);
+    fixed("villager", "slam", ["stare"], () => {
+      slamAt(t.w);
+      assert.ok(!a.reaction);
+    });
+    fixed("villager", "harvest", ["confront"], () => {
+      consider(t.w, a, ["harvest"]);
+      assert.ok(a.reaction, "something worse still gets through");
+    });
+  });
+});
+
+test("a load starts afresh: nobody mid-reaction, no warning remembered", () => {
+  fixed("villager", "struck", ["flee", "report"], () => {
+    const t = stage();
+    atTree(t);
+    const g = t.add("watch", -60, 0, "right");
+    const a = t.add("resident", -40, 0, "right");
+    slamAt(t.w);
+    consider(t.w, a, ["struck"]);
+    assert.ok(a.reaction && g.recall?.warnedAt !== undefined);
+    const back = deserialize(serialize(t.w));
+    for (const id of [a.id, g.id]) {
+      const x = back.actors.find((y) => y.id === id)!;
+      assert.ok(!x.reaction && !x.recall && !x.life!.fight, id);
+    }
+  });
+});
+
+test("nobody in the woods has a watch to run to", () => {
+  const t = stage();
+  const a = t.add("hunter", 22, 0, "left");
+  a.person!.zone = RUINS;
+  t.add("watch", 70, 40, "down");
+  fixed("woodsfolk", "struck", ["report"], () => {
+    consider(t.w, a, ["struck"]);
+    frames(t.w, 2);
+    assert.ok(!a.reaction);
+  });
+});

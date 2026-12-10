@@ -61,9 +61,11 @@ import { isAwake } from "./sim/dialogue";
 import type { Actor } from "./world/world";
 import { tendedAt } from "./world/zones";
 import { archetypeOf, folkPresent } from "./sim/folk";
+import { profileOf, seesGolem } from "./sim/reactions";
+import { sightOutline } from "./sim/senses";
 import { keeperPresent } from "./sim/shops";
 import { folkLantern } from "./view/actors";
-import { drawChatIcon, drawSpeech } from "./folkArt";
+import { drawChatIcon, drawSpeech, type SpeechRect } from "./folkArt";
 import type { ChatIcon } from "./content/folk";
 import { hash01 } from "./content/daycycle";
 import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSmoke } from "./content/daycycle";
@@ -164,6 +166,7 @@ export class Game {
   /** Debug: outline every NPC's body box, and draw the path each one is following. Not saved. */
   debugNpcBoxes = false;
   debugNpcPaths = false;
+  debugNpcSight = false;
   debugMsg: { text: string; t: number } | null = null;
   /** The PAD button at the top right of the page (MobileControls.tsx). The debug menu shows or hides it. */
   private touchButton = readTouchPref("button");
@@ -1382,6 +1385,7 @@ export class Game {
   renderFolkBubbles(dt: number) {
     const ctx = this.wctx, area = this.area, camX = this.cam.x, camY = this.cam.y;
     for (const [id, b] of this.bubbles) { b.t += dt; if (b.t > b.dur) this.bubbles.delete(id); }
+    const placed: SpeechRect[] = [];
     // (a shop out of hours stands a CLOSED card on its counter: drawn with the scene's depth-sorted things, so the golem
     // walks in front of it or behind it like anything else: view/worldRenderer.ts)
     for (const a of this.world.actors) {
@@ -1398,18 +1402,26 @@ export class Game {
       if (!b) continue;
       const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.life?.pose === "sit" ? 27 : a.kind === "keeper" ? 26 : 30);
       ctx.globalAlpha = fade;
-      if (b.text) drawSpeech(ctx, b.text, x, top, this.vw);
+      if (b.text) drawSpeech(ctx, b.text, x, top, this.vw, placed);
       else if (b.icon) drawChatIcon(ctx, b.icon, x + 3, top - Math.round((1 - fade) * 3));
       ctx.globalAlpha = 1;
     }
   }
 
-  /** Debug overlays (menu, WORLD tab): each NPC's body box, and the path it follows (a folk's own, else its job's). */
+  /** Debug overlays (menu, WORLD tab): each NPC's body box, the path it follows (a folk's own, else its job's), what it sees. */
   private renderNpcDebug() {
-    if (!this.debugNpcBoxes && !this.debugNpcPaths) return;
+    if (!this.debugNpcBoxes && !this.debugNpcPaths && !this.debugNpcSight) return;
     const ctx = this.wctx, cx = this.cam.x, cy = this.cam.y;
     for (const a of this.world.actors) {
       if (a === this.pl || a.area !== this.pl.area) continue;
+      const sight = this.debugNpcSight ? profileOf(this.world, a)?.sight : undefined;
+      if (sight && Math.abs(a.x - cx - this.vw / 2) < this.vw / 2 + sight.range && Math.abs(a.y - cy - this.vh / 2) < this.vh / 2 + sight.range) {
+        const rim = sightOutline(this.area, a, a.life?.head ?? a.facing, sight);
+        ctx.strokeStyle = seesGolem(this.world, a) ? "#ff4a4a" : "rgba(255,216,74,0.55)"; ctx.lineWidth = 1;
+        ctx.beginPath();
+        rim.forEach((p, i) => { const x = Math.round(p.x - cx) + 0.5, y = Math.round(p.y - cy) + 0.5; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+        ctx.closePath(); ctx.stroke();
+      }
       if (this.debugNpcPaths) {
         const path = a.life?.path?.length ? a.life.path : a.job?.nav?.path;
         if (path?.length) {

@@ -29,6 +29,7 @@ This file used to hold everything (about 180 KB). It is now split into one page 
 - [Actors, bodies and power](sim/actors.md)
 - [Harvesting and building](sim/building.md)
 - [NPCs and dialogue](sim/dialogue.md)
+- [NPC reactivity: sight, reactions, the watch](sim/reactions.md)
 - [Townsfolk (v18)](sim/folk.md)
 - [Inventory and gear](sim/inventory.md)
 - [Simulation level of detail: active / near / far, catch-up on entry (0.2)](sim/lod.md)

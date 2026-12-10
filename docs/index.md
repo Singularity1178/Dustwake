@@ -34,6 +34,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Actors, bodies and power](sim/actors.md)
 - [Harvesting and building](sim/building.md)
 - [NPCs and dialogue](sim/dialogue.md)
+- [NPC reactivity: sight, reactions, the watch](sim/reactions.md)
 - [Townsfolk (v18)](sim/folk.md)
 - [Inventory and gear](sim/inventory.md)
 - [Simulation level of detail: active / near / far, catch-up on entry (0.2)](sim/lod.md)

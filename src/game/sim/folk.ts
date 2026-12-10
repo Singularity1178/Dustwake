@@ -39,6 +39,9 @@ import type { Facing } from "../golem";
 import { lampDuty, watchOrder } from "./watch";
 import { GUARD_FIGHT } from "../content/combat";
 import { damageGolem, golemDead } from "./combat";
+import { spreadAlarm, tickReaction } from "./reactions";
+import { registerReactor, type Reactor } from "./reactors";
+import { REACT } from "../content/reactions";
 import { findPath, navGrid, planPath, sweptFree } from "./navigation";
 import { nearestFree } from "./collision";
 import { portalArrival } from "./portals";
@@ -118,8 +121,12 @@ export interface Life {
   post?: string | null; relieving?: string | null; leg?: number;
   /** A sentry whose time is up: since when (world.day), and the seconds left of the handover once the relief is there. */
   heldFrom?: number | null; handover?: number;
-  /** The watch, aggroed on the golem: seconds into the thrust (-1: not thrusting), the wait before the next, and whether this one has struck. Never survives a load. */
-  fight?: { t: number; cool: number; struck: boolean } | null;
+  /**
+   * The watch, aggroed on the golem: seconds into the thrust (-1: not thrusting), the wait before the next, whether
+   * this one has struck, the seconds left to find a golem they were only told of, and who they have tried to tell.
+   * Never survives a load.
+   */
+  fight?: { t: number; cool: number; struck: boolean; hunt: number; told: string[] } | null;
 }
 
 export const FOLK_KIND = "folk";
@@ -515,21 +522,23 @@ const ROVING: Partial<Record<Activity, boolean>> = { wander: true, patrol: true,
 const SOCIAL: Partial<Record<Activity, boolean>> = { socialize: true, gather: true, tavern: true, camp: true, wander: true, sit: true, post: true, errand: true, shop: true, board: true };
 
 // ---------------------------------------------------------------- the fight (placeholder: content/combat.ts)
-/** Aggro every member of the watch who is out and awake near where the golem's slam landed. */
-export function alertWatch(w: World, area: string, x: number, y: number) {
-  if (golemDead(player(w))) return;
-  for (const a of w.actors) {
-    if (!isFolk(a) || a.area !== area || archetypeOf(a).garb !== "watch") continue;
-    const L = a.life!;
-    if (L.fight || L.pose === "lie" || !folkPresent(a) || a.task || (a.job && a.job.status !== "done")) continue;
-    if (Math.hypot(a.x - x, a.y - y) > GUARD_FIGHT.alert) continue;
-    if (L.chat) endChat(w, a);
-    resetLeg(L);
-    // (a sentry keeps `post`: it is still theirs, and they walk back to it afterwards without a fresh handover)
-    L.spot = null; L.attend = 0; L.head = null; L.state = "do"; L.pose = "stand";
-    L.fight = { t: -1, cool: GUARD_FIGHT.react, struck: false };
-    emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
-  }
+/** Out, awake and free to notice things: not indoors, not asleep, not under orders, not already after the golem. */
+const awake = (a: Actor) => isFolk(a) && folkPresent(a) && a.life!.pose !== "lie" && !a.life!.fight && !a.task && !(a.job && a.job.status !== "done");
+
+/** One of the watch turns on the golem. `hunting`: they were told of it, and go and find it. */
+export function turnHostile(w: World, a: Actor, hunting = false) {
+  if (golemDead(player(w)) || !awake(a)) return;
+  const L = a.life!;
+  if (L.chat) endChat(w, a);
+  resetLeg(L);
+  // (a sentry keeps `post`: it is still theirs, and they walk back to it afterwards without a fresh handover)
+  L.spot = null; L.attend = 0; L.head = null; L.state = "do"; L.pose = "stand";
+  L.fight = { t: -1, cool: GUARD_FIGHT.react, struck: false, hunt: hunting ? GUARD_FIGHT.pursuit : 0, told: [] };
+  stoppedAs.delete(a);
+  a.reaction = null;
+  // (hostile once, they give no second warning: the next thing they see turns them again at once)
+  a.recall = { warnedAt: w.time - REACT.warnGrace, warnedUntil: w.time + REACT.warnMemory };
+  emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
 }
 
 /** Back to the routine: the next tick starts the current block afresh. */
@@ -546,6 +555,10 @@ function tickFight(w: World, a: Actor, dt: number) {
   const L = a.life!, F = L.fight!, pl = player(w), area = getArea(w, a.area);
   const dx = pl.x - a.x, dy = pl.y - a.y, d = Math.hypot(dx, dy);
   a.moving = false; a.vx = 0; a.vy = 0; L.head = null;
+  // once near the golem they have found it, and from then on it can shake them off
+  F.hunt = d <= GUARD_FIGHT.leash ? 0 : Math.max(0, F.hunt - dt);
+  // on the way there, whoever of the watch they pass may be told and come too
+  if (F.t < 0 && d > GUARD_FIGHT.reach + 8) spreadAlarm(w, a, F.told);
   if (F.t >= 0) {
     F.t += dt;
     L.pose = "strike";
@@ -582,6 +595,48 @@ function sideSpot(w: World, a: Actor, area: Area, pl: Actor): { x: number; y: nu
   return null;
 }
 
+// ---------------------------------------------------------------- reacting to the golem (sim/reactions.ts)
+/** What a person was doing when they stopped to look, to go back to if they never left the spot. */
+const stoppedAs = new WeakMap<Actor, { pose: FolkPose; facing: Facing }>();
+
+const folkReactor: Reactor = {
+  profile: (a) => (a.person ? archetypeOf(a).reactions : ""),
+  present: (_w, a) => isFolk(a) && folkPresent(a),
+  alert: (_w, a) => awake(a),
+  gaze: (a) => a.life!.head ?? a.facing,
+  begin(w, a) {
+    const L = a.life!;
+    if (L.chat) endChat(w, a);
+    stoppedAs.set(a, { pose: L.pose, facing: a.facing });
+    L.attend = 0; L.glance = 0; L.head = null;
+    a.moving = false; a.vx = 0; a.vy = 0;
+  },
+  face(a, x, y) {
+    const L = a.life!;
+    a.moving = false; a.vx = 0; a.vy = 0;
+    if (!rooted(L)) L.pose = "stand";
+    faceToward(a, x, y);
+  },
+  run(w, a, to, dt) {
+    const L = a.life!;
+    if (!L.goal || L.goal.x !== to.x || L.goal.y !== to.y) { L.goal = { x: to.x, y: to.y, facing: faceTo(to.x - a.x, to.y - a.y) }; L.path = []; L.spot = null; }
+    L.state = "walk"; L.dawdled = true; L.head = null; L.carry = false;
+    a.moving = false;
+    return walk(w, a, getArea(w, a.area), dt);
+  },
+  end(_w, a, moved) {
+    const was = stoppedAs.get(a);
+    stoppedAs.delete(a);
+    a.life!.head = null;
+    if (moved || !was) calm(a);
+    else { a.life!.pose = was.pose; a.facing = was.facing; }
+  },
+  attack: turnHostile,
+  // a guard of their own town, who is really about (not one left waiting where the golem last saw them)
+  answers: (w, guard, from) => awake(guard) && guard.person!.zone === from.person?.zone && w.time - guard.life!.seen <= STALE,
+};
+registerReactor(FOLK_KIND, folkReactor);
+
 // ---------------------------------------------------------------- ticking
 /**
  * Advance the townsfolk (stepWorld calls this). Everyone in the player's area is simulated; people of the same
@@ -596,13 +651,16 @@ export function tickFolk(w: World, dt: number) {
     if (!isFolk(a)) continue;
     const L = a.life!;
     // An assigned task or order is the ordinary work system's (stepWorld ticks it): it outranks the routine.
-    if (a.task || (a.job && a.job.status !== "done")) { L.post = null; L.relieving = null; L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; continue; }
+    if (a.task || (a.job && a.job.status !== "done")) { a.reaction = null; L.post = null; L.relieving = null; L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; continue; }
     if (L.fight) {
       // aggroed: nothing else matters until the golem falls, leaves or gets well away
-      if (a.area === here && !golemDead(pl) && Math.hypot(pl.x - a.x, pl.y - a.y) <= GUARD_FIGHT.leash) { tickFight(w, a, dt); L.seen = w.time; }
+      const near = Math.hypot(pl.x - a.x, pl.y - a.y) <= GUARD_FIGHT.leash;
+      if (a.area === here && !golemDead(pl) && (near || L.fight.hunt > 0)) { tickFight(w, a, dt); L.seen = w.time; }
       else calm(a);
       continue;
     }
+    // reacting to the golem (sim/reactions.ts): the routine waits
+    if (a.reaction) { tickReaction(w, a, dt); L.seen = w.time; continue; }
     if (a.area === here) {
       // LOD (sim/lod.ts): far from the player (a settlement nobody is near) a person is abstract. They are not stepped
       // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
@@ -746,6 +804,7 @@ export function settle(w: World, a: Actor) {
 function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
   if (a.life!.fight) return arch.speed * GUARD_FIGHT.chase;
+  if (a.reaction) return arch.speed * dial(a.person!, "speed") * REACT.run;
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
   return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
 }
@@ -1077,6 +1136,7 @@ function seekChat(w: World, a: Actor, plan: Plan) {
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || !isFolk(b)) continue;
     const M = b.life!;
+    if (b.reaction || M.fight) continue;
     if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || M.relieving || M.handover || !SOCIAL[M.act]) continue;
     if (M.state !== "do" && !(M.state === "walk" && (M.act === "wander" || M.act === "errand"))) continue;
     if (inLine(L) || inLine(M)) continue; // nobody holds up the queue at a counter
@@ -1313,7 +1373,7 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isFolk(a) || a.area !== by.area || !folkPresent(a)) return;
   const L = a.life!;
-  if (L.fight) return; // a guard mid-fight has nothing to say
+  if (L.fight || a.reaction) return; // mid-fight, or busy with what the golem just did: nothing to say
   if (L.chat) endChat(w, a);
   const arch = archetypeOf(a);
   const pool = [...arch.lines, ...traitsOf(a.person!).flatMap((t) => t.lines ?? []), ...(ACTIVITY_LINES[L.act] ?? [])];

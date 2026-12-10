@@ -111,6 +111,10 @@ export class EventReactions {
         const a = actorById(this.g.world, e.folk);
         if (!a || a.area !== this.g.pl.area) break;
         const cur = this.g.bubbles.get(a.id);
+        if (e.urgent) { // a reaction to the golem: always put up
+          this.g.bubbles.set(a.id, { text: e.line, t: 0, dur: sayTime(e.line), talk: true });
+          break;
+        }
         if (cur?.text && !cur.talk) break; // answering the golem: that line stays
         const near = Math.hypot(a.x - this.g.pl.x, a.y - this.g.pl.y) < FOLK_EARSHOT;
         const partner = e.to ? this.g.bubbles.get(e.to) : undefined;

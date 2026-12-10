@@ -43,6 +43,7 @@ export interface DebugHost extends UiHost {
   /** Outline NPC body boxes / draw NPC paths in the world. */
   debugNpcBoxes: boolean;
   debugNpcPaths: boolean;
+  debugNpcSight: boolean;
   /** Is the on-screen PAD button (touch controls) shown. */
   debugTouchButton: boolean;
   readonly zoom: number;
@@ -176,6 +177,7 @@ export class DebugUi {
       { key: "hud", label: "COORDINATE HUD", ...onOff(g.debugHud), desc: "SHOW THE AREA, THE GOLEM'S POSITION AND TILE, AND THE ACTIVE DEBUG MODES IN THE CORNER." },
       { key: "npcboxes", label: "NPC HITBOXES", ...onOff(g.debugNpcBoxes), desc: "OUTLINE THE BODY BOX OF EVERY NPC IN THE AREA, IN RED." },
       { key: "npcpaths", label: "NPC PATHFINDING", ...onOff(g.debugNpcPaths), desc: "DRAW THE PATH EACH NPC IS FOLLOWING, IN BLUE, ENDING IN A WHITE DOT AT ITS NEXT STOP." },
+      { key: "npcsight", label: "NPC SIGHT", ...onOff(g.debugNpcSight), desc: "OUTLINE WHAT EACH NPC CAN SEE, IN YELLOW. IT TURNS RED WHEN THAT NPC CAN SEE THE GOLEM." },
       { key: "touch", label: "TOUCH PAD BUTTON", ...onOff(g.debugTouchButton), desc: "SHOW THE PAD BUTTON AT THE TOP RIGHT OF THE SCREEN. IT TURNS THE TOUCH CONTROLS ON AND OFF. HIDING IT LEAVES THEM AS THEY ARE." },
       { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
       { key: "time", label: "TIME OF DAY", value: `${clockText(hourOf(w.day))} ${phaseAt(hourOf(w.day)).toUpperCase()}`, vcol: UI.amber, desc: "MOVE THE CLOCK ON TO THE NEXT MARK OF THE DAY: MIDNIGHT, DAWN, SIX, SUNRISE, NOON, DUSK, EIGHT, NIGHTFALL. THE CLOCK ONLY RUNS FORWARD." },
@@ -362,6 +364,7 @@ export class DebugUi {
       case "hud": g.debugHud = !g.debugHud; this.tell(`COORDINATE HUD ${g.debugHud ? "ON" : "OFF"}`); chime(g.debugHud); return;
       case "npcboxes": g.debugNpcBoxes = !g.debugNpcBoxes; this.tell(`NPC HITBOXES ${g.debugNpcBoxes ? "ON" : "OFF"}`); chime(g.debugNpcBoxes); return;
       case "npcpaths": g.debugNpcPaths = !g.debugNpcPaths; this.tell(`NPC PATHS ${g.debugNpcPaths ? "ON" : "OFF"}`); chime(g.debugNpcPaths); return;
+      case "npcsight": g.debugNpcSight = !g.debugNpcSight; this.tell(`NPC SIGHT ${g.debugNpcSight ? "ON" : "OFF"}`); chime(g.debugNpcSight); return;
       case "touch": g.debugTouchButton = !g.debugTouchButton; this.tell(`PAD BUTTON ${g.debugTouchButton ? "SHOWN" : "HIDDEN"}`); chime(g.debugTouchButton); return;
       case "zoom": g.debugZoom(); this.tell("ZOOM CHANGED"); chime(); return;
       case "time": this.tell(`TIME: ${g.debugAdvanceTime()}`); chime(); return;
