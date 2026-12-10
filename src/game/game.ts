@@ -161,6 +161,9 @@ export class Game {
   debugNoclip = false;
   /** Corner readout of the area, position and active debug modes. */
   debugHud = false;
+  /** Debug: outline every NPC's body box, and draw the path each one is following. Not saved. */
+  debugNpcBoxes = false;
+  debugNpcPaths = false;
   debugMsg: { text: string; t: number } | null = null;
   /** The PAD button at the top right of the page (MobileControls.tsx). The debug menu shows or hides it. */
   private touchButton = readTouchPref("button");
@@ -1401,6 +1404,33 @@ export class Game {
     }
   }
 
+  /** Debug overlays (menu, WORLD tab): each NPC's body box, and the path it follows (a folk's own, else its job's). */
+  private renderNpcDebug() {
+    if (!this.debugNpcBoxes && !this.debugNpcPaths) return;
+    const ctx = this.wctx, cx = this.cam.x, cy = this.cam.y;
+    for (const a of this.world.actors) {
+      if (a === this.pl || a.area !== this.pl.area) continue;
+      if (this.debugNpcPaths) {
+        const path = a.life?.path?.length ? a.life.path : a.job?.nav?.path;
+        if (path?.length) {
+          ctx.fillStyle = "#4ad0ff";
+          let px = a.x, py = a.y;
+          for (const p of path) {
+            const n = Math.max(1, Math.ceil(Math.hypot(p.x - px, p.y - py) / 3));
+            for (let i = 1; i <= n; i++) ctx.fillRect(Math.round(px + (p.x - px) * i / n - cx), Math.round(py + (p.y - py) * i / n - cy), 1, 1);
+            px = p.x; py = p.y;
+          }
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(Math.round(px - cx) - 1, Math.round(py - cy) - 1, 3, 3);
+        }
+      }
+      if (this.debugNpcBoxes) {
+        const [bw, bh] = actorDef(a).body.box;
+        ctx.strokeStyle = "#ff4a4a"; ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(a.x - bw / 2 - cx) + 0.5, Math.round(a.y - bh - cy) + 0.5, bw - 1, bh - 1);
+      }
+    }
+  }
+
   renderHud() {
     // Cinema and screen-wide fades are drawn on the fixed layer; the readouts on the scaled UI canvas (ctx), anchored to its edges.
     const ctx = this.fctx, ui = this.ctx, e = edge();
@@ -1417,6 +1447,7 @@ export class Game {
       ctx.fillStyle = "#d8cfa8";
       ctx.fillRect(x - 2, y - 1, 5, 1); ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y + 1, 1, 1);
     }
+    this.renderNpcDebug();
     if (this.screens.is("play") || this.screens.is("dialogue")) this.renderFolkBubbles(this.frameDt);
     if (this.arriveFade > 0) { ctx.fillStyle = `rgba(235,240,255,${this.arriveFade * this.flashK})`; ctx.fillRect(0, 0, W, H); }
     if (this.doorFade > 0) { ctx.fillStyle = `rgba(6,5,9,${this.doorFade})`; ctx.fillRect(0, 0, W, H); }
