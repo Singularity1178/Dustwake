@@ -13,6 +13,7 @@ import { stepWorld } from "../src/game/sim/step";
 import { createWorld, getArea, player, enterArea, type Actor, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
 import { advanceDayTo } from "../src/game/sim/daytime";
+import { DAY_SECONDS } from "../src/game/content/daycycle";
 import { DT } from "./helpers";
 
 const POSTS = WATCH.gates.flat();
@@ -118,9 +119,9 @@ test("a sentry whose relief never comes goes off the gate in the end", () => {
   w.actors = w.actors.filter((a) => a === sentry || !(isFolk(a) && a.person!.archetype === "watch"));
   advanceDayTo(w, 19); sentry.life!.seen = w.time;
   sentry.life!.post = post;
-  run(w, (WATCH.holdHours - 0.5) * 30);
+  run(w, (WATCH.holdHours - 0.5) * (DAY_SECONDS / 24));
   assert.equal(sentry.life!.post, post, "still standing on");
-  run(w, 30);
+  run(w, DAY_SECONDS / 24);
   assert.equal(sentry.life!.post, null);
 });
 

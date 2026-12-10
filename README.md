@@ -110,7 +110,7 @@ Rock and stair preview: `node scripts/rockPreview.mjs` renders a labelled sheet 
 
 ## Day and night
 
-The world keeps a clock. A full day is 12 minutes of play (30 seconds to the hour): night until 05:00, dawn to 07:00, day to 19:00, dusk to 21:00. The golem wakes at 22:30. The clock runs whenever the world does (it stops behind the pack, menus and the debug menu) and is saved with the game. The hour shows bottom right, just above the speed bar, with a sun, a moon or the sun on the horizon, whenever the golem is under the open sky, and everywhere once it has first been up (before that it has no way to know).
+The world keeps a clock. A full day is 24 minutes of play (one second to the in-game minute): night until 05:00, dawn to 07:00, day to 19:00, dusk to 21:00. The golem wakes at 22:30. The clock runs whenever the world does (it stops behind the pack, menus and the debug menu) and is saved with the game. The hour shows bottom right, just above the speed bar, with a sun, a moon or the sun on the horizon, whenever the golem is under the open sky, and everywhere once it has first been up (before that it has no way to know).
 
 What follows the hour:
 

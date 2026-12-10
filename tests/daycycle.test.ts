@@ -53,7 +53,12 @@ test("the day has four parts, and the sun eases up through dawn and down through
   for (let h = 5; h < 7; h += 0.05) assert.ok(sunLevel(h + 0.05) >= sunLevel(h), "dawn only brightens");
   for (let h = 19; h < 21; h += 0.05) assert.ok(sunLevel(h + 0.05) <= sunLevel(h), "dusk only darkens");
   assert.ok(near(sunLevel(6), 0.5), "half up at the middle of dawn");
-  assert.equal(hourOf(0.5), 12); assert.ok(near(hourOf(3.25), 6)); assert.equal(clockText(6.69), "06:40"); assert.equal(clockText(23.99), "23:50");
+  assert.equal(hourOf(0.5), 12); assert.ok(near(hourOf(3.25), 6)); assert.equal(clockText(6.69), "06:41"); assert.equal(clockText(23.99), "23:59");
+  assert.equal(DAY_SECONDS, 1440, "a second of play is a minute of the day");
+  for (let m = 0; m < 1440; m++) {
+    const want = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    assert.equal(clockText(hourOf(100 + m / 1440)), want, "every minute of the day reads as itself");
+  }
 });
 
 test("ambient light: an area's own ambient is its night; the sun adds the day; buried areas never change", () => {

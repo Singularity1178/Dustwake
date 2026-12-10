@@ -17,8 +17,8 @@
 //
 // Nothing here is stored: a save holds the clock and nothing else.
 
-/** World seconds in one full day. 30 s to the hour: six minutes of day, four of night, a minute each of dawn and dusk. */
-export const DAY_SECONDS = 720;
+/** World seconds in one full day. One second to the in-game minute: twelve minutes of day, eight of night, two each of dawn and dusk. */
+export const DAY_SECONDS = 24 * 60;
 
 /** The hours the day turns on. Dawn runs dawn -> sunrise, dusk runs dusk -> nightfall. */
 export const DAY_HOURS = { dawn: 5, sunrise: 7, dusk: 19, nightfall: 21 } as const;
@@ -107,9 +107,10 @@ export function skyLight(night: RGB, hour: number): { col: RGB; gain: number } {
   return { col: [c[0] + tint[0] * tw, c[1] + tint[1] * tw * 0.5, Math.max(0, c[2] + tint[2] * tw)], gain: 1 + 0.35 * s };
 }
 
-/** "06:40": the hour as a clock reads it, to the ten minutes. */
+/** "06:47": the hour as a clock reads it, to the minute. */
 export function clockText(hour: number): string {
-  const m = Math.floor((wrapHour(hour) * 60) / 10) * 10;
+  // (the nudge keeps a whole minute from reading as the one before it through floating-point error)
+  const m = Math.floor(wrapHour(hour) * 60 + 1e-6);
   return `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 

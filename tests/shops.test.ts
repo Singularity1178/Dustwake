@@ -365,7 +365,9 @@ test("arriving at any hour finds shops in a plausible state: customers by day, a
     const k = keeperOf(w, A.id)!;
     assert.equal(keeperPresent(k), shopOpenAt(SHOPS[e], hour), `${e} at ${hour}: the keeper keeps the hours`);
     for (const a of here) {
-      assert.ok(a.life!.act === "shop" || a.life!.act === "tavern", `${a.id} in ${e} is there for a reason (${a.life!.act})`);
+      // (or their visit has only this moment ended and they are on their way out)
+      const now = planAt(w, a), leaving = a.life!.state === "walk" && (w.day - now.startDay) * DAY_SECONDS < 1 && planAt(w, a, now.startDay - 0.0005).trip?.shop === e;
+      assert.ok(a.life!.act === "shop" || a.life!.act === "tavern" || leaving, `${a.id} in ${e} is there for a reason (${a.life!.act})`);
       assert.ok(navGrid(A, a).free(a.x, a.y) || a.life!.pose === "sit", `${a.id} set down on free floor in ${e}`);
     }
     customers += here.length; rooms++;
