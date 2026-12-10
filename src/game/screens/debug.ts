@@ -6,7 +6,7 @@
 //   PLAYER     arm, eye, speed, noclip, gear slots, kits, pack tools
 //   FLAGS      every progression flag, rune site, plan and NPC state, toggled
 //   TELEPORT   any area, room, rune site or NPC
-//   WORLD      save / load / new game, the fixture, HUD, zoom, the clock, unlock everything
+//   WORLD      save / load / new game, the fixture, HUD, the touch button, zoom, the clock, unlock everything
 //
 // Mouse: click tabs, the search field and rows; double-click a row to apply it
 // (right-click steps SUPER SPEED back); wheel over the list to scroll, over the
@@ -40,6 +40,8 @@ export interface DebugHost extends UiHost {
   debugSpeedMult: number;
   debugNoclip: boolean;
   debugHud: boolean;
+  /** Is the on-screen PAD button (touch controls) shown. */
+  debugTouchButton: boolean;
   readonly zoom: number;
   readonly hasArm: boolean;
   /** Is a key held right now (Shift scales the quantity). */
@@ -169,6 +171,7 @@ export class DebugUi {
     }
     return [
       { key: "hud", label: "COORDINATE HUD", ...onOff(g.debugHud), desc: "SHOW THE AREA, THE GOLEM'S POSITION AND TILE, AND THE ACTIVE DEBUG MODES IN THE CORNER." },
+      { key: "touch", label: "TOUCH PAD BUTTON", ...onOff(g.debugTouchButton), desc: "SHOW THE PAD BUTTON AT THE TOP RIGHT OF THE SCREEN. IT TURNS THE TOUCH CONTROLS ON AND OFF. HIDING IT LEAVES THEM AS THEY ARE." },
       { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
       { key: "time", label: "TIME OF DAY", value: `${clockText(hourOf(w.day))} ${phaseAt(hourOf(w.day)).toUpperCase()}`, vcol: UI.amber, desc: "MOVE THE CLOCK ON TO THE NEXT MARK OF THE DAY: MIDNIGHT, DAWN, SIX, SUNRISE, NOON, DUSK, EIGHT, NIGHTFALL. THE CLOCK ONLY RUNS FORWARD." },
       { key: "clock", label: "CLOCK SPEED", value: `X${g.debugClock ?? 1}`, vcol: UI.amber, desc: "HOW FAST THE DAY RUNS: X1 (A DAY IN TWELVE MINUTES), X20 OR X60. FOR WATCHING THE TOWN LIGHT ITS LAMPS AND PUT THEM OUT." },
@@ -352,6 +355,7 @@ export class DebugUi {
         return;
       }
       case "hud": g.debugHud = !g.debugHud; this.tell(`COORDINATE HUD ${g.debugHud ? "ON" : "OFF"}`); chime(g.debugHud); return;
+      case "touch": g.debugTouchButton = !g.debugTouchButton; this.tell(`PAD BUTTON ${g.debugTouchButton ? "SHOWN" : "HIDDEN"}`); chime(g.debugTouchButton); return;
       case "zoom": g.debugZoom(); this.tell("ZOOM CHANGED"); chime(); return;
       case "time": this.tell(`TIME: ${g.debugAdvanceTime()}`); chime(); return;
       case "clock": g.debugClock = g.debugClock === 20 ? 60 : g.debugClock === 60 ? 1 : 20; this.tell(`CLOCK SPEED X${g.debugClock}`); chime(g.debugClock > 1); return;

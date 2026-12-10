@@ -13,6 +13,7 @@ import { CraftingUi } from "./screens/crafting";
 import { PackUi } from "./screens/pack";
 import { StorageUi } from "./screens/storage";
 import { DebugUi } from "./screens/debug";
+import { readTouchPref, writeTouchPref } from "./view/touchPrefs";
 import { ManageUi } from "./screens/manage";
 import { TransferUi } from "./screens/transfer";
 import { BookUi } from "./screens/book";
@@ -161,6 +162,15 @@ export class Game {
   /** Corner readout of the area, position and active debug modes. */
   debugHud = false;
   debugMsg: { text: string; t: number } | null = null;
+  /** The PAD button at the top right of the page (MobileControls.tsx). The debug menu shows or hides it. */
+  private touchButton = readTouchPref("button");
+  onTouchButton: ((on: boolean) => void) | null = null;
+  get debugTouchButton() { return this.touchButton; }
+  set debugTouchButton(on: boolean) {
+    this.touchButton = on;
+    writeTouchPref("button", on);
+    this.onTouchButton?.(on);
+  }
   /** The camera and its shake (view/camera.ts). */
   cam = new Camera();
   rumbleT = 50;

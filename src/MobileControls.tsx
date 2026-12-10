@@ -1,22 +1,15 @@
-// TESTING AID, not a game feature: open the page with ?mobilecontrol (index.html?mobilecontrol) to get on-screen
-// buttons that send the same keys the keyboard does, so the game can be poked at on a phone when no PC is around.
-// Every button is a held key: pointer down = keyDown, pointer up / cancel = keyUp (multi-touch works, so you can
-// walk and slam at once). Nothing here is rendered, or even imported into the game, without the flag.
+// TESTING AID, not a game feature: on-screen buttons that send the same keys the keyboard does, so the game can be
+// poked at on a phone when no PC is around. The PAD button at the top right turns them on and off; the debug menu
+// (Ctrl+0, WORLD) shows or hides that button. Every other button is a held key: pointer down = keyDown, pointer
+// up / cancel = keyUp (multi-touch works, so you can walk and slam at once).
 
-import { useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
 
 export interface TouchSink {
   keyDown(k: string): void;
   keyUp(k: string): void;
   /** Ctrl+0..6, the debug keybinds. */
   debugKey(n: number): void;
-}
-
-/** True when the page was opened with ?mobilecontrol (or ?mobilecontrols), with or without a value. */
-export function mobileControlsRequested(): boolean {
-  if (typeof window === "undefined") return false;
-  const q = new URLSearchParams(window.location.search);
-  return q.has("mobilecontrol") || q.has("mobilecontrols");
 }
 
 interface KeyDef { label: string; key: string; wide?: boolean }
@@ -37,15 +30,20 @@ const NO_SCROLL: CSSProperties = { touchAction: "none", WebkitTouchCallout: "non
 
 function KeyButton({ def, sink, className = "", style }: { def: KeyDef; sink: TouchSink; className?: string; style?: CSSProperties }) {
   const [down, setDown] = useState(false);
+  const held = useRef(false);
+  // Turning the controls off (or closing MORE) under a finger must not leave the key held.
+  useEffect(() => () => { if (held.current) sink.keyUp(def.key); }, [sink, def.key]);
   const press = (e: RPointerEvent<HTMLButtonElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId); // so the release is ours even if the finger slides off
     if (down) return;
+    held.current = true;
     setDown(true);
     sink.keyDown(def.key);
   };
   const release = () => {
     if (!down) return;
+    held.current = false;
     setDown(false);
     sink.keyUp(def.key);
   };
@@ -66,40 +64,55 @@ function KeyButton({ def, sink, className = "", style }: { def: KeyDef; sink: To
   );
 }
 
-export default function MobileControls({ sink }: { sink: TouchSink }) {
+interface Props {
+  sink: TouchSink;
+  /** The controls are up. */
+  on: boolean;
+  /** The PAD button is on screen (the debug menu hides it). */
+  showButton: boolean;
+  onToggle(): void;
+}
+
+export default function MobileControls({ sink, on, showButton, onToggle }: Props) {
   const [more, setMore] = useState(false);
-  const [hidden, setHidden] = useState(false);
   const k = (label: string, key: string): KeyDef => ({ label, key });
   const small = "h-10 min-w-10 px-2 text-xs";
+  const top = "h-8 px-2.5 text-[11px]";
 
-  if (hidden) {
-    return (
-      <button
-        type="button"
-        className={`${BTN} fixed right-2 top-2 z-50 h-9 px-3 text-xs`}
-        style={NO_SCROLL}
-        onClick={() => setHidden(false)}
-      >
-        SHOW PAD
-      </button>
-    );
-  }
-
-  return (
-    <div className="pointer-events-none fixed inset-0 z-50" style={NO_SCROLL} onContextMenu={(e) => e.preventDefault()}>
-      {/* top right: panel toggles */}
-      <div className="absolute right-2 top-2 flex gap-2">
-        <button type="button" className={`${BTN} h-9 px-3 text-xs`} style={NO_SCROLL} onClick={() => setMore((m) => !m)}>
+  // top right: MORE and the PAD toggle. preventDefault on pointer down keeps keyboard focus off the buttons.
+  const bar = (
+    <div className="fixed right-1 top-1 z-[51] flex gap-1.5">
+      {on && (
+        <button type="button" tabIndex={-1} className={`${BTN} ${top}`} style={NO_SCROLL} onPointerDown={(e) => e.preventDefault()} onClick={() => setMore((m) => !m)}>
           {more ? "LESS" : "MORE"}
         </button>
-        <button type="button" className={`${BTN} h-9 px-3 text-xs`} style={NO_SCROLL} onClick={() => setHidden(true)}>
-          HIDE
+      )}
+      {showButton && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-pressed={on}
+          aria-label="Touch controls"
+          className={`${BTN} ${top} ${on ? "!bg-white/40" : "opacity-70"}`}
+          style={NO_SCROLL}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={onToggle}
+        >
+          PAD
         </button>
-      </div>
+      )}
+    </div>
+  );
 
+  if (!on) return bar;
+
+  return (
+    <>
+    {bar}
+    <div className="pointer-events-none fixed inset-0 z-50" style={NO_SCROLL} onContextMenu={(e) => e.preventDefault()}>
       {/* the rest of the keyboard, plus the debug keybinds */}
       {more && (
-        <div className="pointer-events-auto absolute right-2 top-14 max-h-[60%] w-[min(22rem,70vw)] overflow-y-auto rounded-xl border border-white/20 bg-black/60 p-2 backdrop-blur-sm" style={{ touchAction: "pan-y" }}>
+        <div className="pointer-events-auto absolute right-2 top-11 max-h-[60%] w-[min(22rem,70vw)] overflow-y-auto rounded-xl border border-white/20 bg-black/60 p-2 backdrop-blur-sm" style={{ touchAction: "pan-y" }}>
           <div className="flex flex-wrap gap-1.5">
             {EXTRA_KEYS.map((d) => <KeyButton key={d.label} def={d} sink={sink} className={small} />)}
           </div>
@@ -149,5 +162,6 @@ export default function MobileControls({ sink }: { sink: TouchSink }) {
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -144,12 +144,13 @@ test("noclip walks through a wall that blocks a normal walk", () => {
 // ---------------------------------------------------------------- screen
 function menu() {
   const w = newWorld(), sh = screenHost(w), pl = player(w);
-  const st = { speed: false, mult: 3, noclip: false, hud: false, zoom: 1, tele: [] as string[], saved: 0 };
+  const st = { speed: false, mult: 3, noclip: false, hud: false, touch: true, zoom: 1, tele: [] as string[], saved: 0 };
   Object.defineProperties(sh.host, {
     debugSpeed: { get: () => st.speed, set: (v: boolean) => { st.speed = v; } },
     debugSpeedMult: { get: () => st.mult, set: (v: number) => { st.mult = v; } },
     debugNoclip: { get: () => st.noclip, set: (v: boolean) => { st.noclip = v; } },
     debugHud: { get: () => st.hud, set: (v: boolean) => { st.hud = v; } },
+    debugTouchButton: { get: () => st.touch, set: (v: boolean) => { st.touch = v; } },
     zoom: { get: () => st.zoom },
     hasArm: { get: () => hasFlag(w, FLAGS.golemArm) },
   });
@@ -263,10 +264,11 @@ test("TELEPORT: E on a place moves the golem and closes the menu", () => {
   assert.ok(pl.x > room.x * TS && pl.x < (room.x + room.w) * TS);
 });
 
-test("WORLD: HUD, zoom and save call through", () => {
+test("WORLD: HUD, touch button, zoom and save call through", () => {
   const { sh, ui, st } = menu();
   sh.press("5");
   assert.ok(ui.select("hud")); sh.press("e"); assert.ok(st.hud);
+  assert.ok(ui.select("touch")); sh.press("e"); assert.ok(!st.touch); sh.press("e"); assert.ok(st.touch);
   assert.ok(ui.select("zoom")); sh.press("e"); assert.equal(st.zoom, 1.5);
   assert.ok(ui.select("save")); sh.press("e"); assert.equal(st.saved, 1);
   assert.ok(ui.select("unlock")); sh.press("e");

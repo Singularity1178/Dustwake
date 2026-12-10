@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import MobileControls, { mobileControlsRequested, type TouchSink } from "./MobileControls";
+import MobileControls, { type TouchSink } from "./MobileControls";
 import { Game, W, H } from "./game/game";
 import { HI_W, HI_H } from "./game/ui/scale";
 import { serialize } from "./game/world/save";
@@ -9,6 +9,7 @@ import { setWorkerOrder } from "./game/sim/jobs";
 import type { JobOrder } from "./game/world/jobs";
 import { player } from "./game/world/world";
 import { GamepadInput } from "./game/view/gamepad";
+import { readTouchPref, writeTouchPref } from "./game/view/touchPrefs";
 import { runSoak, type SoakOptions } from "./game/sim/soak";
 import { gpuCheck, type GpuCheckOptions } from "./game/view/gpu/gpuCheck";
 
@@ -17,8 +18,11 @@ export default function App() {
   const fixedRef = useRef<HTMLCanvasElement>(null);
   const uiRef = useRef<HTMLCanvasElement>(null);
   const hiRef = useRef<HTMLCanvasElement>(null);
-  // Testing aid: ?mobilecontrol shows on-screen buttons that send the keyboard's keys (see MobileControls.tsx).
+  // Testing aid: on-screen buttons that send the keyboard's keys, behind the PAD button (see MobileControls.tsx).
   const [touchSink, setTouchSink] = useState<TouchSink | null>(null);
+  const [touchOn, setTouchOn] = useState(() => readTouchPref("pad"));
+  const [touchButton, setTouchButton] = useState(true);
+  const toggleTouch = () => { writeTouchPref("pad", !touchOn); setTouchOn(!touchOn); };
 
   useEffect(() => {
     // Four stacked layers with the same display rect. The world canvas is sized to the current view (W x H times
@@ -31,13 +35,13 @@ export default function App() {
     const canvas = ref.current!, fixed = fixedRef.current!, ui = uiRef.current!, hi = hiRef.current!;
     const game = new Game(canvas, ui, hi, fixed);
     let alive = true;
-    if (mobileControlsRequested()) {
-      setTouchSink({
-        keyDown: (k) => { game.sfx.init(); game.keyDown(k); },
-        keyUp: (k) => game.keyUp(k),
-        debugKey: (n) => game.debugKey(n),
-      });
-    }
+    setTouchSink({
+      keyDown: (k) => { game.sfx.init(); game.keyDown(k); },
+      keyUp: (k) => game.keyUp(k),
+      debugKey: (n) => game.debugKey(n),
+    });
+    setTouchButton(game.debugTouchButton);
+    game.onTouchButton = setTouchButton;
     // Saves live in IndexedDB (world/saveStore.ts over view/persistence.ts); until it opens, a memory store stands in.
     openBrowserStore()
       .then(({ store, kind }) => {
@@ -154,6 +158,7 @@ export default function App() {
       alive = false;
       cancelAnimationFrame(raf);
       game.onView = null;
+      game.onTouchButton = null;
       window.removeEventListener("resize", fit);
       window.removeEventListener("keydown", kd);
       window.removeEventListener("keyup", ku);
@@ -178,7 +183,7 @@ export default function App() {
         <canvas ref={uiRef} width={W} height={H} className="absolute inset-0 block outline-none pointer-events-none" style={{ imageRendering: "pixelated" }} />
         <canvas ref={hiRef} width={HI_W} height={HI_H} tabIndex={0} className="absolute inset-0 block outline-none" style={{ imageRendering: "pixelated", touchAction: "none", cursor: "default" }} />
       </div>
-      {touchSink && <MobileControls sink={touchSink} />}
+      {touchSink && <MobileControls sink={touchSink} on={touchOn} showButton={touchButton} onToggle={toggleTouch} />}
     </div>
   );
 }
