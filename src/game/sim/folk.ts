@@ -632,6 +632,7 @@ const folkReactor: Reactor = {
     else { a.life!.pose = was.pose; a.facing = was.facing; }
   },
   attack: turnHostile,
+  posted: (a) => !!a.life!.post,
   // a guard of their own town, who is really about (not one left waiting where the golem last saw them)
   answers: (w, guard, from) => awake(guard) && guard.person!.zone === from.person?.zone && w.time - guard.life!.seen <= STALE,
 };
@@ -804,7 +805,7 @@ export function settle(w: World, a: Actor) {
 function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
   if (a.life!.fight) return arch.speed * GUARD_FIGHT.chase;
-  if (a.reaction) return arch.speed * dial(a.person!, "speed") * REACT.run;
+  if (a.reaction) return arch.speed * dial(a.person!, "speed") * (a.reaction.stimulus === "noise" ? REACT.inquire : REACT.run);
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
   return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
 }

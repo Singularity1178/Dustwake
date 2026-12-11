@@ -22,6 +22,8 @@ export interface Reactor {
   end(w: World, a: Actor, moved: boolean): void;
   /** Turn on the golem (profiles with "attack"). `hunting`: they were told of it and must go and find it. */
   attack?(w: World, a: Actor, hunting: boolean): void;
+  /** Holding a post they will not leave for a distant noise. */
+  posted?(a: Actor): boolean;
   /** Is `guard` one that `from` would go to? */
   answers?(w: World, guard: Actor, from: Actor): boolean;
 }

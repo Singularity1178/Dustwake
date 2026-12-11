@@ -8,9 +8,9 @@ import { serialize, deserialize } from "../src/game/world/save";
 import { teleportTo } from "../src/game/sim/debug";
 import { advanceDayTo } from "../src/game/sim/daytime";
 import { assignDuty, isFolk, archetypeOf } from "../src/game/sim/folk";
-import { consider, seesGolem, witness } from "../src/game/sim/reactions";
+import { consider, earshot, hear, seesGolem, witness } from "../src/game/sim/reactions";
 import { clearLine, inSight } from "../src/game/sim/senses";
-import { COMMON_LINES, REACT, REACTION_PROFILES, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
+import { COMMON_LINES, REACT, REACTION_PROFILES, SOUNDS, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
 import { golemHp } from "../src/game/sim/combat";
@@ -106,7 +106,7 @@ test("sight: a cone ahead, a small circle all round, a limit of range, and nothi
 });
 
 // ------------------------------------------------------------------ the slam
-test("a slam nearby: who sees it may stop and stare, then carries on; who has their back turned notices nothing", () => {
+test("a slam nearby: who sees it may stop and stare, then carries on; who has their back turned only hears it", () => {
   fixed("villager", "slam", ["stare"], () => {
     const t = stage();
     const watching = t.add("resident", 70, 0, "left");
@@ -116,7 +116,7 @@ test("a slam nearby: who sees it may stop and stare, then carries on; who has th
     slamAt(t.w);
     assert.equal(watching.reaction?.stimulus, "slam");
     assert.equal(watching.facing, "left");
-    assert.ok(!away.reaction);
+    assert.equal(away.reaction?.stimulus, "noise");
     const x = watching.x;
     frames(t.w, 60 * (REACT.stare + 0.5));
     assert.ok(!watching.reaction, "over");
@@ -173,7 +173,7 @@ test("harvesting a town tree: a villager who sees it asks what you are doing; on
     slamAt(t.w);
     assert.ok(tree.dmg > 0, "the blow landed on the tree");
     assert.equal(sees.reaction?.stimulus, "harvest");
-    assert.ok(!blind.reaction);
+    assert.equal(blind.reaction?.stimulus, "noise", "heard, not seen");
     assert.ok(said(t.w).some((e) => e.folk === sees.id && e.urgent && /WHAT ARE YOU DOING/.test(e.line)));
   });
 });
@@ -234,7 +234,7 @@ test("hitting someone where a guard can see it, or hitting the guard, needs no w
   const t = stage();
   const victim = t.add("resident", 22, 0, "left");
   const g = t.add("watch", 90, 8, "left");
-  const blind = t.add("watch", -90, 0, "left"); // back turned, and out of earshot of the other
+  const blind = t.add("watch", -90, 0, "left"); // back turned: they hear it, and no more
   slamAt(t.w);
   assert.equal(victim.reaction?.stimulus, "struck");
   assert.ok(g.life!.fight);
@@ -389,4 +389,100 @@ test("nobody in the woods has a watch to run to", () => {
     frames(t.w, 2);
     assert.ok(!a.reaction);
   });
+});
+
+// ------------------------------------------------------------------ hearing
+/** Where a made-up noise comes from, relative to the golem (which stays out of everyone's way). */
+const NOISE = { x: AT.x, y: AT.y };
+/** Someone this share of a sound's reach west of the noise, back to it, with the golem far off east. */
+function listener(t: Stage, archetype: string, share: number, sound = SOUNDS.thud) {
+  const profile = REACTION_PROFILES[ARCHETYPES[archetype as keyof typeof ARCHETYPES].reactions];
+  const a = t.add(archetype, -share * sound * profile.hearing, 0, "left");
+  return a;
+}
+/** The same noise `n` times, a second apart. */
+function racket(t: Stage, who: Actor[], n: number) {
+  for (let i = 0; i < n; i++) { for (const a of who) hear(t.w, a, NOISE, SOUNDS.thud); frames(t.w, 60); }
+}
+/** Take the golem well away from the noise. */
+const stepAway = (t: Stage) => t.put(AT.x + 600, AT.y);
+
+test("a close noise: they walk over to where it came from, look about, and go back to their day", () => {
+  const t = stage();
+  const a = listener(t, "resident", 0.4);
+  stepAway(t);
+  events(t.w);
+  hear(t.w, a, NOISE, SOUNDS.thud);
+  assert.deepEqual(a.reaction?.steps, ["listen", "investigate", "search"]);
+  let near = Infinity;
+  for (let i = 0; i < 60 * 30 && a.reaction; i++) { frames(t.w, 1); near = Math.min(near, dist(a, NOISE)); }
+  assert.ok(near <= REACT.arrive + 2, `${near}`);
+  assert.ok(!a.reaction, "over");
+  assert.ok(said(t.w).some((e) => e.folk === a.id && COMMON_LINES.search!.includes(e.line)));
+});
+
+test("a far noise is only wondered at; heard again and again, those nearer go and those further tell the watch", () => {
+  const t = stage();
+  const walker = listener(t, "resident", 0.65);
+  const teller = listener(t, "resident", 0.95);
+  const g = t.add("watch", -330, 10, "left"); // out of earshot
+  stepAway(t);
+  assert.ok(earshot(t.w, g, NOISE, SOUNDS.thud) > 1);
+  events(t.w);
+  racket(t, [walker, teller], 1);
+  assert.deepEqual(walker.reaction?.steps, ["listen"]);
+  assert.deepEqual(teller.reaction?.steps, ["listen"]);
+  assert.ok(said(t.w).some((e) => COMMON_LINES.listen!.includes(e.line)));
+  racket(t, [walker, teller], REACT.persist - 1);
+  assert.ok(walker.reaction?.steps.includes("investigate"));
+  assert.deepEqual(teller.reaction?.steps, ["report"]);
+  let sent = false;
+  for (let i = 0; i < 60 * 30 && !sent; i++) { frames(t.w, 1); sent = !!g.reaction; }
+  assert.ok(sent, "the guard was told");
+  assert.deepEqual(g.reaction?.steps, ["investigate", "search"]);
+  assert.ok(!g.life!.fight, "a noise is no cause to attack");
+  let near = Infinity;
+  for (let i = 0; i < 60 * 30 && g.reaction; i++) { frames(t.w, 1); near = Math.min(near, dist(g, NOISE)); }
+  assert.ok(near <= REACT.arrive + 2, `the guard checked it out: ${near}`);
+});
+
+test("sounds long apart do not add up; past earshot nothing is heard; a wall muffles", () => {
+  const t = stage();
+  const a = listener(t, "resident", 0.9);
+  const deaf = listener(t, "resident", 1.1);
+  stepAway(t);
+  for (let i = 0; i < REACT.persist + 1; i++) {
+    hear(t.w, a, NOISE, SOUNDS.thud); hear(t.w, deaf, NOISE, SOUNDS.thud);
+    assert.deepEqual(a.reaction?.steps, ["listen"]);
+    frames(t.w, 60 * (REACT.noiseMemory + 1));
+  }
+  assert.ok(!deaf.reaction && !deaf.recall);
+  const A = getArea(t.w, OVER), open = earshot(t.w, a, NOISE, SOUNDS.thud), was = A.tileAtPx;
+  A.tileAtPx = () => T.WALL;
+  try { assert.ok(Math.abs(earshot(t.w, a, NOISE, SOUNDS.thud) - open / REACT.muffle) < 1e-9); } finally { A.tileAtPx = was; }
+});
+
+test("going to a noise and finding the golem there, they ask it; the watch does not attack for that", () => {
+  const t = stage();
+  const g = t.add("watch", -110, 0, "left");
+  events(t.w);
+  hear(t.w, g, t.pl, SOUNDS.thud);
+  for (let i = 0; i < 60 * 8 && g.reaction?.steps[0] !== "question"; i++) frames(t.w, 1);
+  assert.equal(g.reaction?.steps[0], "question");
+  frames(t.w, 60 * (REACT.question + 1));
+  assert.ok(!g.reaction && !g.life!.fight);
+  assert.ok(said(t.w).some((e) => e.folk === g.id && COMMON_LINES.question!.includes(e.line)));
+});
+
+test("a sentry leaves the gate for a close noise only; who has just watched the golem is not puzzled by it", () => {
+  const t = stage();
+  const far = listener(t, "watch", 0.65), close = listener(t, "watch", 0.4);
+  const knows = listener(t, "resident", 0.4);
+  stepAway(t);
+  far.life!.post = close.life!.post = "watch.test";
+  knows.recall = { level: 1, until: t.w.time + REACT.shrug };
+  for (let i = 0; i < REACT.persist; i++) { for (const a of [far, close, knows]) hear(t.w, a, NOISE, SOUNDS.thud); frames(t.w, 50); }
+  assert.deepEqual(far.reaction?.steps, ["listen"]);
+  assert.ok(close.reaction?.steps.includes("investigate") || close.reaction?.steps.includes("search"));
+  assert.ok(!knows.reaction);
 });

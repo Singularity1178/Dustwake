@@ -1,6 +1,6 @@
 // NPC reactivity (data). Pure; no DOM, no World. sim/senses.ts says who can see what, sim/reactions.ts runs these rows.
 //
-// A kind of NPC reacts by its PROFILE: how it sees (SightDef), and for each thing the golem can do (Stimulus) a
+// A kind of NPC reacts by its PROFILE: how it sees (SightDef) and hears, and for each thing the golem can do (Stimulus) a
 // weighted list of outcomes, each a short chain of steps. Adding to the system is adding rows:
 //
 //   - a kind of NPC that reacts differently: a REACTION_PROFILES row, named by whoever has it (townsfolk:
@@ -20,14 +20,16 @@ export interface SightDef {
 
 /**
  * What the golem can be seen doing. `struck` is felt, not seen: it needs no line of sight, only no wall between.
- * Everything else needs the golem in sight.
+ * `noise` is heard by someone who cannot see the golem (they have no row for it: sim/reactions.ts: hear). Everything
+ * else needs the golem in sight.
  */
 export type Stimulus =
   | "struck"       // the slam hit me
   | "assault"      // the slam hit somebody else
   | "harvest"      // cutting or breaking what the town owns (OWNED_ZONES)
   | "disturbance"  // a slam among people, hitting nobody
-  | "slam";        // a slam with nobody close to it
+  | "slam"         // a slam with nobody close to it
+  | "noise";       // breaking or fighting heard but not seen
 
 /**
  * `severity`: a reaction under way gives way only to something worse. `fallback`: the row a profile without one of
@@ -39,6 +41,19 @@ export const STIMULI: Record<Stimulus, { severity: number; fallback?: Stimulus }
   harvest: { severity: 3 },
   disturbance: { severity: 2, fallback: "slam" },
   slam: { severity: 1 },
+  noise: { severity: 0 }, // anything actually seen outranks it
+};
+
+/**
+ * How far each sound carries to ordinary ears (px; a tile, 16px, is about a metre). Real crashes carry much further;
+ * these are cut down to the size of the town and the screen.
+ */
+export type Sound = "thud" | "harvest" | "breaking" | "cry";
+export const SOUNDS: Record<Sound, number> = {
+  thud: 192,     // fists on bare ground
+  harvest: 256,  // chopping wood, splitting rock
+  breaking: 288, // masonry and fallen stone
+  cry: 288,      // somebody hit
 };
 
 export type ReactionStep =
@@ -47,16 +62,22 @@ export type ReactionStep =
   | "warn"     // the watch: tell it to stop. Seeing it carry on turns this into "attack"
   | "flee"     // run from the golem
   | "report"   // run to a member of the watch and tell them
-  | "attack";  // the watch: turn on the golem
+  | "attack"   // the watch: turn on the golem
+  | "listen"      // stop and turn towards a sound
+  | "investigate" // walk to where it came from
+  | "search"      // look about once there
+  | "question";   // found the golem there: ask it
 
 /** One way it can go. No steps: they take no notice. */
 export interface Outcome { weight: number; steps: ReactionStep[] }
 
 /** What is said at a step: `step.stimulus` first, else `step`. At most LINE_MAX characters (content/talk.ts). */
-export type ReactionLines = Partial<Record<ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen", string[]>>;
+export type ReactionLines = Partial<Record<ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen" | "heard", string[]>>;
 
 export interface ReactionProfile {
   sight: SightDef;
+  /** How sharp their ears are: scales how far every sound carries to them (SOUNDS). */
+  hearing: number;
   on: Partial<Record<Stimulus, Outcome[]>>;
   /** Lines of their own, over COMMON_LINES. */
   lines?: ReactionLines;
@@ -69,7 +90,8 @@ const o = (weight: number, ...steps: ReactionStep[]): Outcome => ({ weight, step
 export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   /** Residents, and anyone without a nature of their own. */
   villager: {
-    sight: { range: 104, fov: 130, near: 22 },
+    sight: { range: 156, fov: 130, near: 22 },
+    hearing: 1,
     on: {
       slam: [o(7, "stare"), o(3)],
       struck: [o(4, "flee"), o(4, "flee", "report"), o(2, "report")],
@@ -78,7 +100,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** Hard to frighten: more likely to stand and say something, or go straight to the watch. */
   labourer: {
-    sight: { range: 96, fov: 120, near: 22 },
+    sight: { range: 144, fov: 120, near: 22 },
+    hearing: 0.9,
     on: {
       slam: [o(5, "stare"), o(5)],
       struck: [o(4, "confront", "report"), o(3, "report"), o(2, "flee", "report"), o(1, "flee")],
@@ -88,7 +111,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** Young and quick: stares at anything, bolts when it comes close. */
   apprentice: {
-    sight: { range: 112, fov: 150, near: 22 },
+    sight: { range: 168, fov: 150, near: 22 },
+    hearing: 1.1,
     on: {
       slam: [o(9, "stare"), o(1)],
       struck: [o(6, "flee"), o(4, "flee", "report")],
@@ -98,7 +122,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** Has seen worse. */
   adventurer: {
-    sight: { range: 116, fov: 140, near: 28 },
+    sight: { range: 174, fov: 140, near: 28 },
+    hearing: 1.1,
     on: {
       slam: [o(3, "stare"), o(7)],
       struck: [o(5, "confront"), o(3, "confront", "report"), o(2, "flee")],
@@ -108,7 +133,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** Slow, short-sighted, and would rather tell someone. */
   elder: {
-    sight: { range: 76, fov: 110, near: 18 },
+    sight: { range: 114, fov: 110, near: 18 },
+    hearing: 0.7,
     on: {
       slam: [o(6, "stare"), o(4)],
       struck: [o(3, "flee"), o(5, "flee", "report"), o(2, "report")],
@@ -118,7 +144,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** The hunters and foragers: the woods are anyone's, and there is no watch out there. */
   woodsfolk: {
-    sight: { range: 120, fov: 130, near: 24 },
+    sight: { range: 180, fov: 130, near: 24 },
+    hearing: 1.3,
     on: {
       slam: [o(6, "stare"), o(4)],
       struck: [o(7, "flee"), o(3, "confront")],
@@ -127,7 +154,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   },
   /** The town watch: a warning first; hostile if it goes on, or if anyone is hit. */
   watch: {
-    sight: { range: 128, fov: 150, near: 28 },
+    sight: { range: 192, fov: 150, near: 28 },
+    hearing: 1.2,
     authority: true,
     on: {
       struck: [o(1, "attack")],
@@ -158,6 +186,13 @@ export const COMMON_LINES: ReactionLines = {
   report: ["IT'S THE GOLEM! COME QUICK!"],
   /** The watch's answer to news of something they saw for themselves. */
   seen: ["I SAW. I'VE WARNED IT."],
+  /** Sounds: wondering, going to look, finding nothing, finding the golem, telling the watch and its answer. */
+  listen: ["WHAT WAS THAT?", "DID YOU HEAR THAT?"],
+  investigate: ["WHAT'S GOING ON OVER THERE?", "I'D BETTER TAKE A LOOK."],
+  search: ["NOTHING NOW. HM.", "COULD HAVE SWORN..."],
+  question: ["WAS THAT YOU MAKING THAT NOISE?"],
+  "report.noise": ["THERE'S CRASHING OVER THAT WAY!"],
+  heard: ["I'LL GO AND SEE."],
   /** One of the watch passing the word to another on the way. */
   alarm: ["THE GOLEM'S MAKING TROUBLE! WITH ME!"],
 };
@@ -171,9 +206,27 @@ export const REACT = {
   /** px from where the fists land within which a slam is "among people" (somebody stands that close). */
   crowd: 48,
   /** px from where the fists land past which a slam is not worth a look. */
-  notice: 96,
+  notice: 144,
   /** Seconds a stop to look, to ask, or to warn lasts. */
-  stare: 2.6, confront: 3, warn: 3,
+  stare: 2.6, confront: 3, warn: 3, question: 3,
+  /**
+   * Hearing, as shares of how far a sound carries to someone. Within `close` they go to look at once. Further off they
+   * wonder what it was; once they have heard it `persist` times, those within `walk` go themselves and those beyond it
+   * tell the watch (or go anyway, if there is nobody to tell).
+   */
+  close: 0.5, walk: 0.75, persist: 3,
+  /** Share of a sound's reach left when a wall or house stands between. */
+  muffle: 0.55,
+  /** Seconds: sounds closer together than `noiseGap` count once; the count is forgotten after `noiseMemory` of quiet. */
+  noiseGap: 0.8, noiseMemory: 12,
+  /** Seconds spent turned to a sound: before setting off for a close one, or just wondering about a far one. */
+  startle: 0.8, listen: 3,
+  /** Pace over walking pace on the way to a noise. */
+  inquire: 1.3,
+  /** Near enough to where it came from (px), the longest walk there (s), and how long they look about (s). */
+  arrive: 28, investigateMax: 20, search: 4,
+  /** Going to a noise, the golem seen this close (px) is taken to be the cause. */
+  found: 80,
   /** Seconds after a reaction in which nothing as mild stirs them again. */
   shrug: 15,
   /** The watch's warning: seconds it is remembered, and the first moment of it in which a blow already swinging is let off. */

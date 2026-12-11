@@ -292,7 +292,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
       // whoever can see it takes it in (sim/reactions.ts)
-      if (a.id === w.playerId) witness(w, area, { strike: p, harvested, killed });
+      if (a.id === w.playerId) witness(w, area, { strike: p, harvested, killed, broke: !!rubble || hits.length > 0 });
       break;
     }
     case "withstand":

@@ -8,8 +8,8 @@
 // A reaction is a chain of steps on the actor (`Actor.reaction`), worked through one at a time. `Actor.recall` is
 // what stays with them after: a warning given, or something already shrugged off. Neither survives a load.
 import {
-  COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, STIMULI,
-  type Outcome, type ReactionProfile, type ReactionStep, type Stimulus,
+  COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, SOUNDS, STIMULI,
+  type Outcome, type ReactionProfile, type ReactionStep, type Sound, type Stimulus,
 } from "../content/reactions";
 import { hash01 } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
@@ -32,7 +32,9 @@ export interface ReactionState {
   since: number;
   /** Taken off their way (fled or ran): their day starts afresh afterwards, instead of carrying on where it stopped. */
   moved: boolean;
-  /** Fleeing: where to. */
+  /** A noise: where it came from. */
+  at?: { x: number; y: number };
+  /** Fleeing, reporting or investigating: where to. */
   to?: { x: number; y: number } | null;
   /** Reporting: who they are making for, and anyone they found no way to. */
   guard?: string | null;
@@ -44,6 +46,8 @@ export interface Recall {
   warnedAt?: number; warnedUntil?: number;
   /** Something shrugged off: nothing of this severity or less stirs them until `until`. */
   level?: number; until?: number;
+  /** Noises heard lately, when the last one counted, and until when they pay no more mind to any. */
+  heard?: number; heardAt?: number; deafUntil?: number;
 }
 
 const natureOf = (a: Actor): ReactionProfile | undefined => {
@@ -83,11 +87,13 @@ export interface GolemDeed {
   harvested?: { x: number; y: number }[];
   /** How many the slam killed: they are no longer there to count as struck, but it was an attack all the same. */
   killed?: number;
+  /** The blow landed on stone or masonry: louder than a thud on the ground. */
+  broke?: boolean;
 }
 
 /**
  * The golem did something. Everyone who can take it in is given the worst of it that reaches them and that their
- * kind cares about: a slam that fells a town tree is one deed, not two.
+ * kind cares about: a slam that fells a town tree is one deed, not two. Whoever cannot see the golem may hear it.
  */
 export function witness(w: World, area: Area, deed: GolemDeed) {
   const pl = player(w);
@@ -100,11 +106,19 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
   const hit = new Set(people.filter((a) => from(a) <= REACT.struck && clearLine(area, pl.x, pl.y, a.x, a.y)));
   const crowd = people.some((a) => from(a) <= REACT.crowd);
   const owned = !!deed.harvested?.some((p) => OWNED_ZONES.includes(zoneAt(area, p.x, p.y)?.id ?? ""));
+  const source = at ?? deed.harvested?.[0];
+  const sounds: Sound[] = [];
+  if (at) sounds.push("thud");
+  if (deed.harvested?.length) sounds.push("harvest");
+  if (deed.broke) sounds.push("breaking");
+  if (hit.size || deed.killed) sounds.push("cry");
+  const loud = Math.max(0, ...sounds.map((s) => SOUNDS[s]));
   for (const a of people) {
     if (!profileOf(w, a)) continue;
     const seen: Stimulus[] = [];
     if (hit.has(a)) seen.push("struck");
-    else if (seesGolem(w, a)) {
+    else if (!seesGolem(w, a)) { if (source) hear(w, a, source, loud); }
+    else {
       const close = from(a) <= REACT.notice;
       if ((hit.size || deed.killed) && close) seen.push("assault");
       if (owned) seen.push("harvest");
@@ -144,15 +158,54 @@ export function consider(w: World, a: Actor, seen: Stimulus[]) {
   const steps = [...choose(w, a, row).steps];
   if (!steps.length) { if (!now) a.recall = { ...M, level, until: w.time + REACT.shrug }; return; }
   // on the way to tell someone and then hit: they still mean to tell
-  if (now?.steps.includes("report") && !steps.includes("report") && !steps.includes("attack")) steps.push("report");
+  if (now && now.stimulus !== "noise" && now.steps.includes("report") && !steps.includes("report") && !steps.includes("attack")) steps.push("report");
   start(w, a, stimulus, steps);
 }
 
-function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[]) {
+function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[], at?: { x: number; y: number }) {
   const r = REACTORS.get(a.kind)!;
   if (!a.reaction) r.begin(w, a);
-  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false };
+  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false, ...(at ? { at: { x: at.x, y: at.y } } : {}) };
   enter(w, a);
+}
+
+// ---------------------------------------------------------------- what is heard
+/** How far off a sound is to `a`, as a share of how far it carries to them: past 1, they do not hear it. */
+export function earshot(w: World, a: Actor, at: { x: number; y: number }, loud: number): number {
+  const p = profileOf(w, a);
+  if (!p) return Infinity;
+  const walled = !clearLine(getArea(w, a.area), a.x, a.y, at.x, at.y);
+  return Math.hypot(a.x - at.x, a.y - at.y) / (loud * p.hearing * (walled ? REACT.muffle : 1));
+}
+
+/**
+ * `a` cannot see the golem but there is a noise at `at`, carrying `loud` px to ordinary ears. Nearby they go and look.
+ * Further off they wonder, and only if it carries on do they go, or tell the watch. Someone who has lately seen what
+ * the golem was up to knows what they are hearing, and one of the watch standing a gate leaves it only for a close one.
+ */
+export function hear(w: World, a: Actor, at: { x: number; y: number }, loud: number) {
+  const d = earshot(w, a, at, loud), now = a.reaction, M = a.recall;
+  if (d > 1 || (now && now.stimulus !== "noise")) return;
+  if ((M?.until !== undefined && w.time < M.until) || (M?.deafUntil !== undefined && w.time < M.deafUntil)) return;
+  const close = d <= REACT.close, posted = !!REACTORS.get(a.kind)!.posted?.(a);
+  const last = M?.heardAt, fresh = last === undefined || w.time - last > REACT.noiseMemory;
+  let count = fresh ? 0 : M!.heard ?? 0;
+  if (fresh || w.time - last! >= REACT.noiseGap) { count++; a.recall = { ...M, heard: count, heardAt: w.time }; }
+  if (now) {
+    now.at = { x: at.x, y: at.y };
+    const step = now.steps[0];
+    // already on the way, or looking about: follow the new sound
+    if (now.steps.includes("investigate") || step === "search") {
+      if (step === "search") start(w, a, "noise", ["investigate", "search"], at);
+      return;
+    }
+    if (step === "question" || (step === "report" && !close)) return;
+  }
+  const go = close || (count >= REACT.persist && !posted && (d <= REACT.walk || !!natureOf(a)?.authority || !findGuard(w, a, [], true)));
+  if (go) start(w, a, "noise", ["listen", "investigate", "search"], at);
+  else if (count >= REACT.persist && !posted) start(w, a, "noise", ["report"], at);
+  else if (!now) start(w, a, "noise", ["listen"], at);
+  else now.t = 0; // still listening
 }
 
 /** The first moment of a step: what is said and shown, and what happens at once. */
@@ -176,7 +229,21 @@ function enter(w: World, a: Actor) {
       R.moved = true; icon(w, a, "bang"); sayFor(w, a, step, R.stimulus);
       break;
     case "report":
-      R.moved = true; icon(w, a, "bang");
+      R.moved = true; icon(w, a, R.stimulus === "noise" ? "ask" : "bang");
+      break;
+    case "listen":
+      r.face(a, R.at!.x, R.at!.y); icon(w, a, "ask");
+      // (a close one sets them straight off, with a word about that instead)
+      if (!R.steps.includes("investigate")) sayFor(w, a, step);
+      break;
+    case "investigate":
+      R.moved = true; sayFor(w, a, step);
+      break;
+    case "search":
+      icon(w, a, "ask");
+      break;
+    case "question":
+      r.face(a, pl.x, pl.y); icon(w, a, "ask"); sayFor(w, a, step);
       break;
     case "attack":
       if (!r.attack) { next(w, a); break; }
@@ -198,7 +265,7 @@ export function endReaction(w: World, a: Actor) {
   const R = a.reaction;
   if (!R) return;
   a.reaction = null;
-  a.recall = { ...a.recall, level: STIMULI[R.stimulus].severity, until: w.time + REACT.shrug };
+  if (R.stimulus !== "noise") a.recall = { ...a.recall, level: STIMULI[R.stimulus].severity, until: w.time + REACT.shrug };
   REACTORS.get(a.kind)?.end(w, a, R.moved);
 }
 
@@ -209,11 +276,40 @@ export function tickReaction(w: World, a: Actor, dt: number) {
   const pl = player(w);
   if (golemDead(pl) || pl.area !== a.area) { endReaction(w, a); return; }
   R.t += dt;
+  // on the way to a noise and there is the golem: that will be what it was
+  if ((R.steps[0] === "investigate" || R.steps[0] === "search") && Math.hypot(a.x - pl.x, a.y - pl.y) <= REACT.found && seesGolem(w, a)) {
+    R.steps = ["question"]; enter(w, a);
+    return;
+  }
   switch (R.steps[0]) {
     case "stare": case "confront": case "warn":
       r.face(a, pl.x, pl.y);
       if (R.t >= REACT[R.steps[0]]) next(w, a);
       break;
+    case "question":
+      r.face(a, pl.x, pl.y);
+      if (R.t >= REACT.question) { settled(w, a); next(w, a); }
+      break;
+    case "listen":
+      r.face(a, R.at!.x, R.at!.y);
+      if (R.t >= (R.steps.includes("investigate") ? REACT.startle : REACT.listen)) next(w, a);
+      break;
+    case "investigate": {
+      const at = R.at!, area = getArea(w, a.area);
+      const there = Math.hypot(a.x - at.x, a.y - at.y) <= REACT.arrive && clearLine(area, a.x, a.y, at.x, at.y);
+      if (there || R.t >= REACT.investigateMax) { next(w, a); break; }
+      // (the sound may have come from a tree or a wall: make for open ground by it)
+      if (!R.to || Math.hypot(R.to.x - at.x, R.to.y - at.y) > 32) R.to = nearestFree(area, at.x, at.y, [], [8, 4]) ?? { x: at.x, y: at.y };
+      if (r.run(w, a, R.to, dt) !== "moving") next(w, a);
+      break;
+    }
+    case "search": {
+      // a look each way in turn
+      const [dx, dy] = LOOKS[Math.floor(R.t) % LOOKS.length];
+      r.face(a, a.x + dx, a.y + dy);
+      if (R.t >= REACT.search) { sayFor(w, a, "search"); settled(w, a); next(w, a); }
+      break;
+    }
     case "flee": {
       const far = Math.hypot(a.x - pl.x, a.y - pl.y) >= REACT.fleeFar;
       if (far || R.t >= REACT.fleeMax) { next(w, a); break; }
@@ -225,8 +321,13 @@ export function tickReaction(w: World, a: Actor, dt: number) {
     case "report": {
       if (R.t >= REACT.reportMax) { next(w, a); break; }
       let guard = R.guard ? actorById(w, R.guard) : undefined;
-      if (!guard || !takesReports(w, guard, a)) guard = findGuard(w, a, R.tried ?? []);
-      if (!guard) { next(w, a); break; } // nobody to tell
+      const noise = R.stimulus === "noise";
+      if (!guard || !takesReports(w, guard, a)) guard = findGuard(w, a, R.tried ?? [], noise);
+      if (!guard) {
+        // nobody to tell: a noise they go and see to themselves
+        if (R.stimulus === "noise") R.steps.push("investigate", "search");
+        next(w, a); break;
+      }
       R.guard = guard.id;
       if (Math.hypot(guard.x - a.x, guard.y - a.y) <= REACT.tell && clearLine(getArea(w, a.area), a.x, a.y, guard.x, guard.y)) { tell(w, a, guard); next(w, a); break; }
       // (a new way is planned only once the guard has walked well off from where they were headed)
@@ -237,6 +338,13 @@ export function tickReaction(w: World, a: Actor, dt: number) {
       break;
     }
   }
+}
+
+const LOOKS: [number, number][] = [[-16, 0], [0, 16], [16, 0], [0, -16]];
+
+/** A noise seen to: the count starts again, and the same racket does not fetch them straight back. */
+function settled(w: World, a: Actor) {
+  a.recall = { ...a.recall, heard: 0, heardAt: undefined, deafUntil: w.time + REACT.shrug };
 }
 
 /** Open ground leading away from the golem: straight back if there is room, else off to a side. */
@@ -256,10 +364,11 @@ function takesReports(w: World, guard: Actor, from: Actor): boolean {
   return guard !== from && guard.area === from.area && !!profileOf(w, guard)?.authority && !!REACTORS.get(guard.kind)?.answers?.(w, guard, from);
 }
 
-function findGuard(w: World, a: Actor, not: string[]): Actor | undefined {
+/** `noise`: to look into a sound, which one of the watch standing a gate will not leave it for. */
+function findGuard(w: World, a: Actor, not: string[], noise = false): Actor | undefined {
   let best: Actor | undefined, d = Infinity;
   for (const g of actorsIn(w, a.area)) {
-    if (not.includes(g.id) || !takesReports(w, g, a)) continue;
+    if (not.includes(g.id) || !takesReports(w, g, a) || (noise && REACTORS.get(g.kind)!.posted?.(g))) continue;
     const e = Math.hypot(g.x - a.x, g.y - a.y);
     if (e < d || (e === d && best && g.id < best.id)) { best = g; d = e; }
   }
@@ -271,6 +380,14 @@ function tell(w: World, a: Actor, guard: Actor) {
   const R = a.reaction!, r = REACTORS.get(a.kind)!;
   r.face(a, guard.x, guard.y);
   sayFor(w, a, "report", R.stimulus, guard);
+  if (R.stimulus === "noise") {
+    settled(w, a);
+    // a guard busy with something they saw for themselves has bigger things on
+    if (guard.reaction && guard.reaction.stimulus !== "noise") return;
+    sayFor(w, guard, "heard");
+    start(w, guard, "noise", ["investigate", "search"], R.at);
+    return;
+  }
   const seen = guard.recall?.warnedAt !== undefined && guard.recall.warnedAt >= R.since - 1e-6;
   if (seen) { sayFor(w, guard, "seen"); return; }
   REACTORS.get(guard.kind)!.attack?.(w, guard, true);
