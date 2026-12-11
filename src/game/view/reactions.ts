@@ -26,6 +26,7 @@ import { folkLabel, sayTime } from "../sim/folk";
 import { keeperLabel } from "../sim/shops";
 import { type DayPhase } from "../content/daycycle";
 import type { Game } from "../game";
+import { hitFrom } from "./hitFx";
 
 /** How near the golem must be to read townsfolk's own talk as words (px), and how many such lines show at once besides a talk already going. */
 const FOLK_EARSHOT = 170, FOLK_MAX_LINES = 3;
@@ -155,9 +156,10 @@ export class EventReactions {
         break;
       }
       case "npcHit": {
-        // No health is ever shown: a blow is heard and raises dust, a death raises much more of it.
+        // No health is ever shown: a blow is heard, the body flashes (view/hitFx.ts) and raises dust, a death raises much more of it.
         if (e.immune) { this.g.sfx.clink(); break; }
         this.g.sfx.thud();
+        this.struck(e.npc, e, e.actor);
         if (e.dead) { this.g.bubbles.delete(e.npc); this.g.shake(0.25, 1.8); }
         for (let i = 0; i < (e.dead ? 22 : 6); i++)
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y + 1, z: 4 + Math.random() * 12, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 8 + Math.random() * 28, life: 0.5 + Math.random() * (e.dead ? 1 : 0.3), kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 40, size: e.dead && Math.random() < 0.4 ? 2 : 1 });
@@ -165,6 +167,7 @@ export class EventReactions {
       }
       case "slimeHit": {
         // a wet slap and green droplets; many more when it bursts
+        this.struck(e.slime, e, e.actor);
         this.g.sfx.noise(0.12, 0.12, "lowpass", 900, 4, 0, 250);
         this.g.sfx.tone(e.dead ? 260 : 340, e.dead ? 0.22 : 0.1, "sine", 0.12, e.dead ? 70 : 180);
         const cols = ["#8fdc6a", "#58b348", "#37823a"];
@@ -330,8 +333,8 @@ export class EventReactions {
         break;
       }
       case "golemHurt": {
-        const pl = this.g.pl, dx = pl.x - e.x, dy = pl.y - e.y, side = Math.abs(dx) >= Math.abs(dy);
-        this.g.hurt = { t: 0, dx: side ? Math.sign(dx) : 0, dy: side ? 0 : Math.sign(dy) };
+        const pl = this.g.pl, dx = pl.x - e.x;
+        this.g.hits.set(pl.id, hitFrom(pl, e));
         this.g.sfx.impact();
         this.g.shake(0.2, 1.6);
         for (let i = 0; i < 10; i++)
@@ -537,6 +540,12 @@ export class EventReactions {
   }
 
   /** Embers from a golem's core hatch as a core seats: bright when it powers the body, a few dull ones when too weak. */
+  /** Start the hit effect on the body `id`, struck at `at` by the actor `by`. */
+  private struck(id: string, at: { x: number; y: number }, by: string) {
+    const from = actorById(this.g.world, by);
+    if (from) this.g.hits.set(id, hitFrom(at, from));
+  }
+
   coreSparks(a: Actor, n: number, bright: boolean) {
     const z = actorDef(a).body.height * 0.55;
     for (let i = 0; i < n; i++)

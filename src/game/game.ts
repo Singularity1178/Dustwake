@@ -97,6 +97,7 @@ import { DeathUi } from "./screens/death";
 import { golemDead } from "./sim/combat";
 import { DEATH_DUR, BREAK_AT } from "./view/golemDeath";
 import { drawHealthBar, healthBarClearance, HealthBarState } from "./view/healthBar";
+import { HIT, type Hit } from "./view/hitFx";
 
 /** The number keys that pick a game speed, in GAME_SPEEDS order (pause, 1x, 2x, 4x, 8x). */
 const SPEED_KEYS = ["1", "2", "3", "4", "5"];
@@ -203,8 +204,9 @@ export class Game {
   /** Stepping through a doorway or along a road into the next area: a short fade up from dark. */
   doorFade = 0;
   hideGolem = false;
-  /** Presentation of the golem's health: the last blow (its jolt), the bar's draining chunk, seconds into its death. */
-  hurt: { t: number; dx: number; dy: number } | null = null;
+  /** Blows being shown, by actor id: the golem's and NPCs' (view/hitFx.ts). */
+  hits = new Map<string, Hit>();
+  /** Presentation of the golem's health: the bar's draining chunk, seconds into its death. */
   healthBar = new HealthBarState();
   deathT = 0;
   deathUi!: DeathUi;
@@ -342,7 +344,7 @@ export class Game {
     this.world = world;
     this.applyLod();
     this.clock.reset(); this.interp.clear(); this.mouseUse = false;
-    this.hurt = null; this.deathT = 0; this.healthBar.reset();
+    this.hits.clear(); this.deathT = 0; this.healthBar.reset();
     this.latch = { use: false, attack: false, core: false, toggleScan: false };
     this.hud?.reset();
     this.hud?.rail.reset();
@@ -713,7 +715,7 @@ export class Game {
     // The speed's look shows over the play screen only (a menu or cutscene over the world puts it away), and only if the setting is on.
     this.timeFx.update(dt, this.speed, this.screens.is("play") && this.settings.bool("timeFx"));
     this.notes.update(dt);
-    if (this.hurt && (this.hurt.t += dt) > 0.6) this.hurt = null;
+    for (const [id, h] of this.hits) if ((h.t += dt) >= HIT.dur) this.hits.delete(id);
     this.healthBar.update(dt, this.pl);
     if (dt > 0) this.perf.fps += (1 / dt - this.perf.fps) * 0.1;
     // A key held across a change of screen does not carry on repeating into the new one.
@@ -843,7 +845,7 @@ export class Game {
 
   /** The golem's health ran out (view/reactions.ts): close whatever the HUD had open and start the fall. */
   onGolemDied() {
-    this.deathT = 0; this.target = null; this.hurt = null;
+    this.deathT = 0; this.target = null; this.hits.delete(this.pl.id);
     this.speed = 1; this.latch = { use: false, attack: false, core: false, toggleScan: false };
     this.autosave.soon = -1;
     this.hud.reset();

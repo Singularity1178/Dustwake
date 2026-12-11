@@ -20,6 +20,7 @@ import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../a
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
 import { drawGolemDeath } from "./golemDeath";
+import { drawHit, hitShift } from "./hitFx";
 import { golemDead } from "../sim/combat";
 import { Light, lightOpts, LAMP_OVERRUN } from "../light";
 import { CR } from "../circle";
@@ -27,7 +28,7 @@ import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
 import { coreSeated, slotWalking } from "../sim/ritual";
 import { corePose, drawLooseCore, drawSeatedCore, SURGE_DUR } from "./coreSocket";
-import { hasFlag } from "../world/world";
+import { hasFlag, type Actor } from "../world/world";
 import type { PropInst } from "../world/area";
 import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
 import { drawTransitBody, drawTransitMotes } from "./runeTransit";
@@ -367,7 +368,7 @@ export class WorldRenderer {
       if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
       const tr = drawn(a.x, a.y) ? this.g.bodies.of(a) : null;
       if (tr) passing(tr, a.x, a.y);
-      else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => drawActor(sc, ec, this.g.world, a, camX, camY, this.g.envT, this.g.npcLook(a)) });
+      else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => this.drawNpc(a, camX, camY) });
       // (a body going into a rune: its shadows fade with it)
       const there = fadeOfBody(this.g.bodies.solidity(a));
       if (there <= 0) continue;
@@ -674,6 +675,15 @@ export class WorldRenderer {
     };
   }
 
+  /** An NPC, flashing and knocked while a blow on it is being shown (view/hitFx.ts). */
+  drawNpc(a: Actor, camX: number, camY: number) {
+    const sc = this.g.scene.ctx, ec = this.g.emit.ctx, hit = this.g.hits.get(a.id);
+    const draw = (s: CanvasRenderingContext2D, e: CanvasRenderingContext2D, cx: number, cy: number) =>
+      drawActor(s, e, this.g.world, a, cx, cy, this.g.envT, this.g.npcLook(a));
+    if (!hit) { draw(sc, ec, camX, camY); return; }
+    drawHit(sc, ec, a.x - camX, a.y - camY, hit, (s, e, x, y) => draw(s, e, Math.round(a.x) - x, Math.round(a.y) - y));
+  }
+
   drawPlayer(camX: number, camY: number) {
     const pl = this.g.pl, lk = this.g.look, sc = this.g.scene.ctx;
     // (its shadow is the shadow pass's: view/shadows.ts; the painted blob under it only with Graphics > Painted ground shadows)
@@ -692,11 +702,14 @@ export class WorldRenderer {
       this.g.selfPose = null;
       return;
     }
-    // struck: knocked a pixel or two away from the blow for a moment
-    const hurt = this.g.hurt, jolt = hurt && hurt.t < 0.18 ? (hurt.t < 0.09 ? 2 : 1) : 0;
-    const ox = pl.x - camX + (a?.kind === "push" ? Math.round(Math.sin(a.t * 40)) : 0) + (hurt ? hurt.dx * jolt : 0), oy = pl.y - camY - lk.z + (hurt ? hurt.dy * jolt : 0);
-    drawGolem(new Pen(sc, false), ox, oy, pose);
-    drawGolem(new Pen(this.g.emit.ctx, true), ox, oy, pose);
-    this.g.selfPose = { pose, x: ox + camX, y: oy + camY };
+    const ox = pl.x - camX + (a?.kind === "push" ? Math.round(Math.sin(a.t * 40)) : 0), oy = pl.y - camY - lk.z;
+    const paint = (s: CanvasRenderingContext2D, e: CanvasRenderingContext2D, x: number, y: number) => {
+      drawGolem(new Pen(s, false), x, y, pose);
+      drawGolem(new Pen(e, true), x, y, pose);
+    };
+    // struck: it flashes and is knocked away from the blow for a moment (view/hitFx.ts)
+    const hit = this.g.hits.get(pl.id), shift = hit ? hitShift(hit) : { x: 0, y: 0 };
+    if (hit) drawHit(sc, this.g.emit.ctx, ox, oy, hit, paint); else paint(sc, this.g.emit.ctx, ox, oy);
+    this.g.selfPose = { pose, x: ox + shift.x + camX, y: oy + shift.y + camY };
   }
 }

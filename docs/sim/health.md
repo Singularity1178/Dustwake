@@ -25,6 +25,7 @@
 | `slime` | 16 | 2 | |
 | `maintainer` (the player) | 100 | | piercing `resistant2x`: a spear does 5 |
 
+- **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow only raises its dust, since the body is gone at once.
 - **Reach (`sim/strike.ts`).** A slam hurts every NPC out in the world within `REACT.struck` of the fists, with no wall between. Slimes keep their own reach (`sim/slimes.ts`).
 - **Death.** The actor is removed, drops its pack, gear and core, and the flag `<id>.slain` is set. Whatever makes actors on load checks that flag (townsfolk are covered by their census flag). Witnesses take a killing as an `assault` ([reactions.md](reactions.md)).
 - **The watch's attack** (`sim/folk.ts: tickFight`): the guard walks to a side of the golem and thrusts; the blow misses if the golem has moved away. They give up when the golem falls, leaves the area or gets `leash` px away (a guard who was only told of it first has `pursuit` seconds to get that close).
