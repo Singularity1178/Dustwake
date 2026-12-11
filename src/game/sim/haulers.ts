@@ -16,6 +16,7 @@ import { actorsIn } from "../world/presence";
 import { navGrid, planPath } from "./navigation";
 import { lodDue, lodTier, stepIn } from "./lod";
 import { faceTo, smooth, STALE } from "./folk";
+import { slainFlag } from "./combat";
 
 export interface Hauler {
   /** Clay colour, "#rrggbb". */
@@ -67,7 +68,7 @@ const spotOf = (w: World, id: string) => spotIn(getArea(w, OVERWORLD_ID), id, ZO
 export function populateHaulers(w: World, area: string) {
   if (area !== OVERWORLD_ID) return;
   HAULERS.forEach((row, i) => {
-    if (actorById(w, row.id)) return;
+    if (actorById(w, row.id) || w.flags.has(slainFlag(row.id))) return;
     const at = spotOf(w, row.stand);
     const a = makeActor(row.id, HAULER_DEF, area, at.x, at.y);
     a.kind = HAULER_KIND;

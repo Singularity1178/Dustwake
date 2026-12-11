@@ -37,7 +37,7 @@ This file used to hold everything (about 180 KB). It is now split into one page 
 - [Progression](sim/progression.md)
 - [Routes over runes and portals (v17)](sim/routes.md)
 - [The rune network](sim/runes.md)
-- [Golem health and the watch's attack](sim/health.md)
+- [Health, damage types, death and the watch's attack](sim/health.md)
 - [Shops, keepers, talk and the board (v19)](sim/shops.md)
 - [Storage and shared crafting](sim/storage.md)
 - [Tasks, effects and the attack](sim/tasks.md)

@@ -2,6 +2,7 @@
 // task advances; at its fire point its Effect is applied to the world. This is
 // the single path by which interactions change the world, for any actor.
 import { slimeReach, strikeSlime } from "./slimes";
+import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
@@ -283,13 +284,15 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
       const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
       const slimes = slimeReach(w, area.id, p.x, p.y, SLAM_RADIUS);
+      // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
+      const killed = strikeNpcs(w, a, area, p);
       emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 });
       for (const s of slimes) strikeSlime(w, a, s);
       if (rubble) strikeRubble(w, a, area, rubble);
       for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
       const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
       // whoever can see it takes it in (sim/reactions.ts)
-      if (a.id === w.playerId) witness(w, area, { strike: p, harvested });
+      if (a.id === w.playerId) witness(w, area, { strike: p, harvested, killed });
       break;
     }
     case "withstand":

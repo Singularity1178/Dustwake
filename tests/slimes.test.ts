@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SLIME, SLIMES } from "../src/game/content/slimes";
+import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { FS, TS } from "../src/game/content/tiles";
 import { createWorld, enterArea, getArea, player, type World } from "../src/game/world/world";
@@ -59,7 +60,7 @@ test("two slams kill a slime, which drops gel and stays dead across a save", () 
   const { w, area } = surface(), a = faceSlime(w);
   const gel = () => area.loose.filter((l) => !l.taken && l.item === "slime_gel").length;
   run(w, 2, true);
-  assert.equal(a.slime!.hp, SLIME.hp - 1);
+  assert.equal(a.hp, BODIES.slime.hp[0] - ATTACKS.golemSlam.damage);
   assert.equal(gel(), 0);
   run(w, 2, true);
   assert.ok(!w.actors.includes(a));
@@ -72,7 +73,7 @@ test("two slams kill a slime, which drops gel and stays dead across a save", () 
 
 test("the gel can be picked up", () => {
   const { w } = surface(), a = faceSlime(w), pl = player(w);
-  a.slime!.hp = 1;
+  a.hp = 1;
   run(w, 2, true);
   enterArea(w, pl, OVERWORLD_ID, a.x - 8, a.y);
   pl.facing = "right";
@@ -86,6 +87,6 @@ test("a save from before slimes gains them", () => {
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 32;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "slime");
-  assert.equal((migrate(old) as { version: number }).version, 33);
+  assert.equal((migrate(old) as { version: number }).version, 34);
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
 });

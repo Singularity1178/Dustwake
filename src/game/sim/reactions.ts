@@ -81,6 +81,8 @@ export interface GolemDeed {
   strike?: { x: number; y: number };
   /** Where the things it harvested stand. */
   harvested?: { x: number; y: number }[];
+  /** How many the slam killed: they are no longer there to count as struck, but it was an attack all the same. */
+  killed?: number;
 }
 
 /**
@@ -104,7 +106,7 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
     if (hit.has(a)) seen.push("struck");
     else if (seesGolem(w, a)) {
       const close = from(a) <= REACT.notice;
-      if (hit.size && close) seen.push("assault");
+      if ((hit.size || deed.killed) && close) seen.push("assault");
       if (owned) seen.push("harvest");
       if (close) seen.push(crowd ? "disturbance" : "slam");
     }

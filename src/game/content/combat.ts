@@ -1,6 +1,66 @@
-// Health and the placeholder fight with the watch (sim/combat.ts, sim/folk.ts). Deliberately rudimentary: only the
-// golem has health and only the watch attacks. What turns them hostile is in content/reactions.ts. To be expanded on.
+// Health, attacks and damage types (data). Pure; no DOM, no World. sim/combat.ts does the arithmetic and the dying,
+// sim/strike.ts says who a slam reaches, sim/folk.ts runs the watch's fight. What turns the watch hostile is in
+// content/reactions.ts.
+//
+// Adding to it is adding rows:
+//   - a kind of damage: a DamageType (anything with no entry for it takes it as "normal").
+//   - an attack: an ATTACKS row.
+//   - a body that is tougher, or takes some kind of damage differently: a BODIES row, named in BODY_BY_DEFINITION
+//     (or BODY_BY_ARCHETYPE for a townsperson's trade).
+
+export type DamageType = "blunt" | "piercing";
+
+/** How well a kind of damage works on a body, and what it multiplies the damage by. */
+export const EFFECTIVENESS = {
+  effective2x: 4,
+  effective: 2,
+  normal: 1,
+  resistant: 0.5,
+  resistant2x: 0.25,
+  immune: 0,
+} as const;
+export type Effectiveness = keyof typeof EFFECTIVENESS;
+
+export interface AttackDef { damage: number; type: DamageType }
+
+export const ATTACKS = {
+  /** The maintainer's slam. It is built for work, not for fighting. */
+  golemSlam: { damage: 8, type: "blunt" },
+  guardSpear: { damage: 20, type: "piercing" },
+} satisfies Record<string, AttackDef>;
+
+export interface BodyDef {
+  /** Full health, least and most: each actor has their own, from the world seed. */
+  hp: [number, number];
+  /** Damage types this body does not take normally. */
+  affinity?: Partial<Record<DamageType, Effectiveness>>;
+}
+
 export const GOLEM_MAX_HP = 100;
+
+// The slam does 8: a citizen falls to 4 or 5 of them, one of the watch to 12 to 15.
+export const BODIES = {
+  maintainer: { hp: [GOLEM_MAX_HP, GOLEM_MAX_HP], affinity: { piercing: "resistant2x" } },
+  citizen: { hp: [25, 40] },
+  watch: { hp: [89, 120] },
+  workerGolem: { hp: [96, 96], affinity: { piercing: "resistant2x" } },
+  labourGolem: { hp: [80, 96], affinity: { piercing: "resistant2x" } },
+  // The story needs the Treasury Guardian (its core, the golem's eye), so the slam cannot touch it.
+  guardian: { hp: [300, 300], affinity: { blunt: "immune", piercing: "resistant2x" } },
+  slime: { hp: [16, 16] },
+} satisfies Record<string, BodyDef>;
+export type BodyId = keyof typeof BODIES;
+
+/** The body of each actor definition (content/actors.ts). Anything not named is a citizen. */
+export const BODY_BY_DEFINITION: Record<string, BodyId> = {
+  golem: "maintainer",
+  guardian: "guardian",
+  worker_golem: "workerGolem",
+  labour_golem: "labourGolem",
+  slime: "slime",
+};
+/** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
+export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch" };
 
 export const GUARD_FIGHT = {
   /** px between feet at which a guard stops and thrusts. */
@@ -9,7 +69,6 @@ export const GUARD_FIGHT = {
   leash: 160,
   /** Seconds a guard who was told of the golem keeps coming for it while still further off than the leash. */
   pursuit: 60,
-  damage: 10,
   /** Seconds: from the start of a thrust to the blow, the whole thrust, the wait before the next, and the first wait. */
   windup: 0.4, swing: 0.75, cooldown: 0.8, react: 0.5,
   /** Walking pace multiplier while closing in. */

@@ -23,6 +23,7 @@ import { hash01, hourOf, wrapHour } from "../content/daycycle";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import type { Facing } from "../golem";
 import { isFolk, shiftOf, spotById, type Person } from "./folk";
+import { slainFlag } from "./combat";
 
 // ---------------------------------------------------------------- hours
 export const SHOP_BY_AREA: Record<string, ShopDef> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), SHOPS[e]]));
@@ -186,7 +187,7 @@ export function keeperServe(a: Actor, customer: string) { const K = a.keeper!; K
  */
 export function populateKeepers(w: World, area: string) {
   const shop = shopOfArea(area);
-  if (!shop || actorById(w, keeperId(shop.id))) return;
+  if (!shop || actorById(w, keeperId(shop.id)) || w.flags.has(slainFlag(keeperId(shop.id)))) return;
   // a shop's room is part of the town: its customers are the town's people, so the town exists once the room does
   // (the golem normally walks in from the street; a debug teleport straight into a shop must not find it empty for ever)
   getArea(w, OVERWORLD_ID);

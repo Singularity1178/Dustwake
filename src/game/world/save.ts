@@ -159,8 +159,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      version. A guard's fight is not carried over a load: they go back to their routine.
  * v33: forest slimes (sim/slimes.ts): actors of kind "slime" carrying `slime`; a slain one is a world flag
  *      `<id>.slain`. MIGRATIONS[32] only bumps the version: deserialize makes them for a save that has the surface.
-*/
-export const SAVE_VERSION = 33;
+ * v34: every NPC has health (`hp`, sim/combat.ts) and can die (flag `<id>.slain`). A slime's health, counted in
+ *      blows as `slime.hp` before, is now `hp` in damage: MIGRATIONS[33] converts a wounded one.
+ */
+export const SAVE_VERSION = 34;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -188,7 +190,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 33;
+  version: 34;
   seed: number;
   rng: number;
   time: number;
@@ -462,6 +464,15 @@ export const MIGRATIONS: Record<number, Migration> = {
   31: (s) => ({ ...s, version: 32 }),
   // v33: forest slimes are made on load (see deserialize); nothing saved needs rewriting.
   32: (s) => ({ ...s, version: 33 }),
+  // v34: health in numbers. A slime had 2 blows in it and a slam now does 8 of 16: one blow left is 8, unhurt is absent.
+  33: (s) => ({
+    ...s, version: 34,
+    actors: (s.actors ?? []).map((a: any) => {
+      if (!a.slime || a.slime.hp === undefined) return a;
+      const { hp, ...slime } = a.slime;
+      return { ...a, slime, ...(hp < 2 ? { hp: hp * 8 } : {}) };
+    }),
+  }),
 };
 
 /**

@@ -68,7 +68,7 @@ export interface Actor {
   slime?: Slime;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
   keeper?: KeeperState;
-  /** The golem's health (sim/combat.ts). Absent: full. Saved (v32). */
+  /** Health left (sim/combat.ts). Absent: full. Saved (the golem's since v32, everyone's since v34). */
   hp?: number;
   /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Neither survives a load. */
   reaction?: ReactionState | null;
@@ -99,6 +99,8 @@ export type SimEvent =
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
   | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean }
+  /** `actor`'s slam landed on the NPC `npc` at (x, y). `immune`: it did them no harm; `dead`: that killed them. */
+  | { t: "npcHit"; actor: string; npc: string; x: number; y: number; immune: boolean; dead: boolean }
   | { t: "containerOpened"; x: number; y: number }
   | { t: "doorUnlocked"; x: number; y: number }
   | { t: "wallBroken"; x: number; y: number }

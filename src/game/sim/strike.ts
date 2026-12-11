@@ -1,0 +1,27 @@
+// Who a slam reaches among the NPCs, and what it does to them (sim). Slimes have their own reach (sim/slimes.ts). No DOM.
+import { ATTACKS } from "../content/combat";
+import { REACT } from "../content/reactions";
+import type { Area } from "../world/area";
+import { emit, type Actor, type World } from "../world/world";
+import { actorsIn } from "../world/presence";
+import { damageNpc } from "./combat";
+import { folkPresent } from "./folk";
+import { keeperPresent } from "./shops";
+import { clearLine } from "./senses";
+
+/**
+ * Hurt everyone within REACT.struck of where `by`'s fists landed: the same reach at which they feel it
+ * (sim/reactions.ts), and a wall between keeps the fists off them. Returns how many died.
+ */
+export function strikeNpcs(w: World, by: Actor, area: Area, at: { x: number; y: number }): number {
+  const reached = actorsIn(w, area.id).filter((a) =>
+    a !== by && a.id !== w.playerId && !a.slime && a.area === area.id && folkPresent(a) && keeperPresent(a)
+    && Math.hypot(a.x - at.x, a.y - at.y) <= REACT.struck && clearLine(area, by.x, by.y, a.x, a.y));
+  let killed = 0;
+  for (const a of reached) {
+    const { taken, dead } = damageNpc(w, a, ATTACKS.golemSlam);
+    if (dead) killed++;
+    emit(w, { t: "npcHit", actor: by.id, npc: a.id, x: a.x, y: a.y, immune: taken === 0, dead });
+  }
+  return killed;
+}

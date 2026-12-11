@@ -37,7 +37,7 @@ import type { Area, PropInst } from "../world/area";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import type { Facing } from "../golem";
 import { lampDuty, watchOrder } from "./watch";
-import { GUARD_FIGHT } from "../content/combat";
+import { ATTACKS, GUARD_FIGHT } from "../content/combat";
 import { damageGolem, golemDead } from "./combat";
 import { spreadAlarm, tickReaction } from "./reactions";
 import { registerReactor, type Reactor } from "./reactors";
@@ -564,7 +564,7 @@ function tickFight(w: World, a: Actor, dt: number) {
     L.pose = "strike";
     if (!F.struck && F.t >= GUARD_FIGHT.windup) {
       F.struck = true;
-      if (d <= GUARD_FIGHT.reach + 4) damageGolem(w, GUARD_FIGHT.damage, a);
+      if (d <= GUARD_FIGHT.reach + 4) damageGolem(w, ATTACKS.guardSpear.damage, a, ATTACKS.guardSpear.type);
     }
     if (F.t >= GUARD_FIGHT.swing) { F.t = -1; F.cool = GUARD_FIGHT.cooldown; }
     return;
@@ -1350,7 +1350,9 @@ function shopBeat(w: World, a: Actor, area: Area, plan: Plan) {
   if (L.spot === "customer") {
     if (st.step.deal && L.dealt !== plan.key) {
       const k = keeperOf(w, area.id);
-      if (k && keeperReady(k)) {
+      // (a keeper who has been killed serves nobody: no queueing for them)
+      if (!k) { L.dealt = plan.key; L.spot = null; L.state = "idle"; return; }
+      if (keeperReady(k)) {
         // served: the exchange over the counter (the keeper is its other side)
         L.dealt = plan.key;
         // (only one there is time left for: nobody walks out in the middle of a haggle)

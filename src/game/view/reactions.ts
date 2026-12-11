@@ -154,6 +154,15 @@ export class EventReactions {
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, z: crown && i % 2 ? 20 + Math.random() * 14 : 6 + Math.random() * 6, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 1 + Math.random(), kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: crown && i % 2 ? 30 : 120 });
         break;
       }
+      case "npcHit": {
+        // No health is ever shown: a blow is heard and raises dust, a death raises much more of it.
+        if (e.immune) { this.g.sfx.clink(); break; }
+        this.g.sfx.thud();
+        if (e.dead) { this.g.bubbles.delete(e.npc); this.g.shake(0.25, 1.8); }
+        for (let i = 0; i < (e.dead ? 22 : 6); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y + 1, z: 4 + Math.random() * 12, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 8 + Math.random() * 28, life: 0.5 + Math.random() * (e.dead ? 1 : 0.3), kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 40, size: e.dead && Math.random() < 0.4 ? 2 : 1 });
+        break;
+      }
       case "slimeHit": {
         // a wet slap and green droplets; many more when it bursts
         this.g.sfx.noise(0.12, 0.12, "lowpass", 900, 4, 0, 250);

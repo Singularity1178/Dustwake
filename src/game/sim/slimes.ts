@@ -9,13 +9,14 @@ import { hash01 } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
 import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
-import { actorsIn, presenceChanged } from "../world/presence";
+import { actorsIn } from "../world/presence";
 import { boxFree, nearestFree } from "./collision";
 import { spawnLoose } from "./inventory";
 import { lodDue, lodTier, stepIn } from "./lod";
+import { damageNpc, slainFlag } from "./combat";
+import { ATTACKS } from "../content/combat";
 
 export interface Slime {
-  hp: number;
   home: { x: number; y: number };
   state: "rest" | "hop";
   /** Seconds into the state, and how long it lasts. */
@@ -31,7 +32,7 @@ export interface Slime {
 
 export const SLIME_KIND = "slime";
 export const SLIME_DEF = "slime";
-export const slainFlag = (id: string) => `${id}.slain`;
+export { slainFlag };
 
 const roll = (w: World, a: Actor, k: number) => hash01(`${w.seed}:${a.id}:${a.slime!.n}`, k);
 const between = ([lo, hi]: number[], r: number) => lo + (hi - lo) * r;
@@ -49,7 +50,7 @@ export function populateSlimes(w: World, areaId: string) {
     const at = nearestFree(area, x, y, [], BODY) ?? { x, y };
     const a = makeActor(row.id, SLIME_DEF, areaId, at.x, at.y);
     a.kind = SLIME_KIND;
-    a.slime = { hp: SLIME.hp, home: { ...at }, state: "rest", t: 0, dur: 0, from: { ...at }, to: { ...at }, n: 0, hurt: 0 };
+    a.slime = { home: { ...at }, state: "rest", t: 0, dur: 0, from: { ...at }, to: { ...at }, n: 0, hurt: 0 };
     a.slime.dur = between(SLIME.rest, roll(w, a, 0));
     w.actors.push(a);
   }
@@ -108,15 +109,11 @@ export function tickSlimes(w: World, dt: number) {
 export const slimeReach = (w: World, area: string, x: number, y: number, radius: number): Actor[] =>
   actorsIn(w, area).filter((a) => a.slime && a.area === area && Math.hypot(a.x - x, a.y - 3 - y) <= radius + SLIME.radius);
 
-/** One blow from `by`. At no health it is gone, and its gel lies where it was. */
+/** A slam from `by` (health and damage: content/combat.ts). A slain one leaves its gel where it was. */
 export function strikeSlime(w: World, by: Actor, a: Actor) {
-  const S = a.slime!;
-  S.hp--;
-  const dead = S.hp <= 0;
+  const area = getArea(w, a.area);
+  const { dead } = damageNpc(w, a, ATTACKS.golemSlam);
   emit(w, { t: "slimeHit", actor: by.id, slime: a.id, x: a.x, y: a.y, dead });
-  if (!dead) { S.hurt = SLIME.hurtS; return; }
-  spawnLoose(getArea(w, a.area), SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y));
-  w.flags.add(slainFlag(a.id));
-  w.actors.splice(w.actors.indexOf(a), 1);
-  presenceChanged();
+  if (!dead) { a.slime!.hurt = SLIME.hurtS; return; }
+  spawnLoose(area, SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y));
 }

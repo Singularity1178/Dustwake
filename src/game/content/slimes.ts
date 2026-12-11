@@ -21,8 +21,6 @@ export const SLIMES: SlimeRow[] = [
 ];
 
 export const SLIME = {
-  /** Slams it takes to kill one. */
-  hp: 2,
   drop: { item: "slime_gel" as ItemId, n: 1 },
   /** Furthest it wanders from home (px). */
   range: 56,
