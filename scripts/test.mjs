@@ -46,7 +46,12 @@ function runFiles(list, jobs) {
   if (!list.length) return true;
   const files = list.map((n) => join(".test-out/tests", `${n}.test.js`));
   const env = { ...process.env, TEST_SLOW: all ? "1" : "" };
-  return spawnSync(process.execPath, ["--test", `--test-concurrency=${jobs}`, ...files], { stdio: "inherit", env }).status === 0;
+  // Without the slow tests, also name any test that ran long (the first reporter is the one Node would have used).
+  const report = all ? [] : [
+    `--test-reporter=${process.stdout.isTTY ? "spec" : "tap"}`, "--test-reporter-destination=stdout",
+    "--test-reporter=./scripts/slow-report.mjs", "--test-reporter-destination=stderr",
+  ];
+  return spawnSync(process.execPath, ["--test", `--test-concurrency=${jobs}`, ...report, ...files], { stdio: "inherit", env }).status === 0;
 }
 
 // Node alone leaves one core idle (on two cores that means one file at a time).

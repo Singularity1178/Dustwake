@@ -86,6 +86,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [How to add a room or an area kind](howto/add-a-room.md)
 - [How to add a setting](howto/add-a-setting.md)
 - [How to add a species (an actor kind)](howto/add-a-species.md)
+- [How to add a test](howto/add-a-test.md)
 
 ### History and plans
 

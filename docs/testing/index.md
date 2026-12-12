@@ -12,8 +12,10 @@ npm run test:all          # everything: run before pushing
 npm run test:all -- folk  # a group or file with its slow tests
 ```
 
+Writing a new test: [howto/add-a-test.md](../howto/add-a-test.md).
+
 - **Groups** (`scripts/test-groups.mjs`): `world` (saves, areas, travel, town, wild), `folk` (townsfolk, the watch, shops, workers), `play` (fighting, building, crafting, gear, energy), `ui` (screens, menus, input, text, settings), `gfx` (sprites, lighting, effects), `core` (the tick, the soak, the content linter). A new test file must be added to one, or the runner stops and says so. The groups are a guide: a change in `sim/` or `world/` can break tests in any of them.
-- **Slow tests** are declared with `slow(...)` (`tests/support/slow.ts`) in place of `test(...)`; `npm test` reports them as skipped. Use it for a test that takes about five seconds or more (whole days of the town, every state of a screen). A slow test must not set up anything that a later test relies on.
+- **Slow tests** are declared with `slow(...)` (`tests/support/slow.ts`) in place of `test(...)`; `npm test` reports them as skipped. Use it for a test that takes about five seconds or more (whole days of the town, every state of a screen). Every test must pass on its own, whether or not the ones before it ran. `npm test` lists any test over 8 s that is not declared slow (`scripts/slow-report.mjs`).
 - Files run in parallel, one per core. Those in `ALONE` depend on how busy the machine is and run one at a time afterwards.
 - Compiling is incremental: `.test-out/` is kept between runs. Delete it to force a full rebuild.
 
