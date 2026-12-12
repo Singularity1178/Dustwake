@@ -38,6 +38,7 @@ import { STATIONS, isStation, type StationDef, type StationTab } from "../conten
 import { craftList, craftLocked, craftReason, matchesRecipe, orderCraft, type CraftEntry } from "../sim/crafting";
 import { itemIcon } from "../art/items";
 import { propSprite } from "../art/props";
+import { ENERGY_UI, drawBolt } from "../ui/energyIcon";
 import { label, clipLabel, wrapLabel, flow, hints, titled, shade, thin } from "../ui/text";
 import { clamp } from "../util";
 
@@ -412,14 +413,18 @@ export class CraftingUi {
     }
     ctx.fillStyle = "#2a2630"; ctx.fillRect(DX + 4, y + 66, DW - 8, 1);
     // one row each: the materials against what is at hand, then the tools (carried, never used up)
-    const need = unknown ? [] : [
+    // (the last row is energy, if the recipe takes some from the golem's core: a bolt for its icon)
+    type Need = { item?: Parameters<typeof itemIcon>[0]; text: string; state: string; ok: boolean };
+    const need: Need[] = unknown ? [] : [
       ...e.lines.map((l) => ({ item: l.item, text: `${l.need} ${name(l.item)}`, state: `have ${l.have}`, ok: l.have >= l.need })),
       ...e.tools.map((tl) => ({ item: tl.item, text: name(tl.item), state: tl.have ? "carried" : "missing", ok: tl.have })),
+      ...(e.energy ? [{ text: `${e.energy.need} Energy`, state: `have ${Math.floor(e.energy.have)}`, ok: e.energy.have + 1e-9 >= e.energy.need }] : []),
     ];
     const by = y + h - 15, pitch = Math.min(16, Math.floor((by - (y + 68)) / Math.max(1, need.length)));
     need.forEach((n, i) => {
       const ry = y + 68 + i * pitch;
-      ctx.drawImage(itemIcon(n.item).a, DX + 4, ry + Math.floor((pitch - 16) / 2));
+      if (n.item) ctx.drawImage(itemIcon(n.item).a, DX + 4, ry + Math.floor((pitch - 16) / 2));
+      else drawBolt(ctx, DX + 9, ry + Math.floor((pitch - 7) / 2), n.ok ? ENERGY_UI.fill : ENERGY_UI.dim);
       const ty = ry + Math.floor((pitch - 5) / 2);
       label(ctx, clipText(n.text, DW - 56), DX + 23, ty, UI.text);
       label(ctx, n.state, DX + DW - 4, ty, n.ok ? UI.ok : UI.bad, "right");

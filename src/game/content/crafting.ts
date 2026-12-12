@@ -6,8 +6,9 @@
 // `craft` effect re-validates when it fires, consumes the inputs and gives the
 // output (overflow lands on the ground, as for any pickup; nothing is deleted).
 // `tools` are items that must be carried but are never used up (the rune
-// chisel). Ratios and durations live only in these rows, so tuning is editing a
-// number here.
+// chisel). `energy` is what carving a rune draws from the golem's core
+// (content/energy.ts); the plan shows it. Ratios, durations and energy live
+// only in these rows, so tuning is editing a number here.
 //
 // Knowledge: a station can be used by anyone, but its plans can only be read by
 // someone who knows the craft (STATION_REQUIRES). Without it the screen still
@@ -97,6 +98,11 @@ export interface CraftRecipe {
   inputs: Cost[];
   /** Carried but not consumed (e.g. the rune chisel). */
   tools?: ItemId[];
+  /**
+   * Energy spent from the crafter's core (content/energy.ts), shown in the plan. Only a body that has an energy store
+   * pays it (ActorDef.energy: the maintainer); a worker golem carving runes does it for nothing.
+   */
+  energy?: number;
   output: { item: ItemId; n: number };
   /** Extra requirement beyond the station's own knowledge (none today: building knowledge covers all of them). */
   requires?: Requirement;
@@ -129,12 +135,12 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
   {
     id: "rune_swift", name: "RUNE OF SWIFT", station: "crafting", dur: 2.4,
     desc: ["CARVE THE SIGN OF SWIFTNESS", "INTO CUT STONE. NEEDS THE", "RUNE CHISEL IN YOUR PACK."],
-    inputs: [{ item: "cut_stone", n: 2 }], tools: ["chisel"], output: { item: "rune_swift", n: 1 },
+    inputs: [{ item: "cut_stone", n: 2 }], tools: ["chisel"], energy: 25, output: { item: "rune_swift", n: 1 },
   },
   {
     id: "rune_glow", name: "RUNE OF GLOW", station: "crafting", dur: 2.4,
     desc: ["CARVE THE SIGN OF LIGHT", "INTO CUT STONE. NEEDS THE", "RUNE CHISEL IN YOUR PACK."],
-    inputs: [{ item: "cut_stone", n: 3 }], tools: ["chisel"], output: { item: "rune_glow", n: 1 },
+    inputs: [{ item: "cut_stone", n: 3 }], tools: ["chisel"], energy: 40, output: { item: "rune_glow", n: 1 },
   },
   {
     // The crown holds the game's one High-Grade Ruby, so exactly one core can ever be carved.

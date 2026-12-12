@@ -22,7 +22,7 @@ import { FONT_GLYPHS } from "../src/game/font";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { ScreenStack } from "../src/game/ui/screens";
 import { TS, T } from "../src/game/content/tiles";
-import { newWorld, frame, frames, events, useOn, propItem } from "./helpers";
+import { newWorld, frame, frames, events, useOn, propItem, giveEnergy } from "./helpers";
 import { screenHost } from "./support/screenHost";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
@@ -83,9 +83,11 @@ test("the craft task consumes the inputs when it fires and gives the output; the
   addItems(w, pl, "stone", 6);
   assert.equal(orderCraft(w, pl, "crafting", "cut_stone", bench.id), true); finish(w);
   assert.equal(countItem(pl, "stone"), 3); assert.equal(countItem(pl, "cut_stone"), 2);
+  giveEnergy(pl, 30);
   assert.equal(orderCraft(w, pl, "crafting", "rune_swift", bench.id), true); finish(w);
   assert.equal(countItem(pl, "cut_stone"), 0); assert.equal(countItem(pl, "rune_swift"), 1);
   assert.equal(countItem(pl, "chisel"), 1, "the tool is not consumed");
+  assert.ok(Math.abs(pl.energy!.mana - 5) < 0.5, "the rune cost 25 energy of the 30 (plus a trickle gained meanwhile)");
 });
 
 test("the foraging basket is crafted from planks, then worn on the back for the 48-slot pack", () => {
@@ -131,6 +133,9 @@ test("status and refusals: unknown craft, missing tool, missing materials; a ref
   assert.equal(pl.task, null);
   assert.equal(craftEntries(w, pl, "crafting").find((e) => e.recipe.id === "planks")!.status, "cost");
   addItems(w, pl, "chisel", 1);
+  assert.equal(craftEntries(w, pl, "crafting").find((e) => e.recipe.id === "rune_swift")!.status, "energy", "materials and chisel are not enough: the golem has no energy");
+  assert.equal(craftReason(craftEntries(w, pl, "crafting").find((e) => e.recipe.id === "rune_swift")!), "NOT ENOUGH ENERGY");
+  giveEnergy(pl, 25);
   assert.equal(craftEntries(w, pl, "crafting").find((e) => e.recipe.id === "rune_swift")!.status, "ok");
 });
 
@@ -152,11 +157,12 @@ test("the effect re-validates when it fires: spent materials, a dropped tool or 
   // the chisel is gone from the pack when a rune is about to be carved
   const w2 = newWorld(); frame(w2); know(w2);
   const p2 = player(w2);
-  addItems(w2, p2, "cut_stone", 2); addItems(w2, p2, "chisel", 1);
+  addItems(w2, p2, "cut_stone", 2); addItems(w2, p2, "chisel", 1); giveEnergy(p2, 60);
   assert.equal(orderCraft(w2, p2, "crafting", "rune_swift"), true);
   p2.inventory.forEach((s, i) => { if (s?.item === "chisel") p2.inventory[i] = null; });
   finish(w2);
   assert.equal(countItem(p2, "rune_swift"), 0); assert.equal(countItem(p2, "cut_stone"), 2);
+  assert.ok(p2.energy!.mana >= 60, "a craft that did not happen took no energy");
 });
 
 test("overflow lands on the ground like any pickup; nothing is deleted", () => {
@@ -286,7 +292,7 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   s.actors[0].task = task("table");
   s.actors[0].queue = [task("torch_post"), task("wall_banner"), task("craftbench")];
   const m: any = migrate(s);
-  assert.equal(m.version, SAVE_VERSION); assert.equal(SAVE_VERSION, 34); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(m.version, SAVE_VERSION); assert.equal(SAVE_VERSION, 35); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
   // the migrated save loads, and nothing the golem carries changed

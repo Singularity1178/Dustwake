@@ -18,6 +18,7 @@ import { populateFolk, type Person, type Life } from "../sim/folk";
 import type { ReactionState, Recall } from "../sim/reactions";
 import { populateHaulers, type Hauler } from "../sim/haulers";
 import { populateSlimes, type Slime } from "../sim/slimes";
+import type { EnergyState } from "../sim/energy";
 import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
 import type { LodState } from "../sim/lod";
@@ -70,6 +71,8 @@ export interface Actor {
   keeper?: KeeperState;
   /** Health left (sim/combat.ts). Absent: full. Saved (the golem's since v32, everyone's since v34). */
   hp?: number;
+  /** The energy a body with a core that stores it has (sim/energy.ts). Absent: none, nothing waiting to be absorbed. Saved (v35). */
+  energy?: EnergyState;
   /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Neither survives a load. */
   reaction?: ReactionState | null;
   recall?: Recall | null;

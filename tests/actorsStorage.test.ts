@@ -175,6 +175,8 @@ test("crafting draws from pack plus storage within two station tiles, but the to
   assert.equal(countItem(pl, "planks"), 3); assert.equal(total(chest.inventory!, "wood"), 0);
   assert.equal(orderCraft(w, pl, "crafting", "rune_swift", bench.id), false);
   addItems(w, pl, "chisel", 1);
+  assert.equal(orderCraft(w, pl, "crafting", "rune_swift", bench.id), false, "no energy for the rune");
+  pl.energy = { mana: 40, feed: null, burn: null };
   assert.ok(orderCraft(w, pl, "crafting", "rune_swift", bench.id)); tickTask(w, pl, 3);
   assert.equal(countItem(pl, "chisel"), 1); assert.equal(total(chest.inventory!, "chisel"), 1);
   assert.equal(countItem(pl, "rune_swift"), 1);
