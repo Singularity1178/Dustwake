@@ -15,5 +15,7 @@ export function drawBolt(ctx: CanvasRenderingContext2D, x: number, y: number, co
   BOLT.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === "#") ctx.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1); });
 }
 
-/** Energy shown with one decimal only where it matters: a rate of 0.02 a second reads "0.02", 0.52 reads "0.52". */
-export const rateText = (r: number) => `+${r.toFixed(2)}/s`;
+/** A rate, unsigned, per second: 0.02 reads "0.02/s", 0.52 reads "0.52/s". */
+export const rateAbs = (r: number) => `${Math.abs(r).toFixed(2)}/s`;
+/** A net rate with its sign: "+0.22/s", or "-0.30/s" below nothing (a rate that rounds to 0.00 reads "+"). */
+export const rateText = (r: number) => `${Math.round(r * 100) < 0 ? "-" : "+"}${rateAbs(r)}`;

@@ -9,6 +9,7 @@ g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => 
 import { Game } from "../src/game/game";
 import { player, enterArea, getArea, type Actor, type World } from "../src/game/world/world";
 import { GOLEM_MAX_HP, GUARD_FIGHT } from "../src/game/content/combat";
+import { ENERGY } from "../src/game/content/energy";
 import { REACT } from "../src/game/content/reactions";
 import { golemHp, golemDead, damageGolem } from "../src/game/sim/combat";
 import { isFolk, archetypeOf, folkPresent } from "../src/game/sim/folk";
@@ -33,12 +34,13 @@ function besideGuard(w: World): Actor {
 }
 const slam = (w: World) => { frames(w, 1, { ix: 0, iy: 0, use: false, attack: true }); frames(w, 70); };
 
-test("a new golem is at full health, and health never comes back by itself", () => {
+test("a new golem is at full health, and health only comes back through its core's energy", () => {
   const w = newWorld();
   assert.equal(golemHp(player(w)), GOLEM_MAX_HP);
   damageGolem(w, 30, { x: 0, y: 0 });
   frames(w, 60 * 30);
-  assert.equal(golemHp(player(w)), GOLEM_MAX_HP - 30);
+  // the golem starts with no energy, so all that mends it is the trickle (ENERGY.passive a second, spent as it comes in)
+  assert.ok(Math.abs(golemHp(player(w)) - (GOLEM_MAX_HP - 30 + ENERGY.passive * 30)) < 1e-3, String(golemHp(player(w))));
 });
 
 test("a slam near a guard aggroes them; they thrust until the golem falls, then go back to their routine", () => {

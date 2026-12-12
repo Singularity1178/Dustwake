@@ -1,8 +1,9 @@
 // The golem's energy (data). Pure; no DOM, no World. sim/energy.ts does the arithmetic.
 //
 // In the lore a golem's core holds enough mana to keep the body going for ever, and a core can also store more than
-// that for later. That stored mana is "energy" here: it heals the golem when it is hurt (sim/combat.ts) and is spent
-// carving runes (CraftRecipe.energy, content/crafting.ts). It is not needed to stay alive or to move.
+// that for later. That stored mana is "energy" here: while the golem is hurt it is spent, by default `healRate` a
+// second, to mend it (sim/energy.ts: tickEnergy), and it is spent carving runes (CraftRecipe.energy,
+// content/crafting.ts). It is not needed to stay alive or to move.
 //
 // The golem starts with none. It gains a trickle on its own (`passive`, deliberately weak); the way to refill it is
 // to feed it something magical (ItemDef.mana, content/items.ts): the item is absorbed, and while it is, the rate
@@ -15,6 +16,11 @@ export const ENERGY = {
   passive: 0.02,
   /** Energy spent per point of health mended. */
   healCost: 1,
+  /**
+   * Energy the core spends per second, by default, mending the golem while it is hurt (and has energy): so with
+   * `healCost` 1, 1 health a second. Only what is there is spent, and nothing once the golem is whole.
+   */
+  healRate: 1,
 } as const;
 
 /**

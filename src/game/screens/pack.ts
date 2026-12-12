@@ -40,8 +40,8 @@ import { capacity } from "../sim/inventory";
 import { relicCount } from "../sim/discovery";
 import { lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
 import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
-import { burnOf, energyRate, feedOf, manaOf, manaShown } from "../sim/energy";
-import { ENERGY_UI, drawBolt } from "../ui/energyIcon";
+import { burnOf, energyDrain, energyNet, energyRate, feedOf, manaOf, manaShown } from "../sim/energy";
+import { ENERGY_UI, drawBolt, rateAbs, rateText } from "../ui/energyIcon";
 import { placeGlyph } from "../sim/ritual";
 import { hasFlag } from "../world/world";
 import { itemIcon } from "../art/items";
@@ -68,8 +68,8 @@ export const DOLL: Record<GearSlot, { x: number; y: number }> = {
   rune0: { x: 18, y: 94 }, rune1: { x: 44, y: 94 }, rune2: { x: 70, y: 94 }, rune3: { x: 96, y: 94 },
 };
 /** The CORE tab: the energy meter's frame, and where its one slot sits (relative to the doll origin). */
-const METER = { x: 0, y: 0, w: 126, h: 31 };
-const FEED = { x: 53, y: 44 };
+const METER = { x: 0, y: 0, w: 126, h: 39 };
+const FEED = { x: 53, y: 49 };
 /** The figure's niche and where its feet stand (relative to the doll origin). */
 const NICHE = { x: 32, y: 16, w: 70, h: 64 };
 const FEET = { x: 67, y: 76 };
@@ -398,6 +398,9 @@ export class PackUi {
     frame(ctx, mx, my, METER.w, METER.h, "#0e0c10", "#26222c", "#34303c");
     drawBolt(ctx, mx + 5, my + 4, mana > 0 ? ENERGY_UI.fill : "#3a3540");
     label(ctx, "Energy", mx + 14, my + 4, UI.title, "left", { bold: true });
+    // the rate it is changing at, gained less lost: "+0.22/s", or "-0.30/s" while the core is mending faster than it gains
+    const net = energyNet(pl);
+    label(ctx, rateText(net), mx + 14 + labelW("Energy", { bold: true }) + 4, my + 4, Math.round(net * 100) < 0 ? "#e8947a" : ENERGY_UI.text, "left");
     label(ctx, `${shown} / ${ENERGY.max}`, mx + METER.w - 5, my + 4, mana > 0 ? ENERGY_UI.text : ENERGY_UI.dim, "right");
     const bw = METER.w - 10, fill = Math.round(bw * Math.min(1, mana / ENERGY.max));
     frame(ctx, mx + 4, my + 13, bw + 2, 7, ENERGY_UI.back, ENERGY_UI.edge, "#34303c");
@@ -406,8 +409,10 @@ export class PackUi {
       ctx.fillStyle = ENERGY_UI.hi; ctx.fillRect(mx + 5, my + 14, fill, 1);
       ctx.fillStyle = ENERGY_UI.lo; ctx.fillRect(mx + 5, my + 18, fill, 1);
     }
-    const rate = energyRate(pl);
-    label(ctx, `Gaining ${rate.toFixed(2)} a second`, mx + METER.w / 2, my + 23, burnOf(pl) ? ENERGY_UI.text : UI.mid, "center");
+    label(ctx, `Gaining ${rateAbs(energyRate(pl))}`, mx + METER.w / 2, my + 23, burnOf(pl) ? ENERGY_UI.text : UI.mid, "center");
+    // only while something is draining it (the core mending the golem)
+    const drain = energyDrain(pl);
+    if (drain > 0) label(ctx, `Losing ${rateAbs(drain)}`, mx + METER.w / 2, my + 31, "#e8947a", "center");
     // the slot
     const r = feedRect(), f = feedOf(pl), burn = burnOf(pl), sel = this.feed;
     if (f) {

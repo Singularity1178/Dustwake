@@ -12,12 +12,13 @@ import { learnAllPlans } from "../src/game/sim/debug";
 import { orderCraft, craftEntries, craftReason } from "../src/game/sim/crafting";
 import { damageGolem, golemHp, golemDead } from "../src/game/sim/combat";
 import {
-  tickEnergy, energyRate, hasEnergy, manaOf, manaShown, feedFromSlot, takeFeed, feedOf, burnOf, mendWithEnergy, spendEnergy,
+  tickEnergy, energyRate, hasEnergy, manaOf, manaShown, feedFromSlot, takeFeed, feedOf, burnOf, spendEnergy, energyDrain, energyNet,
 } from "../src/game/sim/energy";
 import { ENERGY, SLIME_GEL_MANA } from "../src/game/content/energy";
 import { ITEMS, ITEM_IDS, effectLines } from "../src/game/content/items";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
 import { FLAGS } from "../src/game/content/flags";
+import { rateAbs, rateText } from "../src/game/ui/energyIcon";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 import { PackUi } from "../src/game/screens/pack";
 import { CraftingUi } from "../src/game/screens/crafting";
@@ -56,7 +57,8 @@ test("the golem starts with no energy, gains only a very weak trickle, and only 
   const worker = makeActor("w1", "worker_golem", "dungeon", 0, 0);
   assert.ok(!hasEnergy(worker)); tickEnergy(worker, 1000);
   assert.equal(worker.energy, undefined); assert.equal(energyRate(worker), 0);
-  assert.equal(mendWithEnergy(worker, 50), 0);
+  worker.hp = 10; tickEnergy(worker, 100);
+  assert.equal(worker.hp, 10, "and nothing for the core to mend it with"); assert.equal(energyDrain(worker), 0);
   // the world's own clock feeds it too
   const { w: w2, pl: p2 } = fresh();
   const before = manaOf(p2);
@@ -147,38 +149,84 @@ test("the store holds ENERGY.max; a full store absorbs nothing, so the item wait
   pl.hp = 0; const m = manaOf(pl); tickEnergy(pl, 100); assert.equal(manaOf(pl), m);
 });
 
-test("a blow drains energy to mend the golem as far as it will go, and a blow the energy covers does not drop it", () => {
+test("a blow only hurts: the core mends the golem afterwards, by itself, 1 energy a second for 1 health a second", () => {
   const { w, pl } = fresh();
   const hurt = (n: number) => damageGolem(w, n, { x: 0, y: 0 });
+  assert.equal(ENERGY.healRate, 1, "the default rate"); assert.equal(ENERGY.healCost, 1);
   assert.equal(golemHp(pl), GOLEM_MAX_HP);
-  // no energy: as before, nothing mends it
+  // no energy: nothing mends it (bar the trickle, which is 0.02 a second)
   hurt(8); assert.equal(golemHp(pl), GOLEM_MAX_HP - 8);
-  tickEnergy(pl, 1000);
-  assert.equal(golemHp(pl), GOLEM_MAX_HP - 8, "it does not regenerate by itself: energy is spent when it is hurt");
-  // enough energy: the blow is mended at once, 1 energy to the point, and the hit effect still gets its event
+  // even with energy in the store the blow itself is not mended at once, and the hit effect still gets its event
   giveEnergy(pl, 50); events(w);
   hurt(8);
-  assert.equal(golemHp(pl), GOLEM_MAX_HP, "the earlier wound is mended too: it heals as much as it can");
-  near(manaOf(pl), 50 - 16 * ENERGY.healCost, 1e-9);
+  assert.equal(golemHp(pl), GOLEM_MAX_HP - 16, "nothing mends it on the spot");
+  assert.equal(manaOf(pl), 50);
   assert.ok(events(w).some((e) => e.t === "golemHurt" && e.amount === 8));
-  // not enough: as many whole points as the energy pays for
-  giveEnergy(pl, 3.5);
-  hurt(8); assert.equal(golemHp(pl), GOLEM_MAX_HP - 5); near(manaOf(pl), 0.5, 1e-9);
-  // energy that would have saved it from a killing blow does
+  // a second later: 1 health for 1 energy (the trickle gained meanwhile pays a little back)
+  tickEnergy(pl, 1);
+  near(golemHp(pl), GOLEM_MAX_HP - 15, 1e-9);
+  near(manaOf(pl), 50 + ENERGY.passive - 1, 1e-9);
+  // ten more seconds, in sixty steps each
+  for (let i = 0; i < 600; i++) tickEnergy(pl, 1 / 60);
+  near(golemHp(pl), GOLEM_MAX_HP - 5, 1e-6);
+  // it stops at full, and spends nothing once whole
+  tickEnergy(pl, 30);
+  assert.equal(golemHp(pl), GOLEM_MAX_HP);
+  near(manaOf(pl), 50 - 16 + ENERGY.passive * 41, 1e-6);
+  const kept = manaOf(pl); tickEnergy(pl, 10); near(manaOf(pl), kept + ENERGY.passive * 10, 1e-9);
+  // a killing blow still kills, whatever is stored: nothing is mended before the fall
   giveEnergy(pl, 100); pl.hp = 4;
   hurt(8);
-  assert.ok(!golemDead(pl)); assert.equal(golemHp(pl), GOLEM_MAX_HP); assert.equal(manaOf(pl), 0);
-  assert.ok(!events(w).some((e) => e.t === "golemDied"));
-  // and with none, it falls as ever
-  pl.hp = 4; hurt(8);
   assert.ok(golemDead(pl)); assert.ok(events(w).some((e) => e.t === "golemDied"));
+  const left = manaOf(pl); tickEnergy(pl, 100);
+  assert.equal(manaOf(pl), left, "a fallen golem neither gains nor spends"); assert.equal(golemHp(pl), 0);
+});
+
+test("with too little energy the core mends as far as it goes; the size of the step makes no difference", () => {
+  const { pl } = fresh();
+  pl.hp = GOLEM_MAX_HP - 20; giveEnergy(pl, 5);
+  tickEnergy(pl, 100); // 5 in the store, and the trickle for 100 s: 2 more, so 7 points
+  near(golemHp(pl), GOLEM_MAX_HP - 20 + 5 + ENERGY.passive * 100, 1e-6);
+  assert.ok(manaOf(pl) < 1e-6, "all of it spent");
+  const { pl: a } = fresh(), { pl: b } = fresh();
+  for (const x of [a, b]) { x.hp = 60; giveEnergy(x, 30); }
+  tickEnergy(a, 12);
+  for (let i = 0; i < 12 * 60; i++) tickEnergy(b, 1 / 60);
+  near(golemHp(a), golemHp(b), 1e-6); near(manaOf(a), manaOf(b), 1e-6);
+});
+
+test("losing and net rates: nothing while whole, 1 a second while mending, only the trickle once the store is dry", () => {
+  const { pl } = fresh();
+  near(energyDrain(pl), 0); near(energyNet(pl), ENERGY.passive);
+  pl.hp = 50; giveEnergy(pl, 10);
+  near(energyDrain(pl), ENERGY.healRate); near(energyNet(pl), ENERGY.passive - ENERGY.healRate);
+  // feeding raises the gain: 0.52 gained, 1 lost
+  pl.energy!.feed = { item: "slime_gel", n: 1 }; tickEnergy(pl, 0.01);
+  near(energyRate(pl), ENERGY.passive + SLIME_GEL_MANA.rate, 1e-9);
+  near(energyNet(pl), ENERGY.passive + SLIME_GEL_MANA.rate - ENERGY.healRate, 1e-9);
+  // a dry store can only mend with what comes in, so it only loses that much
+  giveEnergy(pl, 0); pl.energy!.burn = null; pl.energy!.feed = null;
+  near(energyDrain(pl), ENERGY.passive); near(energyNet(pl), 0);
+  // not while whole, nor once down
+  pl.hp = GOLEM_MAX_HP; near(energyDrain(pl), 0);
+  pl.hp = 0; near(energyDrain(pl), 0);
+});
+
+test("the rate text: unsigned per second, and a net rate signed", () => {
+  assert.equal(rateAbs(0.52), "0.52/s"); assert.equal(rateAbs(0.3), "0.30/s"); assert.equal(rateAbs(-0.3), "0.30/s");
+  assert.equal(rateText(0.52 - 0.3), "+0.22/s");
+  assert.equal(rateText(0.02 - 1), "-0.98/s");
+  assert.equal(rateText(0), "+0.00/s");
+  assert.equal(rateText(-0.001), "+0.00/s", "a rate that rounds to nothing is not shown as below it");
 });
 
 test("typed damage: what the body makes of it is what energy mends (a spear does the golem 5)", () => {
   const { w, pl } = fresh();
   giveEnergy(pl, 20);
   damageGolem(w, 20, { x: 0, y: 0 }, "piercing");
-  assert.equal(golemHp(pl), GOLEM_MAX_HP); near(manaOf(pl), 15, 1e-9);
+  assert.equal(golemHp(pl), GOLEM_MAX_HP - 5, "5, not 20"); assert.equal(manaOf(pl), 20);
+  tickEnergy(pl, 5); // 5 health a second later it is whole again, for 5 energy
+  assert.equal(golemHp(pl), GOLEM_MAX_HP); near(manaOf(pl), 20 - 5 + ENERGY.passive * 5, 1e-9);
 });
 
 test("a rune is carved with energy from the core: the plan says how much, the golem needs it all, and only then is it spent", () => {
@@ -306,7 +354,15 @@ for (const scale of SCALES) {
     tickEnergy(pl, 5);
     b = look("core absorbing");
     assert.ok(b.some((x) => x.shown.startsWith("Absorbing slime gel")), "the unit being absorbed is named");
-    assert.ok(b.some((x) => x.shown.startsWith("Gaining 0.52")), "and the rate says so");
+    assert.ok(b.some((x) => x.shown === "Gaining 0.52/s"), "and the rate says so, per second");
+    assert.ok(b.some((x) => x.shown === "+0.52/s"), "the same number beside Energy: gained less lost");
+    assert.ok(!b.some((x) => x.shown.startsWith("Losing")), "and nothing is losing any");
+    // hurt: the core mends it, which drains the store, so a Losing line shows and the net goes below nothing
+    pl.hp = 60; b = look("core mending");
+    assert.ok(b.some((x) => x.shown === "Gaining 0.52/s"), "gaining is unchanged");
+    assert.ok(b.some((x) => x.shown === "Losing 1.00/s"), "mending costs ENERGY.healRate a second");
+    assert.ok(b.some((x) => x.shown === "-0.48/s"), "0.52 gained less 1 lost");
+    pl.hp = GOLEM_MAX_HP;
     sh.press("r"); look("gear tab");
   });
 

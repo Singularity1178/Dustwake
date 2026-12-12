@@ -1,6 +1,6 @@
 # The golem's energy (v35)
 
-Code: `content/energy.ts` (numbers), `sim/energy.ts` (the rules), `sim/combat.ts` (mending), `sim/crafting.ts` (rune cost),
+Code: `content/energy.ts` (numbers), `sim/energy.ts` (the rules), `sim/crafting.ts` (rune cost),
 `screens/pack.ts` (the CORE tab), `view/healthBar.ts` (the HUD strip).
 
 In the lore a golem's core holds enough mana to keep the body going for ever, and can store more. That stored mana is
@@ -14,7 +14,7 @@ store (`ActorDef.energy`); a worker golem has none, and carves runes for nothing
 | Start | 0 |
 | Store | 100 (`ENERGY.max`) |
 | Trickle | 0.02 a second (`ENERGY.passive`), one point per 50 s: deliberately weak |
-| Mending | 1 energy per point of health (`ENERGY.healCost`) |
+| Mending | 1 energy per point of health (`ENERGY.healCost`), spent at 1 energy a second (`ENERGY.healRate`): 1 health a second |
 | Slime gel | `ItemDef.mana = { rate: 0.5, secs: 60 }`: +0.5 a second for 60 s per unit = 30 energy |
 | Rune of Swift / Glow | 25 / 40 energy (`CraftRecipe.energy`) |
 
@@ -32,9 +32,20 @@ Adding a magical item: give its `ItemDef` a `mana` and the `"magic"` tag. A stro
 
 ## Mending
 
-`damageGolem` takes the blow, then spends energy to mend as many whole points of health as it can (up to full, so an
-earlier wound is mended with it), **before** the fall is decided: a blow the energy covers does not drop the golem. With
-no energy it falls as before. Wounds taken while empty are not mended by the trickle; they wait for the next blow.
+The core mends the golem by itself, by default (`ENERGY.healRate`) at 1 energy a second for 1 health a second
+(`ENERGY.healCost`), for as long as the golem is hurt and has energy; once it is whole nothing is spent. `tickEnergy`
+does it each step: what is gained, then what the core spends, in steps of at most a quarter second while hurt, so the
+size of the step hardly matters. Health is therefore not always a whole number while mending (the HUD rounds it up).
+`damageGolem` only takes the blow: nothing is mended on the spot, and a killing blow still kills whatever is stored. A
+fallen golem neither gains nor spends. With an empty store the core can only mend with what trickles in, so a hurt golem
+with no energy heals at the trickle's pace (0.02 a second).
+
+## The Core menu's rates
+
+Under the meter, `Gaining x/s` is `energyRate` (the trickle plus what is being absorbed); below it, `Losing x/s` is
+`energyDrain` (the core mending the golem) and appears only while something is draining. Beside the word `Energy` is
+the net, `energyNet` = gained less lost, signed: `+0.22/s` for 0.52 gained and 0.3 lost, `-0.48/s` for 0.52 gained and
+1 lost. (`ui/energyIcon.ts`: `rateAbs`, `rateText`.)
 
 ## Runes
 

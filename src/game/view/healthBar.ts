@@ -76,7 +76,7 @@ export function drawHealthBar(ctx: CanvasRenderingContext2D, state: HealthBarSta
     box(low ? "#ff7a5a" : "#ffc050", sx, sy, full, 1);
     box(low ? "#7a2018" : "#8a4a10", sx, sy + SEG_H - 1, full, 1);
   }
-  label(ctx, String(hp), x + W - 4, y + 4, low ? "#ff8a70" : "#e8d8a0", "right");
+  label(ctx, String(Math.ceil(hp)), x + W - 4, y + 4, low ? "#ff8a70" : "#e8d8a0", "right");
   if (H > H_HP) drawEnergyStrip(ctx, state, pl, t, x, y);
 }
 

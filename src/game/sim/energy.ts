@@ -8,9 +8,11 @@
 //
 // Energy comes from two places. A trickle, always (ENERGY.passive). And the unit being absorbed: while one is, the
 // gain rate is raised by its `rate`; when its `secs` are up the next unit comes out of the slot. Energy goes to two
-// places: mending the golem when it is hurt (sim/combat.ts: damageGolem) and carving runes (sim/crafting.ts).
+// places: mending the golem, by itself, whenever it is hurt (ENERGY.healRate a second: tickEnergy) and carving runes
+// (sim/crafting.ts).
 // Nothing is gained, or absorbed, while the store is full: the item waits in the slot instead of being wasted.
 import { ENERGY } from "../content/energy";
+import { GOLEM_MAX_HP } from "../content/combat";
 import { actorDef } from "../content/actors";
 import { ITEMS, maxStack, type ItemId } from "../content/items";
 import { emit, type Actor, type World } from "../world/world";
@@ -45,10 +47,51 @@ export function energyRate(a: Actor): number {
   return ENERGY.passive + (b ? ITEMS[b.item].mana?.rate ?? 0 : 0);
 }
 
-/** Advance the golem's energy by `dt` seconds of world time (stepWorld). A fallen golem gains nothing. */
+/** Hurt, and still standing: what the core mends. (`Actor.hp` absent is full health.) */
+const mendable = (a: Actor) => a.hp !== undefined && a.hp > 0 && a.hp < GOLEM_MAX_HP - 1e-9;
+
+/**
+ * Energy per second the golem is losing right now: the core mending it (ENERGY.healRate while it is hurt and has
+ * energy). With an empty store it can only mend with what trickles in, so that is all it loses.
+ */
+export function energyDrain(a: Actor): number {
+  if (!hasEnergy(a) || !mendable(a)) return 0;
+  return manaOf(a) > 1e-9 ? ENERGY.healRate : Math.min(ENERGY.healRate, energyRate(a));
+}
+
+/** Energy per second, gained less lost: what the Core menu shows beside "Energy" (negative while mending outpaces the gain). */
+export const energyNet = (a: Actor) => energyRate(a) - energyDrain(a);
+
+/** Mend the golem for `secs` seconds of the core's spending: ENERGY.healRate a second, only what the store holds, no more than the wound. */
+function mend(a: Actor, e: EnergyState, secs: number) {
+  if (!mendable(a)) return;
+  const spend = Math.min(ENERGY.healRate * secs, e.mana, (GOLEM_MAX_HP - a.hp!) * ENERGY.healCost);
+  if (!(spend > 0)) return;
+  e.mana = Math.max(0, e.mana - spend);
+  a.hp = a.hp! + spend / ENERGY.healCost;
+  if (GOLEM_MAX_HP - a.hp < 1e-9) a.hp = GOLEM_MAX_HP; // no sliver of a point left over
+}
+
+/**
+ * Advance the golem's energy by `dt` seconds of world time (stepWorld): what is gained, then what the core spends
+ * mending it. A fallen golem gains nothing. While it is hurt the two alternate in steps of at most a quarter second,
+ * so a long step spends what came in during it too (and the size of the step hardly matters).
+ */
 export function tickEnergy(a: Actor, dt: number) {
   if (!hasEnergy(a) || (a.hp ?? 1) <= 0 || !(dt > 0)) return;
   const e = state(a);
+  let left = dt;
+  while (mendable(a) && left > 1e-9) {
+    const step = Math.min(left, 0.25);
+    gain(e, step);
+    mend(a, e, step);
+    left -= step;
+  }
+  if (left > 1e-9) gain(e, left);
+}
+
+/** Take in `dt` seconds of the trickle and of whatever is being absorbed (the store caps it). */
+function gain(e: EnergyState, dt: number) {
   let left = dt;
   // each pass spends time on one unit (or on the trickle alone), so a long step with a full slot still ends
   for (let guard = 0; guard < 512 && left > 1e-9 && e.mana < ENERGY.max; guard++) {
@@ -68,19 +111,6 @@ export function tickEnergy(a: Actor, dt: number) {
     if (e.burn && (e.burn.left -= span) <= 1e-9) e.burn = null;
   }
   if (e.mana > ENERGY.max) e.mana = ENERGY.max;
-}
-
-/**
- * Spend up to `missing` points of health's worth of energy and say how many were mended: whole points only, as many
- * as the store pays for.
- */
-export function mendWithEnergy(a: Actor, missing: number): number {
-  const e = a.energy;
-  if (!e || !(missing >= 1)) return 0;
-  const hp = Math.min(Math.floor(missing), Math.floor(e.mana / ENERGY.healCost + 1e-9));
-  if (hp <= 0) return 0;
-  e.mana = Math.max(0, e.mana - hp * ENERGY.healCost);
-  return hp;
 }
 
 /** Take `n` energy out of the store if it is all there; nothing changes if it is not. */
