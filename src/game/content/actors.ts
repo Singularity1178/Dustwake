@@ -24,6 +24,8 @@ export interface ActorDef {
   /** Locks belong to a body definition, not to the slot vocabulary. */
   gearUnlocks?: Partial<Record<GearSlot, Requirement>>;
   power?: { family: string; tier: number };
+  /** Its core stores energy (content/energy.ts, sim/energy.ts): it mends the body and carves runes. Only the maintainer's does. */
+  energy?: true;
   /** `wield`: works with a hafted tool carried in its pack (content/tools.ts). The maintainer fits heads to its arms instead. */
   capabilities: readonly string[];
   eyeLight?: { dx: number; dy: number; rad: number; col: [number, number, number] };
@@ -35,6 +37,7 @@ export const ACTORS: Record<string, ActorDef> = {
     speed: 48, speedTiers: [{ requires: { actorFlags: ["golem.arm"] }, speed: 60 }], harvestPower: 1,
     inventory: { slots: 8, tiers: CAPACITY_TIERS }, gearSlots: GEAR_SLOTS,
     gearUnlocks: Object.fromEntries(GEAR_SLOT_DEFS.flatMap((d) => d.unlock ? [[d.id, d.unlock]] : [])),
+    energy: true,
     capabilities: ["move", "harvest", "craft", "build", "travel", "scan", "attack"],
   },
   guardian: {

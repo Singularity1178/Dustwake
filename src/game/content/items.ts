@@ -5,6 +5,7 @@ import { GLYPHS } from "./glyphs";
 import { FLAGS } from "./flags";
 import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
 import { TOOL_TYPES, TOOL_TYPE_IDS, TOOL_BONUS, type ToolDef, type ToolItemId, type ToolRune } from "./tools";
+import { SLIME_GEL_MANA, type ManaDef } from "./energy";
 
 export type { GearKind, GearSlot } from "./gear";
 export { GEAR_SLOTS } from "./gear";
@@ -20,7 +21,7 @@ export type ItemId =
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
   | ToolItemId;
 
-export type ItemTag = "tool" | "part" | "key" | "relic" | "glyph" | "document" | "power" | "material" | "rune";
+export type ItemTag = "tool" | "part" | "key" | "relic" | "glyph" | "document" | "power" | "material" | "rune" | "magic";
 
 /**
  * What an item does while it is worn (data, so a new rune is just a new row).
@@ -63,6 +64,8 @@ export interface ItemDef {
   worn?: WornEffects;
   /** A working tool (content/tools.ts): a head counts while fitted to an arm slot, a hafted tool in the pack of a body that can wield. */
   tool?: ToolDef;
+  /** Magical: a golem can absorb it for energy (content/energy.ts, sim/energy.ts). The row says how much each unit gives. */
+  mana?: ManaDef;
   /** Item glows (gets a small light) while displayed on a prop. */
   glow?: { color: string; rad: number; int: number; flick: number };
   /** Drawn as a separate icon when resting on a prop (false: part of the prop sprite). */
@@ -148,7 +151,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   iron_ingot: { name: "IRON INGOT", tags: ["material"], stack: 20, desc: ["A BAR OF SMELTED IRON, READY", "FOR THE ANVIL."] },
   // What digging earth yields (content/digging.ts).
   dirt: { name: "DIRT", tags: ["material"], stack: 20, desc: ["LOOSE EARTH. NO USE FOR IT", "YET."] },
-  slime_gel: { name: "SLIME GEL", tags: ["material"], stack: 20, desc: ["A WOBBLING LUMP OF GREEN GEL.", "NO USE FOR IT YET."] },
+  // Faintly magical: the golem can absorb it for a small boost of energy (the pack's CORE tab).
+  slime_gel: { name: "SLIME GEL", tags: ["material", "magic"], stack: 20, mana: SLIME_GEL_MANA, desc: ["A WOBBLING LUMP OF GREEN GEL.", "FAINTLY MAGICAL: A GOLEM CAN", "ABSORB IT FOR ENERGY."] },
   ...toolRows(),
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.
@@ -198,7 +202,8 @@ export const isCritical = (id: ItemId) => !!ITEMS[id].keyItem || !!ITEMS[id].boo
 
 /** The effect lines the pack shows for a worn item (generated from its data, so a new rune describes itself). The font has no percent sign: multipliers. */
 export function effectLines(id: ItemId): string[] {
-  const w = ITEMS[id].worn, tool = ITEMS[id].tool, out: string[] = [];
+  const w = ITEMS[id].worn, tool = ITEMS[id].tool, mana = ITEMS[id].mana, out: string[] = [];
+  if (mana) out.push(`ABSORBED: +${Math.round(mana.rate * mana.secs)} ENERGY`);
   if (tool) {
     // A shovel only digs (bonus units a stroke); the others multiply the work of a blow.
     const mult = tool.type === "shovel" ? tool.bonus : 1 + tool.bonus;

@@ -134,7 +134,7 @@ test("measuring: at every UI scale interface text is no wider and no taller than
 function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<typeof screenHost>, panel?: { x: number; y: number; w: number; h: number }) => void) {
   const pl = player(w);
   setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.golemArm);
-  addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5); addItems(w, pl, "iron_ore", 3); addItems(w, pl, "rune_glow", 1); addItems(w, pl, "book_build", 1); addItems(w, pl, "planks", 8);
+  addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5); addItems(w, pl, "iron_ore", 3); addItems(w, pl, "rune_glow", 1); addItems(w, pl, "book_build", 1); addItems(w, pl, "planks", 8); addItems(w, pl, "slime_gel", 7);
   const open = (name: string, make: (sh: ReturnType<typeof screenHost>) => void, after?: (sh: ReturnType<typeof screenHost>) => void, pn?: { x: number; y: number; w: number; h: number }) => {
     const sh = screenHost(w, scale);
     make(sh);
@@ -143,6 +143,9 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
     after?.(sh);
   };
   open("pack", (sh) => new PackUi(sh.host).open("view"), (sh) => { for (const k of ["d", "s", "a", "a", "a", "w"]) { sh.press(k); each("pack moved", sh); } });
+  let core: PackUi;
+  open("pack core", (sh) => { core = new PackUi(sh.host); core.open("view"); sh.press("r"); },
+    (sh) => { core.cursor = player(w).inventory.findIndex((x) => x?.item === "slime_gel"); for (const k of ["e", "a", "d"]) { sh.press(k); each("pack core fed", sh); } });
   open("storage", (sh) => { besideChest(w); new StorageUi(sh.host).open(CHEST.prop); }, (sh) => { sh.press("d"); sh.press("d"); each("storage chest side", sh); });
   open("manage", (sh) => { beside(w, worker(w)); new ManageUi(sh.host).open(worker(w).id); },
     (sh) => {
@@ -179,7 +182,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "storage", "manage", "transfer", "crafting", "build", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "storage", "manage", "transfer", "crafting", "build", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 

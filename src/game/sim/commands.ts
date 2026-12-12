@@ -28,6 +28,9 @@ import { scheduleWithId } from "../world/schedules";
 
 export type DropResult = "ok" | "empty" | "noRoom";
 
+// The pack's CORE tab: put a magical stack where the golem absorbs it for energy, or take it back (sim/energy.ts).
+export { feedFromSlot, takeFeed, type FeedResult } from "./energy";
+
 /**
  * Drop one unit from a slot (pack open, world paused). Applied immediately via
  * applyEffect so the result is visible at once; NPCs can queue the same

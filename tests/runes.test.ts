@@ -140,6 +140,7 @@ test("carving end to end: stone -> cut stone -> rune (chisel carried) -> worn ->
   const bench = currentArea(w).prop("workbench@13.5,37")!;
   pl.x = bench.x; pl.y = bench.y + 12; pl.facing = "up";
   addItems(w, pl, "stone", 6);
+  pl.energy = { mana: 40, feed: null, burn: null }; // carving a rune takes energy from the core (sim/energy.ts)
   for (const id of ["cut_stone", "cut_stone", "rune_glow"]) { assert.equal(orderCraft(w, pl, "crafting", id, bench.id), true, id); let g = 0; while (pl.task && g++ < 600) frame(w); }
   assert.equal(countItem(pl, "rune_glow"), 1);
   assert.equal(countItem(pl, "stone"), 0);

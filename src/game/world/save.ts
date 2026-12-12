@@ -161,8 +161,11 @@ import { rleEncode, rleDecode } from "./rle";
  *      `<id>.slain`. MIGRATIONS[32] only bumps the version: deserialize makes them for a save that has the surface.
  * v34: every NPC has health (`hp`, sim/combat.ts) and can die (flag `<id>.slain`). A slime's health, counted in
  *      blows as `slime.hp` before, is now `hp` in damage: MIGRATIONS[33] converts a wounded one.
+ * v35: the golem's energy (sim/energy.ts). An actor with an energy store may carry `energy` (the stored `mana`, the
+ *      magical items waiting in the pack's CORE slot, and the unit being absorbed); absent means none, so
+ *      MIGRATIONS[34] only bumps the version.
  */
-export const SAVE_VERSION = 34;
+export const SAVE_VERSION = 35;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -190,7 +193,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 34;
+  version: 35;
   seed: number;
   rng: number;
   time: number;
@@ -473,6 +476,8 @@ export const MIGRATIONS: Record<number, Migration> = {
       return { ...a, slime, ...(hp < 2 ? { hp: hp * 8 } : {}) };
     }),
   }),
+  // v35: the golem's energy. An older save has none, which is an empty store with nothing in the slot.
+  34: (s) => ({ ...s, version: 35 }),
 };
 
 /**

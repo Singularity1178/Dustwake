@@ -28,6 +28,7 @@ import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
 import { golemDead } from "./combat";
+import { tickEnergy } from "./energy";
 
 export interface PlayerInput {
   ix: number; iy: number; use: boolean;
@@ -137,6 +138,8 @@ export function stepWorld(w: World, dt: number) {
   tickHaulers(w, dt);
   // the forest's slimes hop about (sim/slimes.ts)
   tickSlimes(w, dt);
+  // the golem's core gains energy, and absorbs what it was fed (sim/energy.ts)
+  if (pl) tickEnergy(pl, dt);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
   reactToEvents(w);
 }

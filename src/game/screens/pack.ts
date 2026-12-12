@@ -23,17 +23,25 @@
 //   select - opened by the play screen when the golem uses an empty ritual
 //            socket: only glyphs are pickable, E places the selected one; the
 //            doll is dimmed and out of reach.
+// A second tab, CORE (R, or a click on its name), replaces the paper doll with the
+// golem's energy store: a meter and one slot. E on a magical pack item puts it in
+// the slot; the golem then absorbs it a unit at a time (sim/energy.ts), which
+// raises how fast its energy fills. E on the slot takes what is still waiting
+// back. The menu is a placeholder for more to come; the slot is all it has.
 // Presentation only: dropping, placing and wearing go through sim commands.
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, nav, closeButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
 import { ITEMS, effectLines, isGlyph, type GearSlot, type ItemId } from "../content/items";
+import { ENERGY } from "../content/energy";
 import { GEAR_SLOT_DEFS, slotDef, type GearKind, type GearSlotDef } from "../content/gear";
 import { FLAGS } from "../content/flags";
 import { capacity } from "../sim/inventory";
 import { relicCount } from "../sim/discovery";
 import { lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
-import { dropFromSlot, wearFromSlot, takeOffGear } from "../sim/commands";
+import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
+import { burnOf, energyRate, feedOf, manaOf, manaShown } from "../sim/energy";
+import { ENERGY_UI, drawBolt } from "../ui/energyIcon";
 import { placeGlyph } from "../sim/ritual";
 import { hasFlag } from "../world/world";
 import { itemIcon } from "../art/items";
@@ -44,6 +52,8 @@ import { label, labelS, labelW, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
 export type PackMode = "view" | "select";
+/** The two menus: the paper doll with the pack, or the energy store (a placeholder with one slot) with the pack. */
+export type PackTab = "gear" | "core";
 
 /** Panel and the doll's origin. The 320x180 screen is laid out by hand: nothing here scrolls. */
 const PX = 5, PY = 2, PW = 310, PH = 172;
@@ -57,6 +67,9 @@ export const DOLL: Record<GearSlot, { x: number; y: number }> = {
   armR: { x: 9, y: 58 }, armL: { x: 105, y: 58 },
   rune0: { x: 18, y: 94 }, rune1: { x: 44, y: 94 }, rune2: { x: 70, y: 94 }, rune3: { x: 96, y: 94 },
 };
+/** The CORE tab: the energy meter's frame, and where its one slot sits (relative to the doll origin). */
+const METER = { x: 0, y: 0, w: 126, h: 31 };
+const FEED = { x: 53, y: 44 };
 /** The figure's niche and where its feet stand (relative to the doll origin). */
 const NICHE = { x: 32, y: 16, w: 70, h: 64 };
 const FEET = { x: 67, y: 76 };
@@ -76,6 +89,8 @@ type Dir = "left" | "right" | "up" | "down";
 
 /** The rect, in screen px, of a doll slot. */
 export const dollRect = (s: GearSlot): Rect => ({ x: DX + DOLL[s].x, y: DY + DOLL[s].y, w: SS, h: SS });
+/** The rect, in screen px, of the CORE tab's slot. */
+export const feedRect = (): Rect => ({ x: DX + FEED.x, y: DY + FEED.y, w: SS, h: SS });
 
 /**
  * The nearest candidate in a direction from a rect. Candidates inside a 50 degree
@@ -139,6 +154,9 @@ export class PackUi {
   cursor = 0;
   /** Selected doll slot, or null when the cursor is in the pack. */
   slot: GearSlot | null = null;
+  /** The open menu, and (CORE tab) whether the cursor is on its slot instead of a pack cell. */
+  tab: PackTab = "gear";
+  feed = false;
   mode: PackMode = "view";
   /** The ritual socket being filled (select mode). */
   socket = -1;
@@ -150,7 +168,7 @@ export class PackUi {
   }
 
   /** New session: the cursor starts on the first slot. */
-  reset() { this.cursor = 0; this.slot = null; }
+  reset() { this.cursor = 0; this.slot = null; this.feed = false; this.tab = "gear"; }
 
   get cap() { return capacity(this.g.world, this.g.pl); }
 
@@ -160,6 +178,8 @@ export class PackUi {
     this.spots.reset();
     this.mode = mode;
     this.socket = socket;
+    if (mode === "select") this.tab = "gear";
+    this.feed = this.feed && this.tab === "core";
     if (mode === "select") {
       const i = g.pl.inventory.findIndex((s) => s && isGlyph(s.item));
       this.cursor = Math.max(0, i);
@@ -176,6 +196,16 @@ export class PackUi {
 
   private move(dir: Dir) {
     const cap = this.cap, L = packLayout(cap);
+    if (this.feed) {
+      if (dir === "right") {
+        // Off the slot's right-hand side: into the pack, the cell level with it.
+        const from = feedRect();
+        const cells = Array.from({ length: cap }, (_, i) => ({ i, r: this.cellRect(i) })).filter((c) => c.i % L.cols === 0);
+        const best = cells.reduce((b, c) => (Math.abs(c.r.y - from.y) < Math.abs(b.r.y - from.y) ? c : b), cells[0]);
+        this.feed = false; this.cursor = best.i;
+      }
+      return;
+    }
     if (this.slot) {
       const cands = GEAR_SLOT_DEFS.filter((d) => d.id !== this.slot).map((d) => ({ id: d.id, r: dollRect(d.id) }));
       const n = neighbor(dollRect(this.slot), dir, cands);
@@ -190,6 +220,7 @@ export class PackUi {
       return;
     }
     const c = clamp(this.cursor, 0, cap - 1), col = c % L.cols;
+    if (dir === "left" && col === 0 && this.mode === "view" && this.tab === "core") { this.feed = true; return; }
     if (dir === "left" && col === 0 && this.mode === "view") {
       // Off the pack's first column: onto the doll, the slot level with this row.
       // The doll's right-hand edge is what faces the pack: core, left arm, the last rune slot.
@@ -209,12 +240,14 @@ export class PackUi {
     const g = this.g;
     if (g.hit("escape", "i", "tab")) { g.screens.popToBase(); return; }
     if (this.spots.update(g)) return;
-    const before = `${this.slot}:${this.cursor}`;
+    if (this.mode === "view" && g.hit("r")) { this.setTab(this.tab === "gear" ? "core" : "gear"); return; }
+    const before = `${this.slot}:${this.cursor}:${this.feed}`;
     if (nav(g, "arrowleft", "a")) this.move("left");
     if (nav(g, "arrowright", "d")) this.move("right");
     if (nav(g, "arrowup", "w")) this.move("up");
     if (nav(g, "arrowdown", "s")) this.move("down");
-    if (`${this.slot}:${this.cursor}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
+    if (`${this.slot}:${this.cursor}:${this.feed}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
+    if (this.feed) { if (g.hit("e", "enter", " ")) this.useFeed(); return; }
     if (this.slot) { if (g.hit("e", "enter", " ")) this.useSlot(this.slot); return; }
     if (g.hit("q") && this.mode === "view") { this.drop(); return; }
     if (g.hit("e", "enter", " ")) this.use();
@@ -229,10 +262,33 @@ export class PackUi {
     g.drainEvents();
   }
 
+  /** Switch menus. The cursor keeps its pack cell; a slot on the other menu is left behind. */
+  private setTab(tab: PackTab) {
+    if (tab === this.tab || this.mode !== "view") return;
+    this.tab = tab; this.slot = null; this.feed = false;
+    this.g.sfx.tone(560, 0.05, "square", 0.025);
+  }
+
+  /** E on a pack slot in the CORE tab: put it in the slot, if it holds any magic. */
+  private feedIn() {
+    const g = this.g;
+    if (!g.pl.inventory[this.cursor]) return;
+    if (feedFromSlot(g.world, g.pl, this.cursor) === "ok") { g.sfx.tone(380, 0.1, "triangle", 0.05); g.sfx.tone(570, 0.14, "triangle", 0.04); } else g.sfx.thud();
+    g.drainEvents();
+  }
+
+  /** E on the CORE tab's slot: take back what is waiting in it. */
+  private useFeed() {
+    const g = this.g;
+    if (takeFeed(g.world, g.pl) === "ok") g.sfx.tone(300, 0.08, "triangle", 0.04); else g.sfx.tone(180, 0.1, "square", 0.04);
+    g.drainEvents();
+  }
+
   /** E on a pack slot: read it, wear it, or (select mode) place it. */
   private use() {
     const g = this.g, slot = g.pl.inventory[this.cursor];
     if (!slot) return;
+    if (this.tab === "core" && this.mode === "view") { this.feedIn(); return; }
     const id = slot.item;
     if (this.mode === "select") {
       if (isGlyph(id)) {
@@ -250,11 +306,12 @@ export class PackUi {
     } else g.sfx.tone(180, 0.1, "square", 0.04);
   }
 
-  /** The mouse puts the cursor on a pack slot (`i`) or a doll slot. */
-  private point(i: number | GearSlot) {
-    const before = `${this.slot}:${this.cursor}`;
-    if (typeof i === "number") { this.slot = null; this.cursor = i; } else this.slot = i;
-    if (`${this.slot}:${this.cursor}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
+  /** The mouse puts the cursor on a pack slot (`i`), a doll slot or the CORE tab's slot. */
+  private point(i: number | GearSlot | "feed") {
+    const before = `${this.slot}:${this.cursor}:${this.feed}`;
+    this.feed = i === "feed";
+    if (typeof i === "number") { this.slot = null; this.cursor = i; } else this.slot = i === "feed" ? null : i;
+    if (`${this.slot}:${this.cursor}:${this.feed}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
   }
 
   /** E on a doll slot: take the worn item off (refused, with a message, if it wouldn't all fit); locked and empty slots only say so. */
@@ -276,8 +333,17 @@ export class PackUi {
     this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
-    // ---- headers
-    label(ctx, "Gear", DX, PY + 6, UI.title, "left", { bold: true });
+    // ---- headers: the two menus (while a ritual socket is being filled there is only the doll)
+    const core = this.tab === "core" && !select;
+    if (select) label(ctx, "Gear", DX, PY + 6, UI.title, "left", { bold: true });
+    else {
+      for (const [id, name, tx] of [["gear", "Gear", DX], ["core", "Core", DX + 58]] as const) {
+        const on = this.tab === id, w = Math.ceil(labelW(name, { bold: true }));
+        label(ctx, name, tx, PY + 6, on ? UI.title : UI.dim, "left", { bold: true });
+        if (on) { ctx.fillStyle = id === "core" ? ENERGY_UI.fill : UI.gold; ctx.fillRect(tx, PY + 12, w, 1); }
+        this.spots.add(`tab:${id}`, { x: tx - 2, y: PY + 2, w: w + 4, h: 12 }, { click: () => this.setTab(id) });
+      }
+    }
     const used = inv.slice(0, cap).filter(Boolean).length;
     label(ctx, "Pack", L.gx, PY + 6, UI.title, "left", { bold: true });
     label(ctx, `${used} of ${cap} slots`, Math.min(L.gx + L.gw, PX + PW - 17), PY + 6, used >= cap ? UI.amber : UI.mid, "right");
@@ -285,28 +351,31 @@ export class PackUi {
       ctx.drawImage(propSprite("pedestal", 0, false)!.a, PX + PW - 34, PY + 2);
       label(ctx, "?", PX + PW - 36, PY + 4, "#a070ff");
     }
-    // ---- the paper doll (dimmed while a ritual socket is being filled)
-    ctx.globalAlpha = select ? 0.3 : 1;
-    this.renderFigure();
-    for (const d of GEAR_SLOT_DEFS) {
-      this.renderSlot(d);
-      if (select) continue;
-      const use = () => { this.point(d.id); this.useSlot(d.id); };
-      this.spots.add(`doll:${d.id}`, dollRect(d.id), { click: () => this.point(d.id), double: use, right: use });
+    // ---- the paper doll (dimmed while a ritual socket is being filled), or the CORE tab's energy store
+    if (core) this.renderCore();
+    else {
+      ctx.globalAlpha = select ? 0.3 : 1;
+      this.renderFigure();
+      for (const d of GEAR_SLOT_DEFS) {
+        this.renderSlot(d);
+        if (select) continue;
+        const use = () => { this.point(d.id); this.useSlot(d.id); };
+        this.spots.add(`doll:${d.id}`, dollRect(d.id), { click: () => this.point(d.id), double: use, right: use });
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
     // ---- the pack grid
     for (let i = 0; i < cap; i++) {
       const r = this.cellRect(i);
-      const sel = !this.slot && i === this.cursor;
+      const sel = !this.slot && !this.feed && i === this.cursor;
       const slot = inv[i];
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : slot ? "#17141b" : "#100e12", sel ? selEdge(g.t) : slot ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : "#4a4552");
       const use = () => { this.point(i); this.use(); };
       this.spots.add(`pack:${i}`, r, { click: () => this.point(i), double: use, right: use });
       if (!slot) continue;
       const ic = itemIcon(slot.item);
-      const dim = select && !isGlyph(slot.item);
-      ctx.globalAlpha = dim ? 0.25 : 1;
+      const dim = (select && !isGlyph(slot.item)) || (core && !ITEMS[slot.item].mana);
+      ctx.globalAlpha = dim ? (core ? 0.4 : 0.25) : 1;
       const o = Math.floor((L.cell - 16) / 2);
       ctx.drawImage(ic.a, r.x + o, r.y + o);
       ctx.globalAlpha = 1;
@@ -317,6 +386,51 @@ export class PackUi {
     closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => g.screens.popToBase());
     this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 1);
+  }
+
+  /**
+   * The CORE tab (a placeholder menu): the golem's energy as a meter with the rate it is gaining at, and one slot. A
+   * magical item put in the slot is absorbed a unit at a time; the bar under it is the unit being absorbed.
+   */
+  private renderCore() {
+    const g = this.g, ctx = g.ctx, pl = g.pl;
+    const mx = DX + METER.x, my = DY + METER.y, mana = manaOf(pl), shown = manaShown(pl);
+    frame(ctx, mx, my, METER.w, METER.h, "#0e0c10", "#26222c", "#34303c");
+    drawBolt(ctx, mx + 5, my + 4, mana > 0 ? ENERGY_UI.fill : "#3a3540");
+    label(ctx, "Energy", mx + 14, my + 4, UI.title, "left", { bold: true });
+    label(ctx, `${shown} / ${ENERGY.max}`, mx + METER.w - 5, my + 4, mana > 0 ? ENERGY_UI.text : ENERGY_UI.dim, "right");
+    const bw = METER.w - 10, fill = Math.round(bw * Math.min(1, mana / ENERGY.max));
+    frame(ctx, mx + 4, my + 13, bw + 2, 7, ENERGY_UI.back, ENERGY_UI.edge, "#34303c");
+    if (fill) {
+      ctx.fillStyle = ENERGY_UI.fill; ctx.fillRect(mx + 5, my + 14, fill, 5);
+      ctx.fillStyle = ENERGY_UI.hi; ctx.fillRect(mx + 5, my + 14, fill, 1);
+      ctx.fillStyle = ENERGY_UI.lo; ctx.fillRect(mx + 5, my + 18, fill, 1);
+    }
+    const rate = energyRate(pl);
+    label(ctx, `Gaining ${rate.toFixed(2)} a second`, mx + METER.w / 2, my + 23, burnOf(pl) ? ENERGY_UI.text : UI.mid, "center");
+    // the slot
+    const r = feedRect(), f = feedOf(pl), burn = burnOf(pl), sel = this.feed;
+    if (f) {
+      frame(ctx, r.x, r.y, r.w, r.h, sel ? "#2a2230" : "#1c1722", sel ? selEdge(g.t) : "#2a6a74", sel ? "#e8d8a8" : ENERGY_UI.fill);
+      ctx.drawImage(itemIcon(f.item).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
+      if (f.n > 1) labelS(ctx, String(f.n), r.x + r.w - 2, r.y + r.h - 7, "#f0e8d0", "right", "#000");
+    } else {
+      frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : "#100e12", sel ? selEdge(g.t) : "#2a2630", sel ? "#e8d8a8" : "#3a3540");
+      drawBolt(ctx, r.x + 7, r.y + 6, sel ? "#6a6372" : "#3a3540");
+    }
+    if (sel) this.ticks(r);
+    label(ctx, "Absorb", r.x + r.w / 2, r.y + r.h + 2, sel ? UI.title : UI.mid, "center", { case: "title" });
+    // the unit being absorbed: how far through it the golem is
+    const by = r.y + r.h + 12;
+    if (burn) {
+      const total = ITEMS[burn.item].mana?.secs ?? 1, k = Math.max(0, Math.min(1, 1 - burn.left / total));
+      frame(ctx, mx + 23, by, 82, 5, ENERGY_UI.back, ENERGY_UI.edge, "#34303c");
+      ctx.fillStyle = ENERGY_UI.fill; ctx.fillRect(mx + 24, by + 1, Math.round(80 * k), 3);
+      label(ctx, `Absorbing ${ITEMS[burn.item].name.toLowerCase()}`, mx + METER.w / 2, by + 8, ENERGY_UI.text, "center");
+    } else label(ctx, f ? "Waiting for the core" : "Nothing absorbing", mx + METER.w / 2, by + 3, UI.dim, "center");
+    // the rest of the menu is still to come
+    label(ctx, "More to come", mx + METER.w / 2, DY + 100, "#3a3540", "center");
+    this.spots.add("feed", r, { click: () => this.point("feed"), double: () => { this.point("feed"); this.useFeed(); }, right: () => { this.point("feed"); this.useFeed(); } });
   }
 
   /** The figure in its niche, wearing what the golem wears. */
@@ -377,7 +491,18 @@ export class PackUi {
     let lines: string[] = [], facts: string[] = [], keys: string[] = [];
     let acts: ((() => void) | undefined)[] = [];
     let linesCol: string = "#b8ac90";
-    if (this.slot) {
+    const other = this.tab === "gear" ? "R CORE" : "R GEAR", swap = () => this.setTab(this.tab === "gear" ? "core" : "gear");
+    if (this.feed) {
+      const f = feedOf(pl);
+      icon = f ? itemIcon(f.item).a : null; ghost = !f;
+      name = f ? ITEMS[f.item].name + (f.n > 1 ? ` X${f.n}` : "") : "ABSORB SLOT";
+      if (f) {
+        sub = "WAITING"; subCol = ENERGY_UI.text; lines = ["THE GOLEM ABSORBS IT A UNIT AT A TIME."]; facts = effectLines(f.item);
+        keys = ["E TAKE BACK", other]; acts = [() => this.useFeed(), swap];
+      } else {
+        sub = "EMPTY"; lines = ["PUT SOMETHING MAGICAL IN IT. THE", "GOLEM ABSORBS IT FOR ENERGY."]; keys = [other]; acts = [swap];
+      }
+    } else if (this.slot) {
       const d = slotDef(this.slot), usable = slotUsable(w, pl, d.id), item = wornIn(pl, d.id);
       if (!usable) {
         name = d.name; sub = "LOCKED"; subCol = UI.bad; lines = lockedText(w, pl, d); linesCol = UI.mid; ghost = true;
@@ -385,12 +510,13 @@ export class PackUi {
       } else if (item) {
         const def = ITEMS[item];
         icon = itemIcon(item).a; name = def.name; sub = `WORN: ${d.name}`; subCol = UI.gold;
-        lines = def.desc ?? []; facts = effectLines(item); keys = ["E TAKE OFF"];
+        lines = def.desc ?? []; facts = effectLines(item); keys = ["E TAKE OFF", other];
         const slot = this.slot;
-        acts = [() => this.useSlot(slot)];
+        acts = [() => this.useSlot(slot), swap];
       } else {
         icon = slotIcon(d.kind).a; ghost = true;
-        name = d.name; sub = "EMPTY"; lines = d.hint ?? []; keys = this.mode === "view" ? ["WEAR FROM THE PACK"] : [];
+        name = d.name; sub = "EMPTY"; lines = d.hint ?? []; keys = this.mode === "view" ? ["WEAR FROM THE PACK", other] : [];
+        if (this.mode === "view") acts = [undefined, swap];
       }
     } else {
       const s = pl.inventory[this.cursor];
@@ -400,14 +526,22 @@ export class PackUi {
         sub = def.tags.join(", ");
         lines = def.desc ?? []; facts = effectLines(s.item);
         if (this.mode === "select") { keys = isGlyph(s.item) ? ["E PLACE"] : []; acts = [() => this.use()]; }
-        else {
+        else if (this.tab === "core") {
+          if (def.mana) { keys.push("E ABSORB"); acts.push(() => this.use()); }
+          keys.push("Q DROP"); acts.push(() => this.drop());
+          keys.push(other); acts.push(swap);
+        } else {
           if (def.opens) keys.push("E READ");
           else if (def.wear) keys.push(targetSlot(w, pl, s.item) ? `E WEAR (${slotDef(targetSlot(w, pl, s.item)!).name})` : "NO FREE SLOT YET");
           if (keys.length) acts.push(() => this.use());
           keys.push("Q DROP");
           acts.push(() => this.drop());
+          keys.push(other); acts.push(swap);
         }
-      } else { name = "EMPTY"; sub = `SLOT ${this.cursor + 1}`; ghost = false; lines = []; }
+      } else {
+        name = "EMPTY"; sub = `SLOT ${this.cursor + 1}`; ghost = false; lines = [];
+        if (this.mode === "view") { keys = [other]; acts = [swap]; }
+      }
     }
     // icon box
     frame(ctx, bx + 4, by + 5, 22, 22, "#100e12", "#2a2630", "#3a3540");

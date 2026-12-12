@@ -260,7 +260,7 @@ export const BLOCK_TEXT: Record<string, string> = {
   storageFull: "STORAGE FULL", missingStorage: "NO STORAGE", packFull: "PACK FULL", noResource: "NO RESOURCE",
   cannotHarvest: "CAN'T HARVEST", noTravel: "CAN'T TRAVEL", noRoute: "NO WAY THERE", missingRune: "RUNE MISSING",
   pathBlocked: "PATH BLOCKED", craftChanged: "CRAFT FAILED", missingStation: "NO STATION", cost: "NO MATERIALS",
-  tools: "NEEDS TOOL", unknown: "UNKNOWN RECIPE", arrivalBlocked: "ARRIVAL BLOCKED", unknownJob: "UNKNOWN ORDER",
+  energy: "NO ENERGY", tools: "NEEDS TOOL", unknown: "UNKNOWN RECIPE", arrivalBlocked: "ARRIVAL BLOCKED", unknownJob: "UNKNOWN ORDER",
   missingZone: "ZONE GONE", noLeader: "NO ONE THERE",
 };
 /** Why an auto-worker stands idle (`Job.idle`). */

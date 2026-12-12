@@ -1,11 +1,16 @@
 // Test helpers: drive the simulation the way the play screen does, without a browser.
-import { createWorld, player, currentArea, type World } from "../src/game/world/world";
+import { createWorld, player, currentArea, type Actor, type World } from "../src/game/world/world";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/game/sim/step";
 import { allInteractables, type Interactable } from "../src/game/sim/interact";
 import { currentSegment, playSegment, scriptOf } from "../src/game/sim/dialogue";
 import type { SimEvent } from "../src/game/world/world";
 
 export const DT = 1 / 60;
+
+/** Fill (or set) a body's energy store (sim/energy.ts), keeping anything waiting in its CORE slot. */
+export function giveEnergy(a: Actor, mana = 100) {
+  a.energy = { feed: null, burn: null, ...a.energy, mana };
+}
 const NONE: PlayerInput = { ix: 0, iy: 0, use: false };
 
 /** One play-screen frame: player step, then world step (same order as the host). */

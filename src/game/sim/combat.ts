@@ -1,4 +1,4 @@
-// Health, damage and death (sim). Numbers and damage types are content/combat.ts. Nothing regenerates. No DOM.
+// Health, damage and death (sim). Numbers and damage types are content/combat.ts. Nothing regenerates by itself; the golem's core spends energy to mend it when it is hurt (sim/energy.ts). No DOM.
 //
 // `Actor.hp` is the health left; absent means full. How much full is comes from the actor's body, and from the world
 // seed by hash where the body gives a range, so nothing needs saving until someone is hurt. NPC health is never
@@ -11,6 +11,7 @@ import { hash01 } from "../content/daycycle";
 import { emit, getArea, player, type Actor, type World } from "../world/world";
 import { presenceChanged } from "../world/presence";
 import { spawnLoose } from "./inventory";
+import { mendWithEnergy } from "./energy";
 
 export const bodyOf = (a: Actor): BodyDef =>
   BODIES[BODY_BY_ARCHETYPE[a.person?.archetype ?? ""] ?? BODY_BY_DEFINITION[a.definition] ?? "citizen"];
@@ -58,7 +59,8 @@ export const golemDead = (a: Actor) => golemHp(a) <= 0;
 
 /**
  * Take `amount` off the golem; `from` is where the blow came from. With a `type`, what its body makes of that kind of
- * damage applies. At 0 it stops whatever it was doing.
+ * damage applies. Its core then spends whatever energy it has to mend it, as far as it will go (sim/energy.ts), and
+ * that comes before the fall: a blow the energy covers does not drop it. At 0 it stops whatever it was doing.
  */
 export function damageGolem(w: World, amount: number, from: { x: number; y: number }, type?: DamageType) {
   const pl = player(w);
@@ -67,6 +69,8 @@ export function damageGolem(w: World, amount: number, from: { x: number; y: numb
   if (taken <= 0) return;
   pl.hp = Math.max(0, golemHp(pl) - taken);
   emit(w, { t: "golemHurt", actor: pl.id, amount: taken, x: from.x, y: from.y });
+  const mended = mendWithEnergy(pl, GOLEM_MAX_HP - pl.hp);
+  if (mended > 0) pl.hp += mended;
   if (pl.hp > 0) return;
   pl.task = null; pl.queue = []; pl.job = null; pl.mode = "normal";
   pl.vx = 0; pl.vy = 0; pl.moving = false;
