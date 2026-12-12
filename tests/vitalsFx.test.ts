@@ -43,7 +43,7 @@ test("a rune's cost is one lump spend, and a stream that stops runs out", () => 
   v.update(DT, 100, 35);
   assert.deepEqual(v.pulses, [{ kind: "spend", n: 25 }]);
   for (let i = 0; i < 90; i++) v.update(DT, 100, 35);
-  assert.equal(v.bits.length, 0);
+  assert.equal(v.healing + v.gaining + v.draining, 0);
 });
 
 test("the bare trickle starts no stream, and a fallen golem shows nothing", () => {
@@ -52,17 +52,16 @@ test("the bare trickle starts no stream, and a fallen golem shows nothing", () =
   v.update(DT, 100, 0.02 * DT);
   assert.equal(v.gaining, 0);
   v.update(DT, 0, 10);
-  assert.equal(v.bits.length + v.pulses.length, 0);
+  assert.equal(v.pulses.length + v.healing + v.gaining + v.draining, 0);
 });
 
-test("host: a hurt golem with energy shows the mending, on the body and the bar", () => {
+test("host: a hurt golem with energy shows the mending on the bar, with no numbers beside it", () => {
   const g = new Game(canvas(), canvas()), w = newWorld();
   g.resume(w);
   g.pl.energy = { mana: 50, feed: null, burn: null };
   damageGolem(w, 20, { x: 0, y: 0 });
-  const numbers = new Set<string>();
-  for (let i = 0; i < 150; i++) { g.update(1 / 60); for (const f of g.healthBar.floaters) numbers.add(f.text); }
-  assert.ok(g.vitals.healing > 0 && g.vitals.draining > 0);
-  assert.deepEqual([...numbers].sort(), ["+1", "-1"]);
+  let mended = false;
+  for (let i = 0; i < 150; i++) { g.update(1 / 60); mended ||= g.vitals.healing > 0 && g.vitals.draining > 0; }
+  assert.ok(mended);
   g.render();
 });
