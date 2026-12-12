@@ -138,6 +138,16 @@ export class MenuRail {
     });
   }
 
+  /**
+   * The rail alone, for the HUD kept in view behind a menu (the pack, a station, the Esc menu): its icons and the one
+   * of an open window, but not the window itself, which would lie over the menu. Call it with the pointer taken away
+   * (Gui.inert): it only draws, and the rail folds back in if it was slid out.
+   */
+  renderStatic() {
+    this.slide();
+    this.drawRail();
+  }
+
   /** Is the point somewhere in the open window where a right-click means something other than "close"? */
   private takesRight(x: number, y: number): boolean {
     return this.current === "work" && inside(this.bodyRect(), x, y);

@@ -4,8 +4,8 @@
 // timing graph), SAVES (every slot as a sortable table: save, load, export,
 // import, delete, with confirmations), SETTINGS (the ui/settings.ts registry by
 // category), CONTROLS (remap the play screen's keys) and LOG (the notification
-// history). The world is paused behind it (it is an overlay screen) but the
-// scene keeps animating.
+// history). The world behind it runs, unless Settings > Game > Pause on menu is on (Game.stepUnderMenu), and the
+// scene keeps animating either way.
 import type { Game } from "../game";
 import type { Screen } from "../ui/screens";
 import { THEME, type Rect } from "../ui/gui";
@@ -39,7 +39,7 @@ export class SystemMenu {
   status = "";
 
   constructor(private g: Game) {
-    this.screen = { id: "system", opaque: false, t: 0, update: (dt) => this.update(dt), render: () => this.render() };
+    this.screen = { id: "system", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
   }
 
   open(tab?: number) {
@@ -52,9 +52,9 @@ export class SystemMenu {
     if (this.g.screens.is("system")) { this.g.screens.pop(); this.g.sfx.tone(360, 0.06, "triangle", 0.03); }
   }
 
-  private update(dt: number) {
+  private update() {
     const g = this.g;
-    g.animate(dt);
+    // (the world behind the menu is stepped, or just animated, by the host: Game.stepUnderMenu)
     if (this.capturing) {
       for (const k of g.pressed) {
         if (k === "click") continue;

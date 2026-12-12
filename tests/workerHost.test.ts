@@ -112,6 +112,7 @@ test("a worker's events cannot open, replace or close the player's screens; neit
   w.events.push(...forged(wk.id)); tick(g, 2);
   assert.ok(g.screens.is("storage") && g.storageUi.propId === CHEST.prop);
   press(g, "escape");
+  tick(g, 30); // the golem's reach finishes under the play screen
   // while the worker is mid-order in another area, the player's screens are theirs alone
   beside(w, wk); tick(g); press(g, "e"); tick(g, 30); assert.ok(g.screens.is("manage"));
   w.events.push({ t: "openStorage", actor: wk.id, prop: CHEST.prop }); tick(g, 2);

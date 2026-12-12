@@ -56,13 +56,17 @@ test("W / S / E / Enter / Space never move onto or press the speed bar", () => {
   assert.ok(!(g.gui.focus ?? "").startsWith("speed."), "the speed bar never takes the keyboard focus");
 });
 
-test("Esc opens the system menu over play (the world waits behind it); Esc closes it", () => {
+test("Esc opens the system menu over play; the world runs behind it (Pause on menu off) or waits (on); Esc closes it", () => {
   const g = host(), w = g.world;
   press(g, "Escape");
   assert.ok(g.screens.is("system"));
-  const t = w.time;
+  let t = w.time;
   for (let i = 0; i < 5; i++) { g.update(1 / 60); g.render(); }
-  assert.equal(w.time, t);
+  assert.ok(w.time > t, "Pause on menu is off by default: the world goes on behind the menu");
+  g.settings.set("pauseOnMenu", true);
+  t = w.time;
+  for (let i = 0; i < 5; i++) { g.update(1 / 60); g.render(); }
+  assert.equal(w.time, t, "Pause on menu: the world waits behind it");
   press(g, "Escape");
   assert.ok(g.screens.is("play"));
 });

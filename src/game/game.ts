@@ -688,7 +688,7 @@ export class Game {
   envT = 0;
   private stepEnv(dt: number) {
     // Only the play screen has a game speed; under a menu, cutscene or title the scenery keeps its usual 1x.
-    const play = this.screens.is("play");
+    const play = this.screens.is("play") || this.worldRunsUnderMenu();
     // Debug super speed is the player's walking speed only, so it must not speed up the scenery.
     const target = play ? this.speed : 1;
     const d = target - this.envScale;
@@ -723,14 +723,47 @@ export class Game {
     this.repeat.tick(dt, this.keys);
     this.uiPressed = new Set(this.pressed);
     this.uiRepeat = this.repeat.fired;
+    this.stepUnderMenu(dt);
     this.screens.update(dt);
     this.pressed.clear();
     this.typed.length = 0;
   }
 
+  /**
+   * Is the pack, a work station's screen or the Esc menu the screen on top? These overlay the play screen and leave the
+   * persistent HUD (health and energy, the hour, the speed bar, the rail) in view, out of reach.
+   */
+  menuOverPlay(): boolean {
+    const top = this.screens.top?.id;
+    return top === "inv" || top === "crafting" || top === "system";
+  }
+  /** Does the world go on behind that menu? Yes unless Settings > Game > Pause on menu is on. */
+  worldRunsUnderMenu(): boolean { return this.menuOverPlay() && !this.settings.bool("pauseOnMenu"); }
+
+  /**
+   * The world's frame while a menu is up and Pause on menu is off: the game speed's ticks with the golem standing
+   * (the menu has the keys), and the world's presentation. With it on the world is frozen behind the menu, as the
+   * overlay screens always did (the Esc menu only animates it).
+   */
+  private stepUnderMenu(dt: number) {
+    if (!this.menuOverPlay()) return;
+    if (this.settings.bool("pauseOnMenu")) { if (this.screens.is("system")) this.animate(dt); return; }
+    this.worldFrame(dt, this.speed, () => ({ ix: 0, iy: 0, use: false }), true);
+    // the golem fell while the menu was up: the play screen plays out its death
+    if (golemDead(this.pl)) { this.systemMenu.close(); this.screens.popToBase(); }
+  }
+
+  /** The health bar and the hour, drawn over the menu in front of the world (their place on the play screen is under the overlay). */
+  private renderMenuHud() {
+    if (!this.menuOverPlay() || golemDead(this.pl) || this.bars.v >= 0.05) return;
+    const e = edge();
+    drawHealthBar(this.ctx, this.healthBar, this.pl, this.t, e.l, e.t);
+    this.renderClock();
+  }
+
   /** One frame of world simulation (whole fixed ticks: at 1x unless told, so cutscenes keep their timing) plus its presentation. */
-  worldFrame(dt: number, speed = 1) {
-    this.simulate(dt, speed);
+  worldFrame(dt: number, speed = 1, input: (() => PlayerInput) | null = null, play = false) {
+    this.simulate(dt, speed, input, play);
     this.presentFrame(dt);
   }
 
@@ -1278,6 +1311,7 @@ export class Game {
       this.renderPauseLabel();
       this.gui.begin(hx, L.lw, L.lh, this.guiInput(L.lw, L.lh));
       this.screens.render();
+      this.renderMenuHud();
       this.hud.render();
       this.gui.end();
     } finally { restore(); }
@@ -1462,7 +1496,7 @@ export class Game {
       ctx.fillRect(x - 2, y - 1, 5, 1); ctx.fillRect(x - 1, y, 3, 1); ctx.fillRect(x, y + 1, 1, 1);
     }
     this.renderNpcDebug();
-    if (this.screens.is("play") || this.screens.is("dialogue")) this.renderFolkBubbles(this.frameDt);
+    if (this.screens.is("play") || this.screens.is("dialogue") || this.worldRunsUnderMenu()) this.renderFolkBubbles(this.frameDt);
     if (this.arriveFade > 0) { ctx.fillStyle = `rgba(235,240,255,${this.arriveFade * this.flashK})`; ctx.fillRect(0, 0, W, H); }
     if (this.doorFade > 0) { ctx.fillStyle = `rgba(6,5,9,${this.doorFade})`; ctx.fillRect(0, 0, W, H); }
     this.renderBars();

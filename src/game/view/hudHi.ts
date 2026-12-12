@@ -63,12 +63,14 @@ export class HiHud {
   }
 
   render() {
-    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), sys = g.screens.is("system");
+    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), menu = g.menuOverPlay();
     if (play) this.worldMarks();
+    // Behind the pack, a station or the Esc menu the persistent HUD stays in view, out of reach (Gui.inert): the speed
+    // bar, the notices, the readout and the rail's icons (its window would lie over the menu, so it waits).
+    const inert = (draw: () => void) => g.gui.inert(menu, draw);
     // (the rail's window is drawn over the notices: where it covers one, that one does not feel the pointer)
-    if (play || sys) { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); }
-    // (under the system menu there is no rail: the readout goes back to the edge)
-    if (g.settings.bool("perf") && (play || sys)) this.perfReadout(play ? HUD_LEFT : 3);
+    if (play || menu) inert(() => { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); });
+    if (g.settings.bool("perf") && (play || menu)) inert(() => this.perfReadout(HUD_LEFT));
     if (play) {
       const inp = g.gui.input, zones = this.zones, overMenu = this.overContextMenu(inp.mx, inp.my), overDrop = zones.covers(inp.mx, inp.my);
       // the rail is drawn over these, so where it covers them they do not feel the pointer (nor under a drop-down)
@@ -81,7 +83,10 @@ export class HiHud {
       zones.endFrame();
       this.work.endFrame();
       this.schedule.endFrame();
-    } else { this.zones.leave(); this.work.leave(); this.schedule.leave(); }
+    } else {
+      this.zones.leave(); this.work.leave(); this.schedule.leave();
+      if (menu) inert(() => this.rail.renderStatic());
+    }
   }
 
   // ------------------------------------------------------------ speed and feed

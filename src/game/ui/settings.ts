@@ -121,6 +121,7 @@ const DEFS: SettingDef[] = [
   { id: "palette", label: "Overlay colours", category: "access", kind: "choice", def: "default", options: [{ value: "default", label: "Default" }, { value: "deutan", label: "Deuteranopia" }, { value: "protan", label: "Protanopia" }, { value: "tritan", label: "Tritanopia" }, { value: "contrast", label: "High contrast" }], help: "Colour-blind-safe colours for the vision overlay, alerts and selection." },
   { id: "autosave", label: "Autosave", category: "game", kind: "choice", def: "5", options: [{ value: "0", label: "Off" }, { value: "2", label: "2 min" }, { value: "5", label: "5 min" }, { value: "10", label: "10 min" }], help: "Also saves on entering another area. Three older autosaves are kept." },
   { id: "pauseOnAlert", label: "Pause on alert", category: "game", kind: "toggle", def: false, help: "An alert in the feed (a worker blocked) pauses the game." },
+  { id: "pauseOnMenu", label: "Pause on menu", category: "game", kind: "toggle", def: false, help: "Opening the pack, a crafting station or the Esc menu pauses the world behind it. Off: the world keeps running while one is open, and the HUD stays in view (but out of reach)." },
   { id: "lod", label: "Simulation LOD", category: "game", kind: "toggle", def: true, help: "Step off-screen actors at a lower rate (needed for large populations)." },
 ];
 DEFS.forEach(registerSetting);

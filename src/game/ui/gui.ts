@@ -169,6 +169,19 @@ export class Gui {
     try { draw(); } finally { this.input = was; }
   }
 
+  /**
+   * Run `draw` with the whole interface inert if `on`: no pointer, no keys, and nothing it draws joins the keyboard
+   * focus order or claims the pointer. For the HUD kept in view behind a menu that has the input.
+   */
+  inert(on: boolean, draw: () => void) {
+    if (!on) return draw();
+    const was = this.input, order = this.order.slice(), over = this.over, wheel = this.wantsWheel, hot = this.hot, tip = this.tipText, nav = this.navTaken;
+    this.input = { ...was, mx: NaN, my: NaN, down: false, pressed: false, released: false, rpressed: false, wheel: 0, keys: noKeys(), fresh: undefined };
+    try { draw(); } finally {
+      this.input = was; this.order = order; this.over = over; this.wantsWheel = wheel; this.hot = hot; this.tipText = tip; this.navTaken = nav;
+    }
+  }
+
   button(id: string, r: Rect, label: string, o: { tip?: string; disabled?: boolean; selected?: boolean; color?: string; noFocus?: boolean } = {}): boolean {
     // noFocus: mouse only. Up / Down never land on it and Enter / E / Space never press it (the speed bar uses this).
     const s = this.reg(id, r, !o.disabled && !o.noFocus);
