@@ -8,7 +8,7 @@
 // A reaction is a chain of steps on the actor (`Actor.reaction`), worked through one at a time. `Actor.recall` is
 // what stays with them after: a warning given, or something already shrugged off. Neither survives a load.
 import {
-  COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI,
+  CHORUS, COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI,
   type Outcome, type ReactionProfile, type ReactionStep, type Sound, type Stimulus,
 } from "../content/reactions";
 import { hash01 } from "../content/daycycle";
@@ -78,13 +78,28 @@ export function seesGolem(w: World, a: Actor): boolean {
 
 const roll = (w: World, a: Actor, what: string) => hash01(`${w.seed}:${a.id}:${what}`, Math.floor(w.time * 60));
 
+/** What has been said lately, and where. */
+const voices = new WeakMap<World, { step: string; area: string; x: number; y: number; t: number }[]>();
+
+/**
+ * Has someone nearby just said this? Either way this one is now counted as part of it, so that a line of people
+ * strung out further than one voice carries still says it once.
+ */
+function alreadySaid(w: World, a: Actor, step: string): boolean {
+  const live = (voices.get(w) ?? []).filter((v) => w.time - v.t < REACT.hush && v.t <= w.time);
+  const by = live.find((v) => v.step === step && v.area === a.area && Math.hypot(v.x - a.x, v.y - a.y) <= REACT.chorus);
+  live.push({ step, area: a.area, x: a.x, y: a.y, t: by?.t ?? w.time });
+  voices.set(w, live);
+  return !!by;
+}
+
 /** Say one of their lines for `step` (and `stimulus`) aloud. False if there is none. */
 export function sayFor(w: World, a: Actor, step: string, stimulus?: Stimulus, to?: Actor): boolean {
   const own = natureOf(a)?.lines as Record<string, string[] | undefined> | undefined;
   const common = COMMON_LINES as Record<string, string[] | undefined>;
   const keys = stimulus ? [`${step}.${stimulus}`, step] : [step];
   const pool = keys.map((k) => own?.[k]).find(Boolean) ?? keys.map((k) => common[k]).find(Boolean);
-  if (!pool?.length) return false;
+  if (!pool?.length || (CHORUS.has(step) && alreadySaid(w, a, step))) return false;
   emit(w, { t: "folkSay", folk: a.id, ...(to ? { to: to.id } : {}), line: pool[Math.floor(roll(w, a, `say.${step}`) * pool.length)], urgent: true });
   return true;
 }

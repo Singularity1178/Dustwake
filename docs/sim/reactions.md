@@ -67,6 +67,7 @@ While a guard is giving chase or someone is running in fright, everyone alert lo
 - A sentry joins only if the chase or the golem comes within `REACT.sentry`, and runs to a call only when it is close.
 - A guard does not leave to investigate someone who is on the way to tell them.
 - **Shouts.** A chasing guard shouts as it turns and then every `REACT.shout` seconds; guards within `REACT.chorus` of each other share one voice.
+- **One voice.** Once somebody has said a thing (losing it, spotting it, giving chase, and the other lines in `CHORUS`), others within `REACT.chorus` px leave it unsaid for `REACT.hush` seconds; a strung-out line of people counts as one group. Only the last to leave a search says it is given up. A guard who is only searching tells no one passing to join.
 - **Keepers** (`sim/shops.ts`) take in the golem's own deeds in their shop: they look and have their say, and never leave the counter.
 - None of this is saved.
 
@@ -76,7 +77,8 @@ A hostile guard reads the golem's position only while they can see it. Otherwise
 
 - **In view.** While they have hold of it their eyes follow it anywhere in sight range with nothing solid between. Out of sight for `grip` seconds, they must catch it in their view cone again.
 - **Calling out.** Whoever has it in view keeps comrades within a shout who cannot see it up to date.
-- **Go** to the lead. **Follow** on the way it was heading when last seen (turned aside if something is in the way; a party splits left and right). **Search** `places` spots round about, looking each way at each. Then they give it up and go back to their day.
+- **Go** to the lead. **Follow** on the way it was heading when last seen (turned aside if something is in the way; a party splits left and right). **Search** round about, looking each way at every spot. Then they give it up and go back to their day.
+- **Searching as one** (`sim/search.ts`). Guards whose leads are within `share` px search as a team. It lays `spotsEach` spots per guard (at least `spotsMin`, at most `spotsMax`), `spacing` apart in rings round a point a little ahead of the golem's way, so more guards cover more ground. The spots are cut into wedges round that point, one to each guard, whoever is best placed for it; they are shared out again when the team changes or someone finishes early. Spots that are a long walk round are left out. A guard arriving where a team is already at work takes a share at once, only one runs on after the golem, and comrades who came on a call and are standing about join in.
 - Found at any point, the chase is on again, with no warning.
 - **Severity** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.
 - **Noise reports** are not a chase: the guard told goes to the spot, checks `REACT.sweeps` places near it and goes back.

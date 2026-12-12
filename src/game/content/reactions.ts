@@ -224,6 +224,12 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
 };
 
 /** What anyone says, where their profile has no line of its own. */
+/** The lines that one says for all of those nearby (the rest are meant for somebody in particular). */
+export const CHORUS = new Set([
+  "alarm", "shout", "join", "rally", "lost", "spotted", "gaveup", "pursuit", "panic",
+  "listen", "investigate", "search", "question", "stare", "confront", "attack", "flee",
+]);
+
 export const COMMON_LINES: ReactionLines = {
   stare: ["...WHAT IS IT DOING?", "ODD THING.", "IS IT BROKEN?"],
   "confront.harvest": ["WHAT ARE YOU DOING?!", "HEY! WHAT ARE YOU DOING TO THAT?"],
@@ -321,6 +327,6 @@ export const REACT = {
   sentry: 96,
   /** Seconds between a chasing guard's shouts, and before someone who has just got clear will bolt again. */
   shout: 6, bolt: 5,
-  /** Chasing guards this close together (px) shout as one. */
-  chorus: 160,
+  /** People this close together (px) speak as one: once one has said a thing, the rest leave it unsaid this long (s). */
+  chorus: 160, hush: 8,
 };

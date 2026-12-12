@@ -85,8 +85,12 @@ export const PURSUIT = {
   goMax: 45, followMax: 10,
   /** How far on from where it was last seen they guess it went. */
   ahead: 96,
-  /** Searching: places checked, how far out, seconds looking about at each, longest walk to one, and longest in all. */
-  places: 4, sweep: 44, look: 2, placeMax: 7, searchMax: 30,
+  /** Searching: seconds looking about at each spot, longest walk to one, and longest in all. */
+  look: 2, placeMax: 10, searchMax: 60,
+  /** Leads this close belong to the same search, which is centred this far on the way the golem was going. */
+  share: 160, lean: 48,
+  /** Spots laid per guard searching (within these limits), this far apart, on at most this many rings. */
+  spotsEach: 4, spotsMin: 7, spotsMax: 40, spacing: 80, rings: 6,
   /** Pace while searching, as a share of the chase. */
   searchPace: 0.65,
 };

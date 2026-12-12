@@ -572,8 +572,9 @@ function tickFight(w: World, a: Actor, dt: number) {
   if (seen) callOut(w, a, F);
   F.shout -= dt;
   if (F.shout <= 0 && F.unseen <= PURSUIT.hot) { sayFor(w, a, "shout"); hush(w, a); }
-  // on the way there, whoever of the watch they pass may be told and come too
-  if (F.swing < 0 && !(seen && d <= GUARD_FIGHT.reach + 8)) spreadAlarm(w, a, F.told);
+  // on the way there, whoever of the watch they pass may be told and come too (not once they are only searching, or
+  // one who had just given up would be fetched straight back, over and over)
+  if (F.phase !== "search" && F.swing < 0 && !(seen && d <= GUARD_FIGHT.reach + 8)) spreadAlarm(w, a, F.told);
   if (F.swing >= 0) {
     F.swing += dt;
     L.pose = "strike";
@@ -588,7 +589,8 @@ function tickFight(w: World, a: Actor, dt: number) {
   const run = (to: { x: number; y: number }) => folkReactor.run(w, a, to, dt);
   if (F.unseen > PURSUIT.grip) {
     if (!trail(w, a, F, dt, run)) {
-      sayFor(w, a, "gaveup");
+      // the last of a search to leave it speaks for all of them
+      if (!actorsIn(w, a.area).some((g) => g !== a && !!F.team && g.life?.fight?.team === F.team)) sayFor(w, a, "gaveup");
       calm(a);
       // (they have just searched: the same racket does not fetch them straight back)
       a.recall = { ...a.recall, deafUntil: w.time + REACT.shrug };

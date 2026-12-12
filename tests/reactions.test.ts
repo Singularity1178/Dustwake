@@ -1,5 +1,6 @@
 // NPC reactivity (content/reactions.ts, sim/senses.ts, sim/reactions.ts, and townsfolk's part in sim/folk.ts):
 // line of sight, what is made of a slam and of harvesting, reporting to the watch, and the watch passing it on.
+import { PURSUIT } from "../src/game/content/combat";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, getArea, player, type Actor, type World } from "../src/game/world/world";
@@ -712,4 +713,52 @@ test("a shopkeeper has something to say about a slam in the shop, and stays at t
     assert.ok(!k.reaction, "over");
     assert.equal(k.y, at.y);
   }));
+});
+
+// ------------------------------------------------------------------ searching as one (sim/search.ts)
+/** `n` guards after the golem, bunched up, who then all lose it. Returns them and the team they form. */
+function lostBy(t: Stage, n: number) {
+  const guards = Array.from({ length: n }, (_, i) => chaser(t, 60 + i * 12));
+  frames(t.w, 20);
+  vanish(t);
+  assert.ok(until(t, 30, () => guards.every((g) => g.life!.fight?.phase === "search")), "all searching");
+  return { guards, team: guards[0].life!.fight!.team! };
+}
+
+test("those who lose it together search as one, and more of them cover more ground", () => {
+  const size = (n: number) => {
+    const t = stage();
+    const { guards, team } = lostBy(t, n);
+    assert.ok(guards.every((g) => g.life!.fight!.team === team), "one team");
+    frames(t.w, 2);
+    return { spots: team.spots.length, reach: Math.max(...team.spots.map((s) => dist(s, team.centre))) };
+  };
+  const one = size(1), five = size(5);
+  assert.ok(five.spots >= 5 * PURSUIT.spotsEach && five.spots > one.spots, `${one.spots} ${five.spots}`);
+  assert.ok(five.reach > one.reach + 40, `${one.reach} ${five.reach}`);
+});
+
+test("each takes their own share of it, and they spread out", () => {
+  const t = stage();
+  const { guards, team } = lostBy(t, 4);
+  frames(t.w, 2);
+  for (const g of guards) assert.ok(team.spots.some((s) => s.by === g.id), "a share each");
+  frames(t.w, 60 * 4);
+  const out = guards.filter((g) => !!g.life!.fight);
+  const gaps = out.map((g) => Math.min(...out.filter((o) => o !== g).map((o) => dist(o, g))));
+  assert.ok(gaps.reduce((a, b) => a + b, 0) / gaps.length > 48, `${gaps}`);
+  const going = out.map((g) => g.life!.fight!.spot).filter(Boolean);
+  assert.equal(new Set(going).size, going.length, "no two after the same spot");
+});
+
+test("a group says each thing once, not one after another", () => {
+  const t = stage();
+  events(t.w);
+  lostBy(t, 5);
+  until(t, 120, () => t.w.actors.every((a) => !a.life?.fight));
+  const lines = said(t.w).map((e) => e.line);
+  for (const kind of ["lost", "gaveup"] as const) {
+    const n = lines.filter((l) => COMMON_LINES[kind]!.includes(l)).length;
+    assert.ok(n >= 1 && n <= 2, `${kind}: ${n}`);
+  }
 });

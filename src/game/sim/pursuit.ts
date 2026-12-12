@@ -5,7 +5,8 @@
 // saw it, where a comrade's shout puts it, or the spot somebody reported. With it out of sight they
 //   1. go     run to the lead;
 //   2. follow run on the way it was heading when last seen (only if anyone saw which way);
-//   3. search check a few places round about, looking each way at every one;
+//   3. search check places round about, looking each way at every one, sharing them out with whoever else has lost
+//             it there (sim/search.ts);
 // and after that they have lost it.
 import { PURSUIT } from "../content/combat";
 import { SOUNDS } from "../content/reactions";
@@ -15,6 +16,7 @@ import { actorsIn } from "../world/presence";
 import type { Area } from "../world/area";
 import { nearestFree } from "./collision";
 import type { Lead } from "./reactors";
+import { enlist, nextSpot, teamNear, type Spot, type Team } from "./search";
 import { clearLine, inSight } from "./senses";
 import { natureOf, sayFor } from "./reactions";
 
@@ -28,8 +30,8 @@ export interface Hunt {
   phase: "go" | "follow" | "search";
   /** Where they are making for, and the seconds spent on it. */
   to: Point | null; t: number;
-  /** Searching: places checked, seconds left looking about at this one, and seconds spent in all. */
-  checked: number; looking: number; spent: number;
+  /** Searching: who with, the spot of theirs being checked, seconds left looking about, and seconds spent in all. */
+  team: Team | null; spot: Spot | null; looking: number; spent: number;
   /** Their place in a party sent together, so that they spread out. */
   slot: number; party: number;
 }
@@ -38,14 +40,14 @@ export interface Hunt {
 export function newHunt(lead: Lead, seen: boolean): Hunt {
   return {
     at: { x: lead.x, y: lead.y }, dx: lead.dx ?? 0, dy: lead.dy ?? 0, unseen: seen ? 0 : PURSUIT.cold,
-    phase: "go", to: null, t: 0, checked: 0, looking: 0, spent: 0, slot: lead.slot ?? 0, party: Math.max(1, lead.party ?? 1),
+    phase: "go", to: null, t: 0, team: null, spot: null, looking: 0, spent: 0, slot: lead.slot ?? 0, party: Math.max(1, lead.party ?? 1),
   };
 }
 
 /** A fresh lead: drop whatever they were checking and make for it. */
 function redirect(H: Hunt, at: Point, dx: number, dy: number) {
   H.at = { x: at.x, y: at.y }; H.dx = dx; H.dy = dy;
-  H.phase = "go"; H.to = null; H.t = 0; H.checked = 0; H.looking = 0; H.spent = 0;
+  H.phase = "go"; H.to = null; H.t = 0; H.team = null; H.spot = null; H.looking = 0; H.spent = 0;
 }
 
 /**
@@ -92,13 +94,6 @@ function guess(area: Area, H: Hunt): Point | null {
   return null;
 }
 
-/** The next place to check round the lead: each a good turn on from the last, and each of a party starting apart. */
-function place(area: Area, H: Hunt): Point {
-  const a = Math.atan2(H.dy, H.dx) + (H.slot / H.party) * Math.PI * 2 + H.checked * 2.4;
-  const far = PURSUIT.sweep + (H.checked % 3) * 24;
-  return open(area, H.at.x + Math.cos(a) * far, H.at.y + Math.sin(a) * far, 40) ?? H.at;
-}
-
 const ROUND: Facing[] = ["left", "up", "right", "down"];
 
 /**
@@ -107,6 +102,8 @@ const ROUND: Facing[] = ["left", "up", "right", "down"];
 export function trail(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => "arrived" | "moving" | "stuck"): boolean {
   const area = getArea(w, a.area);
   H.t += dt;
+  // someone is already searching there: take a share of it rather than pile onto the same spot
+  if (H.phase === "go" && H.unseen > PURSUIT.grip && teamNear(w, a, H.at)) { sayFor(w, a, "lost"); enlist(w, a, H); }
   if (H.phase === "search") {
     H.spent += dt;
     if (H.spent >= PURSUIT.searchMax) return false;
@@ -114,11 +111,17 @@ export function trail(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) 
       H.looking -= dt;
       a.moving = false; a.vx = 0; a.vy = 0; a.life!.pose = "stand";
       a.facing = ROUND[Math.floor((Math.max(0, H.looking) / PURSUIT.look) * ROUND.length + H.slot) % ROUND.length];
-      if (H.looking <= 0) { H.checked++; H.to = null; H.t = 0; }
-      return H.checked < PURSUIT.places;
+      if (H.looking <= 0) { if (H.spot) H.spot.done = true; H.spot = null; H.to = null; H.t = 0; }
+      return true;
     }
-    H.to ??= place(area, H);
-    if (run(H.to) !== "moving" || H.t >= PURSUIT.placeMax) H.looking = PURSUIT.look;
+    // (their share may have changed hands since they set off)
+    if (!H.spot || H.spot.done || H.spot.by !== a.id) {
+      const next = nextSpot(w, a, H.team!);
+      if (!next) return false;
+      if (next === "wait") { H.looking = PURSUIT.look; return true; }
+      if (next !== H.spot) { H.spot = next; H.to = next; H.t = 0; }
+    }
+    if (run(H.to!) !== "moving" || H.t >= PURSUIT.placeMax) H.looking = PURSUIT.look;
     return true;
   }
   // (the first of a party goes to the very spot; the rest come at it from round about)
@@ -128,12 +131,14 @@ export function trail(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) 
       ?? nearestFree(area, H.at.x, H.at.y, [], [8, 4]) ?? { x: H.at.x, y: H.at.y };
   }
   if (run(H.to) === "moving" && H.t < (H.phase === "go" ? PURSUIT.goMax : PURSUIT.followMax)) return true;
-  const on = H.phase === "go" ? guess(area, H) : null;
+  // (one of them running on after it is enough: the others start looking round about)
+  const taken = actorsIn(w, a.area).some((g) => g !== a && g.life?.fight?.phase === "follow" && Math.hypot(g.life.fight.at.x - H.at.x, g.life.fight.at.y - H.at.y) <= PURSUIT.share);
+  const on = H.phase === "go" && !taken ? guess(area, H) : null;
   if (H.phase === "go") sayFor(w, a, "lost");
   if (on) { H.phase = "follow"; H.to = on; }
   else {
     if (H.phase === "follow" && H.to) H.at = H.to;
-    H.phase = "search"; H.to = null;
+    enlist(w, a, H);
   }
   H.t = 0;
   return true;
