@@ -8,11 +8,12 @@ import { lintContent } from "../src/game/sim/contentLint";
 import { createWorld, player, getArea, enterArea } from "../src/game/world/world";
 import { isFolk } from "../src/game/sim/folk";
 import { ITEMS } from "../src/game/content/items";
+import { slow } from "./support/slow";
 
 /** Mean simulation time per tick allowed (ms): a quarter of a 60 Hz frame, the rest is the renderer's. */
 const BUDGET_MS = 4;
 
-test("acceptance (0.2 / 0.8): a 300-actor soak holds the frame budget and every invariant (stuck, items, places, round trip)", () => {
+slow("acceptance (0.2 / 0.8): a 300-actor soak holds the frame budget and every invariant (stuck, items, places, round trip)", () => {
   const r = runSoak({ residents: 300, seconds: 60, walk: true, roundTripEvery: 1200, budgetMs: BUDGET_MS });
   assert.ok(r.actors >= 300, `${r.actors} actors`);
   assert.deepEqual(r.violations, []);

@@ -35,6 +35,7 @@ import { folkArtPose } from "../src/game/view/actors";
 import { KEEPER_ART, KEEPER_BOX, keeperPainter } from "../src/game/keeperArt";
 import { Pen } from "../src/game/util";
 import type { Facing } from "../src/game/golem";
+import { slow } from "./support/slow";
 
 const DT = 0.05;
 const ROT: Facing[] = ["up", "right", "down", "left"];
@@ -357,7 +358,7 @@ test("seen from the street: people walk to a shop's door, go in, and come out of
   assert.ok(ins >= 2 && outs >= 2, `the smithy is used through the morning (${ins} in, ${outs} out)`);
 });
 
-test("arriving at any hour finds shops in a plausible state: customers by day, a keeper at every open counter, nobody at night", () => {
+slow("arriving at any hour finds shops in a plausible state: customers by day, a keeper at every open counter, nobody at night", () => {
   let customers = 0, rooms = 0;
   for (const seed of [2, 5, 9]) for (const hour of [10.6, 11.4, 15.2, 16.6]) for (const e of ESTABLISHMENTS) {
     const w = at(hour, interiorId(e), seed); run(w, 0.5);
@@ -379,7 +380,7 @@ test("arriving at any hour finds shops in a plausible state: customers by day, a
 });
 
 // ------------------------------------------------------------------ whole days
-test("a day in every shop and a day in the street: nobody stuck, no place held by two, queues form and clear, talk comes in turn and is never the same exchange twice running", () => {
+slow("a day in every shop and a day in the street: nobody stuck, no place held by two, queues form and clear, talk comes in turn and is never the same exchange twice running", () => {
   const exchanges = new Set<string>(); let queued = 0, deals = 0, mutters = 0, convs = 0;
   const check = (w: World, label: string, from: number, to: number) => {
     const still = new Map<string, { x: number; y: number; t: number }>(), lastLine = new Map<string, { t: number; line: string }>(), prevEx = new Map<string, string>(), inChat = new Map<string, string>();

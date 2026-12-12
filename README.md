@@ -231,8 +231,13 @@ The build uses [`vite-plugin-singlefile`](https://github.com/richardtallent/vite
 ## Tests
 
 ```bash
-npm test
+npm test                  # every test but the slow ones
+npm test -- ui            # one group: world, folk, play, ui, gfx, core
+npm test -- watch         # one file: tests/watch.test.ts
+npm run test:all          # everything, slow tests too
 ```
+
+Which files are in which group, and what counts as slow: [docs/testing/index.md](docs/testing/index.md).
 
 Headless simulation tests (no browser): compiled with the project's TypeScript and run with Node's built-in test runner. Phase 0 added `tests/timestep.test.ts` (fixed tick; the same save and input stream give identical worlds at 1x, 2x and 8x; LOD tiers, beats, catch-up), `tests/areaSpec.test.ts` (generated floors created, saved, loaded and left; v20 saves; run-length grids), `tests/saveStore.test.ts` (slots, autosave backups, recovery, export / import, size and load-time budgets), `tests/uiFramework.test.ts` (the v2 font, widgets with mouse and keyboard, settings, notifications), `tests/hostPhase0.test.ts` (speeds, the system menu, saves, the mouse and floors through the host) and `tests/soak.test.ts` (a 300-actor soak that must hold the frame budget and every invariant, and the content linter).
 
@@ -309,7 +314,7 @@ See [docs/index.md](docs/index.md) for how the pieces fit together (the old sing
 ## Phase 0: groundwork for a management sim
 
 - **Fixed timestep and game speeds** (`core/clock.ts`): the sim steps at 1/60 s whatever the frame rate; pause / 1x / 2x / 4x / 8x; the picture is interpolated between ticks; the same save and input stream give an identical world at 1x and 8x (`sim/replay.ts`).
-- **Simulation LOD** (`sim/lod.ts`): active / near / far tiers, far areas caught up on entry from `area.lastTicked`; a 300-actor soak must hold the frame budget in `npm test`.
+- **Simulation LOD** (`sim/lod.ts`): active / near / far tiers, far areas caught up on entry from `area.lastTicked`; a 300-actor soak must hold the frame budget in `npm run test:all`.
 - **Dynamic areas** (`world/areaSpec.ts`): areas made at runtime from saved specs (test floors, caves), linked under a parent; save v20.
 - **Save system v2** (`world/saveStore.ts`): IndexedDB, several slots, autosave with rolling backups, export / import, checksums and recovery, compressed grids, size and load-time budgets; v19 saves still load.
 - **UI framework v2**: mouse (hover, click, drag-select, wheel, right-click), tooltips, a 2x UI layer, a mixed-case proportional font, widgets (lists, tables, tabs, sliders, toggles, graphs, modals) with keyboard and gamepad parity, a notification feed with pause-on-alert.

@@ -28,6 +28,7 @@ import { T, TS } from "../src/game/content/tiles";
 import { ShadowPass } from "../src/game/view/shadows";
 import { VisAtlas, packLights, tileClasses, LIGHT_STRIDE } from "../src/game/view/gpu/gpuLighting";
 import * as S from "../src/game/view/gpu/shaders";
+import { slow } from "./support/slow";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
@@ -85,7 +86,11 @@ function fakeGl(st: GlState): unknown {
   });
 }
 
+let installed = false;
+/** Give the browser its WebGL2, once: every test that needs it asks, so each passes whether or not the ones before ran. */
 function installFakeWebGL(st: GlState) {
+  if (installed) return;
+  installed = true;
   (globalThis as any).WebGL2RenderingContext = FakeGL2;
   const doc = (globalThis as any).document, make = doc.createElement;
   doc.createElement = (tag: string) => {
@@ -122,7 +127,7 @@ test("Node has no WebGL2: the CPU engine lights the world whatever the Renderer 
   g.settings.set("gfxRenderer", "auto");
 });
 
-test("with a WebGL2 the GPU pass lights every preset's frame, by day and by night, and Auto asks for real hardware only", () => {
+slow("with a WebGL2 the GPU pass lights every preset's frame, by day and by night, and Auto asks for real hardware only", () => {
   installFakeWebGL(gl);
   for (const hour of [12, 23]) for (const p of GRAPHICS_PRESETS) {
     gl.calls.clear();
@@ -143,6 +148,7 @@ test("with a WebGL2 the GPU pass lights every preset's frame, by day and by nigh
 });
 
 test("Renderer: CPU never asks for a context", () => {
+  installFakeWebGL(gl);
   const g = host();
   g.settings.set("gfxRenderer", "cpu");
   const asked = gl.attrs.length;
@@ -153,6 +159,7 @@ test("Renderer: CPU never asks for a context", () => {
 });
 
 test("a lost context: the same frame is lit on the CPU, and the GPU takes over again when the browser gives it back", () => {
+  installFakeWebGL(gl);
   gl.listeners.clear();
   const g = host(true, 23);
   assert.equal(frame(g), "gpu");
@@ -167,6 +174,7 @@ test("a lost context: the same frame is lit on the CPU, and the GPU takes over a
 });
 
 test("a GL error drops the pass for good; asking for the GPU outright tries once more, with software allowed", () => {
+  installFakeWebGL(gl);
   const g = host(true, 23);
   gl.error = 0x502;
   assert.equal(frame(g), "cpu", "the frame that raised the error is lit on the CPU");

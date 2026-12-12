@@ -1,0 +1,37 @@
+// Which test files belong to which area, so `npm test -- <group>` can run only what a change touches
+// (docs/testing/index.md). Every tests/*.test.ts is listed here exactly once: scripts/test.mjs refuses to run otherwise.
+export const GROUPS = {
+  // saves, areas, travel, the town and the wild
+  world: [
+    "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "dungeonAudit", "entrance",
+    "entranceHost", "foundation", "foundationEdges", "overworld", "rollout", "routes", "rubble", "runeHost",
+    "runeTransit", "runes", "saveStore", "surface", "town", "townHost", "townWall", "wild", "zoning",
+  ],
+  // townsfolk, the watch, shops, workers and other actors
+  folk: [
+    "actorsStorage", "autoWork", "dormantGolem", "folk", "guardian", "haulers", "jobs", "monologue", "npcHealth",
+    "npcOrders", "reactions", "schedules", "shops", "slimes", "watch",
+  ],
+  // what the player does: fighting, building, crafting, gear, energy
+  play: [
+    "attack", "build", "crafting", "energy", "gear", "health", "salvage", "slots", "smithing", "transfer", "tutorial",
+  ],
+  // screens, menus, input, text and settings
+  ui: [
+    "debugMenu", "dialogueWrap", "graphicsSettings", "host", "hostPhase0", "keyRepeat", "manageScreen", "menuRail",
+    "mouseScreens", "pauseOnMenu", "storageScreen", "uiFramework", "uiText", "workerHost", "zoneScreen", "zoom",
+  ],
+  // sprites, lighting and effects
+  gfx: [
+    "art", "artRegistry", "chunkView", "daycycle", "epicGraphics", "fireflies", "gearArt", "golemArt", "gpuLighting",
+    "hitFx", "lampShadows", "rockArt", "rubyArt", "shadowContinuity", "timeFx", "treeArt", "vision", "workerAnim",
+  ],
+  // the tick, event audiences, the soak and the content linter
+  core: ["audience", "soak", "timestep"],
+};
+
+/**
+ * Files whose results depend on how busy the machine is, run one at a time after the rest: the soak has a per-tick
+ * time budget, and timeFx compares two hosts at 8x, where a slow frame drops ticks (game.ts: SIM_BUDGET_MS).
+ */
+export const ALONE = ["soak", "timeFx"];

@@ -11,6 +11,7 @@ import { createWorld } from "../src/game/world/world";
 import { GAME_SPEEDS } from "../src/game/core/clock";
 import { settingDef } from "../src/game/ui/settings";
 import { TimeFx, TIME_LOOKS, NEUTRAL, lookFor, type TimeLook } from "../src/game/view/timeFx";
+import { slow } from "./support/slow";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 const ctx = () => canvas().getContext("2d")!;
@@ -138,7 +139,7 @@ function host(seed = 61) {
 const press = (g: Game, k: string) => { g.keyDown(k); g.update(1 / 60); g.render(); g.keyUp(k); };
 const run = (g: Game, secs: number) => { for (let i = 0; i < secs * 60; i++) { g.update(1 / 60); g.render(); } };
 
-test("host: the play screen shows the speed's look; 1x shows none; the setting turns it off; menus put it away", () => {
+slow("host: the play screen shows the speed's look; 1x shows none; the setting turns it off; menus put it away", () => {
   const g = host();
   run(g, 1);
   assert.ok(!g.timeFx.visible, "1x: nothing");

@@ -19,6 +19,7 @@ import { screenHost, assertTextFits, type ScreenHost } from "./support/screenHos
 import { choose, pick } from "./support/manageNav";
 import { DT, fixture } from "./support/workerFixture";
 import { newWorld } from "./helpers";
+import { slow } from "./support/slow";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
 const block = (first: ScheduleOption, then: ScheduleOption | null = null): HourBlock => ({ first, then });
@@ -150,7 +151,7 @@ installFakeCanvas();
 const g0 = globalThis as unknown as { localStorage?: unknown };
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
-test("Work menu, Schedule: paint, drag, swap, erase; schedules are added, renamed and deleted", async () => {
+slow("Work menu, Schedule: paint, drag, swap, erase; schedules are added, renamed and deleted", async () => {
   const { Game, W, H } = await import("../src/game/game");
   const { UI_SCALE_IDS } = await import("../src/game/ui/scale");
   const canvas = () => { installFakeCanvas(); return (globalThis as any).document.createElement("canvas"); };

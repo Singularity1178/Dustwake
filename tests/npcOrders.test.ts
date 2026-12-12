@@ -27,6 +27,7 @@ import { frame, frames } from "./helpers";
 import { screenHost, assertTextFits, type ScreenHost } from "./support/screenHost";
 import { choose, equipFrom, goto, pick, takeOff } from "./support/manageNav";
 import { BENCH, CHEST, beside, chestCount, fixture, until, worker } from "./support/workerFixture";
+import { slow } from "./support/slow";
 
 const WS = "debug_workshop", YARD = "debug_yard";
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
@@ -402,7 +403,7 @@ test("CUSTOM ORDERS is there and does nothing yet", () => {
   assert.equal(JSON.stringify(serialize(w)), before);
 });
 
-test("long zone names fit the forms, the lists and the order card", () => {
+slow("long zone names fit the forms, the lists and the order card", () => {
   const { w, worker: wk, sh, ui } = open();
   shop(w);
   getArea(w, WS).addProp("storage_chest", ...at(2, 2), {}, "chest.zoned");

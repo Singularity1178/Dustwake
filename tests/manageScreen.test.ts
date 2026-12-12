@@ -22,6 +22,7 @@ import { frame, frames } from "./helpers";
 import { screenHost, assertTextFits, type ScreenHost, type TextBox } from "./support/screenHost";
 import { choose, equipFrom, goto, gotoRow, gotoSlot, openModify, takeOff } from "./support/manageNav";
 import { BENCH, CHEST, beside, chestCount, fixture, finishTask, until, worker } from "./support/workerFixture";
+import { slow } from "./support/slow";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
 const texts = (b: TextBox[]) => b.map((x) => x.text);
@@ -347,7 +348,7 @@ test("a save in the middle of a screen-given order continues identically, and th
 });
 
 // ------------------------------------------------------------------ the lint
-test("every state and form draws font glyphs only, inside the panel, with no text over text", () => {
+slow("every state and form draws font glyphs only, inside the panel, with no text over text", () => {
   const { w, pl, worker: wk, sh, ui } = open();
   const every = (name: string) => {
     // MODIFY: the cursor on each slot, then on each place in your pack

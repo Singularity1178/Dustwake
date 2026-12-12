@@ -11,7 +11,7 @@
 - **roundTrip**: save, load, save gives the live world's save (every N ticks and at the end);
 - **budget**: the mean simulation time per tick (after the first second, when everyone is settled in) is within the budget.
 
-`npm test` runs a 300-actor, 60-second soak (`tests/soak.test.ts`). Longer runs: `node scripts/soak.mjs --residents 300 --days 1 --walk` (prints the report, exits non-zero on any violation).
+`npm run test:all` runs a 300-actor, 60-second soak (`tests/soak.test.ts`; it is a slow test, so `npm test` skips it). Longer runs: `node scripts/soak.mjs --residents 300 --days 1 --walk` (prints the report, exits non-zero on any violation).
 
 ## The content linter
 `lintContent()` runs every rule in `RULES` over every content row:

@@ -25,6 +25,7 @@ import { buildDungeon } from "../src/game/map";
 import { buildSurface } from "../src/game/surface";
 import { flightSteps, flightStepAt } from "../src/game/art/stairs";
 import { newWorld, frame, frames, events, find, useOn } from "./helpers";
+import { slow } from "./support/slow";
 
 const GATE = "buriedgate@48,61", SITE = DIG_SITES.buriedgate;
 const wear = (w: World, id: ItemId) => { const pl = player(w); addItems(w, pl, id, 1); return wearFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === id)); };
@@ -304,7 +305,7 @@ test("the flight stands between its cheek walls: a body keeps off the wall faces
 });
 
 // ------------------------------------------------------------------ saves
-test("save v15: a v14 save loads with the stair as it is now laid; a body saved in a cheek wall or a newel post is set down beside it, in the passage", () => {
+slow("save v15: a v14 save loads with the stair as it is now laid; a body saved in a cheek wall or a newel post is set down beside it, in the passage", () => {
   assert.equal(SAVE_VERSION, 35);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 14; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };
@@ -345,7 +346,7 @@ test("save v15: a v14 save loads with the stair as it is now laid; a body saved 
   assert.equal((migrate(v13) as any).version, SAVE_VERSION);
 });
 
-test("save v16: a v15 save loads with the newel posts raised off the first step; a body saved where a post now stands is set down beside it, in the passage; nobody else moves", () => {
+slow("save v16: a v15 save loads with the newel posts raised off the first step; a body saved where a post now stands is set down beside it, in the passage; nobody else moves", () => {
   assert.equal(SAVE_VERSION, 35);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 15; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };

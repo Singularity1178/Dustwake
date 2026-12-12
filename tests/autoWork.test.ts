@@ -20,6 +20,7 @@ import { choose, goto, pick } from "./support/manageNav";
 import { CHEST, DT, chestCount, fixture, until } from "./support/workerFixture";
 import { stepWorld } from "../src/game/sim/step";
 import { newWorld } from "./helpers";
+import { slow } from "./support/slow";
 
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
 const run = (w: World, seconds: number) => { for (let t = 0; t < seconds; t += DT) stepWorld(w, DT); };
@@ -252,7 +253,7 @@ installFakeCanvas();
 const g0 = globalThis as unknown as { localStorage?: unknown };
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
-test("Work menu: click, right-click and wheel set numbers; lists are added, renamed and deleted", async () => {
+slow("Work menu: click, right-click and wheel set numbers; lists are added, renamed and deleted", async () => {
   const { Game, W, H } = await import("../src/game/game");
   const { UI_SCALE_IDS } = await import("../src/game/ui/scale");
   const canvas = () => { installFakeCanvas(); return (globalThis as any).document.createElement("canvas"); };

@@ -28,6 +28,7 @@ import { FolkGrid, paintFolk } from "../src/game/folkArt";
 import { TS, isSolidT } from "../src/game/content/tiles";
 import type { Facing } from "../src/game/golem";
 import { frame } from "./helpers";
+import { slow } from "./support/slow";
 
 const DT = 0.05;
 const ROT: Facing[] = ["up", "right", "down", "left"];
@@ -401,7 +402,7 @@ test("an anvil, a stool holds one person at a time: with more people than places
   assert.ok(stools >= 3 && full > 50, `all ${stools} stools taken (${full} ticks), the rest standing`);
 });
 
-test("a whole day in Westwake (saved and loaded at noon), an evening in the tavern and a day at the camp: no exclusive place is ever held or stood at by two, no head turns round", () => {
+slow("a whole day in Westwake (saved and loaded at noon), an evening in the tavern and a day at the camp: no exclusive place is ever held or stood at by two, no head turns round", () => {
   const used = new Set<string>();
   let tick = 0;
   const check = (label: string) => (w: World) => {

@@ -2,6 +2,21 @@
 
 > Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
 
+## Running them
+
+```bash
+npm test                  # every test but the slow ones: run after a change
+npm test -- ui folk       # only those groups
+npm test -- watch         # only tests/watch.test.ts
+npm run test:all          # everything: run before pushing
+npm run test:all -- folk  # a group or file with its slow tests
+```
+
+- **Groups** (`scripts/test-groups.mjs`): `world` (saves, areas, travel, town, wild), `folk` (townsfolk, the watch, shops, workers), `play` (fighting, building, crafting, gear, energy), `ui` (screens, menus, input, text, settings), `gfx` (sprites, lighting, effects), `core` (the tick, the soak, the content linter). A new test file must be added to one, or the runner stops and says so. The groups are a guide: a change in `sim/` or `world/` can break tests in any of them.
+- **Slow tests** are declared with `slow(...)` (`tests/support/slow.ts`) in place of `test(...)`; `npm test` reports them as skipped. Use it for a test that takes about five seconds or more (whole days of the town, every state of a screen). A slow test must not set up anything that a later test relies on.
+- Files run in parallel, one per core. Those in `ALONE` depend on how busy the machine is and run one at a time afterwards.
+- Compiling is incremental: `.test-out/` is kept between runs. Delete it to force a full rebuild.
+
 ## Testing
 `tests/monologue.test.ts` covers the monologue's sim side: line lint (font glyphs, width, known conditions), one-shot and cooldown on sim time, `when` / `if` gating, event triggers with field matching (other actors' events ignored), events from paused-world commands seen at drain, the `think` effect, `OBJECT ANALYZED.` through real scan mode, the shipped power lines through real interactions (E on the dormant golem; the guardian given the ruby core with C, then talking), save/load and determinism after a load, and the v10 to v11 migration. It also covers the Primer's single `learned` and its text, the intro script's data (lines, cues, ordering, original timings, diagnostics length, control after the last line), and the opening through the real host: the lines in order, no movement before control, control at `controlAt(INTRO)`, the list fading in play, R replaying the opening, a loaded save not replaying it. Existing tests changed only in their `SAVE_VERSION` pins (10 to 11); no golden hash changed.
 

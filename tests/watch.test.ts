@@ -15,6 +15,7 @@ import { serialize, deserialize } from "../src/game/world/save";
 import { advanceDayTo } from "../src/game/sim/daytime";
 import { DAY_SECONDS } from "../src/game/content/daycycle";
 import { DT } from "./helpers";
+import { slow } from "./support/slow";
 
 const POSTS = WATCH.gates.flat();
 const guards = (w: World) => w.actors.filter((a) => isFolk(a) && a.person!.archetype === "watch");
@@ -59,7 +60,7 @@ test("arriving at any hour finds both gates manned by two and three guards on th
   }
 });
 
-test("two days of the watch: the gates change hands, never left before the relief is beside them, and the posts are not left empty", () => {
+slow("two days of the watch: the gates change hands, never left before the relief is beside them, and the posts are not left empty", () => {
   let w = town(4);
   const last = new Map<string, Actor>(), changes = new Map<string, number>(), stood = new Map<string, Set<string>>();
   const empty = new Map<string, number>(), said = { off: 0, on: 0 };
@@ -97,7 +98,7 @@ test("two days of the watch: the gates change hands, never left before the relie
   assert.ok(said.off > 10 && said.on > 10, `handovers are spoken (${said.off}, ${said.on})`);
 });
 
-test("whoever holds a gate is standing at it (not off shopping), and every relief comes, in any town", () => {
+slow("whoever holds a gate is standing at it (not off shopping), and every relief comes, in any town", () => {
   for (const seed of [1, 99, 2024]) {
     const w = town(4, seed);
     run(w, 3 * 24 * 30, () => {

@@ -24,6 +24,7 @@ import { decalBounds, decalsNear } from "../src/game/art/decals";
 import { makeCanvas } from "../src/game/util";
 import { AHEAD, AreaView, CH } from "../src/game/view/areaView";
 import { ZOOM_STEPS, viewSize } from "../src/game/view/zoom";
+import { slow } from "./support/slow";
 
 const CPX = CH * TS;
 const px = (c: HTMLCanvasElement) => Buffer.from((c as unknown as RasterCanvas).pixels().buffer);
@@ -66,7 +67,7 @@ const overworld = () => getArea(createWorld(3), "surface");
 /** A deterministic stream of numbers in [0, 1). */
 const rnd = (seed: number) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
-test("the chunked background is the old single canvas, pixel for pixel: anywhere, at every zoom, at and past the edges", () => {
+slow("the chunked background is the old single canvas, pixel for pixel: anywhere, at every zoom, at and past the edges", () => {
   const a = overworld(), aw = a.w * TS, ah = a.h * TS, r = rnd(7);
   resetCanvasLog();
   const v = new AreaView(a);
