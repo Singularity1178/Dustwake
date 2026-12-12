@@ -40,7 +40,7 @@ import { RUNE_NODES } from "./content/runes";
 import { runeState } from "./sim/runes";
 import { RUNE_DUD, linkedGlow, runeDudGlow, severedGlow } from "./view/runeFx";
 import { drawTextS } from "./font";
-import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled } from "./ui/text";
+import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled, shade as dimScreen } from "./ui/text";
 import { uiMetrics, HI_W, HI_H } from "./ui/scale";
 import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
@@ -758,9 +758,18 @@ export class Game {
     if (golemDead(this.pl)) { this.systemMenu.close(); this.screens.popToBase(); }
   }
 
+  /**
+   * Is a window of the management rail (Zones, People, Work...: view/menuRail.ts) open on the play screen? Unlike the
+   * overlay screens it is part of the HUD and the world runs on beneath it, but it is a menu all the same, so the
+   * world behind it is faded like theirs (the HUD, the health bar and the hour stay clear).
+   */
+  railWindowUp(): boolean {
+    return this.screens.is("play") && this.hud.rail.current !== null && !golemDead(this.pl);
+  }
+
   /** The health bar and the hour, drawn over the menu in front of the world (their place on the play screen is under the overlay). */
   private renderMenuHud() {
-    if (!this.menuOverPlay() || golemDead(this.pl) || this.bars.v >= 0.05) return;
+    if (!(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.bars.v >= 0.05) return;
     const e = edge();
     drawHealthBar(this.ctx, this.healthBar, this.pl, this.t, e.l, e.t);
     this.renderClock();
@@ -1316,6 +1325,8 @@ export class Game {
       this.renderPauseLabel();
       this.gui.begin(hx, L.lw, L.lh, this.guiInput(L.lw, L.lh));
       this.screens.render();
+      // a management window is a menu like the pack or a station: the same fade over the world behind it
+      if (this.railWindowUp()) dimScreen(this.ctx);
       this.renderMenuHud();
       this.hud.render();
       this.gui.end();
