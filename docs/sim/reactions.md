@@ -10,6 +10,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 - **Sight (`sim/senses.ts`).** A cone down the way the head points (`range`, `fov`) plus a small circle all round (`near`). Walls, building fronts, rock and thicket block it; trees and furniture do not.
 - **Hearing (`sim/reactions.ts: hear`).** A circle all round, sized by the sound and the listener's ears. See below.
 - **Looking around (`sim/awareness.ts`).** What NPCs notice of each other: a chase, a guard's shout, someone running. See below.
+- **Giving chase (`sim/pursuit.ts`).** What a hostile guard knows of where the golem is, and how they hunt for it. See below.
 - **The system (`sim/reactions.ts`).** `witness` is told what the golem did (where a slam landed, what was harvested). Each onlooker gets the worst stimulus that reaches them, rolls an outcome and works through it.
 - **Bodies (`sim/reactors.ts`).** A kind of actor joins by registering a `Reactor`: how it stops, turns, runs and goes back to its day. `sim/folk.ts` registers townsfolk.
 
@@ -65,18 +66,29 @@ While a guard is giving chase or someone is running in fright, everyone alert lo
 
 - A sentry joins only if the chase or the golem comes within `REACT.sentry`, and runs to a call only when it is close.
 - A guard does not leave to investigate someone who is on the way to tell them.
-- **Losing the golem.** A guard shaken off (see [health.md](health.md)) goes to where they last saw it and looks about. Finding it, they go straight back after it, with no warning.
 - **Shouts.** A chasing guard shouts as it turns and then every `REACT.shout` seconds; guards within `REACT.chorus` of each other share one voice.
 - **Keepers** (`sim/shops.ts`) take in the golem's own deeds in their shop: they look and have their say, and never leave the counter.
 - None of this is saved.
+
+## Giving chase (`sim/pursuit.ts`, `content/combat.ts: PURSUIT`)
+
+A hostile guard reads the golem's position only while they can see it. Otherwise they work from a **lead**: where they last saw it, where a comrade's shout puts it, or the spot somebody reported.
+
+- **In view.** While they have hold of it their eyes follow it anywhere in sight range with nothing solid between. Out of sight for `grip` seconds, they must catch it in their view cone again.
+- **Calling out.** Whoever has it in view keeps comrades within a shout who cannot see it up to date.
+- **Go** to the lead. **Follow** on the way it was heading when last seen (turned aside if something is in the way; a party splits left and right). **Search** `places` spots round about, looking each way at each. Then they give it up and go back to their day.
+- Found at any point, the chase is on again, with no warning.
+- **Severity** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.
+- **Noise reports** are not a chase: the guard told goes to the spot, checks `REACT.sweeps` places near it and goes back.
+- A golem that leaves the area ends it. Nothing is remembered afterwards beyond the warning below.
 
 ## Rules
 
 - A reaction under way gives way only to something worse. Afterwards, nothing as mild stirs them for `REACT.shrug` seconds.
 - **Warnings.** `warn` is remembered for `REACT.warnMemory` seconds. Anything that would earn another warning in that time is `attack` instead (a blow in the first `REACT.warnGrace` seconds is let off).
-- **Reporting.** The reporter runs to the nearest guard of their own town who is out, awake and not already after the golem. The guard turns hostile and comes. A guard who saw the same thing and has already warned the golem holds to the warning. With nobody to find (the woods, indoors) the step is dropped.
-- **Passing it on.** A hostile guard still on the way to the golem tells guards within `REACT.hearing`; each gets one chance (`REACT.spread`) per chase.
-- A guard who was told keeps coming for `GUARD_FIGHT.pursuit` seconds until within the leash; after that the fight is as in [health.md](health.md).
+- **Reporting.** The reporter runs to the nearest guard of their own town who is out, awake and not already after the golem. The guard turns hostile and makes for the spot the golem was at when the reporter saw it, not for the golem. A guard who saw the same thing and has already warned the golem holds to the warning. With nobody to find (the woods, indoors) the step is dropped.
+- **Passing it on.** A hostile guard still on the way to the golem tells guards within `REACT.hearing` what they know; each gets one chance (`REACT.spread`) per chase.
+- Townsfolk watch, and run from, where they last saw the golem themselves.
 - Reactions end if the golem falls or leaves the area. None of it survives a load.
 
 ## Adding to it

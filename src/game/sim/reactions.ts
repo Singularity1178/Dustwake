@@ -8,7 +8,7 @@
 // A reaction is a chain of steps on the actor (`Actor.reaction`), worked through one at a time. `Actor.recall` is
 // what stays with them after: a warning given, or something already shrugged off. Neither survives a load.
 import {
-  COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, SOUNDS, STIMULI,
+  COMMON_LINES, OWNED_ZONES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI,
   type Outcome, type ReactionProfile, type ReactionStep, type Sound, type Stimulus,
 } from "../content/reactions";
 import { hash01 } from "../content/daycycle";
@@ -34,12 +34,16 @@ export interface ReactionState {
   moved: boolean;
   /** A noise: where it came from. */
   at?: { x: number; y: number };
-  /** Something seen: where the golem was then. Onlookers who see them run look back that way. */
+  /** Something seen: where the golem was then. It is what they report, and onlookers who see them run look back there. */
   from?: { x: number; y: number };
+  /** Where they themselves last saw the golem since: what they watch, and run from. */
+  eye?: { x: number; y: number };
+  /** Somebody died of it. */
+  grave?: boolean;
+  /** Told of a noise: places still to check, and whether this is one of them. */
+  sweeps?: number; sweeping?: boolean;
   /** Going to a call for help: they run, not stroll. */
   urgent?: boolean;
-  /** The watch searching for a golem that shook them off: finding it, they go straight back after it. */
-  lost?: boolean;
   /** Fleeing, reporting or investigating: where to. */
   to?: { x: number; y: number } | null;
   /** Reporting: who they are making for, and anyone they found no way to. */
@@ -133,6 +137,7 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
       if (close) seen.push(crowd ? "disturbance" : "slam");
     }
     if (seen.length) consider(w, a, seen);
+    if (deed.killed && a.reaction && (seen.includes("assault") || seen.includes("struck"))) a.reaction.grave = true;
   }
 }
 
@@ -248,7 +253,7 @@ function enter(w: World, a: Actor) {
       break;
     case "investigate":
       R.moved = true;
-      if (!R.urgent && !R.lost) sayFor(w, a, step); // (a call or a lost golem has had its own word)
+      if (!R.urgent && !R.sweeping) sayFor(w, a, step); // (a call has had its own word)
       break;
     case "search":
       icon(w, a, "ask");
@@ -259,7 +264,7 @@ function enter(w: World, a: Actor) {
     case "attack":
       if (!r.attack) { next(w, a); break; }
       sayFor(w, a, step, R.stimulus);
-      r.attack(w, a, false); // (takes the reaction over: nothing of it is left to run)
+      r.attack(w, a); // (takes the reaction over: nothing of it is left to run)
       break;
   }
 }
@@ -287,8 +292,6 @@ export function tickReaction(w: World, a: Actor, dt: number) {
   const pl = player(w);
   if (golemDead(pl) || pl.area !== a.area) { endReaction(w, a); return; }
   R.t += dt;
-  // searching for the one that got away, and there it is
-  if (R.lost && r.attack && Math.hypot(a.x - pl.x, a.y - pl.y) <= REACT.chase && seesGolem(w, a)) { r.attack(w, a, false); return; }
   // on the way to a noise and there is the golem: that will be what it was
   if ((R.steps[0] === "investigate" || R.steps[0] === "search") && Math.hypot(a.x - pl.x, a.y - pl.y) <= REACT.found && seesGolem(w, a)) {
     // with the watch on its heels there is nothing to ask
@@ -296,13 +299,14 @@ export function tickReaction(w: World, a: Actor, dt: number) {
     else { R.steps = ["question"]; enter(w, a); }
     return;
   }
+  const eye = follow(w, a);
   switch (R.steps[0]) {
     case "stare": case "confront": case "warn":
-      r.face(a, pl.x, pl.y);
+      r.face(a, eye.x, eye.y);
       if (R.t >= REACT[R.steps[0]]) next(w, a);
       break;
     case "question":
-      r.face(a, pl.x, pl.y);
+      r.face(a, eye.x, eye.y);
       if (R.t >= REACT.question) { settled(w, a); next(w, a); }
       break;
     case "listen":
@@ -322,13 +326,15 @@ export function tickReaction(w: World, a: Actor, dt: number) {
       // a look each way in turn
       const [dx, dy] = LOOKS[Math.floor(R.t) % LOOKS.length];
       r.face(a, a.x + dx, a.y + dy);
-      if (R.t >= REACT.search) { sayFor(w, a, "search"); settled(w, a); next(w, a); }
+      if (R.t < REACT.search) break;
+      if (R.sweeps) sweep(w, a);
+      else { sayFor(w, a, "search"); settled(w, a); next(w, a); }
       break;
     }
     case "flee": {
-      const far = Math.hypot(a.x - pl.x, a.y - pl.y) >= REACT.fleeFar;
+      const far = Math.hypot(a.x - eye.x, a.y - eye.y) >= REACT.fleeFar;
       if (far || R.t >= REACT.fleeMax) { next(w, a); break; }
-      R.to ??= awayFrom(getArea(w, a.area), a, pl);
+      R.to ??= awayFrom(getArea(w, a.area), a, eye);
       if (!R.to) { next(w, a); break; } // cornered
       if (r.run(w, a, R.to, dt) !== "moving") R.to = null;
       break;
@@ -355,6 +361,26 @@ export function tickReaction(w: World, a: Actor, dt: number) {
   }
 }
 
+/**
+ * Where they take the golem to be: where it is while they can follow it with their eyes (in range and in the open),
+ * else where they last saw it.
+ */
+function follow(w: World, a: Actor): { x: number; y: number } {
+  const R = a.reaction!, pl = player(w), p = natureOf(a)!;
+  if (Math.hypot(a.x - pl.x, a.y - pl.y) <= p.sight.range && clearLine(getArea(w, a.area), a.x, a.y, pl.x, pl.y)) R.eye = { x: pl.x, y: pl.y };
+  return R.eye ?? R.from ?? R.at ?? pl;
+}
+
+/** Nothing at the spot itself: on to another place near it. */
+function sweep(w: World, a: Actor) {
+  const R = a.reaction!, angle = roll(w, a, "sweep") * Math.PI * 2;
+  const f = nearestFree(getArea(w, a.area), a.x + Math.cos(angle) * REACT.sweep, a.y + Math.sin(angle) * REACT.sweep, [], [8, 4]);
+  R.sweeps!--; R.sweeping = true;
+  if (f) R.at = f;
+  R.steps = ["investigate", "search"];
+  enter(w, a);
+}
+
 const LOOKS: [number, number][] = [[-16, 0], [0, 16], [16, 0], [0, -16]];
 
 /** A noise seen to: the count starts again, and the same racket does not fetch them straight back. */
@@ -363,7 +389,7 @@ function settled(w: World, a: Actor) {
 }
 
 /** Open ground leading away from the golem: straight back if there is room, else off to a side. */
-function awayFrom(area: Area, a: Actor, pl: Actor): { x: number; y: number } | null {
+function awayFrom(area: Area, a: Actor, pl: { x: number; y: number }): { x: number; y: number } | null {
   const base = Math.atan2(a.y - pl.y, a.x - pl.x), here = Math.hypot(a.x - pl.x, a.y - pl.y);
   for (const dist of [80, 44]) for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]) {
     const x = a.x + Math.cos(base + off) * dist, y = a.y + Math.sin(base + off) * dist;
@@ -406,11 +432,33 @@ function tell(w: World, a: Actor, guard: Actor) {
     if (guard.reaction && guard.reaction.stimulus !== "noise") return;
     sayFor(w, guard, "heard");
     start(w, guard, "noise", ["investigate", "search"], R.at);
+    guard.reaction!.sweeps = REACT.sweeps;
     return;
   }
   const seen = guard.recall?.warnedAt !== undefined && guard.recall.warnedAt >= R.since - 1e-6;
   if (seen) { sayFor(w, guard, "seen"); return; }
-  REACTORS.get(guard.kind)!.attack?.(w, guard, true);
+  dispatch(w, a, guard);
+}
+
+/**
+ * Send the watch to the spot that was reported (not to wherever the golem has got to since): the one told and, the
+ * worse the news, more of those nearby.
+ */
+function dispatch(w: World, a: Actor, guard: Actor) {
+  const R = a.reaction!, at = R.from ?? guard;
+  const want = R.grave ? REACT.grave : RESPONSE[R.stimulus] ?? 1;
+  const busy = actorsIn(w, a.area).filter((g) => {
+    const l = REACTORS.get(g.kind)?.lead?.(g);
+    return !!l && Math.hypot(l.x - at.x, l.y - at.y) <= REACT.covered;
+  }).length;
+  if (busy >= want) { sayFor(w, guard, "covered"); return; }
+  const near = (g: Actor) => Math.hypot(g.x - guard.x, g.y - guard.y);
+  const others = actorsIn(w, a.area)
+    .filter((g) => g !== guard && takesReports(w, g, a) && !REACTORS.get(g.kind)!.posted?.(g) && near(g) <= REACT.muster)
+    .sort((x, y) => near(x) - near(y) || (x.id < y.id ? -1 : 1));
+  const party = [guard, ...others.slice(0, want - busy - 1)];
+  sayFor(w, guard, party.length > 1 ? "muster" : "heard");
+  party.forEach((g, slot) => REACTORS.get(g.kind)!.attack?.(w, g, { x: at.x, y: at.y, slot, party: party.length }));
 }
 
 /**
@@ -418,11 +466,13 @@ function tell(w: World, a: Actor, guard: Actor) {
  * this one has already tried (one chance each).
  */
 export function spreadAlarm(w: World, a: Actor, told: string[]) {
+  const lead = REACTORS.get(a.kind)!.lead?.(a);
+  if (!lead) return;
   for (const g of actorsIn(w, a.area)) {
     if (told.includes(g.id) || Math.hypot(g.x - a.x, g.y - a.y) > REACT.hearing || !takesReports(w, g, a)) continue;
     told.push(g.id);
     if (roll(w, g, "alarm") >= REACT.spread) continue;
     sayFor(w, a, "alarm", undefined, g);
-    REACTORS.get(g.kind)!.attack?.(w, g, true);
+    REACTORS.get(g.kind)!.attack?.(w, g, { ...lead, slot: 1, party: 2 });
   }
 }

@@ -11,11 +11,11 @@ import { assignDuty, isFolk, archetypeOf, turnHostile } from "../src/game/sim/fo
 import { consider, earshot, hear, seesGolem, witness } from "../src/game/sim/reactions";
 import { clearLine, inSight } from "../src/game/sim/senses";
 import { REACTORS } from "../src/game/sim/reactors";
-import { COMMON_LINES, REACT, REACTION_PROFILES, SOUNDS, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
+import { COMMON_LINES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
 import { golemHp } from "../src/game/sim/combat";
-import { GOLEM_MAX_HP, GUARD_FIGHT } from "../src/game/content/combat";
+import { GOLEM_MAX_HP } from "../src/game/content/combat";
 import { T } from "../src/game/content/tiles";
 import type { Area } from "../src/game/world/area";
 import type { Facing } from "../src/game/golem";
@@ -265,7 +265,7 @@ test("a villager who goes to report runs to a guard, who then comes for the gole
     for (let i = 0; i < 60 * 20 && !told; i++) { frames(t.w, 1); told = !!g.life!.fight; }
     assert.ok(told, "the news arrived");
     assert.ok(dist(a, g) <= REACT.tell + 2, "face to face");
-    assert.ok(dist(g, t.pl) > GUARD_FIGHT.leash, "from further off than the leash");
+    assert.ok(dist(g, t.pl) > REACTION_PROFILES.watch.sight.range, "from further off than they can see");
     assert.ok(said(t.w).some((e) => e.folk === a.id && e.to === g.id));
     for (let i = 0; i < 60 * 30 && golemHp(t.pl) === GOLEM_MAX_HP; i++) frames(t.w, 1);
     assert.ok(golemHp(t.pl) < GOLEM_MAX_HP, "and the guard got there");
@@ -313,7 +313,6 @@ test("a guard on the way to the golem may tell another within earshot, who comes
       const other = t.add("watch", -190, -gap, "up");
       consider(t.w, first, ["struck"]);
       assert.ok(first.life!.fight);
-      first.life!.fight!.hunt = GUARD_FIGHT.pursuit;
       events(t.w);
       frames(t.w, 60 * 3);
       return { other, first, lines: said(t.w) };
@@ -603,18 +602,97 @@ test("somebody running in fright: the watch go to find out why, others look back
   });
 });
 
-test("a guard the golem shakes off searches where they last saw it, and goes after it if it is there", () => {
+// ------------------------------------------------------------------ losing it (sim/pursuit.ts)
+/** Put the golem somewhere no guard on this stage can see or reach by chance. */
+const vanish = (t: Stage) => t.put(AT.x - 700, AT.y);
+/** Track how near `g` has come to a point while `f` runs. */
+function nearest(t: Stage, g: Actor, at: { x: number; y: number }, seconds: number, done: () => boolean) {
+  let near = Infinity;
+  until(t, seconds, () => { near = Math.min(near, dist(g, at)); return done(); });
+  return near;
+}
+
+test("a guard that loses sight makes for where it was last seen, not where it went, searches, and gives up", () => {
   const t = stage();
-  const g = chaser(t, 60);
+  const g = chaser(t, 120);
   frames(t.w, 30);
-  t.put(AT.x - 400, AT.y);
+  const last = { x: t.pl.x, y: t.pl.y };
+  vanish(t);
+  events(t.w);
+  let searched = false;
+  const near = nearest(t, g, last, 90, () => { searched ||= g.life!.fight?.phase === "search"; return !g.life!.fight; });
+  assert.ok(near <= 20, `went to the spot: ${near}`);
+  assert.ok(searched, "looked round about");
+  assert.ok(!g.life!.fight, "gave it up");
+  assert.ok(dist(g, t.pl) > 300, "and never knew where it had gone");
+  assert.ok(said(t.w).some((e) => e.folk === g.id && COMMON_LINES.gaveup!.includes(e.line)));
+});
+
+test("they guess on along the way it was going", () => {
+  const t = stage();
+  const g = chaser(t, 120);
+  frames(t.w, 30);
+  t.pl.vx = -48; t.pl.vy = 0; // heading west when last seen
+  frames(t.w, 1);
+  const lead = { ...g.life!.fight! };
+  assert.equal(lead.dx, -1);
+  vanish(t);
+  assert.ok(until(t, 30, () => g.life!.fight?.phase === "follow"));
+  assert.ok(g.life!.fight!.to!.x < lead.at.x - 30, "further on west");
+});
+
+test("found again while searching, the chase is on", () => {
+  const t = stage();
+  const g = chaser(t, 100);
+  frames(t.w, 30);
+  vanish(t);
+  assert.ok(until(t, 40, () => g.life!.fight?.phase === "search"));
+  t.put(g.x - 20, g.y);
+  assert.ok(until(t, 4, () => g.life!.fight?.unseen === 0));
+  assert.ok(until(t, 5, () => golemHp(t.pl) < GOLEM_MAX_HP));
+});
+
+test("one who has it in view calls it out to a comrade who has not", () => {
+  const t = stage();
+  const spotter = chaser(t, 60);
+  const other = t.add("watch", 220, 0, "right");
+  turnHostile(t.w, other, { x: AT.x + 500, y: AT.y });
   frames(t.w, 2);
-  assert.ok(!g.life!.fight);
-  assert.ok(g.reaction?.lost, "not straight back to their day");
-  assert.ok(dist(g.reaction!.at!, AT) < 2, "where they last saw it");
-  // it comes back into view while they look
-  t.put(AT.x, AT.y);
-  assert.ok(until(t, 10, () => !!g.life!.fight));
+  assert.equal(spotter.life!.fight!.unseen, 0);
+  assert.ok(dist(other.life!.fight!.at, t.pl) < 2);
+});
+
+test("told of an assault, several go to the spot reported, though the golem has left it; a lesser thing sends one", () => {
+  const run = (stimulus: "struck" | "harvest") => {
+    const t = stage();
+    const a = t.add("resident", -200, 0, "right");
+    const guards = [t.add("watch", -230, 0, "left"), t.add("watch", -260, 10, "left"), t.add("watch", -290, -10, "left"), t.add("watch", -320, 0, "left")];
+    const look = REACT.look, spread = REACT.spread;
+    REACT.look = 1e9; REACT.spread = 0;
+    try {
+      const spot = { x: t.pl.x, y: t.pl.y };
+      fixed("villager", stimulus, ["report"], () => consider(t.w, a, [stimulus]));
+      vanish(t);
+      assert.ok(until(t, 20, () => guards.some((g) => !!g.life!.fight)), "told");
+      const out = guards.filter((g) => !!g.life!.fight);
+      for (const g of out) assert.ok(dist(g.life!.fight!.at, spot) < 2, "the spot, not the golem");
+      return out.length;
+    } finally { REACT.look = look; REACT.spread = spread; }
+  };
+  assert.equal(run("struck"), RESPONSE.struck);
+  assert.equal(run("harvest"), 1);
+});
+
+test("someone who cannot see the golem does not know where it has gone", () => {
+  fixed("villager", "slam", ["stare"], () => {
+    const t = stage();
+    const a = t.add("resident", 70, 0, "left");
+    slamAt(t.w);
+    assert.equal(a.facing, "left");
+    t.put(a.x + 400, a.y);
+    frames(t.w, 2);
+    assert.equal(a.facing, "left", "still looking where it was");
+  });
 });
 
 test("a shopkeeper has something to say about a slam in the shop, and stays at the counter", () => {

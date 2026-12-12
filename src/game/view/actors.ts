@@ -118,7 +118,7 @@ export function folkLantern(w: World, a: Actor): boolean {
 
 /** Which frame of the spear thrust: 0 drawn back, 1 thrust home, 2 on guard. */
 function strikeFrame(L: NonNullable<Actor["life"]>): number {
-  const t = L.fight?.t ?? -1;
+  const t = L.fight?.swing ?? -1;
   if (t < 0) return 2;
   return t < GUARD_FIGHT.windup - 0.06 ? 0 : t < GUARD_FIGHT.windup + 0.18 ? 1 : 2;
 }

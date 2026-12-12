@@ -85,12 +85,14 @@ test("a slam far from every guard aggroes nobody", () => {
   assert.ok(watch(w).every((a) => !a.life!.fight));
 });
 
-test("a guard lets a golem go once it is well away", () => {
+test("a guard that loses sight of the golem searches, then gives it up", () => {
   const w = newWorld();
   const guard = besideGuard(w);
   slam(w);
-  player(w).x = guard.x - GUARD_FIGHT.leash - 40;
-  frames(w, 2);
+  player(w).x = guard.x - 600;
+  frames(w, 60 * 2);
+  assert.ok(guard.life!.fight, "not given up the moment it is gone");
+  for (let i = 0; i < 60 * 80 && guard.life!.fight; i++) frames(w, 1);
   assert.ok(!guard.life!.fight);
 });
 

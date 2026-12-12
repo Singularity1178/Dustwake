@@ -81,6 +81,10 @@ export type ReactionLines = Partial<Record<
   | ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen" | "heard"
   /** The watch giving chase: the hue and cry, joining one, running to a call, losing the golem. */
   | "shout" | "join" | "rally" | "lost"
+  /** ...finding it again, and giving it up. */
+  | "spotted" | "gaveup"
+  /** Told of the golem: taking others along, or finding it already seen to. */
+  | "muster" | "covered"
   /** Onlookers who cannot see the golem: a guard tearing past, somebody running in fright (and the watch's answer). */
   | "pursuit" | "panic",
 string[]>>;
@@ -236,6 +240,10 @@ export const COMMON_LINES: ReactionLines = {
   join: ["WAIT FOR ME!", "I'M COMING!"],
   rally: ["THAT'S THE WATCH CALLING!", "HOLD ON, I'M COMING!"],
   lost: ["WHERE DID IT GO?", "IT CAN'T BE FAR."],
+  spotted: ["THERE IT IS!", "I SEE IT!"],
+  gaveup: ["WE'VE LOST IT.", "IT'S GIVEN US THE SLIP."],
+  muster: ["WITH ME. OVER THERE!"],
+  covered: ["WE'RE ALREADY ON IT."],
   pursuit: ["WHERE ARE THEY OFF TO?", "SOMEBODY'S IN TROUBLE."],
   panic: ["WHAT'S GOT INTO THEM?", "WHAT ARE THEY RUNNING FROM?"],
   /** The watch's answer to news of something they saw for themselves. */
@@ -250,6 +258,12 @@ export const COMMON_LINES: ReactionLines = {
   /** One of the watch passing the word to another on the way. */
   alarm: ["THE GOLEM'S MAKING TROUBLE! WITH ME!"],
 };
+
+/**
+ * How many of the watch a report sends to the spot, by what was reported (anything else: one). A death: REACT.grave.
+ * Only those not standing a gate can be taken along, so a company rarely has more than four to spare.
+ */
+export const RESPONSE: Partial<Record<Stimulus, number>> = { struck: 3, assault: 3, chase: 2 };
 
 /** Zones whose trees and stone belong to the people there. Harvesting anywhere else offends nobody. */
 export const OWNED_ZONES: string[] = [ZONE.westwake];
@@ -291,6 +305,12 @@ export const REACT = {
   fleeFar: 90, fleeMax: 4,
   /** Close enough to a guard to be heard (px), and how long someone keeps looking for one (s). */
   tell: 22, reportMax: 60,
+  /** A report of a death: how many go. How far off (px) another guard can be and still be taken along. */
+  grave: 4, muster: 480,
+  /** Guards whose lead is this close (px) to a reported spot count as already seeing to it. */
+  covered: 96,
+  /** Told of a noise, a guard checks this many places nearby as well, this far out (px). */
+  sweeps: 2, sweep: 40,
   /** One of the watch on the way to the golem: how near another must be to hear (px), and the chance they are told. */
   hearing: 56, spread: 0.65,
   /** Seconds between looks around while there is something going on. */

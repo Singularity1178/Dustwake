@@ -13,7 +13,7 @@ import { actorsIn } from "../world/presence";
 import { golemDead } from "./combat";
 import { REACTORS } from "./reactors";
 import { inSight } from "./senses";
-import { consider, earshot, hear, natureOf, profileOf, sayFor, seesGolem, start } from "./reactions";
+import { consider, earshot, hear, profileOf, sayFor, seesGolem, start } from "./reactions";
 
 type Point = { x: number; y: number };
 
@@ -65,7 +65,7 @@ function perceive(w: World, a: Actor, pl: Actor, chasers: Actor[], fleeing: Acto
   }
   const chaser = chasers.find((g) => sees(w, a, g));
   if (chaser) {
-    if (p.authority) { if (!posted || dist(a, chaser) <= REACT.sentry) join(w, a); }
+    if (p.authority) { if (!posted || dist(a, chaser) <= REACT.sentry) join(w, a, chaser); }
     else glance(w, a, chaser, "pursuit");
     return;
   }
@@ -99,9 +99,11 @@ function bolt(w: World, a: Actor) {
 }
 
 /** One of the watch sees a comrade giving chase: they need no telling. */
-function join(w: World, a: Actor) {
+function join(w: World, a: Actor, chaser: Actor) {
+  const lead = REACTORS.get(chaser.kind)!.lead?.(chaser);
+  if (!lead) return;
   sayFor(w, a, "join");
-  REACTORS.get(a.kind)!.attack?.(w, a, true);
+  REACTORS.get(a.kind)!.attack?.(w, a, { x: lead.x, y: lead.y, dx: lead.dx, dy: lead.dy });
 }
 
 /** Something hurries past, or they hear of it: stop and look that way, once in a while. */
@@ -123,12 +125,4 @@ function rally(w: World, a: Actor, at: Point, line: "rally" | "panic") {
   sayFor(w, a, line);
   start(w, a, "noise", ["investigate", "search"], at);
   a.reaction!.urgent = true;
-}
-
-/** The golem has shaken one of the watch off: go to where it was last seen and look about. */
-export function searchFor(w: World, a: Actor, at: Point) {
-  if (!natureOf(a) || !profileOf(w, a)) return;
-  sayFor(w, a, "lost");
-  start(w, a, "noise", ["investigate", "search"], at);
-  a.reaction!.lost = true;
 }

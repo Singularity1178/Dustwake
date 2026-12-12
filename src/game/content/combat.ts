@@ -65,12 +65,28 @@ export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch" };
 export const GUARD_FIGHT = {
   /** px between feet at which a guard stops and thrusts. */
   reach: 18,
-  /** A golem this far off (or in another area) is let go. */
-  leash: 160,
-  /** Seconds a guard who was told of the golem keeps coming for it while still further off than the leash. */
-  pursuit: 60,
   /** Seconds: from the start of a thrust to the blow, the whole thrust, the wait before the next, and the first wait. */
   windup: 0.4, swing: 0.75, cooldown: 0.8, react: 0.5,
   /** Walking pace multiplier while closing in. */
   chase: 1.8,
+};
+
+/** A guard after a golem they cannot see (sim/pursuit.ts). Distances in px, times in seconds. */
+export const PURSUIT = {
+  /** Out of sight this long, their eyes no longer follow it: they must catch it in view again. */
+  grip: 0.8,
+  /** Out of sight less than this, they are still visibly giving chase (others join, people get clear). */
+  hot: 4,
+  /** "Out of sight" for one who has only been told of it. */
+  cold: 1e6,
+  /** A comrade's shout changes where they are heading only if it puts the golem this far from their lead. */
+  stale: 16,
+  /** Longest run to a lead, and on past it the way the golem was going. */
+  goMax: 45, followMax: 10,
+  /** How far on from where it was last seen they guess it went. */
+  ahead: 96,
+  /** Searching: places checked, how far out, seconds looking about at each, longest walk to one, and longest in all. */
+  places: 4, sweep: 44, look: 2, placeMax: 7, searchMax: 30,
+  /** Pace while searching, as a share of the chase. */
+  searchPace: 0.65,
 };

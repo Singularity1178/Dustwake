@@ -3,6 +3,9 @@
 import type { Facing } from "../golem";
 import type { Actor, World } from "../world/world";
 
+/** What someone is told of where the golem is: the spot, the way it was going if anyone saw, and their place in a party. */
+export interface Lead { x: number; y: number; dx?: number; dy?: number; slot?: number; party?: number }
+
 export interface Reactor {
   /** The REACTION_PROFILES row they react by. */
   profile(a: Actor): string;
@@ -20,11 +23,16 @@ export interface Reactor {
   run(w: World, a: Actor, to: { x: number; y: number }, dt: number): "arrived" | "moving" | "stuck";
   /** Over, with nothing more to do: back to their day. `moved`: they left where they were. */
   end(w: World, a: Actor, moved: boolean): void;
-  /** Turn on the golem (profiles with "attack"). `hunting`: they were told of it and must go and find it. */
-  attack?(w: World, a: Actor, hunting: boolean): void;
+  /**
+   * Turn on the golem (profiles with "attack"). With a `lead` they were only told of it, and must go there and find it;
+   * without one they have just seen (or felt) it for themselves.
+   */
+  attack?(w: World, a: Actor, lead?: Lead): void;
+  /** Already after the golem: where they think it is. */
+  lead?(a: Actor): Lead | null;
   /** Holding a post they will not leave for a distant noise. */
   posted?(a: Actor): boolean;
-  /** After the golem right now (the watch giving chase). */
+  /** Giving chase right now: they have it in view, or lost it a moment ago. */
   hunting?(a: Actor): boolean;
   /** Never leaves their place (a keeper behind a counter): they look and speak, and that is all. */
   rooted?: boolean;
