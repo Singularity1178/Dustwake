@@ -21,11 +21,12 @@ export interface SightDef {
 /**
  * What the golem can be seen doing. `struck` is felt, not seen: it needs no line of sight, only no wall between.
  * `noise` is heard by someone who cannot see the golem (they have no row for it: sim/reactions.ts: hear). Everything
- * else needs the golem in sight.
+ * else needs the golem in sight. `chase` is raised by looking around, not by a deed (sim/awareness.ts).
  */
 export type Stimulus =
   | "struck"       // the slam hit me
   | "assault"      // the slam hit somebody else
+  | "chase"        // the watch is after the golem, here, in view
   | "harvest"      // cutting or breaking what the town owns (OWNED_ZONES)
   | "disturbance"  // a slam among people, hitting nobody
   | "slam"         // a slam with nobody close to it
@@ -38,6 +39,7 @@ export type Stimulus =
 export const STIMULI: Record<Stimulus, { severity: number; fallback?: Stimulus }> = {
   struck: { severity: 5 },
   assault: { severity: 4, fallback: "disturbance" },
+  chase: { severity: 3.5 },
   harvest: { severity: 3 },
   disturbance: { severity: 2, fallback: "slam" },
   slam: { severity: 1 },
@@ -48,12 +50,15 @@ export const STIMULI: Record<Stimulus, { severity: number; fallback?: Stimulus }
  * How far each sound carries to ordinary ears (px; a tile, 16px, is about a metre). Real crashes carry much further;
  * these are cut down to the size of the town and the screen.
  */
-export type Sound = "thud" | "harvest" | "breaking" | "cry";
+export type Sound = "thud" | "harvest" | "breaking" | "cry" | "shout" | "clash" | "scream";
 export const SOUNDS: Record<Sound, number> = {
   thud: 192,     // fists on bare ground
   harvest: 256,  // chopping wood, splitting rock
   breaking: 288, // masonry and fallen stone
   cry: 288,      // somebody hit
+  shout: 256,    // one of the watch giving chase
+  clash: 192,    // a spear against stone
+  scream: 224,   // somebody running in fright
 };
 
 export type ReactionStep =
@@ -72,7 +77,13 @@ export type ReactionStep =
 export interface Outcome { weight: number; steps: ReactionStep[] }
 
 /** What is said at a step: `step.stimulus` first, else `step`. At most LINE_MAX characters (content/talk.ts). */
-export type ReactionLines = Partial<Record<ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen" | "heard", string[]>>;
+export type ReactionLines = Partial<Record<
+  | ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen" | "heard"
+  /** The watch giving chase: the hue and cry, joining one, running to a call, losing the golem. */
+  | "shout" | "join" | "rally" | "lost"
+  /** Onlookers who cannot see the golem: a guard tearing past, somebody running in fright (and the watch's answer). */
+  | "pursuit" | "panic",
+string[]>>;
 
 export interface ReactionProfile {
   sight: SightDef;
@@ -81,6 +92,8 @@ export interface ReactionProfile {
   on: Partial<Record<Stimulus, Outcome[]>>;
   /** Lines of their own, over COMMON_LINES. */
   lines?: ReactionLines;
+  /** With the watch after the golem, this close (px) they get out of the way whatever else they thought of it. */
+  danger?: number;
   /** One of the watch: people report to them, and they pass the word to each other. */
   authority?: boolean;
 }
@@ -92,7 +105,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   villager: {
     sight: { range: 156, fov: 130, near: 22 },
     hearing: 1,
+    danger: 56,
     on: {
+      chase: [o(5, "flee"), o(2, "flee", "report"), o(3, "stare")],
       slam: [o(7, "stare"), o(3)],
       struck: [o(4, "flee"), o(4, "flee", "report"), o(2, "report")],
       harvest: [o(4, "confront"), o(2.5, "confront", "report"), o(1.5, "report"), o(2)],
@@ -102,40 +117,48 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   labourer: {
     sight: { range: 144, fov: 120, near: 22 },
     hearing: 0.9,
+    danger: 36,
     on: {
+      chase: [o(5, "confront"), o(3, "stare"), o(2, "flee")],
       slam: [o(5, "stare"), o(5)],
       struck: [o(4, "confront", "report"), o(3, "report"), o(2, "flee", "report"), o(1, "flee")],
       harvest: [o(5, "confront"), o(2, "confront", "report"), o(1, "report"), o(2)],
     },
-    lines: { "confront.harvest": ["OI. THAT'S TOWN TIMBER.", "WHO TOLD YOU TO BREAK THAT?"], "confront.struck": ["WATCH IT, YOU GREAT LUMP!"] },
+    lines: { "confront.harvest": ["OI. THAT'S TOWN TIMBER.", "WHO TOLD YOU TO BREAK THAT?"], "confront.struck": ["WATCH IT, YOU GREAT LUMP!"], "confront.chase": ["GET IT, LADS!", "THAT'S IT, RUN IT DOWN!"] },
   },
   /** Young and quick: stares at anything, bolts when it comes close. */
   apprentice: {
     sight: { range: 168, fov: 150, near: 22 },
     hearing: 1.1,
+    danger: 64,
     on: {
+      chase: [o(5, "flee"), o(3, "stare"), o(2, "flee", "report")],
       slam: [o(9, "stare"), o(1)],
       struck: [o(6, "flee"), o(4, "flee", "report")],
       harvest: [o(5, "confront"), o(2, "confront", "report"), o(3)],
     },
-    lines: { stare: ["WHOA...", "DID YOU SEE THAT?"], "confront.harvest": ["ARE YOU ALLOWED TO DO THAT?"], flee: ["MASTER! HELP!", "I DIDN'T DO ANYTHING!"] },
+    lines: { stare: ["WHOA...", "DID YOU SEE THAT?"], "stare.chase": ["THEY'LL NEVER CATCH IT!", "LOOK AT THEM GO!"], "confront.harvest": ["ARE YOU ALLOWED TO DO THAT?"], flee: ["MASTER! HELP!", "I DIDN'T DO ANYTHING!"] },
   },
   /** Has seen worse. */
   adventurer: {
     sight: { range: 174, fov: 140, near: 28 },
     hearing: 1.1,
+    danger: 28,
     on: {
+      chase: [o(7, "stare"), o(2, "confront"), o(1)],
       slam: [o(3, "stare"), o(7)],
       struck: [o(5, "confront"), o(3, "confront", "report"), o(2, "flee")],
       harvest: [o(3, "confront"), o(1, "report"), o(6)],
     },
-    lines: { stare: ["SHOWING OFF, ARE WE?"], "confront.struck": ["TRY THAT AGAIN. GO ON."], "confront.harvest": ["THE WATCH WON'T LIKE THAT."] },
+    lines: { stare: ["SHOWING OFF, ARE WE?"], "stare.chase": ["TEN COPPERS ON THE GOLEM."], "confront.chase": ["RUN, STONE ONE, IF YOU CAN."], "confront.struck": ["TRY THAT AGAIN. GO ON."], "confront.harvest": ["THE WATCH WON'T LIKE THAT."] },
   },
   /** Slow, short-sighted, and would rather tell someone. */
   elder: {
     sight: { range: 114, fov: 110, near: 18 },
     hearing: 0.7,
+    danger: 64,
     on: {
+      chase: [o(6, "flee"), o(2, "flee", "report"), o(2, "stare")],
       slam: [o(6, "stare"), o(4)],
       struck: [o(3, "flee"), o(5, "flee", "report"), o(2, "report")],
       harvest: [o(4, "confront"), o(4, "confront", "report"), o(1, "report"), o(1)],
@@ -146,7 +169,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
   woodsfolk: {
     sight: { range: 180, fov: 130, near: 24 },
     hearing: 1.3,
+    danger: 56,
     on: {
+      chase: [o(7, "flee"), o(3, "stare")],
       slam: [o(6, "stare"), o(4)],
       struck: [o(7, "flee"), o(3, "confront")],
     },
@@ -160,6 +185,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     on: {
       struck: [o(1, "attack")],
       assault: [o(1, "attack")],
+      chase: [o(1, "attack")],
       harvest: [o(1, "warn")],
       disturbance: [o(1, "warn")],
       slam: [o(1, "stare")],
@@ -171,6 +197,24 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       attack: ["THAT'S IT! YOU WERE WARNED!", "HALT, GOLEM!"],
       "attack.struck": ["HALT, GOLEM!"],
       "attack.assault": ["HALT! LEAVE THEM BE!"],
+      "attack.chase": ["CUT IT OFF!", "I'M WITH YOU!"],
+    },
+  },
+  /** Behind a counter: they have their say, and stay put (sim/shops.ts). */
+  keeper: {
+    sight: { range: 150, fov: 150, near: 28 },
+    hearing: 1,
+    on: {
+      struck: [o(1, "confront")],
+      assault: [o(1, "confront")],
+      disturbance: [o(1, "confront")],
+      slam: [o(6, "stare"), o(4, "confront")],
+    },
+    lines: {
+      "confront.struck": ["OUT! OUT OF MY SHOP!"],
+      "confront.assault": ["NOT IN MY SHOP, YOU DON'T!"],
+      "confront.disturbance": ["MIND THE STOCK!"],
+      "confront.slam": ["MIND THE FLOORBOARDS!"],
     },
   },
 };
@@ -184,6 +228,16 @@ export const COMMON_LINES: ReactionLines = {
   "report.struck": ["THE GOLEM'S ATTACKING PEOPLE!", "THAT GOLEM NEARLY CRUSHED ME!"],
   "report.harvest": ["THE GOLEM'S TEARING UP THE TOWN!", "THAT GOLEM'S HELPING ITSELF!"],
   report: ["IT'S THE GOLEM! COME QUICK!"],
+  "report.chase": ["THE WATCH IS AFTER THE GOLEM!"],
+  "stare.chase": ["THEY'RE AFTER THE GOLEM!", "WHAT HAS IT DONE?"],
+  "confront.chase": ["GIVE IT UP, GOLEM!"],
+  "flee.chase": ["OUT OF THE WAY!", "GET CLEAR!", "IT'S COMING THIS WAY!"],
+  shout: ["STOP THAT GOLEM!", "HALT IN THE NAME OF WESTWAKE!", "TO ME! THE GOLEM!"],
+  join: ["WAIT FOR ME!", "I'M COMING!"],
+  rally: ["THAT'S THE WATCH CALLING!", "HOLD ON, I'M COMING!"],
+  lost: ["WHERE DID IT GO?", "IT CAN'T BE FAR."],
+  pursuit: ["WHERE ARE THEY OFF TO?", "SOMEBODY'S IN TROUBLE."],
+  panic: ["WHAT'S GOT INTO THEM?", "WHAT ARE THEY RUNNING FROM?"],
   /** The watch's answer to news of something they saw for themselves. */
   seen: ["I SAW. I'VE WARNED IT."],
   /** Sounds: wondering, going to look, finding nothing, finding the golem, telling the watch and its answer. */
@@ -191,7 +245,7 @@ export const COMMON_LINES: ReactionLines = {
   investigate: ["WHAT'S GOING ON OVER THERE?", "I'D BETTER TAKE A LOOK."],
   search: ["NOTHING NOW. HM.", "COULD HAVE SWORN..."],
   question: ["WAS THAT YOU MAKING THAT NOISE?"],
-  "report.noise": ["THERE'S CRASHING OVER THAT WAY!"],
+  "report.noise": ["THERE'S TROUBLE OVER THAT WAY!"],
   heard: ["I'LL GO AND SEE."],
   /** One of the watch passing the word to another on the way. */
   alarm: ["THE GOLEM'S MAKING TROUBLE! WITH ME!"],
@@ -239,4 +293,14 @@ export const REACT = {
   tell: 22, reportMax: 60,
   /** One of the watch on the way to the golem: how near another must be to hear (px), and the chance they are told. */
   hearing: 56, spread: 0.65,
+  /** Seconds between looks around while there is something going on. */
+  look: 0.25,
+  /** A guard giving chase this close to the golem (px) makes it a chase to whoever sees the golem. */
+  chase: 160,
+  /** A sentry leaves a gate to join a chase only if it comes this close (px). */
+  sentry: 96,
+  /** Seconds between a chasing guard's shouts, and before someone who has just got clear will bolt again. */
+  shout: 6, bolt: 5,
+  /** Chasing guards this close together (px) shout as one. */
+  chorus: 160,
 };

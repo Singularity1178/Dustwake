@@ -7,9 +7,10 @@ import { presenceChanged } from "../src/game/world/presence";
 import { serialize, deserialize } from "../src/game/world/save";
 import { teleportTo } from "../src/game/sim/debug";
 import { advanceDayTo } from "../src/game/sim/daytime";
-import { assignDuty, isFolk, archetypeOf } from "../src/game/sim/folk";
+import { assignDuty, isFolk, archetypeOf, turnHostile } from "../src/game/sim/folk";
 import { consider, earshot, hear, seesGolem, witness } from "../src/game/sim/reactions";
 import { clearLine, inSight } from "../src/game/sim/senses";
+import { REACTORS } from "../src/game/sim/reactors";
 import { COMMON_LINES, REACT, REACTION_PROFILES, SOUNDS, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
@@ -234,8 +235,10 @@ test("hitting someone where a guard can see it, or hitting the guard, needs no w
   const t = stage();
   const victim = t.add("resident", 22, 0, "left");
   const g = t.add("watch", 90, 8, "left");
-  const blind = t.add("watch", -90, 0, "left"); // back turned: they hear it, and no more
-  slamAt(t.w);
+  const blind = t.add("watch", -90, 0, "left"); // back turned: they only hear it (until the hue and cry brings them round)
+  const look = REACT.look;
+  REACT.look = 1e9; // what the slam itself tells them, before any hue and cry
+  try { slamAt(t.w); } finally { REACT.look = look; }
   assert.equal(victim.reaction?.stimulus, "struck");
   assert.ok(g.life!.fight);
   assert.ok(!blind.life!.fight);
@@ -300,8 +303,9 @@ test("a guard who saw it and warned does not turn hostile on being told of the s
 
 test("a guard on the way to the golem may tell another within earshot, who comes too", () => {
   const run = (chance: number, gap: number) => {
-    const was = REACT.spread;
+    const was = REACT.spread, look = REACT.look;
     REACT.spread = chance;
+    REACT.look = 1e9; // word of mouth alone: nobody looks or listens about them
     try {
       const t = stage();
       const first = t.add("watch", -220, 0, "right");
@@ -313,7 +317,7 @@ test("a guard on the way to the golem may tell another within earshot, who comes
       events(t.w);
       frames(t.w, 60 * 3);
       return { other, first, lines: said(t.w) };
-    } finally { REACT.spread = was; }
+    } finally { REACT.spread = was; REACT.look = look; }
   };
   const heard = run(1, 20);
   assert.ok(heard.other.life!.fight);
@@ -485,4 +489,149 @@ test("a sentry leaves the gate for a close noise only; who has just watched the 
   assert.deepEqual(far.reaction?.steps, ["listen"]);
   assert.ok(close.reaction?.steps.includes("investigate") || close.reaction?.steps.includes("search"));
   assert.ok(!knows.reaction);
+});
+
+// ------------------------------------------------------------------ awareness of each other (sim/awareness.ts)
+/** A guard already after the golem, coming at it from the east. */
+function chaser(t: Stage, dx = 60, dy = 0) {
+  const g = t.add("watch", dx, dy, "left");
+  turnHostile(t.w, g);
+  assert.ok(g.life!.fight);
+  return g;
+}
+/** Step until `done`, for at most `seconds`. */
+function until(t: Stage, seconds: number, done: () => boolean): boolean {
+  for (let i = 0; i < seconds * 60 && !done(); i++) frames(t.w, 1);
+  return done();
+}
+
+test("a calm street: the golem just being there stirs nobody", () => {
+  const t = stage();
+  const a = t.add("resident", -60, 0, "right"), g = t.add("watch", -90, 10, "right");
+  frames(t.w, 60 * 5);
+  assert.ok(!a.reaction && !g.reaction && !g.life!.fight);
+});
+
+test("someone who sees the watch after the golem gets clear of it", () => {
+  const t = stage();
+  chaser(t);
+  const a = t.add("resident", -40, 0, "right");
+  assert.ok(seesGolem(t.w, a));
+  assert.ok(until(t, 1, () => a.reaction?.stimulus === "chase"), "noticed");
+  assert.equal(a.reaction!.steps[0], "flee", "too close for anything else");
+  assert.ok(until(t, 5, () => dist(a, t.pl) > 70), `${dist(a, t.pl)}`);
+});
+
+test("from a safe distance they watch the chase go by", () => {
+  fixed("villager", "chase", ["stare"], () => {
+    const t = stage();
+    chaser(t);
+    const a = t.add("resident", -90, 0, "right"), x = a.x;
+    assert.ok(seesGolem(t.w, a));
+    events(t.w);
+    frames(t.w, 30);
+    assert.equal(a.reaction?.stimulus, "chase");
+    assert.equal(a.x, x);
+    assert.ok(events(t.w).some((e) => (e.t === "folkSay" || e.t === "folkChat") && e.folk === a.id), "a word or a look");
+  });
+});
+
+test("one of the watch who sees the golem being chased joins in, unwarned", () => {
+  const t = stage();
+  chaser(t);
+  const g = t.add("watch", -130, 0, "right");
+  assert.ok(until(t, 1, () => !!g.life!.fight));
+});
+
+test("one of the watch who sees only a comrade giving chase follows", () => {
+  const t = stage();
+  const first = chaser(t, 150);
+  // west of the guard, looking at them, with the golem behind the onlooker's back
+  const g = t.add("watch", 100, 0, "right");
+  assert.ok(!seesGolem(t.w, g));
+  assert.ok(until(t, 1, () => !!g.life!.fight), `${first.x}`);
+});
+
+test("one of the watch who only hears the chase runs to it, sees it and joins", () => {
+  const t = stage();
+  chaser(t, 40);
+  const g = t.add("watch", -200, 0, "left");
+  assert.ok(!seesGolem(t.w, g));
+  events(t.w);
+  assert.ok(until(t, 6, () => !!g.reaction), "heard the shouting");
+  assert.ok(g.reaction!.urgent && g.reaction!.steps.includes("investigate"));
+  assert.ok(until(t, 15, () => !!g.life!.fight), "came and saw");
+});
+
+test("townsfolk who hear a chase wonder what it is", () => {
+  const t = stage();
+  chaser(t, 40);
+  const a = t.add("resident", -170, 0, "left");
+  assert.ok(until(t, 2, () => !!a.reaction));
+  assert.equal(a.reaction!.stimulus, "noise");
+});
+
+test("a sentry does not leave the gate for a chase far off", () => {
+  const t = stage();
+  chaser(t, 40);
+  const g = t.add("watch", -170, 0, "right");
+  assert.ok(seesGolem(t.w, g));
+  // (the stage's stand-in duty drops a post each tick, so say who is standing one)
+  const folk = REACTORS.get("folk")!, was = folk.posted;
+  folk.posted = (a) => a === g;
+  try {
+    frames(t.w, 60);
+    assert.ok(!g.life!.fight);
+    // close by, the gate is left after all
+    g.x = AT.x - 60; g.facing = "right";
+    assert.ok(until(t, 2, () => !!g.life!.fight));
+  } finally { folk.posted = was; }
+});
+
+test("somebody running in fright: the watch go to find out why, others look back the way they came", () => {
+  fixed("villager", "struck", ["flee"], () => {
+    const t = stage();
+    const a = t.add("resident", 22, 0, "right");
+    // both east of the runner's way, facing it, with the golem out of their view (too far)
+    const g = t.add("watch", 240, 0, "left"), b = t.add("resident", 190, 16, "left");
+    assert.ok(!seesGolem(t.w, g) && !seesGolem(t.w, b));
+    consider(t.w, a, ["struck"]);
+    assert.ok(until(t, 2, () => !!g.reaction && !!b.reaction), "both noticed");
+    assert.ok(g.reaction!.steps.includes("investigate"));
+    assert.ok(dist(g.reaction!.at!, AT) < 40, "towards where the golem was");
+    assert.deepEqual(b.reaction!.steps, ["listen"]);
+  });
+});
+
+test("a guard the golem shakes off searches where they last saw it, and goes after it if it is there", () => {
+  const t = stage();
+  const g = chaser(t, 60);
+  frames(t.w, 30);
+  t.put(AT.x - 400, AT.y);
+  frames(t.w, 2);
+  assert.ok(!g.life!.fight);
+  assert.ok(g.reaction?.lost, "not straight back to their day");
+  assert.ok(dist(g.reaction!.at!, AT) < 2, "where they last saw it");
+  // it comes back into view while they look
+  t.put(AT.x, AT.y);
+  assert.ok(until(t, 10, () => !!g.life!.fight));
+});
+
+test("a shopkeeper has something to say about a slam in the shop, and stays at the counter", () => {
+  const w = createWorld(7), pl = player(w);
+  const room = getArea(w, "town_smithy"), k = w.actors.find((a) => a.kind === "keeper" && a.area === room.id)!;
+  advanceDayTo(w, 10);
+  const s = room.base.spots!.find((x) => x.id === "keeper" || x.kind === "keeper")!;
+  assert.ok(teleportTo(w, pl, room.id, s.x, s.y + 40));
+  frames(w, 60 * 2);
+  const at = { x: k.x, y: k.y };
+  fixed("keeper", "slam", ["confront"], () => fixed("keeper", "disturbance", ["confront"], () => {
+    events(w);
+    witness(w, room, { strike: { x: pl.x, y: pl.y } });
+    assert.ok(k.reaction, "noticed");
+    assert.ok(said(w).some((e) => e.folk === k.id));
+    frames(w, 60 * 5);
+    assert.ok(!k.reaction, "over");
+    assert.equal(k.y, at.y);
+  }));
 });

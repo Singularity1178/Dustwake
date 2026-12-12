@@ -34,6 +34,12 @@ export interface ReactionState {
   moved: boolean;
   /** A noise: where it came from. */
   at?: { x: number; y: number };
+  /** Something seen: where the golem was then. Onlookers who see them run look back that way. */
+  from?: { x: number; y: number };
+  /** Going to a call for help: they run, not stroll. */
+  urgent?: boolean;
+  /** The watch searching for a golem that shook them off: finding it, they go straight back after it. */
+  lost?: boolean;
   /** Fleeing, reporting or investigating: where to. */
   to?: { x: number; y: number } | null;
   /** Reporting: who they are making for, and anyone they found no way to. */
@@ -48,9 +54,11 @@ export interface Recall {
   level?: number; until?: number;
   /** Noises heard lately, when the last one counted, and until when they pay no more mind to any. */
   heard?: number; heardAt?: number; deafUntil?: number;
+  /** When they last got out of a chase's way, and when something running past last caught their eye. */
+  boltedAt?: number; noticedAt?: number;
 }
 
-const natureOf = (a: Actor): ReactionProfile | undefined => {
+export const natureOf = (a: Actor): ReactionProfile | undefined => {
   const r = REACTORS.get(a.kind);
   return r ? REACTION_PROFILES[r.profile(a)] : undefined;
 };
@@ -67,7 +75,7 @@ export function seesGolem(w: World, a: Actor): boolean {
 const roll = (w: World, a: Actor, what: string) => hash01(`${w.seed}:${a.id}:${what}`, Math.floor(w.time * 60));
 
 /** Say one of their lines for `step` (and `stimulus`) aloud. False if there is none. */
-function sayFor(w: World, a: Actor, step: string, stimulus?: Stimulus, to?: Actor): boolean {
+export function sayFor(w: World, a: Actor, step: string, stimulus?: Stimulus, to?: Actor): boolean {
   const own = natureOf(a)?.lines as Record<string, string[] | undefined> | undefined;
   const common = COMMON_LINES as Record<string, string[] | undefined>;
   const keys = stimulus ? [`${step}.${stimulus}`, step] : [step];
@@ -162,10 +170,11 @@ export function consider(w: World, a: Actor, seen: Stimulus[]) {
   start(w, a, stimulus, steps);
 }
 
-function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[], at?: { x: number; y: number }) {
+export function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[], at?: { x: number; y: number }) {
   const r = REACTORS.get(a.kind)!;
   if (!a.reaction) r.begin(w, a);
-  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false, ...(at ? { at: { x: at.x, y: at.y } } : {}) };
+  const pl = player(w);
+  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false, ...(at ? { at: { x: at.x, y: at.y } } : { from: { x: pl.x, y: pl.y } }) };
   enter(w, a);
 }
 
@@ -187,7 +196,8 @@ export function hear(w: World, a: Actor, at: { x: number; y: number }, loud: num
   const d = earshot(w, a, at, loud), now = a.reaction, M = a.recall;
   if (d > 1 || (now && now.stimulus !== "noise")) return;
   if ((M?.until !== undefined && w.time < M.until) || (M?.deafUntil !== undefined && w.time < M.deafUntil)) return;
-  const close = d <= REACT.close, posted = !!REACTORS.get(a.kind)!.posted?.(a);
+  const r = REACTORS.get(a.kind)!, rooted = !!r.rooted;
+  const close = d <= REACT.close, posted = !!r.posted?.(a);
   const last = M?.heardAt, fresh = last === undefined || w.time - last > REACT.noiseMemory;
   let count = fresh ? 0 : M!.heard ?? 0;
   if (fresh || w.time - last! >= REACT.noiseGap) { count++; a.recall = { ...M, heard: count, heardAt: w.time }; }
@@ -201,9 +211,9 @@ export function hear(w: World, a: Actor, at: { x: number; y: number }, loud: num
     }
     if (step === "question" || (step === "report" && !close)) return;
   }
-  const go = close || (count >= REACT.persist && !posted && (d <= REACT.walk || !!natureOf(a)?.authority || !findGuard(w, a, [], true)));
+  const go = !rooted && (close || (count >= REACT.persist && !posted && (d <= REACT.walk || !!natureOf(a)?.authority || !findGuard(w, a, [], true))));
   if (go) start(w, a, "noise", ["listen", "investigate", "search"], at);
-  else if (count >= REACT.persist && !posted) start(w, a, "noise", ["report"], at);
+  else if (count >= REACT.persist && !posted && !rooted) start(w, a, "noise", ["report"], at);
   else if (!now) start(w, a, "noise", ["listen"], at);
   else now.t = 0; // still listening
 }
@@ -237,7 +247,8 @@ function enter(w: World, a: Actor) {
       if (!R.steps.includes("investigate")) sayFor(w, a, step);
       break;
     case "investigate":
-      R.moved = true; sayFor(w, a, step);
+      R.moved = true;
+      if (!R.urgent && !R.lost) sayFor(w, a, step); // (a call or a lost golem has had its own word)
       break;
     case "search":
       icon(w, a, "ask");
@@ -276,9 +287,13 @@ export function tickReaction(w: World, a: Actor, dt: number) {
   const pl = player(w);
   if (golemDead(pl) || pl.area !== a.area) { endReaction(w, a); return; }
   R.t += dt;
+  // searching for the one that got away, and there it is
+  if (R.lost && r.attack && Math.hypot(a.x - pl.x, a.y - pl.y) <= REACT.chase && seesGolem(w, a)) { r.attack(w, a, false); return; }
   // on the way to a noise and there is the golem: that will be what it was
   if ((R.steps[0] === "investigate" || R.steps[0] === "search") && Math.hypot(a.x - pl.x, a.y - pl.y) <= REACT.found && seesGolem(w, a)) {
-    R.steps = ["question"]; enter(w, a);
+    // with the watch on its heels there is nothing to ask
+    if (chaseOn(w, pl)) consider(w, a, ["chase"]);
+    else { R.steps = ["question"]; enter(w, a); }
     return;
   }
   switch (R.steps[0]) {
@@ -356,6 +371,11 @@ function awayFrom(area: Area, a: Actor, pl: Actor): { x: number; y: number } | n
     if (f && Math.hypot(f.x - pl.x, f.y - pl.y) > here + 16 && Math.hypot(f.x - x, f.y - y) < 24) return f;
   }
   return null;
+}
+
+/** Is one of the watch giving chase, close to the golem? */
+export function chaseOn(w: World, pl: Actor): boolean {
+  return actorsIn(w, pl.area).some((g) => !!REACTORS.get(g.kind)?.hunting?.(g) && Math.hypot(g.x - pl.x, g.y - pl.y) <= REACT.chase);
 }
 
 // ---------------------------------------------------------------- telling the watch

@@ -15,6 +15,8 @@
 //
 // Seams: `keeper.with` / keeperServe is where a real sale will happen; keeperTalk is where a shop screen or the
 // guild's contract desk opens; a keeper's art is KEEPER_ART (keeperArt.ts).
+import { tickReaction } from "./reactions";
+import { registerReactor } from "./reactors";
 import { SHOPS, SHOP_HABITS, TRIP, VISITS, type ShopDef, type VisitStep } from "../content/shops";
 import { BUILDINGS, ESTABLISHMENTS, interiorId, type Establishment } from "../content/town";
 import { OVERWORLD_ID } from "../content/places";
@@ -238,6 +240,9 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
     K.t = 4 + R(1) * 8; K.greet = open ? 0.9 : 0;
     if (!open) emit(w, { t: "message", text: def.closedNote });
   }
+  // taken up with what the golem is doing (sim/reactions.ts): the counter can wait
+  if (a.reaction && (fresh || !open)) a.reaction = null;
+  if (a.reaction) { tickReaction(w, a, dt); return; }
   // a customer mid-exchange is finished with first, even at closing time
   if (K.state === "serve") {
     const c = K.with ? actorById(w, K.with) : undefined;
@@ -291,12 +296,25 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
 /** The `keeperTalk` effect (RULES.keeper): the keeper turns to the golem and says one of the shop's placeholder lines. */
 export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
-  if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a)) return;
+  if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a) || a.reaction) return;
   const K = a.keeper!, lines = SHOPS[K.shop as Establishment].keeper.greet;
   const line = lines[Math.floor(hash01(`${w.seed}:${a.id}`, 5000 + K.talks++) * lines.length)];
   K.attend = 3.6; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
   emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line });
 }
+
+// keepers take in what the golem does too: they look, they have their say, they stay behind the counter
+registerReactor(KEEPER_KIND, {
+  profile: () => "keeper",
+  present: (_w, a) => isKeeper(a) && keeperPresent(a),
+  alert: (_w, a) => keeperPresent(a),
+  gaze: (a) => a.facing,
+  begin: (_w, a) => { a.moving = false; },
+  face: (a, x, y) => { a.facing = faceTo(x - a.x, y - a.y); },
+  run: () => "stuck",
+  end: (_w, a) => { a.facing = "down"; },
+  rooted: true,
+});
 
 void TRAITS;

@@ -24,6 +24,12 @@ export interface Reactor {
   attack?(w: World, a: Actor, hunting: boolean): void;
   /** Holding a post they will not leave for a distant noise. */
   posted?(a: Actor): boolean;
+  /** After the golem right now (the watch giving chase). */
+  hunting?(a: Actor): boolean;
+  /** Never leaves their place (a keeper behind a counter): they look and speak, and that is all. */
+  rooted?: boolean;
+  /** Being simulated: not someone left waiting where they were last seen. Absent: always. */
+  live?(w: World, a: Actor): boolean;
   /** Is `guard` one that `from` would go to? */
   answers?(w: World, guard: Actor, from: Actor): boolean;
 }

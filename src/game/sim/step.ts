@@ -23,6 +23,7 @@ import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickHaulers, haulerCatchUp } from "./haulers";
 import { tickSlimes } from "./slimes";
+import { tickAwareness } from "./awareness";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
@@ -134,6 +135,8 @@ export function stepWorld(w: World, dt: number) {
   tickFolk(w, dt);
   // shopkeepers keep their counters and their hours (sim/shops.ts): stepped in the room the golem is in
   tickKeepers(w, dt);
+  // what they notice of each other: a chase in the street, a guard's shout, someone running (sim/awareness.ts)
+  tickAwareness(w);
   // the labour golems haul by day and stand by night (sim/haulers.ts)
   tickHaulers(w, dt);
   // the forest's slimes hop about (sim/slimes.ts)
