@@ -709,7 +709,11 @@ export class WorldRenderer {
     };
     // struck: it flashes and is knocked away from the blow for a moment (view/hitFx.ts)
     const hit = this.g.hits.get(pl.id), shift = hit ? hitShift(hit) : { x: 0, y: 0 };
+    // mending, and energy taken in or let go (view/vitalsFx.ts): the floor's ring first, the rest over the body
+    const vitals = this.g.vitals, vx = ox + shift.x, vy = oy + shift.y;
+    vitals.drawUnder(sc, this.g.emit.ctx, vx, vy);
     if (hit) drawHit(sc, this.g.emit.ctx, ox, oy, hit, paint); else paint(sc, this.g.emit.ctx, ox, oy);
+    vitals.drawOver(sc, this.g.emit.ctx, vx, vy, pose.facing, paint);
     this.g.selfPose = { pose, x: ox + shift.x + camX, y: oy + shift.y + camY };
   }
 }

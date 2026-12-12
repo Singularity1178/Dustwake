@@ -94,10 +94,12 @@ import { SaveStore, MemoryBackend, slotName, type LoadResult } from "./world/sav
 import { createArea } from "./world/world";
 import { SystemMenu } from "./screens/system";
 import { DeathUi } from "./screens/death";
-import { golemDead } from "./sim/combat";
+import { golemDead, golemHp } from "./sim/combat";
 import { DEATH_DUR, BREAK_AT } from "./view/golemDeath";
 import { drawHealthBar, healthBarClearance, HealthBarState } from "./view/healthBar";
 import { HIT, type Hit } from "./view/hitFx";
+import { VitalsFx } from "./view/vitalsFx";
+import { manaOf } from "./sim/energy";
 
 /** The number keys that pick a game speed, in GAME_SPEEDS order (pause, 1x, 2x, 4x, 8x). */
 const SPEED_KEYS = ["1", "2", "3", "4", "5"];
@@ -208,6 +210,8 @@ export class Game {
   hits = new Map<string, Hit>();
   /** Presentation of the golem's health: the bar's draining chunk, seconds into its death. */
   healthBar = new HealthBarState();
+  /** The look of mending and of energy gained and lost, on the golem and the bar (view/vitalsFx.ts). */
+  vitals = new VitalsFx();
   deathT = 0;
   deathUi!: DeathUi;
   /** Seconds left of the surge through the halls' circle as the aether core lands in its socket (view/coreSocket.ts). */
@@ -344,7 +348,7 @@ export class Game {
     this.world = world;
     this.applyLod();
     this.clock.reset(); this.interp.clear(); this.mouseUse = false;
-    this.hits.clear(); this.deathT = 0; this.healthBar.reset();
+    this.hits.clear(); this.deathT = 0; this.healthBar.reset(); this.vitals.reset();
     this.latch = { use: false, attack: false, core: false, toggleScan: false };
     this.hud?.reset();
     this.hud?.rail.reset();
@@ -716,7 +720,8 @@ export class Game {
     this.timeFx.update(dt, this.speed, this.screens.is("play") && this.settings.bool("timeFx"));
     this.notes.update(dt);
     for (const [id, h] of this.hits) if ((h.t += dt) >= HIT.dur) this.hits.delete(id);
-    this.healthBar.update(dt, this.pl);
+    this.vitals.update(dt, golemHp(this.pl), manaOf(this.pl));
+    this.healthBar.update(dt, this.pl, this.vitals);
     if (dt > 0) this.perf.fps += (1 / dt - this.perf.fps) * 0.1;
     // A key held across a change of screen does not carry on repeating into the new one.
     if (this.screens.top !== this.repeatScreen) this.repeat.stop();
@@ -1609,7 +1614,7 @@ export class Game {
     if (applyGfx(s)) this.view?.rebake();
     // soft light blocking is traced with the lights: trace them again (the golem's own at its next step)
     if (soft !== lightOpts.soft) { this.view?.retraceLights(); if (this.glight) this.glight.vx = -999; }
-    this.fx.density = gfx.particles;
+    this.fx.density = this.vitals.density = gfx.particles;
     const p = applyPalette(s.str("palette"));
     this.gui.palette = { alert: p.alert, warn: p.warn, info: p.info, select: p.select };
     const L = this.hiLayout();

@@ -47,6 +47,20 @@ Under the meter, `Gaining x/s` is `energyRate` (the trickle plus what is being a
 the net, `energyNet` = gained less lost, signed: `+0.22/s` for 0.52 gained and 0.3 lost, `-0.48/s` for 0.52 gained and
 1 lost. (`ui/energyIcon.ts`: `rateAbs`, `rateText`.)
 
+## The look of it (`view/vitalsFx.ts`)
+
+Presentation only: `VitalsFx` compares health and energy from frame to frame, so the sim raises no events for it.
+
+| | On the golem | On the HUD bar |
+| --- | --- | --- |
+| Mending | rubble lifts off the floor into the body, a gold tide climbs it; a `+` and a floor ring per point | a glint along the segments, a ringing core, `+1` |
+| Gaining | teal motes spiral into the core, which haloes; a closing ring per point | sparks into the strip's leading edge, `+1` |
+| Losing | sparks flung out of the core, cooling to indigo | sparks falling off the edge, `-1` |
+| Lump spend (a rune) | bolts and two bursting rings | the spent stretch shatters, the plate jolts, `-25` |
+
+The bare trickle (0.02 a second) starts no stream; it only marks each whole point. `VITALS` holds the thresholds, and
+Settings > Display > Graphics > Particles thins the streams.
+
 ## Runes
 
 A recipe with `energy` shows it in the plan ("25 Energy, have 12") and is refused with NOT ENOUGH ENERGY until the
