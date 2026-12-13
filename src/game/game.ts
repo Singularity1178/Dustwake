@@ -742,8 +742,11 @@ export class Game {
     const top = this.screens.top?.id;
     return top === "inv" || top === "crafting" || top === "system";
   }
-  /** The golem menu fills the screen and shows health and energy itself, so the HUD is not drawn over it. */
-  hudPutAway(): boolean { return this.screens.top?.id === "inv"; }
+  /**
+   * At the Large UI size the golem menu fills the screen and the HUD would lie over it, so it is put away (the menu
+   * shows health and energy itself). At Normal and Compact there is room round the menu and the HUD stays in view.
+   */
+  hudPutAway(): boolean { return this.screens.top?.id === "inv" && this.settings.str("uiScale") === "large"; }
   /** Does the world go on behind that menu? Yes unless Settings > Game > Pause on menu is on. */
   worldRunsUnderMenu(): boolean { return this.menuOverPlay() && !this.settings.bool("pauseOnMenu"); }
 

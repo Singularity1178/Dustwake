@@ -49,6 +49,8 @@ export interface UiHost {
   navHit?(...k: string[]): boolean;
   say(text: string): void;
   renderNote(y?: number): void;
+  /** Is the HUD hidden behind the screen on top (so it has to show health and energy itself)? Absent: yes. */
+  hudPutAway?(): boolean;
   drainEvents(): void;
   /** The item-received toast, drawn at a given height (overlays that cover the HUD place it themselves). */
   renderToast(y: number): void;

@@ -93,12 +93,17 @@ test("every quest fits its pages, and its text is in the font", () => {
   }
 });
 
-test("the golem menu puts the HUD away; the other menus keep it", () => {
+test("the golem menu puts the HUD away at the Large UI size only; the other menus keep it", () => {
   const canvas = () => (globalThis as any).document.createElement("canvas");
   const g = new Game(canvas(), canvas());
   g.resume(createWorld(61)); g.render();
   const press = (k: string) => { g.keyDown(k); g.update(1 / 60); g.render(); g.keyUp(k); };
   press("i"); assert.ok(g.hudPutAway()); assert.ok(g.menuOverPlay(), "the world still runs behind it");
   press("i"); assert.ok(!g.hudPutAway());
+  for (const size of ["normal", "compact"]) {
+    g.settings.set("uiScale", size);
+    press("i"); assert.ok(g.screens.is("inv") && !g.hudPutAway(), size); press("i");
+  }
+  g.settings.set("uiScale", "large");
   press("Escape"); assert.ok(g.menuOverPlay() && !g.hudPutAway());
 });

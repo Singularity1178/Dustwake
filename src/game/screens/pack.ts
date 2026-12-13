@@ -383,8 +383,11 @@ export class PackUi {
       label(ctx, `Pack ${used}/${cap}`, L.gx, PY + 6, used >= cap ? UI.amber : UI.mid);
     } else {
       drawTabBar(ctx, this.spots, PX, PY + 2, PW, this.tab, (t) => this.setTab(t), () => {});
-      const from = drawVitals(ctx, PX + PW - 17, PY + 5, golemHp(pl), golemHp(pl) <= GOLEM_MAX_HP * 0.3, hasEnergy(pl) ? manaShown(pl) : null);
-      if (!quests) label(ctx, `Pack ${used}/${cap}`, from - 9, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
+      // (health and energy only where the HUD's own bar is not in view)
+      const from = g.hudPutAway?.() ?? true
+        ? drawVitals(ctx, PX + PW - 17, PY + 5, golemHp(pl), golemHp(pl) <= GOLEM_MAX_HP * 0.3, hasEnergy(pl) ? manaShown(pl) : null) - 9
+        : PX + PW - 17;
+      if (!quests) label(ctx, `Pack ${used}/${cap}`, from, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
     }
     if (quests) {
       this.quests.render(this.spots, DX - 3, DY, tabName(nextTab(this.tab)), () => this.setTab(nextTab(this.tab)));

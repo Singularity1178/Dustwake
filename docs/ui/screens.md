@@ -37,4 +37,4 @@ Every menu fades the world behind it, so the one being used is plainly the one i
 
 **Quests are a placeholder.** `content/quests.ts` is sample content; the sim has no quests. Item and flag requirements are read live, but accepting or abandoning lives in the menu (not saved, forgotten on load or a new game) and no reward is paid.
 
-The menu puts the HUD away (`Game.hudPutAway`) and shows health and energy on its own bar, so the health bar, rail, speed bar and clock never lie over it. The world still runs behind it unless Pause on menu is on.
+At the **Large** UI size the menu fills the screen, so it puts the HUD away (`Game.hudPutAway`) and shows health and energy on its own bar. At **Normal** and **Compact** the HUD (health bar, rail, speed bar, clock, notices) stays in view round the menu, out of reach, and the menu's bar leaves health and energy out. The world still runs behind it unless Pause on menu is on.
