@@ -137,11 +137,11 @@ test("the buried entrance is plain floor with no solid prop on it", () => {
 
 test("the golem walks straight across the buried gate, and the ground sounds hollow", () => {
   const w = newWorld(), pl = player(w);
-  enterArea(w, pl, "surface", RUINS_AT.x + SURFACE_GATE.x * TS + 8, SURFACE_GATE_ZONE.y0 * TS - 6);
+  enterArea(w, pl, "surface", RUINS_AT.x + SURFACE_GATE.x * TS + 8, RUINS_AT.y + SURFACE_GATE_ZONE.y0 * TS - 6);
   pl.facing = "down";
   const y0 = pl.y;
   frames(w, 60 * 14, { ix: 0, iy: 1, use: false });
-  assert.ok(pl.y > (SURFACE_GATE.y + 1) * TS, `walked from ${y0} to ${pl.y}`);
+  assert.ok(pl.y > RUINS_AT.y + (SURFACE_GATE.y + 1) * TS, `walked from ${y0} to ${pl.y}`);
   events(w);
   // E on it with no shovel head fitted digs nothing: the golem only learns what it would take
   useOn(w, find(w, (i) => i.kind === "dig" && currentArea(w).prop(i.propId!)!.kind === "buriedgate"));

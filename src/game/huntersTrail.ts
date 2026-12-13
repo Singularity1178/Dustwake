@@ -14,7 +14,7 @@
 // Pure and deterministic (no DOM).
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
-import { SITE_AT, ZONE, sitePx, zoneRef, type SiteId } from "./content/places";
+import { STRIP_AT as SITE_AT, ZONE, stripPx as sitePx, zoneRef, type StripSiteId } from "./content/places";
 import { CAMP_WEAR, HUNTERS_TRAIL, WEST_ROAD } from "./content/geography";
 import { hash2, mulberry } from "./core/rng";
 import { landAt, WOOD_GAP } from "./woodGap";
@@ -32,14 +32,14 @@ const TRODDEN_DECALS = new Set(["tuft", "flowers", "wildflowers", "weeds", "leav
 const OLD_ANCHOR = { x: SITE_AT.oldroad.x + 24, y: 34 };
 
 /** The middle waypoint of the path in a site, in that site's own px. */
-export function trailAnchor(site: SiteId) {
+export function trailAnchor(site: StripSiteId) {
   const mine = HUNTERS_TRAIL.filter((p) => p.site === site);
   const p = mine[mine.length >> 1];
   return { x: Math.round(p.x * TS), y: Math.round(p.y * TS) };
 }
 
 /** A smooth line (Catmull-Rom) through waypoints, sampled every few px, its width swelling and pinching. */
-function line(way: readonly { site: SiteId; x: number; y: number }[], r: number, seed: number): Trail {
+function line(way: readonly { site: StripSiteId; x: number; y: number }[], r: number, seed: number): Trail {
   const q = way.map((p) => { const o = sitePx(p.site); return { x: o.x + p.x * TS, y: o.y + p.y * TS }; });
   const pts: Trail["pts"] = [];
   for (let i = 0; i + 1 < q.length; i++) {

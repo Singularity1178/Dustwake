@@ -11,7 +11,7 @@
 // Pure and deterministic (no DOM).
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
-import { SITE_AT, ZONE, zoneRef } from "./content/places";
+import { STRIP_AT as SITE_AT, ZONE, zoneRef } from "./content/places";
 import { WEST_ROAD } from "./content/geography";
 import { hash2, mulberry } from "./core/rng";
 import { roadFbm, roadRim } from "./oldRoad";

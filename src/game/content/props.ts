@@ -5,7 +5,7 @@
 import { SIGNS } from "./town";
 import type { LightHabit } from "./daycycle";
 import type { StationId } from "./crafting";
-import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP } from "./geography";
+import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, STUB_VILLAGES } from "./geography";
 
 export interface PropLightDef {
   dx: number; dy: number; rad: number; col: [number, number, number]; int: number; flick: number;
@@ -94,6 +94,8 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   // the Throne's own stones: the same cut as the old one, newer, lettered by a guild hand, and they say more
   kingsmilestone: { box: [8, 5], art: "milestone", examine: "A MILESTONE, SQUARE AND CLEAN. THE THRONE ROAD RUNS NORTH AND SOUTH FROM HERE, AS FAR AS A STONE CAN SAY. WEST: WESTWAKE. EAST, WHERE A TRACK LEAVES THE ROAD, THE STONE IS BLANK." },
   kingsmilestone_w: { box: [8, 5], art: "milestone", examine: "A MILESTONE, SQUARE AND CLEAN. EAST: WESTWAKE, A MARKET TOWN BY GRANT OF THE ALIGARCH THRONE. THE ROAD UNDER YOUR FEET WAS LAID BY LABOUR GOLEMS. IT IS THE BEST ROAD FOR FOUR DAYS." },
+  // placeholders for villages the atlas puts in the country round Westwake (wildland.ts); nothing is built there yet
+  ...Object.fromEntries(STUB_VILLAGES.map((v) => [`stub_${v.id}`, { box: [8, 5], art: "milestone", examine: `PLACEHOLDER. ${v.name}: A VILLAGE OF ABOUT ${v.pop}, FOR ${v.trade}. NOTHING IS BUILT HERE YET.` } satisfies PropKindDef])),
   // ---- labour: what the golems that haul and lift leave behind (there are none here to see)
   golempad: { flat: true, examine: "A GOLEM STAND: A SLAB WORN INTO TWO FLAT HOLLOWS, AN IRON RING FOR THE TETHER. LABOUR GOLEMS ARE STOOD HERE WHEN THERE IS NOTHING TO HAUL. IT IS EMPTY." },
   yokerack: { box: [24, 5], examine: "CARRYING YOKES AND A STONE HOD, CUT FAR TOO WIDE FOR HUMAN SHOULDERS. THE GRIPS ARE WORN TO THE SHAPE OF BROAD, FINGERLESS HANDS." },

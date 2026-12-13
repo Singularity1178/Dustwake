@@ -2,7 +2,7 @@
 // the crafting bench's station path, and deconstruction (refunds, overflow,
 // caches, persistence of removed authored props, refusals).
 import { preOverworld } from "./support/preOverworld";
-import { SITE_AT } from "../src/game/content/places";
+import { SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
@@ -51,12 +51,12 @@ function atWallFace(w: World) {
 }
 
 /** On the surface, standing in a cleared 9x9 patch of open ground. */
-function inClearing(w: World, ox = 0) {
+function inClearing(w: World, ox = 0, oy = 0) {
   const pl = player(w);
   frame(w);
-  enterArea(w, pl, "surface", (ox + 20) * TS + 8, 50 * TS + 14);
+  enterArea(w, pl, "surface", (ox + 20) * TS + 8, (oy + 50) * TS + 14);
   const a = currentArea(w);
-  for (let ty = 46; ty <= 54; ty++) for (let tx = ox + 16; tx <= ox + 24; tx++) a.setTile(tx, ty, T.FLOOR);
+  for (let ty = oy + 46; ty <= oy + 54; ty++) for (let tx = ox + 16; tx <= ox + 24; tx++) a.setTile(tx, ty, T.FLOOR);
   for (const p of [...a.props]) if (Math.abs(p.x - pl.x) < 96 && Math.abs(p.y - pl.y) < 96) a.removeProp(p.id);
   pl.facing = "down";
   return { a, pl };
@@ -236,8 +236,8 @@ test("v5 -> v6 migration: areas gain propsRemoved, pending 'torch' build work be
 test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, keeping its id, recipe and station", () => {
   const w = newWorld(); kit(w);
   // (in the ruins: the surface a v6 save knew, so the save can be put back as v6 held it)
-  const { a, pl } = inClearing(w, SITE_AT.ruins.x);
-  assert.ok(orderBuild(w, pl, "craftbench", SITE_AT.ruins.x + 20, 52)); finish(w);
+  const { a, pl } = inClearing(w, SITE_AT.ruins.x, STRIP_ORIGIN.y);
+  assert.ok(orderBuild(w, pl, "craftbench", SITE_AT.ruins.x + 20, STRIP_ORIGIN.y + 52)); finish(w);
   const bench = a.props.find((p) => p.dyn && p.kind === "workbench")!;
   // what a v6 save looked like: the bench was its own `craftbench` kind
   const s: any = serialize(w);

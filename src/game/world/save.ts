@@ -25,6 +25,7 @@ import type { DecalDef, LooseItem, PropDef } from "../map";
 import type { ItemId } from "../content/items";
 import { Area, type RitualState } from "./area";
 import { AREAS } from "./areas";
+import { buildStrip } from "../overworld";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
 import { GUARDIAN_FLAGS } from "../content/dialogue";
 import { buildFromSpec, attachLinks, type AreaSpec } from "./areaSpec";
@@ -164,8 +165,11 @@ import { rleEncode, rleDecode } from "./rle";
  * v35: the golem's energy (sim/energy.ts). An actor with an energy store may carry `energy` (the stored `mana`, the
  *      magical items waiting in the pack's CORE slot, and the unit being absorbed); absent means none, so
  *      MIGRATIONS[34] only bumps the version.
+ * v36: the overworld has country round the strip it began as (content/places.ts: LAND_PAD, wildland.ts): 48 tiles more
+ *      on the west and east, 56 on the north and south. Nothing new is saved. MIGRATIONS[35] (toWiderLand) moves
+ *      everything on the surface that was saved by position 48 tiles east and 56 south, and the tiles saved by index.
  */
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 36;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -193,7 +197,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 35;
+  version: 36;
   seed: number;
   rng: number;
   time: number;
@@ -478,6 +482,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   }),
   // v35: the golem's energy. An older save has none, which is an empty store with nothing in the slot.
   34: (s) => ({ ...s, version: 35 }),
+  // v36: country round the overworld's strip (see toWiderLand below).
+  35: (s) => toWiderLand(s, 1),
 };
 
 /**
@@ -583,6 +589,82 @@ function toPlantedRoad(s: any): any {
 }
 
 /**
+ * v36: country is set round the overworld. Frozen as it was (a migration must not read a table that keeps changing):
+ * the surface was 272 x 72 tiles and is now 368 x 184, its old ground lying 48 tiles in from the west and 56 down from
+ * the north. Everything saved by position on the surface moves with the ground; props are named by their own site's
+ * coordinates (`oldroad/heal.tree@162,34`), which did not move.
+ */
+const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368 };
+
+/**
+ * Moves every position on the surface by `dir` times the shift (1: forward, -1: back; tests use the back to make a
+ * save "as v35 had it" from a world of today: what lies in the new country has no place in the old and is dropped).
+ * A position is any object with numeric `x` and `y` (px) or `tx` and `ty` (tiles) on the surface: the object's own
+ * `area` says whether it is, and without one it is wherever its owner is (an actor's tasks, paths and goals).
+ */
+function toWiderLand(s: any, dir: 1 | -1): any {
+  const { dx, dy } = V36, pdx = dir * dx * TS, pdy = dir * dy * TS, tdx = dir * dx, tdy = dir * dy;
+  const deep = (v: any, on: boolean): any => {
+    if (Array.isArray(v)) return v.map((e) => deep(e, on));
+    if (!v || typeof v !== "object") return v;
+    const here = typeof v.area === "string" ? v.area === V36.area : on;
+    const o: any = {};
+    for (const [k, e] of Object.entries(v)) o[k] = deep(e, here);
+    if (here && typeof v.x === "number" && typeof v.y === "number") { o.x = v.x + pdx; o.y = v.y + pdy; }
+    if (here && typeof v.tx === "number" && typeof v.ty === "number") { o.tx = v.tx + tdx; o.ty = v.ty + tdy; }
+    return o;
+  };
+  /** A tile index in the old grid -> the new (dir 1), or back; null where the tile has no place in the old grid. */
+  const reindex = (i: number): number | null => {
+    if (dir === 1) return (Math.floor(i / V36.oldW) + dy) * V36.newW + (i % V36.oldW) + dx;
+    const x = (i % V36.newW) - dx, y = Math.floor(i / V36.newW) - dy;
+    return x >= 0 && y >= 0 && x < V36.oldW && y < V36.oldH ? y * V36.oldW + x : null;
+  };
+  const actors = (s.actors ?? []).map((a: any) => deep(a, a.area === V36.area));
+  const areas: Record<string, any> = { ...(s.areas ?? {}) };
+  const d = areas[V36.area];
+  if (d) {
+    const { gridRle, ...rest } = d;
+    const tiles: [number, number][] = [];
+    const add = (i: number, t: number) => { const j = reindex(i); if (j !== null) tiles.push([j, t]); };
+    for (const [i, t] of d.tiles ?? []) add(i, t);
+    // a whole saved grid (many edits) becomes the list of what differs from the ground the strip began as
+    if (gridRle && dir === 1) {
+      const g = rleDecode(gridRle, V36.oldW * V36.oldH), base = buildStrip().grid, held = new Set(tiles.map(([j]) => j));
+      for (let i = 0; i < g.length; i++) if (g[i] !== base[i] && !held.has(reindex(i)!)) add(i, g[i]);
+    }
+    const dmg: [number, number][] = [];
+    for (const [i, n] of d.tileDmg ?? []) { const j = reindex(i); if (j !== null) dmg.push([j, n]); }
+    areas[V36.area] = {
+      ...rest, tiles,
+      ...(dmg.length ? { tileDmg: dmg } : {}),
+      looseAdded: deep(d.looseAdded ?? [], true), propsAdded: deep(d.propsAdded ?? [], true), decalsAdded: deep(d.decalsAdded ?? [], true),
+    };
+    if (!dmg.length) delete areas[V36.area].tileDmg;
+  }
+  const zoning = s.zoning && Array.isArray(s.zoning.zones) ? {
+    ...s.zoning,
+    zones: s.zoning.zones.map((z: any) => {
+      if (z.area !== V36.area) return z;
+      const runs: number[] = [];
+      for (let k = 0; k + 2 < z.runs.length; k += 3) runs.push(z.runs[k] + tdy, z.runs[k + 1] + tdx, z.runs[k + 2]);
+      return { ...z, runs };
+    }),
+  } : s.zoning;
+  return {
+    ...s, version: dir === 1 ? 36 : 35, actors, areas,
+    ...(zoning ? { zoning } : {}),
+    scheduled: deep(s.scheduled ?? [], false),
+    specs: deep(s.specs ?? [], false),
+  };
+}
+
+/** A v36 save written in v35's layout (for tests): the surface's ground and everything on it moved back to where the strip lay. */
+export function asV35Layout(s: any): any {
+  return toWiderLand(s, -1);
+}
+
+/**
  * v23: the surface moves east. Frozen as it was (a migration must not read a table that keeps changing): the old
  * overworld was 240 tiles wide and Westwake's own map began at its west edge; everything from its east edge on (the
  * old road, then the ruins; tile 96) lay 32 tiles further east afterwards, and Westwake itself 24.
@@ -600,7 +682,7 @@ function toWiderOverworld(s: any): any {
 
 /** A v23 save written in v22's layout (for tests): the surface's ground and everything on it moved back west. */
 export function asV22Layout(s: any): any {
-  return { ...shiftSurface(s, v23pxBack, v23txBack, (i) => Math.floor(i / V23_NEW_W) * V23_OLD_W + v23txBack(i % V23_NEW_W), 22) };
+  return { ...shiftSurface(asV35Layout(s), v23pxBack, v23txBack, (i) => Math.floor(i / V23_NEW_W) * V23_OLD_W + v23txBack(i % V23_NEW_W), 22) };
 }
 
 function shiftSurface(s: any, v23px: (x: number) => number, v23tx: (tx: number) => number, reindex: (i: number) => number, version: number): any {

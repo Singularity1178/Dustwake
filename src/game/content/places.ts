@@ -17,22 +17,36 @@ import { TS } from "./tiles";
 
 /** The overworld's area id. It keeps the id the surface always had, so saves, runes and stairs still name it. */
 export const OVERWORLD_ID = "surface";
-/** Its size in tiles. Sites must fit inside; ground no site covers is plain meadow. */
-export const OVERWORLD_W = 272, OVERWORLD_H = 72;
+/**
+ * The land the game began with: a strip 272 x 72 tiles (the West Road, Westwake, the Throne Road, the old road, the
+ * ruins), authored and composed on its own (overworld.ts: `buildStrip`) in its own coordinates. The overworld is that
+ * strip with country set round it on every side (`LAND_PAD`), so the strip's own (0, 0) now lies at `STRIP_ORIGIN`.
+ */
+export const STRIP_W = 272, STRIP_H = 72;
+/** Tiles of new country added on each side of the strip (north, south, west, east). */
+export const LAND_PAD = { n: 56, s: 56, w: 48, e: 48 } as const;
+/** Where the strip's (0, 0) lies on the overworld, in tiles. */
+export const STRIP_ORIGIN = { x: LAND_PAD.w, y: LAND_PAD.n } as const;
+/** The overworld's size in tiles. Sites must fit inside; ground no site covers is plain meadow. */
+export const OVERWORLD_W = STRIP_W + LAND_PAD.w + LAND_PAD.e, OVERWORLD_H = STRIP_H + LAND_PAD.n + LAND_PAD.s;
 
-/** Zone ids of the sites that make up the overworld today. */
-export const ZONE = { westroad: "westroad", westwake: "westwake", throneroad: "throneroad", oldroad: "oldroad", ruins: "ruins" } as const;
+/** Zone ids of the sites that make up the overworld today: the strip's five, and the country round it. */
+export const ZONE = {
+  westroad: "westroad", westwake: "westwake", throneroad: "throneroad", oldroad: "oldroad", ruins: "ruins",
+  northland: "northland", southland: "southland", westland: "westland", eastland: "eastland",
+} as const;
 export type SiteId = keyof typeof ZONE;
+/** The sites of the strip (those whose builders know nothing of the country round them). */
+export type StripSiteId = "westroad" | "westwake" | "throneroad" | "oldroad" | "ruins";
 
 /**
- * Where each site's own (0, 0) lies on the overworld, in tiles. Westwake sits
- * three rows down so that its High Street (its rows 30..32) meets the roads
- * (rows 33..35 of every site that has one). From the west: the Throne's road
- * out of the West Bar, the town, the Throne Road that crosses the way out of
- * the East Gate north and south, then the hunters' old track and the ruins.
- * (content/geography.ts: WEST_PAD, CROSS_W.)
+ * Where each of the strip's sites' own (0, 0) lies, in the strip's tiles. Westwake sits three rows down so that its
+ * High Street (its rows 30..32) meets the roads (rows 33..35 of every site that has one). From the west: the Throne's
+ * road out of the West Bar, the town, the Throne Road that crosses the way out of the East Gate north and south, then
+ * the hunters' old track and the ruins. (content/geography.ts: WEST_PAD, CROSS_W.) Everything the strip does to
+ * itself (the wood gap, the hunters' trail) is in these coordinates.
  */
-export const SITE_AT: Record<SiteId, { x: number; y: number }> = {
+export const STRIP_AT: Record<StripSiteId, { x: number; y: number }> = {
   westroad: { x: 0, y: 0 },
   westwake: { x: 24, y: 3 },
   throneroad: { x: 120, y: 0 },
@@ -40,8 +54,26 @@ export const SITE_AT: Record<SiteId, { x: number; y: number }> = {
   ruins: { x: 176, y: 0 },
 };
 
+/**
+ * Where each site's own (0, 0) lies on the overworld, in tiles: the strip's sites shifted to where the strip lies,
+ * and the four bands of country (northland and southland run the full width; westland and eastland the strip's height).
+ */
+export const SITE_AT: Record<SiteId, { x: number; y: number }> = {
+  westroad: { x: STRIP_AT.westroad.x + STRIP_ORIGIN.x, y: STRIP_AT.westroad.y + STRIP_ORIGIN.y },
+  westwake: { x: STRIP_AT.westwake.x + STRIP_ORIGIN.x, y: STRIP_AT.westwake.y + STRIP_ORIGIN.y },
+  throneroad: { x: STRIP_AT.throneroad.x + STRIP_ORIGIN.x, y: STRIP_AT.throneroad.y + STRIP_ORIGIN.y },
+  oldroad: { x: STRIP_AT.oldroad.x + STRIP_ORIGIN.x, y: STRIP_AT.oldroad.y + STRIP_ORIGIN.y },
+  ruins: { x: STRIP_AT.ruins.x + STRIP_ORIGIN.x, y: STRIP_AT.ruins.y + STRIP_ORIGIN.y },
+  northland: { x: 0, y: 0 },
+  southland: { x: 0, y: LAND_PAD.n + STRIP_H },
+  westland: { x: 0, y: LAND_PAD.n },
+  eastland: { x: LAND_PAD.w + STRIP_W, y: LAND_PAD.n },
+};
+
 /** A site's origin in px: add it to a site-local position to get the overworld's. */
 export const sitePx = (site: SiteId) => ({ x: SITE_AT[site].x * TS, y: SITE_AT[site].y * TS });
+/** A strip site's origin in px, in the strip's own coordinates (what the strip's builders and steps work in). */
+export const stripPx = (site: StripSiteId) => ({ x: STRIP_AT[site].x * TS, y: STRIP_AT[site].y * TS });
 
 /**
  * The overworld id of something a site's builder named (a prop, a portal, a

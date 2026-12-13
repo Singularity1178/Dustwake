@@ -4,6 +4,7 @@
 // (tests/support/townAudit.ts) finds nothing wrong in the town or its rooms.
 // Headless: builders, sim and the recording fake canvas only.
 import { OVER, TOWN_AT } from "./support/places";
+import { LAND_PAD, SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
 import { SITE_BUILDERS } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -82,25 +83,31 @@ test("both gates stand open: nothing bars the West Bar, and the road runs throug
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) if (outside(x, y)) assert.equal(closed[y * a.w + x], 0, `${x},${y} is outside the wall`);
 });
 
-test("walking into the edge of the map: the golem stops where the tiles end, in every direction", () => {
-  // (Westwake's own map is a site of the overworld now: its west edge is still the world's; south of it one more row of meadow, then the edge)
-  const w = newWorld(), pl = player(w), H = getArea(w, OVER).h * TS;
-  const walk = (ix: number, iy: number, n = 240) => { for (let i = 0; i < n; i++) frame(w, { ix, iy, use: false }); };
-  // the north-west corner of the land outside the wall
-  enterArea(w, pl, OVER, 24, 24);
-  walk(-1, 0); walk(0, -1); walk(-1, -1);
+test("walking into the edge of the map: the golem stops where the tiles end; the roads run to the edge, the rest is closed by thicket", () => {
+  // (the land is closed all round by thicket but for the Throne Road north and south and the West Road west: wildland.ts)
+  const w = newWorld(), pl = player(w), o = getArea(w, OVER), H = o.h * TS, W = o.w * TS;
+  const walk = (ix: number, iy: number, n = 1500) => { for (let i = 0; i < n; i++) frame(w, { ix, iy, use: false }); };
+  const lane = (SITE_AT.throneroad.x + 3) * TS + 8;
+  // north up the Throne Road, off the top of the map
+  enterArea(w, pl, OVER, lane, (STRIP_ORIGIN.y + 4) * TS);
+  walk(0, -1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.x >= 5 - 0.01 && pl.x < 12 && pl.y >= 5 - 0.01 && pl.y < 12, `stopped in the corner (${pl.x.toFixed(1)}, ${pl.y.toFixed(1)})`);
-  // the south-west corner
-  pl.x = 24; pl.y = H - 24; pl.vx = pl.vy = 0;
-  walk(-1, 0); walk(0, 1); walk(-1, 1);
+  assert.ok(pl.y >= 5 - 0.01 && pl.y < 12, `stopped at the north edge (${pl.y.toFixed(1)})`);
+  // south down it, off the bottom
+  pl.x = lane; pl.y = H - (LAND_PAD.s + 4) * TS; pl.vx = pl.vy = 0;
+  walk(0, 1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.x >= 5 - 0.01 && pl.x < 12 && pl.y <= H + 0.01 && pl.y > H - 7, `stopped in the corner (${pl.x.toFixed(1)}, ${pl.y.toFixed(1)})`);
+  assert.ok(pl.y <= H + 0.01 && pl.y > H - 7, `stopped at the south edge (${pl.y.toFixed(1)})`);
   // the west road beyond the Bar runs to the edge of the map: pushing along it off the map changes nothing
   pl.x = 40; pl.y = TOWN_AT.y + (STREETS.high.y0 + 1) * TS + 12; pl.vx = pl.vy = 0;
   walk(-1, 0, 400);
   assert.equal(pl.area, OVER);
   assert.ok(pl.x >= 5 - 0.01 && pl.x < 12);
+  // elsewhere the edge is thicket: pushing into it from open ground west of the ruins stops short of the map's edge
+  pl.x = W - (LAND_PAD.e + 30) * TS; pl.y = (STRIP_ORIGIN.y + 20) * TS; pl.vx = pl.vy = 0;
+  walk(1, 0, 900);
+  assert.equal(pl.area, OVER);
+  assert.ok(pl.x < W - 8, `the thicket holds the east edge (${pl.x.toFixed(1)} of ${W})`);
 });
 
 test("layout audit: nothing in the town or its rooms stands in a wall, in something else, on a doorstep or out of reach", () => {

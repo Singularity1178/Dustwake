@@ -12,7 +12,7 @@
 // world/zones.ts is how the rest of the game refers to the result.
 import { FS } from "./content/tiles";
 import { WEST_ROAD } from "./content/geography";
-import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, ZONE } from "./content/places";
+import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, SITE_AT, ZONE } from "./content/places";
 import { TOWN_NAME } from "./content/town";
 import type { AreaData } from "./map";
 import { buildOldRoad } from "./oldRoad";
@@ -23,6 +23,7 @@ import { buildTown } from "./town";
 import { composeArea, type ComposeDef, type SiteDef } from "./world/compose";
 import { openWoodGap } from "./woodGap";
 import { trailAnchor, wearHuntersTrail } from "./huntersTrail";
+import { buildBand, openEdges } from "./wildland";
 
 /**
  * A site's own build is pure data that the compositor copies, so it is made once and kept: composing the overworld
@@ -35,25 +36,26 @@ const once = (build: () => AreaData) => () => {
   return d;
 };
 
-export const SITES: readonly SiteDef[] = [
+/** The strip's sites, in the strip's own coordinates. */
+export const STRIP_SITES: readonly SiteDef[] = [
   {
     // The Throne's road out of the West Bar: how the empire's carriers come. It runs west to the edge of the map.
-    zone: ZONE.westroad, name: "THE WEST ROAD", kind: "road", at: SITE_AT.westroad, build: once(buildWestRoad), ids: `${ZONE.westroad}/`,
+    zone: ZONE.westroad, name: "THE WEST ROAD", kind: "road", at: STRIP_AT.westroad, build: once(buildWestRoad), ids: `${ZONE.westroad}/`,
     label: "THE WEST ROAD",
   },
   {
     // The market town. Its east road used to be a portal off the edge of its map; the road simply goes on now.
-    zone: ZONE.westwake, name: TOWN_NAME, kind: "settlement", at: SITE_AT.westwake, build: once(buildTown), ids: `${ZONE.westwake}/`,
+    zone: ZONE.westwake, name: TOWN_NAME, kind: "settlement", at: STRIP_AT.westwake, build: once(buildTown), ids: `${ZONE.westwake}/`,
     label: `${TOWN_NAME}, MARKET TOWN`, dropPortals: ["east_road"],
   },
   {
     // The Throne Road past the town's east wall, north and south, with the East Gate's spur running into it. It is
     // well away from the ruins (the hunters' track, not this, goes there).
-    zone: ZONE.throneroad, name: "THE THRONE ROAD", kind: "road", at: SITE_AT.throneroad, build: once(buildThroneRoad), ids: `${ZONE.throneroad}/`,
+    zone: ZONE.throneroad, name: "THE THRONE ROAD", kind: "road", at: STRIP_AT.throneroad, build: once(buildThroneRoad), ids: `${ZONE.throneroad}/`,
     label: "THE THRONE ROAD",
   },
   {
-    zone: ZONE.oldroad, name: "THE OLD ROAD", kind: "road", at: SITE_AT.oldroad, build: once(buildOldRoad), ids: `${ZONE.oldroad}/`,
+    zone: ZONE.oldroad, name: "THE OLD ROAD", kind: "road", at: STRIP_AT.oldroad, build: once(buildOldRoad), ids: `${ZONE.oldroad}/`,
     label: "THE OLD ROAD",
     // "go to the old road" arrives on the path itself
     anchor: trailAnchor("oldroad"),
@@ -61,22 +63,44 @@ export const SITES: readonly SiteDef[] = [
   {
     // The wild over the sunken keep: the rune circle, the buried stair, the hunters' camp. Its ids stay bare, as
     // every save, rune and stair has always named them.
-    zone: ZONE.ruins, name: "THE RUINS", kind: "wild", at: SITE_AT.ruins, build: once(() => buildSurface()), ids: "",
+    zone: ZONE.ruins, name: "THE RUINS", kind: "wild", at: STRIP_AT.ruins, build: once(() => buildSurface()), ids: "",
     label: "THE RUINS", dropPortals: [WEST_ROAD.portal],
     // a small site with a camp in it: its people are simulated whenever the player is anywhere near it (see sim/lod.ts)
     wake: "whole",
   },
 ];
 
-export const OVERWORLD: ComposeDef = {
-  id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
+/** The strip as the game began with it: its five sites composed in their own coordinates, with its own seams. */
+export const STRIP: ComposeDef = {
+  id: OVERWORLD_ID, w: STRIP_W, h: STRIP_H, sites: STRIP_SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
   // The ruins' builder opens the thicket up to, not through, its own first column (that was the edge of its map,
   // and the portal's box). The land goes on, so that column is opened.
-  seams: [{ x: SITE_AT.ruins.x, y: WEST_ROAD.surface.y0, w: 1, h: WEST_ROAD.surface.y1 - WEST_ROAD.surface.y0 + 1, style: FS.GRASS }],
+  seams: [{ x: STRIP_AT.ruins.x, y: WEST_ROAD.surface.y0, w: 1, h: WEST_ROAD.surface.y1 - WEST_ROAD.surface.y0 + 1, style: FS.GRASS }],
 };
 
 /**
- * The sites set down side by side, then the band of thicket that stood between the old road and the ruins opened
- * (woodGap.ts), then the hunters' path worn across the result (huntersTrail.ts).
+ * The strip: its sites set down side by side, then the band of thicket that stood between the old road and the ruins
+ * opened (woodGap.ts), then the hunters' path worn across the result (huntersTrail.ts). All in the strip's own
+ * coordinates, exactly as the overworld was before it had country round it; built once and kept.
  */
-export const buildOverworld = (): AreaData => wearHuntersTrail(openWoodGap(composeArea(OVERWORLD)));
+export const buildStrip = once(() => wearHuntersTrail(openWoodGap(composeArea(STRIP))));
+
+/** The country round the strip: four bands, each a site (zone) of its own. */
+const band = (zone: "northland" | "southland" | "westland" | "eastland", name: string): SiteDef => ({
+  zone, name, kind: "wild", at: SITE_AT[zone], build: once(() => buildBand(zone)), ids: `${zone}/`, label: name,
+});
+export const COUNTRY_SITES: readonly SiteDef[] = [
+  band(ZONE.northland, "THE NORTH COUNTRY"),
+  band(ZONE.southland, "THE SOUTH COUNTRY"),
+  band(ZONE.westland, "THE WOLD DOWNS"),
+  band(ZONE.eastland, "THE EAST WOOD"),
+];
+
+/** The overworld's definition: the country's four bands, with the strip set down whole (`base`). */
+export const overworldDef = (): ComposeDef => ({
+  id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: COUNTRY_SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
+  base: { area: buildStrip(), at: STRIP_ORIGIN },
+});
+
+/** The overworld: the strip set into its country, with the strip's own closing thicket opened where the country meets it (wildland.ts). */
+export const buildOverworld = (): AreaData => openEdges(composeArea(overworldDef()));

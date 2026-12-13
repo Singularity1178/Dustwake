@@ -3,7 +3,7 @@
 // surface tile (x + dx, y + dy). Both builders read this one constant, so the
 // surface's buried entrance and the dungeon's choked SURFACE GATE corridor
 // always agree. Pure; no DOM.
-import type { SiteId } from "./places";
+import type { StripSiteId } from "./places";
 
 /** Dungeon tile -> surface tile offset. */
 export const DUNGEON_TO_SURFACE = { dx: 12, dy: 6 } as const;
@@ -113,7 +113,7 @@ export const WEST_ROAD = { surface: { y0: 33, y1: 35 }, portal: "west_road" } as
  * (huntersTrail.ts bends a smooth line through them, so the first and last are its two ends). It weaves between what
  * grows there; whatever small thing still stands in the line is trodden out.
  */
-export const HUNTERS_TRAIL: readonly { site: SiteId; x: number; y: number }[] = [
+export const HUNTERS_TRAIL: readonly { site: StripSiteId; x: number; y: number }[] = [
   { site: "throneroad", x: 5.8, y: 34.2 },
   { site: "oldroad", x: 2.5, y: 33.4 }, { site: "oldroad", x: 7, y: 30.6 }, { site: "oldroad", x: 12, y: 29.4 },
   { site: "oldroad", x: 18, y: 26.2 }, { site: "oldroad", x: 24, y: 25.6 }, { site: "oldroad", x: 31, y: 22.1 },
@@ -122,7 +122,7 @@ export const HUNTERS_TRAIL: readonly { site: SiteId; x: number; y: number }[] = 
   { site: "ruins", x: 17, y: 13.5 }, { site: "ruins", x: 19.6, y: 13.4 }, { site: "ruins", x: 21.4, y: 12.7 },
 ];
 /** The ground trodden bare round the camp's fire, where the path ends (ruins' own tiles). */
-export const CAMP_WEAR: readonly { site: SiteId; x: number; y: number }[] = [
+export const CAMP_WEAR: readonly { site: StripSiteId; x: number; y: number }[] = [
   { site: "ruins", x: 21.4, y: 12.7 }, { site: "ruins", x: 22.2, y: 11.8 }, { site: "ruins", x: 23.8, y: 11.7 },
 ];
 
@@ -142,3 +142,22 @@ export const CAMP_WEAR: readonly { site: SiteId; x: number; y: number }[] = [
 export const WEST_PAD = 24;
 export const CROSS_W = 8;
 export const CROSS_LANE = { x0: 2, x1: 5 } as const;
+
+/**
+ * Villages the atlas puts in the country round the strip (docs/world/aligarch-region.md), each marked by a
+ * PLACEHOLDER: a stone and a bare clearing, nothing else (wildland.ts). Overworld tiles. The atlas's own distances
+ * are in km, and the game compresses them (the ruins are 23 km from the town and about 150 tiles): about 0.15 km a
+ * tile from the town's middle, then nudged a little so that the villages the atlas hangs on the Throne Road or the
+ * West Road stand on a spur of it and none sits in the closing thicket. `km` is the atlas's offset from Westwake
+ * (east, south), kept so the nudge can be seen. Population and trade are the atlas's. None of this is in the game yet.
+ */
+export interface StubVillage { id: string; name: string; pop: number; trade: string; km: { dx: number; dy: number }; tx: number; ty: number }
+export const STUB_VILLAGES: readonly StubVillage[] = [
+  { id: "dale", name: "DALE", pop: 120, trade: "WOOL AND MUTTON", km: { dx: -3.6, dy: -9.0 }, tx: 96, ty: 33 },
+  { id: "hale", name: "HALE", pop: 140, trade: "OATS AND FLAX", km: { dx: 3.4, dy: -10.4 }, tx: 158, ty: 24 },
+  { id: "greaves", name: "GREAVES", pop: 110, trade: "SHEEP FOLDS", km: { dx: -16.5, dy: -9.5 }, tx: 14, ty: 31 },
+  { id: "wick", name: "WICK", pop: 210, trade: "GREENS AND GEESE", km: { dx: -3.4, dy: 5.6 }, tx: 97, ty: 132 },
+  { id: "marshend", name: "MARSH END", pop: 90, trade: "REEDS, EELS AND THATCH", km: { dx: -1.2, dy: 10.4 }, tx: 112, ty: 162 },
+  { id: "farrow", name: "FARROW", pop: 150, trade: "PIGS AND BEANS", km: { dx: 5.6, dy: 8.2 }, tx: 157, ty: 148 },
+  { id: "thatchers", name: "THATCHER'S CROSS", pop: 150, trade: "WHEAT", km: { dx: -17.5, dy: 9.0 }, tx: 14, ty: 152 },
+];

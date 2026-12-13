@@ -4,11 +4,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
-import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, ZONE } from "../src/game/content/places";
-import { WEST_ROAD } from "../src/game/content/geography";
+import { LAND_PAD, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
+import { STUB_VILLAGES, WEST_ROAD } from "../src/game/content/geography";
+import { rleEncode } from "../src/game/world/rle";
 import { CAMP } from "../src/game/surface";
 import { HARVEST } from "../src/game/content/harvest";
-import { buildOverworld, OVERWORLD, SITES } from "../src/game/overworld";
+import { buildOverworld, buildStrip, STRIP, STRIP_SITES } from "../src/game/overworld";
 import { composeArea } from "../src/game/world/compose";
 import { WOOD_GAP, openWoodGap } from "../src/game/woodGap";
 import { buildTown } from "../src/game/town";
@@ -20,7 +21,7 @@ import { Area, SECTOR } from "../src/game/world/area";
 import { AREAS } from "../src/game/world/areas";
 import { actorById, createWorld, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
 import { inZone, spotIn, spotsIn, tendedAt, zoneAt, zoneById, zonesOf } from "../src/game/world/zones";
-import { SAVE_VERSION, deserialize, migrate, serialize } from "../src/game/world/save";
+import { SAVE_VERSION, asV35Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import { boxFree, nearestFree, propBlocks } from "../src/game/sim/collision";
 import { reachable as flood, nearReached, type Box } from "../src/game/sim/reach";
 import { findPath, navGrid, navStats, planPath, reachable, LEG } from "../src/game/sim/navigation";
@@ -43,24 +44,24 @@ function workerAt(w: World, x: number, y: number): Actor {
   return wk;
 }
 const run = (w: World, seconds: number, until: () => boolean = () => false) => { for (let t = 0; t < seconds && !until(); t += DT) { stepWorld(w, DT); w.events.length = 0; } };
-const roadY = (WEST_ROAD.surface.y0 + 1) * TS + 12;
+const roadY = (STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1) * TS + 12;
 
 // ------------------------------------------------------------------ the compositor
-test("the overworld is one area made of sites: each set down whole at its place, a zone each, nothing overlapping", () => {
-  // the compositor on its own: the finished overworld also opens the band between the old road and the ruins (below)
-  const o = composeArea(OVERWORLD), town = buildTown(), wild = buildSurface(), road = buildOldRoad(), west = buildWestRoad(), cross = buildThroneRoad();
-  assert.deepEqual([o.id, o.w, o.h], [OVERWORLD_ID, OVERWORLD_W, OVERWORLD_H]);
+test("the strip is one area made of sites: each set down whole at its place, a zone each, nothing overlapping", () => {
+  // the compositor on its own, in the strip's own coordinates: the finished strip also opens the band between the old road and the ruins (below)
+  const o = composeArea(STRIP), town = buildTown(), wild = buildSurface(), road = buildOldRoad(), west = buildWestRoad(), cross = buildThroneRoad();
+  assert.deepEqual([o.id, o.w, o.h], [OVERWORLD_ID, STRIP_W, STRIP_H]);
   assert.equal(AREAS.town, undefined, "Westwake is not an area");
   assert.deepEqual(zonesOf(o).map((z) => [z.id, z.kind, z.x, z.y, z.w, z.h]), [
     ["westroad", "road", 0, 0, west.w, west.h], ["westwake", "settlement", west.w, 3, town.w, town.h],
     ["throneroad", "road", west.w + town.w, 0, cross.w, cross.h], ["oldroad", "road", west.w + town.w + cross.w, 0, road.w, road.h],
     ["ruins", "wild", west.w + town.w + cross.w + road.w, 0, wild.w, wild.h],
   ]);
-  assert.deepEqual(SITES.map((s) => s.zone), [ZONE.westroad, ZONE.westwake, ZONE.throneroad, ZONE.oldroad, ZONE.ruins]);
+  assert.deepEqual(STRIP_SITES.map((s) => s.zone), [ZONE.westroad, ZONE.westwake, ZONE.throneroad, ZONE.oldroad, ZONE.ruins]);
   assert.equal(o.w, west.w + town.w + cross.w + road.w + wild.w, "the overworld is exactly its sites, side by side");
   // every tile, prop, light, decal and spot of a site is there, moved by the site's origin and by nothing else
   for (const [d, site] of [[town, "westwake"], [wild, "ruins"], [road, "oldroad"], [west, "westroad"], [cross, "throneroad"]] as const) {
-    const at = SITE_AT[site], z = zoneById(o, site)!, pre = z.ids ?? "";
+    const at = STRIP_AT[site], z = zoneById(o, site)!, pre = z.ids ?? "";
     let tiles = 0;
     for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (o.grid[(y + at.y) * o.w + x + at.x] !== d.grid[y * d.w + x]) tiles++;
     assert.ok(tiles <= 3, `${site}: its ground as its builder laid it (but for the seam where the road runs on: ${tiles})`);
@@ -76,12 +77,12 @@ test("the overworld is one area made of sites: each set down whole at its place,
   // the ruins keep the ids every save and rune names; Westwake's carry its zone
   assert.ok(o.props.some((p) => p.id === "rune.surface") && o.props.some((p) => p.kind === "marketcross" && p.id.startsWith("westwake/marketcross@")) && o.lights.some((l) => l.id === "runeglow"));
   // the same builders give the same overworld
-  const again = composeArea(OVERWORLD);
+  const again = composeArea(STRIP);
   assert.deepEqual(again.props, o.props); assert.deepEqual(Array.from(again.grid), Array.from(o.grid)); assert.deepEqual(again.zones, o.zones);
 });
 
 test("the old road and the ruins are one country: no band of thicket between them, and nothing else is changed", () => {
-  const base = composeArea(OVERWORLD), o = openWoodGap(composeArea(OVERWORLD)), a = new Area(o);
+  const base = composeArea(STRIP), o = openWoodGap(composeArea(STRIP)), a = new Area(o);
   // only thicket in the band's columns became ground; every other tile is as the sites laid it
   let opened = 0;
   for (let i = 0; i < o.grid.length; i++) {
@@ -134,7 +135,7 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   const town = zoneById(o, "westwake")!, ruins = zoneById(o, "ruins")!, road = zoneById(o, "oldroad")!;
   assert.equal(zoneAt(o, town.anchor.x, town.anchor.y), town); assert.equal(zoneAt(o, o.start.x, o.start.y), ruins);
   assert.equal(zoneAt(o, road.anchor.x, road.anchor.y), road);
-  assert.equal(zoneAt(o, (town.x + 40) * TS, 8), null, "the meadow north of the town's own map belongs to no site");
+  assert.equal(zoneAt(o, (town.x + 40) * TS, STRIP_ORIGIN.y * TS + 8), null, "the meadow north of the town's own map belongs to no site");
   assert.equal(zoneAt(o, -5, 20), null); assert.equal(zoneAt(o, o.w * TS + 5, 20), null);
   // every tile of the map agrees with the zones' rects (the index is exact, also where a cell straddles a border)
   for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
@@ -149,8 +150,8 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   assert.equal(spotsIn(o, "oldroad").length, 0);
   // tended: Westwake's ground only; and how each wakes (a town as a whole; open country only where the player is)
   assert.ok(tendedAt(o, door.x, door.y) && !tendedAt(o, o.start.x, o.start.y) && !tendedAt(o, road.anchor.x, road.anchor.y));
-  assert.deepEqual(zonesOf(o).map((z) => z.wake), ["bubble", "whole", "bubble", "bubble", "whole"]);
-  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS"]);
+  assert.deepEqual(zonesOf(o).map((z) => z.wake), ["bubble", "whole", "bubble", "bubble", "whole", "bubble", "bubble", "bubble", "bubble"]);
+  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS", "THE NORTH COUNTRY", "THE SOUTH COUNTRY", "THE WOLD DOWNS", "THE EAST WOOD"]);
 });
 
 // ------------------------------------------------------------------ the old road
@@ -170,13 +171,13 @@ test("the old road is the hunters' path: from the Throne Road to their camp, wal
   const z = zoneById(o, "oldroad")!;
   assert.ok(path.some((p) => Math.hypot(p.x - z.anchor.x, p.y - z.anchor.y) < TS));
   // only plants and loose rock were trodden out: the camp, the remains and the iron are all there
-  const before = openWoodGap(composeArea(OVERWORLD)), ids = new Set(o.props.map((p) => p.id));
+  const before = openWoodGap(composeArea(STRIP)), ids = new Set(o.props.map((p) => p.id));
   const gone = before.props.filter((p) => !ids.has(p.id));
   assert.ok(gone.every((p) => ["tree", "bush", "sapling", "stump", "log", "rock", "boulder", "fern", "tallgrass"].includes(p.kind)), gone.map((p) => p.id).join());
 });
 
 test("where the straight track ran, the land is whole again: no worn ground, no ruts, and things grow there", () => {
-  const o = buildOverworld(), { y0, y1 } = WEST_ROAD.surface, x0 = SITE_AT.oldroad.x, x1 = SITE_AT.ruins.x + 8;
+  const o = buildOverworld(), y0 = STRIP_ORIGIN.y + WEST_ROAD.surface.y0, y1 = STRIP_ORIGIN.y + WEST_ROAD.surface.y1, x0 = SITE_AT.oldroad.x, x1 = SITE_AT.ruins.x + 8;
   assert.ok(!o.decals.some((d) => d.kind === "ruts" && d.x >= x0 * TS && d.x < x1 * TS && d.y >= y0 * TS && d.y < (y1 + 1) * TS), "no ruts");
   // the three rows are no barer of grass than the rows above and below them
   const grassy = (from: number, to: number) => {
@@ -196,17 +197,17 @@ test("where the straight track ran, the land is whole again: no worn ground, no 
 test("save v24: a body saved where a new tree stands is set down beside it, and what the player built there stays", () => {
   const w = createWorld(5), a = over(w);
   const tree = a.props.find((p) => p.id.includes("heal.tree"))!;
-  const raw = JSON.parse(JSON.stringify(serialize(w)));
+  const raw = asV35Layout(JSON.parse(JSON.stringify(serialize(w))));
   raw.version = 23;
   const pl = raw.actors.find((x: any) => x.id === raw.playerId);
-  Object.assign(pl, { area: OVERWORLD_ID, x: tree.x, y: tree.y - 1 });
+  Object.assign(pl, { area: OVERWORLD_ID, x: tree.x - STRIP_ORIGIN.x * TS, y: tree.y - 1 - STRIP_ORIGIN.y * TS });
   const loaded = deserialize(raw), g = player(loaded);
   assert.ok(boxFree(getArea(loaded, OVERWORLD_ID), g.x, g.y), `set down on open ground (${g.x},${g.y})`);
   assert.ok(Math.hypot(g.x - tree.x, g.y - tree.y) <= 40, "a step aside");
   // built where the tree now grows: the tree goes, the chest stays
   a.removeProp(tree.id);
   const chest = a.addProp("storage_chest", tree.x, tree.y);
-  const built = JSON.parse(JSON.stringify(serialize(w)));
+  const built = asV35Layout(JSON.parse(JSON.stringify(serialize(w))));
   built.version = 23;
   built.areas[OVERWORLD_ID].propsRemoved = []; // (a v23 save knew nothing of the tree)
   const b = getArea(deserialize(built), OVERWORLD_ID);
@@ -393,7 +394,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 35);
+  assert.equal(SAVE_VERSION, 36);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -415,7 +416,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(old.version, 20);
   assert.ok(["dungeon", "surface", "town"].every((k) => k in old.areas), `the town an area again (${Object.keys(old.areas)})`);
   const oldPl = old.actors.find((x: Actor) => x.id === pl.id), oldWk = old.actors.find((x: Actor) => x.id === WORKER);
-  assert.deepEqual([oldPl.area, oldPl.x, oldPl.y], ["town", pl.x - town.ox, pl.y - 3 * TS], "the golem was in the town area, in the town's own coordinates");
+  assert.deepEqual([oldPl.area, oldPl.x, oldPl.y], ["town", pl.x - town.ox, pl.y - (STRIP_ORIGIN.y + 3) * TS], "the golem was in the town area, in the town's own coordinates");
   assert.deepEqual([oldWk.area, oldWk.x, oldWk.job.args.fromArea, oldWk.job.args.fromZone], ["surface", wk.x - ruins.ox, "surface", undefined]);
   assert.ok(old.flags.includes("census.town") && old.flags.includes("census.surface") && !old.flags.includes("census.westwake"));
   assert.ok(old.actors.filter((x: Actor) => x.area === "town" && x.kind === "folk").length > 5);
@@ -433,5 +434,130 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 35);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 36);
+});
+
+// ------------------------------------------------------------------ the country round the strip (v36)
+test("the overworld is the strip set into country: the strip as it was, shifted, and nothing of it lost", () => {
+  const o = buildOverworld(), strip = buildStrip(), { x: ox, y: oy } = STRIP_ORIGIN;
+  assert.deepEqual([o.w, o.h], [OVERWORLD_W, OVERWORLD_H]);
+  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [STRIP_W + LAND_PAD.w + LAND_PAD.e, STRIP_H + LAND_PAD.n + LAND_PAD.s]);
+  // every prop, decal, light and spot of the strip is there, moved by the origin and by nothing else
+  const byId = new Map(o.props.map((p) => [p.id, p]));
+  for (const p of strip.props) {
+    const q = byId.get(p.id);
+    assert.ok(q && q.kind === p.kind && q.x === p.x + ox * TS && q.y === p.y + oy * TS, `${p.id}`);
+  }
+  assert.equal(new Set(o.props.map((p) => p.id)).size, o.props.length, "prop ids are unique");
+  assert.equal(o.spots!.length, strip.spots!.length);
+  assert.deepEqual(o.decals.slice(0, strip.decals.length).map((d) => [d.kind, d.x - ox * TS, d.y - oy * TS]), strip.decals.map((d) => [d.kind, d.x, d.y]));
+  assert.deepEqual(o.trails![0].pts.map((p) => [p.x - ox * TS, p.y - oy * TS, p.r]), strip.trails![0].pts.map((p) => [p.x, p.y, p.r]), "the hunters' path");
+  // the strip's ground is its own, but where its closing thicket was opened (north, south and east rims only)
+  let opened = 0;
+  for (let y = 0; y < STRIP_H; y++) for (let x = 0; x < STRIP_W; x++) {
+    const a = strip.grid[y * STRIP_W + x], b = o.grid[(y + oy) * o.w + x + ox];
+    if (a === b) continue;
+    assert.ok(a === T.THICKET && b === T.FLOOR && (y <= 10 || y >= STRIP_H - 11 || x >= STRIP_W - 11), `${x},${y}`);
+    opened++;
+  }
+  assert.ok(opened > 200, `${opened} tiles of rim opened`);
+  // its zones lie where the strip's sites did, shifted; the country's four bands are zones of their own, tiling what the strip does not cover
+  for (const z of zonesOf(strip)) {
+    const q = zoneById(o, z.id)!;
+    assert.deepEqual([q.x, q.y, q.w, q.h, q.ox, q.oy], [z.x + ox, z.y + oy, z.w, z.h, z.ox + ox * TS, z.oy + oy * TS], z.id);
+    assert.deepEqual(q.anchor, { x: z.anchor.x + ox * TS, y: z.anchor.y + oy * TS });
+  }
+  const covered = new Uint8Array(o.w * o.h);
+  for (const z of ["northland", "southland", "westland", "eastland"]) {
+    const q = zoneById(o, z)!;
+    assert.deepEqual([q.x, q.y], [SITE_AT[z as keyof typeof SITE_AT].x, SITE_AT[z as keyof typeof SITE_AT].y]);
+    for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) { assert.ok(!covered[y * o.w + x], `${z} overlaps at ${x},${y}`); covered[y * o.w + x] = 1; }
+  }
+  for (let y = oy; y < oy + STRIP_H; y++) for (let x = ox; x < ox + STRIP_W; x++) { assert.ok(!covered[y * o.w + x], "the country does not lie on the strip"); covered[y * o.w + x] = 1; }
+  assert.ok(covered.every((c) => c === 1), "the strip and the four bands cover the whole land");
+  assert.deepEqual(o.start, { x: strip.start.x + ox * TS, y: strip.start.y + oy * TS });
+});
+
+test("the country is closed all round by thicket, but for the two roads that run off it, and the whole land can be walked", () => {
+  const o = buildOverworld(), a = new Area(o), W = o.w, H = o.h;
+  // thicket on the edge of the map, except where a road leaves it
+  let road = 0;
+  for (let x = 0; x < W; x++) for (const y of [0, H - 1]) {
+    if (o.grid[y * W + x] === T.THICKET) continue;
+    assert.ok(x >= SITE_AT.throneroad.x + 1 && x <= SITE_AT.throneroad.x + 6, `open edge at ${x},${y}`);
+    road++;
+  }
+  for (let y = 0; y < H; y++) for (const x of [0, W - 1]) {
+    if (o.grid[y * W + x] === T.THICKET) continue;
+    assert.ok(x === 0 && y >= STRIP_ORIGIN.y + WEST_ROAD.surface.y0 - 1 && y <= STRIP_ORIGIN.y + WEST_ROAD.surface.y1 + 1, `open edge at ${x},${y}`);
+    road++;
+  }
+  assert.equal(road, 6 * 2 + 5, "the Throne Road's four lanes and a verge either side at each end, and the West Road's three rows and a verge either side at its end");
+  // the Throne Road is one line of paving from one end of the map to the other, the West Road from the bar to the edge
+  for (let y = 0; y < H; y++) for (let x = SITE_AT.throneroad.x + 2; x <= SITE_AT.throneroad.x + 5; x++) assert.ok(!isSolidT(o.grid[y * W + x]), `Throne Road at ${x},${y}`);
+  for (let x = 0; x < SITE_AT.westwake.x; x++) assert.ok(!isSolidT(o.grid[(STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1) * W + x]), `West Road at ${x}`);
+  // on foot from the rune: every zone's arrival place, and every placeholder village
+  const boxes: Box[] = a.props.filter(propBlocks).map((p) => p.box as Box);
+  const r = flood(a, boxes, o.start);
+  for (const z of zonesOf(o)) assert.ok(nearReached(a, r, z.anchor.x, z.anchor.y, 3), `${z.id}: where one arrives`);
+  for (const v of STUB_VILLAGES) assert.ok(nearReached(a, r, v.tx * TS + 8, v.ty * TS + 20, 3), `${v.name}`);
+  // no pocket in the country (the bands and the rim opened on the strip's edges; the strip's own ground is as it was): wherever a body fits, it can be walked to
+  const inCountry = (x: number, y: number) => {
+    const sx = x - STRIP_ORIGIN.x, sy = y - STRIP_ORIGIN.y;
+    return sx < 0 || sy < 0 || sx >= STRIP_W || sy >= STRIP_H || ((sy <= 10 || sy >= STRIP_H - 11) && sx >= STRIP_AT.oldroad.x) || sx >= STRIP_W - 11;
+  };
+  let free = 0, cut = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inCountry(x, y) && boxFree(a, x * TS + 8, y * TS + 12)) { free++; if (!r[y * W + x]) cut++; }
+  assert.ok(free > 25000, `${free} free tiles`);
+  assert.equal(cut, 0, "no free tile is cut off");
+});
+
+test("a village the atlas puts in the new country is a placeholder: a marker and a bare clearing, outside the strip, in no closing thicket", () => {
+  const o = buildOverworld(), a = new Area(o), { x: ox, y: oy } = STRIP_ORIGIN;
+  assert.equal(STUB_VILLAGES.length, 7);
+  for (const v of STUB_VILLAGES) {
+    const p = o.props.filter((q) => q.kind === `stub_${v.id}`);
+    assert.equal(p.length, 1, v.name);
+    assert.ok(!(v.tx >= ox && v.tx < ox + STRIP_W && v.ty >= oy && v.ty < oy + STRIP_H), `${v.name} lies in the country, not on the strip`);
+    assert.ok(v.tx > 12 && v.ty > 12 && v.tx < o.w - 12 && v.ty < o.h - 12, `${v.name} is clear of the closing thicket`);
+    assert.equal(Math.floor(p[0].x / TS), v.tx); assert.equal(Math.floor((p[0].y - 1) / TS), v.ty);
+    assert.match(p[0].id, /^(northland|southland|westland|eastland)\/stub_/);
+    // nothing else blocks within four tiles of it
+    for (const q of a.props) if (q.id !== p[0].id && propBlocks(q) && Math.abs(q.x - p[0].x) < 4 * TS && Math.abs(q.y - p[0].y) < 4 * TS) assert.fail(`${q.id} stands in ${v.name}'s clearing`);
+  }
+});
+
+test("save v36: what was saved by position on the surface moves with the ground, and the whole round trip is exact", () => {
+  const w = createWorld(9), a = over(w), pl = player(w);
+  enterArea(w, pl, OVERWORLD_ID, a.start.x + 40, a.start.y + 24);
+  a.addProp("torch_post", pl.x + 30, pl.y + 10, { lit: true });
+  a.addLoose("wood", 3, pl.x - 20, pl.y + 12);
+  const now = JSON.parse(JSON.stringify(serialize(w)));
+  const old = asV35Layout(now);
+  assert.equal(old.version, 35);
+  const op = old.actors.find((x: any) => x.id === old.playerId);
+  assert.deepEqual([op.x, op.y], [pl.x - STRIP_ORIGIN.x * TS, pl.y - STRIP_ORIGIN.y * TS], "the player stands where the strip had them");
+  assert.deepEqual(old.areas[OVERWORLD_ID].propsAdded.map((p: any) => [p.x, p.y]), now.areas[OVERWORLD_ID].propsAdded.map((p: any) => [p.x - STRIP_ORIGIN.x * TS, p.y - STRIP_ORIGIN.y * TS]));
+  assert.deepEqual(migrate(old), now, "migrating it brings back the save it was made from");
+  // a hand-made v35 save: a tile edit by index, a worker walking, an order's target, a zone of the player's, a whole grid of edits
+  const hand = JSON.parse(JSON.stringify(old));
+  hand.version = 35;
+  hand.areas[OVERWORLD_ID].tiles = [[5 * STRIP_W + 7, T.FLOOR]];
+  hand.areas[OVERWORLD_ID].tileDmg = [[5 * STRIP_W + 7, 2]];
+  hand.zoning = { zones: [{ id: 1, name: "Z", type: null, area: OVERWORLD_ID, color: 0, runs: [3, 10, 4] }, { id: 2, name: "H", type: null, area: "dungeon", color: 0, runs: [3, 10, 4] }], types: [], nextId: 3, hidden: false };
+  const m: any = migrate(hand), { x: ox, y: oy } = STRIP_ORIGIN;
+  assert.deepEqual(m.areas[OVERWORLD_ID].tiles, [[(5 + oy) * OVERWORLD_W + 7 + ox, T.FLOOR]]);
+  assert.deepEqual(m.areas[OVERWORLD_ID].tileDmg, [[(5 + oy) * OVERWORLD_W + 7 + ox, 2]]);
+  assert.deepEqual(m.zoning.zones.map((z: any) => z.runs), [[3 + oy, 10 + ox, 4], [3, 10, 4]], "only the surface's zones move");
+  // a save that held its whole grid (many edits) keeps exactly the tiles that differed from the strip, at their new places
+  const grid = buildStrip().grid.slice();
+  grid[9 * STRIP_W + 11] = grid[9 * STRIP_W + 11] === T.FLOOR ? T.WALL : T.FLOOR;
+  const big = JSON.parse(JSON.stringify(old));
+  big.version = 35; big.areas[OVERWORLD_ID].tiles = []; big.areas[OVERWORLD_ID].gridRle = rleEncode(grid);
+  const mb: any = migrate(big);
+  assert.equal(mb.areas[OVERWORLD_ID].gridRle, undefined);
+  assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
+  const back = getArea(deserialize(mb), OVERWORLD_ID);
+  assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
+  assert.equal(SAVE_VERSION, 36);
 });

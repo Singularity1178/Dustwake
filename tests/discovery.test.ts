@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TS } from "../src/game/content/tiles";
-import { OVERWORLD_ID } from "../src/game/content/places";
+import { OVERWORLD_ID, STRIP_ORIGIN } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
 import { actorById, currentArea, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
 import { areaDiscovered, discover, knownAt, zoneDiscovered } from "../src/game/world/discovery";
@@ -34,7 +34,7 @@ function crossed(seed = 12345) {
 const labels = (w: World, wk: Actor) => walkOptions(w, wk).map((o) => o.label);
 const sources = (w: World, wk: Actor) => gatherSources(w, wk, "wood").map((s) => s.label);
 const zones = (w: World) => [...(w.discovered.get(S) ?? [])].sort();
-const roadY = (WEST_ROAD.surface.y0 + 1) * TS + 12;
+const roadY = (STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1) * TS + 12;
 /** Put the golem down at a point of the surface and let the world notice (as walking there would, without the walk). */
 function stand(w: World, x: number, y: number) { const pl = player(w); pl.x = x; pl.y = y; pl.vx = 0; pl.vy = 0; stepWorld(w, 1 / 60); events(w); }
 const TOWNISH = /WESTWAKE|OLD ROAD|GUILD HALL|BLACK ANVIL|GILDED BUCKLER|BRIGHT FACET|SILVER NEEDLE|SUNKEN CROWN/;
@@ -119,7 +119,7 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
 });
 
 test("save v22: a save from before discovery knows where it shows the golem has been, and what its orders already name", () => {
-  assert.equal(SAVE_VERSION, 35);
+  assert.equal(SAVE_VERSION, 36);
   /** A world of today as v21 saved it: no record of where the golem has been, and the land laid out as it was before the Throne's roads (v23). */
   const v21 = (w: World, edit: (s: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(w))); delete s.discovered; edit(s); return { ...asV22Layout(s), version: 21 }; };
   const found = (s: unknown) => (migrate(s) as { version: number; discovered: Record<string, string[]> }).discovered;

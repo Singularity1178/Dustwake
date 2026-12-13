@@ -17,6 +17,7 @@ import { enterArea, player } from "../src/game/world/world";
 import { portalArrival, portalById } from "../src/game/sim/portals";
 
 import { newWorld } from "./helpers";
+import { STRIP_ORIGIN } from "../src/game/content/places";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 const tick = (g: Game, n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) g.update(dt); };
@@ -32,7 +33,7 @@ function hold(g: Game, key: string, done: () => boolean, max = 900) {
 test("the host: west along the old road into Westwake, into the tavern and out again", () => {
   const w = newWorld(), pl = player(w), g = new Game(canvas(), canvas());
   // on the old road, a little east of the town's edge
-  enterArea(w, pl, "surface", TOWN_AT.x + 96 * 16 + 120, 34 * 16 + 12);
+  enterArea(w, pl, "surface", TOWN_AT.x + 96 * 16 + 120, (STRIP_ORIGIN.y + 34) * 16 + 12);
   g.resume(w);
   tick(g, 5);
   assert.ok(g.screens.is("play"));

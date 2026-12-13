@@ -21,7 +21,7 @@
 import { TS, T, FS } from "../content/tiles";
 import { propDef } from "../content/props";
 import { hash2 } from "../core/rng";
-import type { AreaData, DecalDef, LightDef, LooseItem, NpcSpawn, Portal, PropDef, Room, Spot, Zone } from "../map";
+import type { AreaData, Trail, DecalDef, LightDef, LooseItem, NpcSpawn, Portal, PropDef, Room, Spot, Zone } from "../map";
 
 export interface SiteDef {
   /** The zone this site becomes. */
@@ -47,9 +47,14 @@ export interface SiteDef {
 /** Tiles forced open after the sites are down (where two sites' roads meet through what was a map edge). */
 export interface Seam { x: number; y: number; w: number; h: number; style: number }
 
+/** An area already composed (the strip the overworld began as), set down whole: its zones, ids and trails come with it. */
+export interface BaseDef { area: AreaData; at: { x: number; y: number } }
+
 export interface ComposeDef {
   id: string;
   w: number; h: number;
+  /** An area composed earlier, set down as it is (its prop ids already carry its sites' prefixes). */
+  base?: BaseDef;
   sites: readonly SiteDef[];
   seams?: readonly Seam[];
   /** The zone whose `start` is the area's. */
@@ -66,10 +71,34 @@ export function composeArea(def: ComposeDef): AreaData {
     const h = hash2(x >> 2, y >> 2, 911);
     style[y * W + x] = h > 0.86 ? FS.DIRT : h < 0.12 ? FS.MOSS : FS.GRASS;
   }
-  const props: PropDef[] = [], lights: LightDef[] = [], decals: DecalDef[] = [], loose: LooseItem[] = [];
+  const trails: Trail[] = [], props: PropDef[] = [], lights: LightDef[] = [], decals: DecalDef[] = [], loose: LooseItem[] = [];
   const portals: Portal[] = [], spots: Spot[] = [], rooms: Room[] = [], npcs: NpcSpawn[] = [], drips: { x: number; y: number }[] = [];
   const zones: Zone[] = [], ids = new Set<string>();
   let start: { x: number; y: number } | null = null;
+
+  if (def.base) {
+    const d = def.base.area, ox = def.base.at.x, oy = def.base.at.y, px = ox * TS, py = oy * TS;
+    if (ox < 0 || oy < 0 || ox + d.w > W || oy + d.h > H) throw new Error(`base of "${def.id}" does not fit`);
+    for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+      const i = y * d.w + x, j = (y + oy) * W + x + ox;
+      covered[j] = 1;
+      grid[j] = d.grid[i]; plan[j] = d.plan[i]; style[j] = d.style[i]; tvar[j] = d.tvar[i];
+    }
+    for (const p of d.props) { ids.add(p.id); props.push({ ...p, x: p.x + px, y: p.y + py }); }
+    for (const l of d.lights) lights.push({ ...l, x: l.x + px, y: l.y + py });
+    for (const c of d.decals) decals.push({ ...c, x: c.x + px, y: c.y + py });
+    for (const l of d.loose) loose.push({ ...l, x: l.x + px, y: l.y + py });
+    for (const p of d.portals ?? []) portals.push({ ...p, x: p.x + px, y: p.y + py, ...(p.arrive ? { arrive: { x: p.arrive.x + px, y: p.arrive.y + py } } : {}) });
+    for (const sp of d.spots ?? []) spots.push({ ...sp, x: sp.x + px, y: sp.y + py });
+    for (const r of d.rooms) rooms.push({ ...r, x: r.x + ox, y: r.y + oy });
+    for (const c of d.npcs ?? []) npcs.push({ ...c, x: c.x + px, y: c.y + py });
+    for (const c of d.drips) drips.push({ x: c.x + px, y: c.y + py });
+    for (const z of d.zones ?? []) {
+      zones.push({ ...z, x: z.x + ox, y: z.y + oy, ox: z.ox + px, oy: z.oy + py, anchor: { x: z.anchor.x + px, y: z.anchor.y + py } });
+      if (z.id === def.start) start = { x: d.start.x + px, y: d.start.y + py };
+    }
+    if (d.trails) trails.push(...d.trails.map((t) => ({ pts: t.pts.map((q) => ({ ...q, x: q.x + px, y: q.y + py })) })));
+  }
 
   for (const s of def.sites) {
     const d = s.build(), ox = s.at.x, oy = s.at.y, px = ox * TS, py = oy * TS;
@@ -133,5 +162,6 @@ export function composeArea(def: ComposeDef): AreaData {
     id: def.id, w: W, h: H, grid, plan, style, tvar, rooms, props, decals, lights, loose,
     start, exits: [], drips, outdoor: true, ambient: def.ambient, portals, spots, zones,
     ...(npcs.length ? { npcs } : {}),
+    ...(trails.length ? { trails } : {}),
   };
 }
