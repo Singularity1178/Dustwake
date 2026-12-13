@@ -202,3 +202,27 @@ test("selection panel: movement keys leave its list alone, with no row picked ye
   }
   assert.deepEqual(g.hud.selection, [other.id]);
 });
+
+test("fade: a window dims the world behind it like the pack and the stations do, and only while it is up", () => {
+  const g = host();
+  type Rec = { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void };
+  const ctx = g.ctx as unknown as Rec;
+  /** The whole-canvas fades (shade() in ui/text.ts) drawn on the UI canvas in one frame. */
+  const fades = () => {
+    const real = ctx.fillRect;
+    let n = 0;
+    ctx.fillRect = function (this: Rec, x, y, w, h) { if (this.fillStyle === "rgba(0,0,0,0.55)" && w >= W && h >= H) n++; return real.call(this, x, y, w, h); };
+    try { step(g); } finally { delete (ctx as Partial<Rec>).fillRect; }
+    return n;
+  };
+  away(g);
+  assert.equal(fades(), 0, "the play screen alone is not faded");
+  for (const m of MENUS) {
+    openMenu(g, m.id);
+    assert.equal(g.hud.rail.current, m.id);
+    assert.equal(fades(), 1, `${m.id}: faded behind its window`);
+    press(g, "escape");
+    assert.equal(g.hud.rail.current, null);
+    assert.equal(fades(), 0, `${m.id}: clear again once closed`);
+  }
+});
