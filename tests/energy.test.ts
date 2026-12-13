@@ -317,11 +317,12 @@ test("the pack's CORE tab: R switches menus, E on gel puts it in the slot, E on 
   assert.deepEqual(feedOf(pl), { item: "slime_gel", n: 6 }); assert.equal(countItem(pl, "slime_gel"), 0);
   // left off the first column reaches the slot, right leaves it, E takes back
   ui.cursor = 0; sh.press("a"); assert.ok(ui.feed, "left from the pack's first column lands on the slot");
-  sh.press("d"); assert.ok(!ui.feed); assert.equal(ui.cursor % 4, 0);
+  sh.press("d"); assert.ok(!ui.feed); assert.equal(ui.cursor % 8, 0);
   ui.cursor = 0; sh.press("a"); sh.press("e");
   assert.equal(feedOf(pl), null); assert.equal(countItem(pl, "slime_gel"), 6);
   sh.press("e"); assert.equal(feedOf(pl), null, "an empty slot does nothing");
   // back to the doll: the gear tab behaves as it always did, and the cursor is a pack cell again
+  sh.press("r"); assert.equal(ui.tab, "quests");
   sh.press("r"); assert.equal(ui.tab, "gear"); assert.ok(!ui.feed && ui.slot === null);
   ui.cursor = slotOf(pl, "slime_gel"); sh.press("e");
   assert.equal(feedOf(pl), null, "E on the gear tab does not feed");
@@ -363,7 +364,7 @@ for (const scale of SCALES) {
     assert.ok(b.some((x) => x.shown === "Losing 1.00/s"), "mending costs ENERGY.healRate a second");
     assert.ok(b.some((x) => x.shown === "-0.48/s"), "0.52 gained less 1 lost");
     pl.hp = GOLEM_MAX_HP;
-    sh.press("r"); look("gear tab");
+    sh.press("r"); sh.press("r"); look("gear tab");
   });
 
   test(`a rune's plan lists its energy against what the golem has, at the ${scale} UI scale`, () => {

@@ -1,6 +1,6 @@
 // Pause on menu (Settings > Game), and the HUD behind the pack, a station and the Esc menu: the world runs behind them
-// unless the setting is on; the persistent HUD (health and energy, the hour, the speed bar, the rail) stays in view but
-// out of reach.
+// unless the setting is on; behind a station or the Esc menu the persistent HUD (health and energy, the hour, the speed
+// bar, the rail) stays in view but out of reach (the golem menu puts it away: tests/golemMenu.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
@@ -54,7 +54,7 @@ test("a paused game stays paused under a menu", () => {
   assert.equal(w.time, t);
 });
 
-test("the HUD is in view behind each menu", () => {
+test("the pack and the Esc menu count as menus over play", () => {
   const g = host();
   assert.equal(g.menuOverPlay(), false);
   press(g, "i"); assert.equal(g.menuOverPlay(), true); press(g, "i");

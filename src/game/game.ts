@@ -742,6 +742,8 @@ export class Game {
     const top = this.screens.top?.id;
     return top === "inv" || top === "crafting" || top === "system";
   }
+  /** The golem menu fills the screen and shows health and energy itself, so the HUD is not drawn over it. */
+  hudPutAway(): boolean { return this.screens.top?.id === "inv"; }
   /** Does the world go on behind that menu? Yes unless Settings > Game > Pause on menu is on. */
   worldRunsUnderMenu(): boolean { return this.menuOverPlay() && !this.settings.bool("pauseOnMenu"); }
 
@@ -769,7 +771,7 @@ export class Game {
 
   /** The health bar and the hour, drawn over the menu in front of the world (their place on the play screen is under the overlay). */
   private renderMenuHud() {
-    if (!(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.bars.v >= 0.05) return;
+    if (this.hudPutAway() || !(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.bars.v >= 0.05) return;
     const e = edge();
     drawHealthBar(this.ctx, this.healthBar, this.pl, this.t, e.l, e.t);
     this.renderClock();

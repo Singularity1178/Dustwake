@@ -1,13 +1,19 @@
-// The pack (inventory) overlay: an RPG-style paper doll beside the pack grid.
+// The golem menu (Tab / I): everything about the golem itself, on tabs (ui/hubTabs.ts).
 //
-//   left   the golem figure in a niche, with every gear slot arranged around it
-//          (helm, back, both arms, core attachment, four rune slots). All of
-//          them are always drawn. Slots with a requirement the golem doesn't
-//          meet yet (content/gear.ts: `unlock`) are greyed out with a padlock,
-//          take nothing, and say why when the cursor is on them.
-//   right  the pack grid (8 / 16 / 48 slots by capacity tier).
-//   below  a description panel for whatever the cursor is on: an item, an
-//          empty slot, a locked slot and the reason it is locked.
+//   INVENTORY  an RPG-style paper doll beside the pack grid.
+//     left   the golem figure in a niche, with every gear slot arranged around it
+//            (helm, back, both arms, core attachment, four rune slots). All of
+//            them are always drawn. Slots with a requirement the golem doesn't
+//            meet yet (content/gear.ts: `unlock`) are greyed out with a padlock,
+//            take nothing, and say why when the cursor is on them.
+//     right  the pack grid. Its cells are the same size at every capacity, eight
+//            to a row (8 slots are one row, 48 are six).
+//     below  a description panel for whatever the cursor is on: an item, an
+//            empty slot, a locked slot and the reason it is locked.
+//   CORE       beside the same pack grid: the golem's energy meter, the socket
+//              that holds its own core, and the slot it absorbs magic from.
+//   QUESTS     ui/questLog.ts (placeholder content).
+//   SKILLS     on the bar only: there is no menu behind it yet.
 //
 // The cursor is either on a pack slot (`cursor`) or on a doll slot (`slot`).
 // Movement keys move it spatially: inside the doll to the nearest slot in that
@@ -17,17 +23,17 @@
 //            first free usable slot of its kind: the basket on the back, a rune
 //            into a rune slot) and the cursor follows it; Q drops one. E on a
 //            worn slot takes the item off, if everything still fits.
+// R steps to the next tab (or click one).
 // Mouse: click puts the cursor on a slot; double-click or right-click does what
 // E does there (read, wear, take off, place). The key hints are buttons (that is
 // how to drop with the mouse), and the x closes.
 //   select - opened by the play screen when the golem uses an empty ritual
 //            socket: only glyphs are pickable, E places the selected one; the
-//            doll is dimmed and out of reach.
-// A second tab, CORE (R, or a click on its name), replaces the paper doll with the
-// golem's energy store: a meter and one slot. E on a magical pack item puts it in
-// the slot; the golem then absorbs it a unit at a time (sim/energy.ts), which
-// raises how fast its energy fills. E on the slot takes what is still waiting
-// back. The menu is a placeholder for more to come; the slot is all it has.
+//            doll is dimmed and out of reach, and there are no other tabs.
+// On CORE, E on a magical pack item puts it in the slot; the golem then absorbs
+// it a unit at a time (sim/energy.ts), which raises how fast its energy fills.
+// E on the slot takes what is still waiting back. The golem's own core can be
+// looked at but not yet taken out or replaced.
 // Presentation only: dropping, placing and wearing go through sim commands.
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, nav, closeButton } from "../ui/kit";
@@ -40,10 +46,14 @@ import { capacity } from "../sim/inventory";
 import { relicCount } from "../sim/discovery";
 import { lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
 import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
-import { burnOf, energyDrain, energyNet, energyRate, feedOf, manaOf, manaShown } from "../sim/energy";
+import { burnOf, energyDrain, energyNet, energyRate, feedOf, hasEnergy, manaOf, manaShown } from "../sim/energy";
 import { ENERGY_UI, drawBolt, rateAbs, rateText } from "../ui/energyIcon";
 import { placeGlyph } from "../sim/ritual";
 import { hasFlag } from "../world/world";
+import { golemHp } from "../sim/combat";
+import { GOLEM_MAX_HP } from "../content/combat";
+import { drawTabBar, drawVitals, nextTab, tabName, type HubTab } from "../ui/hubTabs";
+import { QuestLog } from "../ui/questLog";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { propSprite } from "../art/props";
@@ -52,8 +62,8 @@ import { label, labelS, labelW, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
 export type PackMode = "view" | "select";
-/** The two menus: the paper doll with the pack, or the energy store (a placeholder with one slot) with the pack. */
-export type PackTab = "gear" | "core";
+/** The menus: the paper doll with the pack, the core with the pack, or the quests. */
+export type PackTab = HubTab;
 
 /** Panel and the doll's origin. The 320x180 screen is laid out by hand: nothing here scrolls. */
 const PX = 5, PY = 2, PW = 310, PH = 172;
@@ -67,20 +77,21 @@ export const DOLL: Record<GearSlot, { x: number; y: number }> = {
   armR: { x: 9, y: 58 }, armL: { x: 105, y: 58 },
   rune0: { x: 18, y: 94 }, rune1: { x: 44, y: 94 }, rune2: { x: 70, y: 94 }, rune3: { x: 96, y: 94 },
 };
-/** The CORE tab: the energy meter's frame, and where its one slot sits (relative to the doll origin). */
+/** The CORE tab: the energy meter's frame, the golem's own core and the slot it absorbs from (relative to the doll origin). */
 const METER = { x: 0, y: 0, w: 126, h: 39 };
-const FEED = { x: 53, y: 49 };
+const HEART = { x: 17, y: 46, s: 28 };
+const FEED = { x: 86, y: 50 };
 /** The figure's niche and where its feet stand (relative to the doll origin). */
 const NICHE = { x: 32, y: 16, w: 70, h: 64 };
 const FEET = { x: 67, y: 76 };
 
-/** Pack grid layout per capacity tier: stays readable at 8, 16 and 48 slots without scrolling. */
+/** The pack grid: eight to a row with the same small cells at every capacity tier, so a bigger pack only adds rows. */
 export function packLayout(cap: number) {
-  const L = cap <= 8 ? { cols: 4, pitch: 28, cell: 24 } : cap <= 16 ? { cols: 4, pitch: 25, cell: 22 } : { cols: 8, pitch: 19, cell: 18 };
+  const L = { cols: 8, pitch: 19, cell: 18 };
   const rows = Math.ceil(cap / L.cols);
   const gw = L.cols * L.pitch - (L.pitch - L.cell), gh = rows * L.pitch - (L.pitch - L.cell);
-  /** The grid sits centred in the right-hand column (x 156..307). */
-  const gx = 156 + Math.floor((151 - gw) / 2), gy = DY;
+  /** The grid fills the right-hand column (x 156..307). */
+  const gx = 156, gy = DY;
   return { ...L, rows, gw, gh, gx, gy };
 }
 
@@ -89,6 +100,8 @@ type Dir = "left" | "right" | "up" | "down";
 
 /** The rect, in screen px, of a doll slot. */
 export const dollRect = (s: GearSlot): Rect => ({ x: DX + DOLL[s].x, y: DY + DOLL[s].y, w: SS, h: SS });
+/** The rect, in screen px, of the CORE tab's socket for the golem's own core. */
+export const heartRect = (): Rect => ({ x: DX + HEART.x, y: DY + HEART.y, w: HEART.s, h: HEART.s });
 /** The rect, in screen px, of the CORE tab's slot. */
 export const feedRect = (): Rect => ({ x: DX + FEED.x, y: DY + FEED.y, w: SS, h: SS });
 
@@ -140,6 +153,17 @@ export function drawGearSlot(ctx: CanvasRenderingContext2D, r: Rect, t: number, 
   }
 }
 
+/** The golem's own core, as it shows in its chest (golem.ts): an amber-yellow cross with a hot heart, breathing. */
+function drawYellowCore(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number, k: number) {
+  const v = 0.85 + 0.15 * Math.sin(t * 3);
+  const box = (c: string, x: number, y: number, w: number, h: number) => { ctx.fillStyle = c; ctx.fillRect(cx + x * k, cy + y * k, w * k, h * k); };
+  const glow = `rgb(${(255 * v) | 0},${(150 * v) | 0},${(60 * v) | 0})`, hot = `rgb(${(255 * v) | 0},${(224 * v) | 0},${(160 * v) | 0})`;
+  box("rgba(255,160,60,0.14)", -5, -5, 10, 10);
+  box(glow, -2, -4, 4, 8); box(glow, -4, -2, 8, 4);
+  box(hot, -2, -2, 4, 4);
+  box("#fff8e0", -1, -1, 1, 1);
+}
+
 function padlock(ctx: CanvasRenderingContext2D, cx: number, cy: number, col: string) {
   ctx.fillStyle = col;
   cx = Math.round(cx); cy = Math.round(cy);
@@ -154,21 +178,24 @@ export class PackUi {
   cursor = 0;
   /** Selected doll slot, or null when the cursor is in the pack. */
   slot: GearSlot | null = null;
-  /** The open menu, and (CORE tab) whether the cursor is on its slot instead of a pack cell. */
+  /** The open menu, and (CORE tab) whether the cursor is on the absorb slot or the golem's core instead of a pack cell. */
   tab: PackTab = "gear";
   feed = false;
+  heart = false;
   mode: PackMode = "view";
   /** The ritual socket being filled (select mode). */
   socket = -1;
   private fig: ReturnType<typeof makeCanvas> | null = null;
   private readonly spots = new HotSpots();
+  readonly quests: QuestLog;
 
   constructor(private g: UiHost) {
+    this.quests = new QuestLog(g);
     this.screen = { id: "inv", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
   }
 
   /** New session: the cursor starts on the first slot. */
-  reset() { this.cursor = 0; this.slot = null; this.feed = false; this.tab = "gear"; }
+  reset() { this.cursor = 0; this.slot = null; this.feed = false; this.heart = false; this.tab = "gear"; this.quests.reset(); }
 
   get cap() { return capacity(this.g.world, this.g.pl); }
 
@@ -180,6 +207,7 @@ export class PackUi {
     this.socket = socket;
     if (mode === "select") this.tab = "gear";
     this.feed = this.feed && this.tab === "core";
+    this.heart = this.heart && this.tab === "core";
     if (mode === "select") {
       const i = g.pl.inventory.findIndex((s) => s && isGlyph(s.item));
       this.cursor = Math.max(0, i);
@@ -196,8 +224,13 @@ export class PackUi {
 
   private move(dir: Dir) {
     const cap = this.cap, L = packLayout(cap);
+    if (this.heart) {
+      if (dir === "right") { this.heart = false; this.feed = true; }
+      return;
+    }
     if (this.feed) {
-      if (dir === "right") {
+      if (dir === "left") { this.feed = false; this.heart = true; }
+      else if (dir === "right") {
         // Off the slot's right-hand side: into the pack, the cell level with it.
         const from = feedRect();
         const cells = Array.from({ length: cap }, (_, i) => ({ i, r: this.cellRect(i) })).filter((c) => c.i % L.cols === 0);
@@ -240,18 +273,25 @@ export class PackUi {
     const g = this.g;
     if (g.hit("escape", "i", "tab")) { g.screens.popToBase(); return; }
     if (this.spots.update(g)) return;
-    if (this.mode === "view" && g.hit("r")) { this.setTab(this.tab === "gear" ? "core" : "gear"); return; }
-    const before = `${this.slot}:${this.cursor}:${this.feed}`;
+    if (this.mode === "view" && g.hit("r")) { this.setTab(nextTab(this.tab)); return; }
+    if (this.tab === "quests") { this.quests.update(); return; }
+    const before = this.where();
     if (nav(g, "arrowleft", "a")) this.move("left");
     if (nav(g, "arrowright", "d")) this.move("right");
     if (nav(g, "arrowup", "w")) this.move("up");
     if (nav(g, "arrowdown", "s")) this.move("down");
-    if (`${this.slot}:${this.cursor}:${this.feed}` !== before) g.sfx.tone(500, 0.04, "square", 0.02);
+    if (this.where() !== before) g.sfx.tone(500, 0.04, "square", 0.02);
+    if (this.heart) { if (g.hit("e", "enter", " ")) this.useHeart(); return; }
     if (this.feed) { if (g.hit("e", "enter", " ")) this.useFeed(); return; }
     if (this.slot) { if (g.hit("e", "enter", " ")) this.useSlot(this.slot); return; }
     if (g.hit("q") && this.mode === "view") { this.drop(); return; }
     if (g.hit("e", "enter", " ")) this.use();
   }
+
+  private where() { return `${this.slot}:${this.cursor}:${this.feed}:${this.heart}`; }
+
+  /** E on the golem's own core: there is no taking it out or replacing it yet. */
+  private useHeart() { this.g.sfx.thud(); }
 
   /** Q: drop one of the selected pack item. */
   private drop() {
@@ -265,7 +305,7 @@ export class PackUi {
   /** Switch menus. The cursor keeps its pack cell; a slot on the other menu is left behind. */
   private setTab(tab: PackTab) {
     if (tab === this.tab || this.mode !== "view") return;
-    this.tab = tab; this.slot = null; this.feed = false;
+    this.tab = tab; this.slot = null; this.feed = false; this.heart = false;
     this.g.sfx.tone(560, 0.05, "square", 0.025);
   }
 
@@ -306,12 +346,12 @@ export class PackUi {
     } else g.sfx.tone(180, 0.1, "square", 0.04);
   }
 
-  /** The mouse puts the cursor on a pack slot (`i`), a doll slot or the CORE tab's slot. */
-  private point(i: number | GearSlot | "feed") {
-    const before = `${this.slot}:${this.cursor}:${this.feed}`;
-    this.feed = i === "feed";
-    if (typeof i === "number") { this.slot = null; this.cursor = i; } else this.slot = i === "feed" ? null : i;
-    if (`${this.slot}:${this.cursor}:${this.feed}` !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
+  /** The mouse puts the cursor on a pack slot (`i`), a doll slot, or the CORE tab's slot or core. */
+  private point(i: number | GearSlot | "feed" | "heart") {
+    const before = this.where();
+    this.feed = i === "feed"; this.heart = i === "heart";
+    if (typeof i === "number") { this.slot = null; this.cursor = i; } else this.slot = i === "feed" || i === "heart" ? null : i;
+    if (this.where() !== before) this.g.sfx.tone(500, 0.04, "square", 0.02);
   }
 
   /** E on a doll slot: take the worn item off (refused, with a message, if it wouldn't all fit); locked and empty slots only say so. */
@@ -333,23 +373,23 @@ export class PackUi {
     this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
-    // ---- headers: the two menus (while a ritual socket is being filled there is only the doll)
-    const core = this.tab === "core" && !select;
-    if (select) label(ctx, "Gear", DX, PY + 6, UI.title, "left", { bold: true });
-    else {
-      for (const [id, name, tx] of [["gear", "Gear", DX], ["core", "Core", DX + 58]] as const) {
-        const on = this.tab === id, w = Math.ceil(labelW(name, { bold: true }));
-        label(ctx, name, tx, PY + 6, on ? UI.title : UI.dim, "left", { bold: true });
-        if (on) { ctx.fillStyle = id === "core" ? ENERGY_UI.fill : UI.gold; ctx.fillRect(tx, PY + 12, w, 1); }
-        this.spots.add(`tab:${id}`, { x: tx - 2, y: PY + 2, w: w + 4, h: 12 }, { click: () => this.setTab(id) });
-      }
-    }
+    // ---- the header: the tabs (while a ritual socket is being filled there is only the doll), the pack's count, the golem's health and energy
+    const core = this.tab === "core" && !select, quests = this.tab === "quests" && !select;
     const used = inv.slice(0, cap).filter(Boolean).length;
-    label(ctx, "Pack", L.gx, PY + 6, UI.title, "left", { bold: true });
-    label(ctx, `${used} of ${cap} slots`, Math.min(L.gx + L.gw, PX + PW - 17), PY + 6, used >= cap ? UI.amber : UI.mid, "right");
     if (select) {
+      label(ctx, "Place a rune", DX, PY + 6, UI.title, "left", { bold: true });
       ctx.drawImage(propSprite("pedestal", 0, false)!.a, PX + PW - 34, PY + 2);
       label(ctx, "?", PX + PW - 36, PY + 4, "#a070ff");
+      label(ctx, `Pack ${used}/${cap}`, L.gx, PY + 6, used >= cap ? UI.amber : UI.mid);
+    } else {
+      drawTabBar(ctx, this.spots, PX, PY + 2, PW, this.tab, (t) => this.setTab(t), () => {});
+      const from = drawVitals(ctx, PX + PW - 17, PY + 5, golemHp(pl), golemHp(pl) <= GOLEM_MAX_HP * 0.3, hasEnergy(pl) ? manaShown(pl) : null);
+      if (!quests) label(ctx, `Pack ${used}/${cap}`, from - 9, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
+    }
+    if (quests) {
+      this.quests.render(this.spots, DX - 3, DY, tabName(nextTab(this.tab)), () => this.setTab(nextTab(this.tab)));
+      this.finish();
+      return;
     }
     // ---- the paper doll (dimmed while a ritual socket is being filled), or the CORE tab's energy store
     if (core) this.renderCore();
@@ -367,7 +407,7 @@ export class PackUi {
     // ---- the pack grid
     for (let i = 0; i < cap; i++) {
       const r = this.cellRect(i);
-      const sel = !this.slot && !this.feed && i === this.cursor;
+      const sel = !this.slot && !this.feed && !this.heart && i === this.cursor;
       const slot = inv[i];
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : slot ? "#17141b" : "#100e12", sel ? selEdge(g.t) : slot ? "#3a3540" : "#2a2630", sel ? "#e8d8a8" : "#4a4552");
       const use = () => { this.point(i); this.use(); };
@@ -383,14 +423,20 @@ export class PackUi {
       if (sel) this.ticks(r);
     }
     this.renderDescription();
+    this.finish();
+  }
+
+  /** What every tab ends with: the x, the mouse's outline and the notice under the panel. */
+  private finish() {
+    const g = this.g, ctx = g.ctx;
     closeButton(ctx, this.spots, PX + PW - 13, PY + 4, () => g.screens.popToBase());
     this.spots.glow(ctx, g);
     g.renderNote(PY + PH + 1);
   }
 
   /**
-   * The CORE tab (a placeholder menu): the golem's energy as a meter with the rate it is gaining at, and one slot. A
-   * magical item put in the slot is absorbed a unit at a time; the bar under it is the unit being absorbed.
+   * The CORE tab: the golem's energy as a meter with the rate it is gaining at; under it the socket holding the golem's
+   * own core, and the slot a magical item is absorbed from a unit at a time (the bar below is the unit being absorbed).
    */
   private renderCore() {
     const g = this.g, ctx = g.ctx, pl = g.pl;
@@ -413,8 +459,22 @@ export class PackUi {
     // only while something is draining it (the core mending the golem)
     const drain = energyDrain(pl);
     if (drain > 0) label(ctx, `Losing ${rateAbs(drain)}`, mx + METER.w / 2, my + 31, "#e8947a", "center");
-    // the slot
+    // the golem's own core, seated in its socket
+    const h = heartRect(), hsel = this.heart, hx = h.x + h.w / 2, hy = h.y + h.h / 2;
+    frame(ctx, h.x, h.y, h.w, h.h, hsel ? "#2a2230" : "#1c1418", hsel ? selEdge(g.t) : "#8a5a24", hsel ? "#e8d8a8" : "#e09838");
+    // the four stone claws that hold it
+    ctx.fillStyle = "#6a6372";
+    for (const [ox, oy] of [[2, 2], [h.w - 6, 2], [2, h.h - 6], [h.w - 6, h.h - 6]]) ctx.fillRect(h.x + ox, h.y + oy, 4, 4);
+    drawYellowCore(ctx, hx, hy, g.t, 2);
+    if (hsel) this.ticks(h);
+    // the slot, and the line by which what is in it feeds the core
     const r = feedRect(), f = feedOf(pl), burn = burnOf(pl), sel = this.feed;
+    for (let x = h.x + h.w + 3, i = 0; x < r.x - 3; x += 4, i++) {
+      // while something is absorbed, a bright mote runs along it toward the core
+      const lit = burn && (i + Math.floor(g.t * 8)) % 4 === 0;
+      ctx.fillStyle = lit ? ENERGY_UI.hi : burn ? ENERGY_UI.lo : "#34303c";
+      ctx.fillRect(x, r.y + r.h / 2 - 1, 2, 2);
+    }
     if (f) {
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#2a2230" : "#1c1722", sel ? selEdge(g.t) : "#2a6a74", sel ? "#e8d8a8" : ENERGY_UI.fill);
       ctx.drawImage(itemIcon(f.item).a, r.x + (r.w - 16) / 2, r.y + (r.h - 16) / 2);
@@ -424,18 +484,19 @@ export class PackUi {
       drawBolt(ctx, r.x + 7, r.y + 6, sel ? "#6a6372" : "#3a3540");
     }
     if (sel) this.ticks(r);
-    label(ctx, "Absorb", r.x + r.w / 2, r.y + r.h + 2, sel ? UI.title : UI.mid, "center", { case: "title" });
+    label(ctx, "Golem Core", hx, h.y + h.h + 4, hsel ? UI.title : UI.mid, "center", { case: "title" });
+    label(ctx, "Absorb", r.x + r.w / 2, h.y + h.h + 4, sel ? UI.title : UI.mid, "center", { case: "title" });
     // the unit being absorbed: how far through it the golem is
-    const by = r.y + r.h + 12;
+    const by = DY + 93;
     if (burn) {
       const total = ITEMS[burn.item].mana?.secs ?? 1, k = Math.max(0, Math.min(1, 1 - burn.left / total));
       frame(ctx, mx + 23, by, 82, 5, ENERGY_UI.back, ENERGY_UI.edge, "#34303c");
       ctx.fillStyle = ENERGY_UI.fill; ctx.fillRect(mx + 24, by + 1, Math.round(80 * k), 3);
-      label(ctx, `Absorbing ${ITEMS[burn.item].name.toLowerCase()}`, mx + METER.w / 2, by + 8, ENERGY_UI.text, "center");
+      label(ctx, `Absorbing ${ITEMS[burn.item].name.toLowerCase()}`, mx + METER.w / 2, by + 9, ENERGY_UI.text, "center");
     } else label(ctx, f ? "Waiting for the core" : "Nothing absorbing", mx + METER.w / 2, by + 3, UI.dim, "center");
-    // the rest of the menu is still to come
-    label(ctx, "More to come", mx + METER.w / 2, DY + 100, "#3a3540", "center");
-    this.spots.add("feed", r, { click: () => this.point("feed"), double: () => { this.point("feed"); this.useFeed(); }, right: () => { this.point("feed"); this.useFeed(); } });
+    const use = () => { this.point("feed"); this.useFeed(); };
+    this.spots.add("feed", r, { click: () => this.point("feed"), double: use, right: use });
+    this.spots.add("heart", h, { click: () => this.point("heart"), double: () => this.useHeart(), right: () => this.useHeart() });
   }
 
   /** The figure in its niche, wearing what the golem wears. */
@@ -464,10 +525,9 @@ export class PackUi {
       const ax = fx + (20 + 6) * 2, ay = fy + (34 - 13) * 2;
       for (let i = 0; i < 20; i += 2) { ctx.fillRect(ax + i % 8, ay, 1, 1); ctx.fillRect(ax, ay + i, 1, 1); ctx.fillRect(ax + 8, ay + i, 1, 1); ctx.fillRect(ax + (i % 8), ay + 20, 1, 1); }
     }
-    // relics found (the three old treasures), beside the header
+    // relics found (the three old treasures), in the niche's corner
     const rel = relicCount(g.world, pl);
-    const rx = DX + Math.ceil(labelW("Gear", { bold: true })) + 6;
-    for (let i = 0; i < 3; i++) { ctx.fillStyle = i < rel ? "#c9a040" : "#2a2630"; ctx.fillRect(rx + i * 6, PY + 7, 4, 4); }
+    for (let i = 0; i < 3; i++) { ctx.fillStyle = i < rel ? "#c9a040" : "#2a2630"; ctx.fillRect(DX + NICHE.x + 4 + i * 6, DY + NICHE.y + 6, 4, 4); }
     label(ctx, "RUNES", DX + FEET.x, DY + 86, UI.dim, "center");
   }
 
@@ -496,8 +556,13 @@ export class PackUi {
     let lines: string[] = [], facts: string[] = [], keys: string[] = [];
     let acts: ((() => void) | undefined)[] = [];
     let linesCol: string = "#b8ac90";
-    const other = this.tab === "gear" ? "R CORE" : "R GEAR", swap = () => this.setTab(this.tab === "gear" ? "core" : "gear");
-    if (this.feed) {
+    const other = `R ${tabName(nextTab(this.tab))}`, swap = () => this.setTab(nextTab(this.tab));
+    let heart = false;
+    if (this.heart) {
+      heart = true;
+      name = "YELLOW CORE"; sub = "SLOTTED"; subCol = UI.gold;
+      lines = ["THE CORE THAT KEEPS THE GOLEM", "AWAKE. THERE IS NO WAY TO", "REPLACE IT YET."]; keys = [other]; acts = [swap];
+    } else if (this.feed) {
       const f = feedOf(pl);
       icon = f ? itemIcon(f.item).a : null; ghost = !f;
       name = f ? ITEMS[f.item].name + (f.n > 1 ? ` X${f.n}` : "") : "ABSORB SLOT";
@@ -550,6 +615,7 @@ export class PackUi {
     }
     // icon box
     frame(ctx, bx + 4, by + 5, 22, 22, "#100e12", "#2a2630", "#3a3540");
+    if (heart) drawYellowCore(ctx, bx + 15, by + 16, g.t, 2);
     if (icon) { ctx.globalAlpha = ghost ? 0.35 : 1; ctx.drawImage(icon, bx + 7, by + 8); ctx.globalAlpha = 1; }
     describe(ctx, bx + 31, by, bx + bw - 5, { name, sub, subCol, lines, linesCol, facts, keys, acts, spots: this.spots });
   }

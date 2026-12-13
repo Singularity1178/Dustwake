@@ -9,7 +9,7 @@ import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
 installFakeCanvas();
 import { clearFlag, hasFlag, player, currentArea, setFlag, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
-import { addItems, countItem, capacity } from "../src/game/sim/inventory";
+import { addItems, countItem, capacity, reconcileCapacity } from "../src/game/sim/inventory";
 import { wearFromSlot, takeOffGear } from "../src/game/sim/commands";
 import { applyEffect } from "../src/game/sim/tasks";
 import { stepWorld } from "../src/game/sim/step";
@@ -213,7 +213,10 @@ test("pack screen: spatial navigation between the paper doll and the pack, wear 
   ui.open("view");
   assert.equal(ui.slot, null);
   tap("a"); assert.equal(ui.slot, "core", "left from the pack's first row lands on the doll's right-hand edge, level with it");
-  ui.slot = null; ui.cursor = 3 * packLayout(ui.cap).cols; tap("a"); assert.ok(["armL", "rune3"].includes(ui.slot!), "lower rows reach the lower slots");
+  ui.slot = null; ui.cursor = packLayout(ui.cap).cols; tap("a"); assert.equal(ui.slot, "core");
+  // a lower row (48 slots, with the basket worn) reaches the lower slots
+  pl.gear.back = "basket"; reconcileCapacity(w, pl);
+  ui.slot = null; ui.cursor = 4 * packLayout(ui.cap).cols; tap("a"); assert.ok(["armL", "rune3"].includes(ui.slot!), "lower rows reach the lower slots");
   ui.slot = "core";
   tap("d");
   assert.equal(ui.slot, null, "right off the doll's right-hand column goes back to the pack");

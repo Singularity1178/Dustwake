@@ -146,6 +146,8 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
   let core: PackUi;
   open("pack core", (sh) => { core = new PackUi(sh.host); core.open("view"); sh.press("r"); },
     (sh) => { core.cursor = player(w).inventory.findIndex((x) => x?.item === "slime_gel"); for (const k of ["e", "a", "d"]) { sh.press(k); each("pack core fed", sh); } });
+  open("quests", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); },
+    (sh) => { for (const k of ["s", "s", "e", "f", "s", "f", "d", "s", "d", "d", "d"]) { sh.press(k); each("quests moved", sh); } });
   open("storage", (sh) => { besideChest(w); new StorageUi(sh.host).open(CHEST.prop); }, (sh) => { sh.press("d"); sh.press("d"); each("storage chest side", sh); });
   open("manage", (sh) => { beside(w, worker(w)); new ManageUi(sh.host).open(worker(w).id); },
     (sh) => {
@@ -182,7 +184,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "pack core", "storage", "manage", "transfer", "crafting", "build", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "quests", "storage", "manage", "transfer", "crafting", "build", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 
@@ -288,7 +290,7 @@ test("the HUD through the real host: notices, the item toast and the clock are i
     // an overlay over the play screen: its panel hides the HUD's text, its own text is drawn after
     g.packUi.open("view");
     const p = captureText(() => g.render());
-    has(p, "Pack"); has(p, "Gear");
+    has(p, "Inventory"); has(p, "Quests"); has(p, "Pack 0/16");
     save(`${scale}-hud-pack`);
     g.screens.popToBase();
     g.note = null; g.toast = null;

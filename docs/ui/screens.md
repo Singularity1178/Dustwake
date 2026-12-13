@@ -24,3 +24,17 @@ Two overlays behind `UiHost`, registered in `Game.makeScreens` and opened from t
 
 ## The fade behind a menu
 Every menu fades the world behind it, so the one being used is plainly the one in focus: the overlay screens call `ui/text.ts: shade` (black at 0.55; the Esc menu and the death prompt use their own tints on the hi layer), and the windows of the management rail (Zones, People, Work, Research and the rest, `view/menuRail.ts`) get the same fade from `Game.render` while one is open (`Game.railWindowUp`), with the health bar and the hour redrawn over it as for the pack. The rail's window is HUD rather than a screen on the stack, so the world keeps running under it and the rest of the HUD stays in reach. `tests/menuRail.test.ts` covers it.
+
+## The golem menu
+`Tab` / `I` opens one menu for everything about the golem (screen id `inv`, `screens/pack.ts`; the tab bar is `ui/hubTabs.ts`). `R` (pad RB) steps through the tabs; the mouse clicks them. The tab last open is the one it opens on.
+
+| Tab | What it is |
+| --- | --- |
+| INVENTORY | The paper doll and the pack ([inventory](../sim/inventory.md)). |
+| CORE | The energy meter, the socket with the golem's own core (shown only: it cannot be replaced yet), the absorb slot ([energy](../sim/energy.md)), and the pack. |
+| QUESTS | `ui/questLog.ts`: a list filtered (`A` / `D`) and sorted (`F`: status, name, progress) beside the chosen quest's description, requirements and rewards. |
+| SKILLS | On the bar only. It does nothing yet. |
+
+**Quests are a placeholder.** `content/quests.ts` is sample content; the sim has no quests. Item and flag requirements are read live, but accepting or abandoning lives in the menu (not saved, forgotten on load or a new game) and no reward is paid.
+
+The menu puts the HUD away (`Game.hudPutAway`) and shows health and energy on its own bar, so the health bar, rail, speed bar and clock never lie over it. The world still runs behind it unless Pause on menu is on.

@@ -63,10 +63,11 @@ export class HiHud {
   }
 
   render() {
-    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), menu = g.menuOverPlay();
+    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), menu = g.menuOverPlay() && !g.hudPutAway();
     if (play) this.worldMarks();
-    // Behind the pack, a station or the Esc menu the persistent HUD stays in view, out of reach (Gui.inert): the speed
+    // Behind a station or the Esc menu the persistent HUD stays in view, out of reach (Gui.inert): the speed
     // bar, the notices, the readout and the rail's icons (its window would lie over the menu, so it waits).
+    // The golem menu puts it all away (Game.hudPutAway).
     const inert = (draw: () => void) => g.gui.inert(menu, draw);
     // (the rail's window is drawn over the notices: where it covers one, that one does not feel the pointer)
     if (play || menu) inert(() => { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); });
