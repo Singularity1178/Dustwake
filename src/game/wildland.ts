@@ -19,7 +19,7 @@
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
 import { CROSS_LANE, STUB_VILLAGES, WEST_ROAD } from "./content/geography";
-import { LAND_PAD, OVERWORLD_H, OVERWORLD_W, SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, type SiteId } from "./content/places";
+import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, type SiteId } from "./content/places";
 import { hash2, mulberry } from "./core/rng";
 import { dress, verge } from "./roadKit";
 import { areaKit } from "./town";
@@ -28,13 +28,19 @@ import type { AreaData, DecalDef, PropDef } from "./map";
 
 const SEED = 9533;
 
+// Everything that decides what grows where, and every id, is worked in the COUNTRY's own frame: its (0, 0) is the
+// north-west corner of the country (the corner of the overworld as it was before there was far ground round it, v36).
+// So the country is the same, prop for prop, wherever the far ground puts it, and saved prop ids stay true.
+const STRIP36 = { x: COUNTRY_PAD.w, y: COUNTRY_PAD.n };
+const SITE36 = (z: SiteId) => ({ x: SITE_AT[z].x - COUNTRY_ORIGIN.x, y: SITE_AT[z].y - COUNTRY_ORIGIN.y });
+
 export type Land = "meadow" | "woods" | "rocky" | "hollow";
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** What grows at an overworld tile of the new country (and of the strip's opened rim). */
 export function countryAt(gx: number, gy: number): { land: Land; style: number } {
-  const east = clamp01((gx - SITE_AT.oldroad.x) / 120), west = clamp01((SITE_AT.westwake.x + 48 - gx) / 90);
-  const south = clamp01((gy - (STRIP_ORIGIN.y + STRIP_H - 20)) / 76);
+  const east = clamp01((gx - SITE36("oldroad").x) / 120), west = clamp01((SITE36("westwake").x + 48 - gx) / 90);
+  const south = clamp01((gy - (STRIP36.y + STRIP_H - 20)) / 76);
   const wood = fbm(gx, gy, 301) + 0.12 * east - 0.09 * west - 0.04 * south;
   const wet = fbm(gx, gy, 302) + 0.07 * south;
   const rock = fbm(gx, gy, 303) + 0.05 * west;
@@ -46,18 +52,18 @@ export function countryAt(gx: number, gy: number): { land: Land; style: number }
 }
 
 // ---- the roads that run on
-const ROAD_ROWS = { y0: STRIP_ORIGIN.y + WEST_ROAD.surface.y0, y1: STRIP_ORIGIN.y + WEST_ROAD.surface.y1 };
-const THRONE_COLS = { x0: SITE_AT.throneroad.x + CROSS_LANE.x0, x1: SITE_AT.throneroad.x + CROSS_LANE.x1 };
-/** Paving at an overworld tile in the new country: the Throne Road north and south of the strip, the West Road west of it. */
+const ROAD_ROWS = { y0: STRIP36.y + WEST_ROAD.surface.y0, y1: STRIP36.y + WEST_ROAD.surface.y1 };
+const THRONE_COLS = { x0: SITE36("throneroad").x + CROSS_LANE.x0, x1: SITE36("throneroad").x + CROSS_LANE.x1 };
+/** Paving at a tile (country frame) in the new country: the Throne Road north and south of the strip, the West Road west of it. */
 export const isCountryLane = (gx: number, gy: number) =>
-  (gx >= THRONE_COLS.x0 && gx <= THRONE_COLS.x1 && (gy < STRIP_ORIGIN.y || gy >= STRIP_ORIGIN.y + STRIP_H)) ||
-  (gy >= ROAD_ROWS.y0 && gy <= ROAD_ROWS.y1 && gx < STRIP_ORIGIN.x);
+  (gx >= THRONE_COLS.x0 && gx <= THRONE_COLS.x1 && (gy < STRIP36.y || gy >= STRIP36.y + STRIP_H)) ||
+  (gy >= ROAD_ROWS.y0 && gy <= ROAD_ROWS.y1 && gx < STRIP36.x);
 /** Within `m` tiles of either road's line, wherever it is (the strip's own road is its own business). */
 const nearRoad = (gx: number, gy: number, m: number) =>
-  (gx >= THRONE_COLS.x0 - m && gx <= THRONE_COLS.x1 + m) || (gy >= ROAD_ROWS.y0 - m && gy <= ROAD_ROWS.y1 + m && gx < STRIP_ORIGIN.x + m);
+  (gx >= THRONE_COLS.x0 - m && gx <= THRONE_COLS.x1 + m) || (gy >= ROAD_ROWS.y0 - m && gy <= ROAD_ROWS.y1 + m && gx < STRIP36.x + m);
 
 // ---- the thicket that closes the map
-const edgeDist = (gx: number, gy: number) => Math.min(gx, gy, OVERWORLD_W - 1 - gx, OVERWORLD_H - 1 - gy);
+const edgeDist = (gx: number, gy: number) => Math.min(gx, gy, COUNTRY_W - 1 - gx, COUNTRY_H - 1 - gy);
 /** How deep the closing thicket reaches in from the edge of the map at tile (gx, gy). */
 export const rimDepth = (gx: number, gy: number) => 2 + Math.floor(fbm(gx, gy, 320) * 6 - 0.5);
 
@@ -173,22 +179,18 @@ function dressLand(g: Ground, first: number, tiles: number[], style: Uint8Array,
   }
 }
 
-/** The bare ground kept round a placeholder (tiles, overworld): nothing blocking is planted there. */
-const STUB_CLEAR = 4;
-const nearStub = (gx: number, gy: number) => STUB_VILLAGES.some((v) => Math.abs(v.tx - gx) <= STUB_CLEAR && Math.abs(v.ty - gy) <= STUB_CLEAR);
-
 // ---- the four bands
 const BAND_SIZE: Record<"northland" | "southland" | "westland" | "eastland", { w: number; h: number }> = {
-  northland: { w: OVERWORLD_W, h: LAND_PAD.n },
-  southland: { w: OVERWORLD_W, h: LAND_PAD.s },
-  westland: { w: LAND_PAD.w, h: STRIP_H },
-  eastland: { w: LAND_PAD.e, h: STRIP_H },
+  northland: { w: COUNTRY_W, h: COUNTRY_PAD.n },
+  southland: { w: COUNTRY_W, h: COUNTRY_PAD.s },
+  westland: { w: COUNTRY_PAD.w, h: STRIP_H },
+  eastland: { w: COUNTRY_PAD.e, h: STRIP_H },
 };
 export const bandSize = (zone: keyof typeof BAND_SIZE) => BAND_SIZE[zone];
 
 /** One band of country (a site of the overworld, authored in its own tiles like any other). */
 export function buildBand(zone: Extract<SiteId, keyof typeof BAND_SIZE>): AreaData {
-  const { w: W, h: H } = BAND_SIZE[zone], o = SITE_AT[zone], k = areaKit(W, H), rng = mulberry(SEED + 17 * (1 + Object.keys(BAND_SIZE).indexOf(zone)));
+  const { w: W, h: H } = BAND_SIZE[zone], o = SITE36(zone), k = areaKit(W, H), rng = mulberry(SEED + 17 * (1 + Object.keys(BAND_SIZE).indexOf(zone)));
   const { grid, style } = k;
   const I = (x: number, y: number) => y * W + x;
   const lane = (x: number, y: number) => isCountryLane(x + o.x, y + o.y);
@@ -206,14 +208,7 @@ export function buildBand(zone: Extract<SiteId, keyof typeof BAND_SIZE>): AreaDa
   }
   verge(style, grid, W, H, lane, SEED + 20);
 
-  // placeholders: a marker stone each, and the ground round it kept bare
-  for (const v of STUB_VILLAGES) {
-    const x = v.tx - o.x, y = v.ty - o.y;
-    if (x < 0 || y < 0 || x >= W || y >= H) continue;
-    k.Pt(`stub_${v.id}`, x, y);
-  }
-
-  plant({ W, H, ox: o.x, oy: o.y, grid, props: k.props, decals: k.decals }, tiles, (i) => land[i], rng, "", (gx, gy) => !nearStub(gx, gy));
+  plant({ W, H, ox: o.x, oy: o.y, grid, props: k.props, decals: k.decals }, tiles, (i) => land[i], rng, "", () => true);
   dressLand({ W, H, ox: o.x, oy: o.y, grid, props: k.props, decals: k.decals }, 0, tiles, style, rng);
   dress(k, W, H, lane, SEED + 50);
 
@@ -249,16 +244,65 @@ export function openEdges(d: AreaData): AreaData {
       if (inStrip(nx, ny) && reach(nx, ny)) seed(nx, ny);
     }
   }
-  const tiles: number[] = [], land: Land[] = [];
-  for (let i = 0; i < n; i++) {
+  const tiles: number[] = [], land = new Map<number, Land>();
+  for (let y = sy0; y < sy1; y++) for (let x = sx0; x < sx1; x++) {
+    const i = I(x, y);
     if (!open[i]) continue;
-    const c = countryAt(i % W, (i / W) | 0);
-    d.grid[i] = T.FLOOR; d.plan[i] = T.FLOOR; d.style[i] = c.style; land[i] = c.land;
+    const c = countryAt(x - COUNTRY_ORIGIN.x, y - COUNTRY_ORIGIN.y);
+    d.grid[i] = T.FLOOR; d.plan[i] = T.FLOOR; d.style[i] = c.style; land.set(i, c.land);
     tiles.push(i);
   }
-  const g: Ground = { W, H, ox: 0, oy: 0, grid: d.grid, props: d.props, decals: d.decals, spots: d.spots };
+  const g: Ground = { W, H, ox: -COUNTRY_ORIGIN.x, oy: -COUNTRY_ORIGIN.y, grid: d.grid, props: d.props, decals: d.decals, spots: d.spots };
   const rng = mulberry(SEED + 3), first = d.props.length;
-  plant(g, tiles, (i) => land[i], rng, "rim.", () => true);
+  plant(g, tiles, (i) => land.get(i)!, rng, "rim.", () => true);
   dressLand(g, first, tiles, d.style, rng);
   return d;
 }
+
+// ---- the far ground
+/** The ground a placeholder village stands in: a bare square this many tiles to a side, at the end of its track. */
+const CLEARING = 17;
+/** A track is this many tiles wide (the Throne Road's own lanes are `CROSS_LANE`'s). */
+const TRACK = 5;
+/** Villages further west of the strip than this many tiles are reached from the West Road; the rest from the Throne Road. */
+const WEST_OF = -900;
+
+/** The tile of a placeholder village on the overworld. */
+export const stubTile = (v: { sx: number; sy: number }) => ({ x: STRIP_ORIGIN.x + v.sx, y: STRIP_ORIGIN.y + v.sy });
+
+/**
+ * Far ground, a PLACEHOLDER (no effort on purpose): solid everywhere (the compositor fills it so), but for the way to
+ * each village the atlas puts round Westwake at its real distance (content/geography.ts). The Throne Road runs on, north
+ * and south, as far as the furthest village it serves, and the West Road west; from them a straight track runs to each
+ * village, whose stone stands in a bare clearing. Everything here is walkable, nothing else is. Runs on the composed
+ * overworld, in place; returns it.
+ */
+export function carveFar(d: AreaData): AreaData {
+  const W = d.w;
+  const floor = (x: number, y: number, style: number) => { const i = y * W + x; d.grid[i] = T.FLOOR; d.plan[i] = T.FLOOR; d.style[i] = style; };
+  const box = (x0: number, y0: number, x1: number, y1: number, style: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) floor(x, y, style); };
+  const lane = { x0: SITE_AT.throneroad.x + CROSS_LANE.x0, x1: SITE_AT.throneroad.x + CROSS_LANE.x1 };
+  const road = { y0: STRIP_ORIGIN.y + WEST_ROAD.surface.y0, y1: STRIP_ORIGIN.y + WEST_ROAD.surface.y1 };
+  const top = COUNTRY_ORIGIN.y, bottom = COUNTRY_ORIGIN.y + COUNTRY_H, left = COUNTRY_ORIGIN.x, half = TRACK >> 1;
+  let north: number = top, south: number = bottom, west: number = left;
+  const vs = STUB_VILLAGES.map((v) => ({ v, ...stubTile(v), viaWest: v.sx < WEST_OF }));
+  for (const t of vs) {
+    if (t.viaWest) west = Math.min(west, t.x - half);
+    else { north = Math.min(north, t.y - half); south = Math.max(south, t.y + half + 1); }
+  }
+  box(lane.x0, north, lane.x1, top - 1, FS.ROAD);
+  box(lane.x0, bottom, lane.x1, south - 1, FS.ROAD);
+  box(west, road.y0, left - 1, road.y1, FS.ROAD);
+  for (const t of vs) {
+    if (t.viaWest) box(t.x - half, Math.min(road.y1, t.y), t.x + half, Math.max(road.y0, t.y), FS.DIRT);
+    else if (t.x < lane.x0) box(t.x, t.y - half, lane.x0 - 1, t.y + half, FS.DIRT);
+    else box(lane.x1 + 1, t.y - half, t.x, t.y + half, FS.DIRT);
+    const c = CLEARING >> 1;
+    box(t.x - c, t.y - c, t.x + c, t.y + c, FS.DIRT);
+    d.props.push({ id: `far/stub_${t.v.id}`, kind: `stub_${t.v.id}`, x: t.x * TS + 8, y: t.y * TS + 16, v: 0 });
+  }
+  return d;
+}
+
+/** The overworld's last steps, in order: the strip's rim opened, then the far ground's tracks cut. */
+export const finishLand = (d: AreaData): AreaData => carveFar(openEdges(d));

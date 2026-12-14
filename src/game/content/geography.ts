@@ -144,20 +144,34 @@ export const CROSS_W = 8;
 export const CROSS_LANE = { x0: 2, x1: 5 } as const;
 
 /**
- * Villages the atlas puts in the country round the strip (docs/world/aligarch-region.md), each marked by a
- * PLACEHOLDER: a stone and a bare clearing, nothing else (wildland.ts). Overworld tiles. The atlas's own distances
- * are in km, and the game compresses them (the ruins are 23 km from the town and about 150 tiles): about 0.15 km a
- * tile from the town's middle, then nudged a little so that the villages the atlas hangs on the Throne Road or the
- * West Road stand on a spur of it and none sits in the closing thicket. `km` is the atlas's offset from Westwake
- * (east, south), kept so the nudge can be seen. Population and trade are the atlas's. None of this is in the game yet.
+ * The scale between places (not inside a town): 108 tiles to the km (a tile is about 9.3 m on the overworld, against
+ * about 1.35 m inside a building, so the overworld is compressed about 6.9 times). A 10 km ring round Westwake is
+ * 1,080 tiles; a day's walk between post houses (21 to 22 km) is about 2,300 tiles; at 3.5 tiles a second the golem
+ * covers a kilometre in about half a minute.
  */
-export interface StubVillage { id: string; name: string; pop: number; trade: string; km: { dx: number; dy: number }; tx: number; ty: number }
+export const TILES_PER_KM = 108;
+/** Westwake's middle, in the strip's own tiles (the town site's (24, 3) plus half its 96 x 68). */
+export const WESTWAKE_MID = { x: 72, y: 37 } as const;
+
+/**
+ * Villages the atlas puts round Westwake (docs/world/aligarch-region.md), each marked by a PLACEHOLDER: a stone in a
+ * bare clearing at the end of a track (wildland.ts: `carveFar`), nothing else. `km` is the atlas's own offset from
+ * Westwake (east, south; Atlas sheet III). Where they lie is that, at `TILES_PER_KM`, from Westwake's middle: these
+ * are not nudged. To move one, change its `km`. Population and trade are the atlas's. None of this is in the game yet.
+ */
+export interface StubVillage {
+  id: string; name: string; pop: number; trade: string; km: { dx: number; dy: number };
+  /** Strip-local tile: may be negative (outside the strip). */
+  sx: number; sy: number;
+}
+const village = (id: string, name: string, pop: number, trade: string, dx: number, dy: number): StubVillage =>
+  ({ id, name, pop, trade, km: { dx, dy }, sx: Math.round(WESTWAKE_MID.x + dx * TILES_PER_KM), sy: Math.round(WESTWAKE_MID.y + dy * TILES_PER_KM) });
 export const STUB_VILLAGES: readonly StubVillage[] = [
-  { id: "dale", name: "DALE", pop: 120, trade: "WOOL AND MUTTON", km: { dx: -3.6, dy: -9.0 }, tx: 96, ty: 33 },
-  { id: "hale", name: "HALE", pop: 140, trade: "OATS AND FLAX", km: { dx: 3.4, dy: -10.4 }, tx: 158, ty: 24 },
-  { id: "greaves", name: "GREAVES", pop: 110, trade: "SHEEP FOLDS", km: { dx: -16.5, dy: -9.5 }, tx: 14, ty: 31 },
-  { id: "wick", name: "WICK", pop: 210, trade: "GREENS AND GEESE", km: { dx: -3.4, dy: 5.6 }, tx: 97, ty: 132 },
-  { id: "marshend", name: "MARSH END", pop: 90, trade: "REEDS, EELS AND THATCH", km: { dx: -1.2, dy: 10.4 }, tx: 112, ty: 162 },
-  { id: "farrow", name: "FARROW", pop: 150, trade: "PIGS AND BEANS", km: { dx: 5.6, dy: 8.2 }, tx: 157, ty: 148 },
-  { id: "thatchers", name: "THATCHER'S CROSS", pop: 150, trade: "WHEAT", km: { dx: -17.5, dy: 9.0 }, tx: 14, ty: 152 },
+  village("dale", "DALE", 120, "WOOL AND MUTTON", -3.6, -9.0),
+  village("hale", "HALE", 140, "OATS AND FLAX", 3.4, -10.4),
+  village("greaves", "GREAVES", 110, "SHEEP FOLDS", -16.5, -9.5),
+  village("wick", "WICK", 210, "GREENS AND GEESE", -3.4, 5.6),
+  village("marshend", "MARSH END", 90, "REEDS, EELS AND THATCH", -1.2, 10.4),
+  village("farrow", "FARROW", 150, "PIGS AND BEANS", 5.6, 8.2),
+  village("thatchers", "THATCHER'S CROSS", 150, "WHEAT", -17.5, 9.0),
 ];

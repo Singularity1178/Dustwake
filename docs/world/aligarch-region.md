@@ -1,6 +1,6 @@
 # The Aligarch region: where the map sits, and how big Aligarch is
 
-> Index: [docs/index.md](../index.md). Code: `content/places.ts` (`LAND_PAD`), `content/geography.ts` (`STUB_VILLAGES`), `wildland.ts`. Source: the Aligarch atlas (the `Aligarch_atlas_source` zip: `world.py`, `sheet3.py` and the rest; **not** in this repo).
+> Index: [docs/index.md](../index.md). Code: `content/places.ts` (`COUNTRY_PAD`, `FAR_PAD`), `content/geography.ts` (`STUB_VILLAGES`), `wildland.ts`. Source: the Aligarch atlas (the `Aligarch_atlas_source` zip: `world.py`, `sheet3.py` and the rest; **not** in this repo).
 
 This is a worldbuilding note. Nothing in it is in the game's text yet, and nothing in the code depends on it except the seven placeholder villages and the names and character of the four bands of country round the map.
 
@@ -44,21 +44,23 @@ The map is closed by thicket on all sides except where the Throne Road leaves no
 
 ### Placeholder villages
 
-The atlas puts these in the new ground. Each is **one marker stone and a bare clearing**, with no zone and nobody living there, so they are easy to replace when a village is wanted (`content/geography.ts: STUB_VILLAGES`; examine the stone for the atlas's note). Overworld tile (x, y) and the atlas's population and trade:
+The atlas puts these beyond the country, at their real distance (108 tiles to the km: `TILES_PER_KM`). Each is **one marker stone in a bare clearing at the end of a walkable track** (the Throne Road and West Road run on into black, solid far ground), with no zone and nobody living there, so they are easy to replace when a village is wanted (`content/geography.ts: STUB_VILLAGES`, offsets in `km`; examine the stone for the atlas's note). Overworld tile (x, y):
 
-| Village | Where | Tile | Pop | Trade |
-|---|---|---|---|---|
-| Dale | north-west of the Throne Road | 96, 33 | 120 | wool and mutton |
-| Hale | north, a spur off the Throne Road | 158, 24 | 140 | oats and flax |
-| Greaves | north-west, on the Downs | 14, 31 | 110 | sheep folds |
-| Wick | just south of the town | 97, 132 | 210 | greens and geese |
-| Marsh End | south, toward the fen | 112, 162 | 90 | reeds, eels, thatch |
-| Farrow | south-east | 157, 148 | 150 | pigs and beans |
-| Thatcher's Cross | south-west, on the Downs | 14, 152 | 150 | wheat |
+| Village | Offset from Westwake | Direct | Tile | Walk (x1.25 on tracks, 3.48 tiles/s) | Pop | Trade |
+|---|---|---|---|---|---|---|
+| Dale | 9.0 km N, 3.6 km W | 9.7 km | 1541, 191 | about 1310 tiles / 376 s | 120 | wool and mutton |
+| Hale | 10.4 km N, 3.4 km E | 10.9 km | 2297, 40 | about 1480 tiles / 424 s | 140 | oats and flax |
+| Greaves | 9.5 km N, 16.5 km W | 19.0 km | 148, 137 | about 2570 tiles / 739 s | 110 | sheep folds |
+| Wick | 5.6 km S, 3.4 km W | 6.6 km | 1563, 1768 | about 880 tiles / 254 s | 210 | greens and geese |
+| Marsh End | 10.4 km S, 1.2 km W | 10.5 km | 1800, 2286 | about 1410 tiles / 406 s | 90 | reeds, eels, thatch |
+| Farrow | 8.2 km S, 5.6 km E | 9.9 km | 2535, 2049 | about 1340 tiles / 385 s | 150 | pigs and beans |
+| Thatcher's Cross | 9.0 km S, 17.5 km W | 19.7 km | 40, 2135 | about 2660 tiles / 763 s | 150 | wheat |
 
-Other atlas villages (Barrow, Wells Green, Bracken, Kemp's Mill and so on) fall **inside the old strip** and were not added. Hollow, Fletcher's End, Pike's Ford and Salter's Rest fall off the map.
+Hale: the atlas data (`sheet3.py`) puts it 10.9 km from the town (3.4 km E, 10.4 km N); a map measurement of 6.0 km (2.2 E, 5.6 N) would be `km: { dx: 2.2, dy: -5.6 }`. The atlas figure is used so all seven are consistent.
+
+Other atlas villages (Barrow, Wells Green, Bracken, Kemp's Mill and so on) fall **inside the old strip** and were not added. Hollow, Fletcher's End, Pike's Ford and Salter's Rest are not placed.
 
 ## Notes for building here
 
 - Tile coordinates in code that name the overworld are absolute and changed by the expansion; always go through `SITE_AT` (a site's own origin), `STRIP_ORIGIN` or `sitePx`. The strip's own builders and steps work in strip coordinates and know nothing of the country.
-- To grow the map again, change `LAND_PAD` and bump the save version: the migration (`toWiderLand`) is frozen, so a new pad needs a new migration.
+- To grow the map again, change `COUNTRY_PAD` or `FAR_PAD` and bump the save version: the migration (`toWiderLand`) is frozen, so a new pad needs a new migration.

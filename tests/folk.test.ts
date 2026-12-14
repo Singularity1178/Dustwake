@@ -2,7 +2,7 @@
 // place queries resolve), people made from the seed, the plan by the hour, settling, duties, chat among themselves,
 // talk with the golem, pathing and soft bodies, v17 -> v18 and save / load. Then the two bugs found in play: heads
 // that turned round to the back of the body, and two people at one anvil (an exclusive place, held by two).
-import { OVER, WESTWAKE, RUINS, townStart, inTown, fromTown } from "./support/places";
+import { OVER, WESTWAKE, RUINS, townStart, TOWN_AT, inTown, fromTown } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
@@ -253,7 +253,7 @@ test("the golem talks to someone: they turn to it (a seated one turns its head) 
 
 test("folk are soft: the golem walks on through, and they step aside, eyes on it, as it comes at them", () => {
   const w = at(10); run(w, DT);
-  const a = actorById(w, "folk.res.3")!, pl = player(w), x = 1000, y = 516;
+  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 616, y = TOWN_AT.y + 468;
   assert.ok(teleportTo(w, pl, OVER, x, y + 26));
   pin(w, a, x, y, "down", "lean");
   let aside = false;
@@ -271,7 +271,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 36);
+  assert.equal((migrate(v17) as { version: number }).version, 37);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");
@@ -321,7 +321,7 @@ test("a head turns a quarter turn at most: in every garb, pose and facing, a hea
 test("heads in play turn a quarter turn at most, whatever the golem does round them: standing, seated, working, chatting, drinking, aiming", () => {
   const POSES: FolkPose[] = ["stand", "lean", "browse", "sit", "warm", "hammer", "chop", "sweep", "chat", "drink", "crouch", "aim"];
   const w = at(10); run(w, DT);
-  const a = actorById(w, "folk.res.3")!, pl = player(w), x = 1000, y = 516;
+  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 616, y = TOWN_AT.y + 468;
   const ok = (what: string) => {
     assert.ok(natural(a.facing, a.life!.head), `${what}: head ${a.life!.head} on a body facing ${a.facing}`);
     const art = folkArtPose(w, a, 0);

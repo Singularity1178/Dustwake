@@ -2,7 +2,7 @@
 // the crafting bench's station path, and deconstruction (refunds, overflow,
 // caches, persistence of removed authored props, refusals).
 import { preOverworld } from "./support/preOverworld";
-import { SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
+import { SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W } from "../src/game/content/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
@@ -116,7 +116,7 @@ test("wall torch: valid only on a plain wall face with floor below; failing case
   // the ruins have no masonry walls at all: no site anywhere for a wall torch (Westwake, west along the road, has)
   const { a: sa } = inClearing(w);
   let any = false;
-  for (let y = 0; y < sa.h && !any; y++) for (let x = SITE_AT.ruins.x; x < sa.w && !any; x++) any = siteFor(w, sa, "wall_torch", x, y).ok;
+  for (let y = STRIP_ORIGIN.y; y < STRIP_ORIGIN.y + STRIP_H && !any; y++) for (let x = SITE_AT.ruins.x; x < STRIP_ORIGIN.x + STRIP_W && !any; x++) any = siteFor(w, sa, "wall_torch", x, y).ok;
   assert.equal(any, false);
 });
 

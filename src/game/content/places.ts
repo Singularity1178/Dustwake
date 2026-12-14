@@ -20,15 +20,26 @@ export const OVERWORLD_ID = "surface";
 /**
  * The land the game began with: a strip 272 x 72 tiles (the West Road, Westwake, the Throne Road, the old road, the
  * ruins), authored and composed on its own (overworld.ts: `buildStrip`) in its own coordinates. The overworld is that
- * strip with country set round it on every side (`LAND_PAD`), so the strip's own (0, 0) now lies at `STRIP_ORIGIN`.
+ * strip with country set round it on every side (`COUNTRY_PAD`), and far ground round that (`FAR_PAD`), so the strip's own (0, 0) now lies at `STRIP_ORIGIN`.
  */
 export const STRIP_W = 272, STRIP_H = 72;
-/** Tiles of new country added on each side of the strip (north, south, west, east). */
-export const LAND_PAD = { n: 56, s: 56, w: 48, e: 48 } as const;
+/** Tiles of country added on each side of the strip (north, south, west, east): the first widening of the land (v36). */
+export const COUNTRY_PAD = { n: 56, s: 56, w: 48, e: 48 } as const;
+/** The strip with its country round it: 368 x 184 tiles. */
+export const COUNTRY_W = STRIP_W + COUNTRY_PAD.w + COUNTRY_PAD.e, COUNTRY_H = STRIP_H + COUNTRY_PAD.n + COUNTRY_PAD.s;
+/**
+ * Tiles of far ground added on each side of the country (v37). The villages of the atlas lie at their real distances
+ * (content/geography.ts: TILES_PER_KM), up to 1,800 tiles from Westwake, so the land is that big: the far ground is solid
+ * (black) but for the roads and tracks that lead to each village. It is sized to hold the placeholder villages with
+ * room for their clearings (tests/overworld.test.ts checks); change it and the save needs a migration.
+ */
+export const FAR_PAD = { n: 1070, s: 1072, w: 1810, e: 397 } as const;
+/** Where the country's (0, 0) lies on the overworld, in tiles. */
+export const COUNTRY_ORIGIN = { x: FAR_PAD.w, y: FAR_PAD.n } as const;
 /** Where the strip's (0, 0) lies on the overworld, in tiles. */
-export const STRIP_ORIGIN = { x: LAND_PAD.w, y: LAND_PAD.n } as const;
-/** The overworld's size in tiles. Sites must fit inside; ground no site covers is plain meadow. */
-export const OVERWORLD_W = STRIP_W + LAND_PAD.w + LAND_PAD.e, OVERWORLD_H = STRIP_H + LAND_PAD.n + LAND_PAD.s;
+export const STRIP_ORIGIN = { x: COUNTRY_ORIGIN.x + COUNTRY_PAD.w, y: COUNTRY_ORIGIN.y + COUNTRY_PAD.n } as const;
+/** The overworld's size in tiles. Sites must fit inside; ground no site covers is far ground. */
+export const OVERWORLD_W = COUNTRY_W + FAR_PAD.w + FAR_PAD.e, OVERWORLD_H = COUNTRY_H + FAR_PAD.n + FAR_PAD.s;
 
 /** Zone ids of the sites that make up the overworld today: the strip's five, and the country round it. */
 export const ZONE = {
@@ -64,10 +75,10 @@ export const SITE_AT: Record<SiteId, { x: number; y: number }> = {
   throneroad: { x: STRIP_AT.throneroad.x + STRIP_ORIGIN.x, y: STRIP_AT.throneroad.y + STRIP_ORIGIN.y },
   oldroad: { x: STRIP_AT.oldroad.x + STRIP_ORIGIN.x, y: STRIP_AT.oldroad.y + STRIP_ORIGIN.y },
   ruins: { x: STRIP_AT.ruins.x + STRIP_ORIGIN.x, y: STRIP_AT.ruins.y + STRIP_ORIGIN.y },
-  northland: { x: 0, y: 0 },
-  southland: { x: 0, y: LAND_PAD.n + STRIP_H },
-  westland: { x: 0, y: LAND_PAD.n },
-  eastland: { x: LAND_PAD.w + STRIP_W, y: LAND_PAD.n },
+  northland: { x: COUNTRY_ORIGIN.x, y: COUNTRY_ORIGIN.y },
+  southland: { x: COUNTRY_ORIGIN.x, y: STRIP_ORIGIN.y + STRIP_H },
+  westland: { x: COUNTRY_ORIGIN.x, y: STRIP_ORIGIN.y },
+  eastland: { x: STRIP_ORIGIN.x + STRIP_W, y: STRIP_ORIGIN.y },
 };
 
 /** A site's origin in px: add it to a site-local position to get the overworld's. */

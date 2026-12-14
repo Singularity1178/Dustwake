@@ -53,6 +53,8 @@ export interface BaseDef { area: AreaData; at: { x: number; y: number } }
 export interface ComposeDef {
   id: string;
   w: number; h: number;
+  /** What the ground no site covers is, if not meadow (the overworld's far ground is solid). */
+  fill?: { tile: number; style: number };
   /** An area composed earlier, set down as it is (its prop ids already carry its sites' prefixes). */
   base?: BaseDef;
   sites: readonly SiteDef[];
@@ -64,7 +66,7 @@ export interface ComposeDef {
 
 export function composeArea(def: ComposeDef): AreaData {
   const W = def.w, H = def.h, n = W * H;
-  const grid = new Uint8Array(n).fill(T.FLOOR), plan = new Uint8Array(n).fill(T.FLOOR), style = new Uint8Array(n), tvar = new Uint8Array(n);
+  const grid = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), plan = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), style = new Uint8Array(n).fill(def.fill?.style ?? 0), tvar = new Uint8Array(n);
   const covered = new Uint8Array(n);
   // ground no site covers: plain meadow, so the land between and beyond sites is simply there to walk on
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {

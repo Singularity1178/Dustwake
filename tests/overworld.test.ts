@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
-import { LAND_PAD, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
-import { STUB_VILLAGES, WEST_ROAD } from "../src/game/content/geography";
+import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
+import { STUB_VILLAGES, TILES_PER_KM, WEST_ROAD } from "../src/game/content/geography";
 import { rleEncode } from "../src/game/world/rle";
 import { CAMP } from "../src/game/surface";
 import { HARVEST } from "../src/game/content/harvest";
@@ -21,7 +21,7 @@ import { Area, SECTOR } from "../src/game/world/area";
 import { AREAS } from "../src/game/world/areas";
 import { actorById, createWorld, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
 import { inZone, spotIn, spotsIn, tendedAt, zoneAt, zoneById, zonesOf } from "../src/game/world/zones";
-import { SAVE_VERSION, asV35Layout, deserialize, migrate, serialize } from "../src/game/world/save";
+import { SAVE_VERSION, asV35Layout, asV36Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import { boxFree, nearestFree, propBlocks } from "../src/game/sim/collision";
 import { reachable as flood, nearReached, type Box } from "../src/game/sim/reach";
 import { findPath, navGrid, navStats, planPath, reachable, LEG } from "../src/game/sim/navigation";
@@ -226,7 +226,7 @@ test("collision asks only what stands near: the bucketed answer is the brute-for
   let s = 12345, free = 0;
   const rnd = () => (s = (s * 1103515245 + 12345) >>> 0) / 4294967296;
   for (let i = 0; i < 6000; i++) {
-    const x = rnd() * a.w * TS, y = rnd() * a.h * TS, f = boxFree(a, x, y);
+    const x = (COUNTRY_ORIGIN.x + rnd() * COUNTRY_W) * TS, y = (COUNTRY_ORIGIN.y + rnd() * COUNTRY_H) * TS, f = boxFree(a, x, y);
     assert.equal(f, brute(x, y), `${x.toFixed(1)},${y.toFixed(1)}`);
     if (f) free++;
   }
@@ -394,7 +394,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 36);
+  assert.equal(SAVE_VERSION, 37);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -434,14 +434,15 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 36);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 37);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
 test("the overworld is the strip set into country: the strip as it was, shifted, and nothing of it lost", () => {
   const o = buildOverworld(), strip = buildStrip(), { x: ox, y: oy } = STRIP_ORIGIN;
   assert.deepEqual([o.w, o.h], [OVERWORLD_W, OVERWORLD_H]);
-  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [STRIP_W + LAND_PAD.w + LAND_PAD.e, STRIP_H + LAND_PAD.n + LAND_PAD.s]);
+  assert.deepEqual([COUNTRY_W, COUNTRY_H], [STRIP_W + COUNTRY_PAD.w + COUNTRY_PAD.e, STRIP_H + COUNTRY_PAD.n + COUNTRY_PAD.s]);
+  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [COUNTRY_W + 1810 + 397, COUNTRY_H + 1070 + 1072]);
   // every prop, decal, light and spot of the strip is there, moved by the origin and by nothing else
   const byId = new Map(o.props.map((p) => [p.id, p]));
   for (const p of strip.props) {
@@ -467,62 +468,81 @@ test("the overworld is the strip set into country: the strip as it was, shifted,
     assert.deepEqual([q.x, q.y, q.w, q.h, q.ox, q.oy], [z.x + ox, z.y + oy, z.w, z.h, z.ox + ox * TS, z.oy + oy * TS], z.id);
     assert.deepEqual(q.anchor, { x: z.anchor.x + ox * TS, y: z.anchor.y + oy * TS });
   }
-  const covered = new Uint8Array(o.w * o.h);
+  const covered = new Uint8Array(o.w * o.h), cx = COUNTRY_ORIGIN.x, cy = COUNTRY_ORIGIN.y;
   for (const z of ["northland", "southland", "westland", "eastland"]) {
     const q = zoneById(o, z)!;
     assert.deepEqual([q.x, q.y], [SITE_AT[z as keyof typeof SITE_AT].x, SITE_AT[z as keyof typeof SITE_AT].y]);
     for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) { assert.ok(!covered[y * o.w + x], `${z} overlaps at ${x},${y}`); covered[y * o.w + x] = 1; }
   }
   for (let y = oy; y < oy + STRIP_H; y++) for (let x = ox; x < ox + STRIP_W; x++) { assert.ok(!covered[y * o.w + x], "the country does not lie on the strip"); covered[y * o.w + x] = 1; }
-  assert.ok(covered.every((c) => c === 1), "the strip and the four bands cover the whole land");
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
+    const inside = x >= cx && x < cx + COUNTRY_W && y >= cy && y < cy + COUNTRY_H;
+    assert.equal(covered[y * o.w + x], inside ? 1 : 0, `${x},${y}: the strip and the four bands cover the country, and only it`);
+  }
   assert.deepEqual(o.start, { x: strip.start.x + ox * TS, y: strip.start.y + oy * TS });
 });
 
-test("the country is closed all round by thicket, but for the two roads that run off it, and the whole land can be walked", () => {
-  const o = buildOverworld(), a = new Area(o), W = o.w, H = o.h;
-  // thicket on the edge of the map, except where a road leaves it
-  let road = 0;
-  for (let x = 0; x < W; x++) for (const y of [0, H - 1]) {
+test("the country is closed all round by thicket but for the two roads that run on into the far ground; the far ground is solid but for the tracks, and the whole country can be walked", () => {
+  const o = buildOverworld(), a = new Area(o), W = o.w, { x: cx, y: cy } = COUNTRY_ORIGIN;
+  const laneX = (x: number) => x >= SITE_AT.throneroad.x + 1 && x <= SITE_AT.throneroad.x + 6;
+  const roadY = (y: number) => y >= STRIP_ORIGIN.y + WEST_ROAD.surface.y0 - 1 && y <= STRIP_ORIGIN.y + WEST_ROAD.surface.y1 + 1;
+  // thicket on the country's edge, except where a road leaves it
+  for (let x = cx; x < cx + COUNTRY_W; x++) for (const y of [cy, cy + COUNTRY_H - 1]) {
     if (o.grid[y * W + x] === T.THICKET) continue;
-    assert.ok(x >= SITE_AT.throneroad.x + 1 && x <= SITE_AT.throneroad.x + 6, `open edge at ${x},${y}`);
-    road++;
+    assert.ok(laneX(x), `open edge at ${x},${y}`);
   }
-  for (let y = 0; y < H; y++) for (const x of [0, W - 1]) {
+  for (let y = cy; y < cy + COUNTRY_H; y++) for (const x of [cx, cx + COUNTRY_W - 1]) {
     if (o.grid[y * W + x] === T.THICKET) continue;
-    assert.ok(x === 0 && y >= STRIP_ORIGIN.y + WEST_ROAD.surface.y0 - 1 && y <= STRIP_ORIGIN.y + WEST_ROAD.surface.y1 + 1, `open edge at ${x},${y}`);
-    road++;
+    assert.ok(x === cx && roadY(y), `open edge at ${x},${y}`);
   }
-  assert.equal(road, 6 * 2 + 5, "the Throne Road's four lanes and a verge either side at each end, and the West Road's three rows and a verge either side at its end");
-  // the Throne Road is one line of paving from one end of the map to the other, the West Road from the bar to the edge
-  for (let y = 0; y < H; y++) for (let x = SITE_AT.throneroad.x + 2; x <= SITE_AT.throneroad.x + 5; x++) assert.ok(!isSolidT(o.grid[y * W + x]), `Throne Road at ${x},${y}`);
-  for (let x = 0; x < SITE_AT.westwake.x; x++) assert.ok(!isSolidT(o.grid[(STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1) * W + x]), `West Road at ${x}`);
+  // the Throne Road runs from the far ground's north end to its south end through the country, the West Road from the bar out to the westmost track
+  for (let y = cy - 500; y < cy + COUNTRY_H + 500; y++) for (let x = SITE_AT.throneroad.x + 2; x <= SITE_AT.throneroad.x + 5; x++) assert.ok(!isSolidT(o.grid[y * W + x]), `Throne Road at ${x},${y}`);
+  for (let x = cx - 500; x < SITE_AT.westwake.x; x++) assert.ok(!isSolidT(o.grid[(STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1) * W + x]), `West Road at ${x}`);
+  // the edge of the map is solid ground, bar nothing
+  for (let x = 0; x < W; x++) for (const y of [0, o.h - 1]) assert.ok(isSolidT(o.grid[y * W + x]), `map edge ${x},${y}`);
+  for (let y = 0; y < o.h; y++) for (const x of [0, W - 1]) assert.ok(isSolidT(o.grid[y * W + x]), `map edge ${x},${y}`);
   // on foot from the rune: every zone's arrival place, and every placeholder village
   const boxes: Box[] = a.props.filter(propBlocks).map((p) => p.box as Box);
   const r = flood(a, boxes, o.start);
   for (const z of zonesOf(o)) assert.ok(nearReached(a, r, z.anchor.x, z.anchor.y, 3), `${z.id}: where one arrives`);
-  for (const v of STUB_VILLAGES) assert.ok(nearReached(a, r, v.tx * TS + 8, v.ty * TS + 20, 3), `${v.name}`);
+  for (const v of STUB_VILLAGES) assert.ok(nearReached(a, r, (STRIP_ORIGIN.x + v.sx) * TS + 8, (STRIP_ORIGIN.y + v.sy) * TS + 20, 3), `${v.name}`);
   // no pocket in the country (the bands and the rim opened on the strip's edges; the strip's own ground is as it was): wherever a body fits, it can be walked to
   const inCountry = (x: number, y: number) => {
+    const kx = x - cx, ky = y - cy;
+    if (kx < 0 || ky < 0 || kx >= COUNTRY_W || ky >= COUNTRY_H) return false;
     const sx = x - STRIP_ORIGIN.x, sy = y - STRIP_ORIGIN.y;
     return sx < 0 || sy < 0 || sx >= STRIP_W || sy >= STRIP_H || ((sy <= 10 || sy >= STRIP_H - 11) && sx >= STRIP_AT.oldroad.x) || sx >= STRIP_W - 11;
   };
   let free = 0, cut = 0;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (inCountry(x, y) && boxFree(a, x * TS + 8, y * TS + 12)) { free++; if (!r[y * W + x]) cut++; }
+  for (let y = cy; y < cy + COUNTRY_H; y++) for (let x = cx; x < cx + COUNTRY_W; x++) if (inCountry(x, y) && boxFree(a, x * TS + 8, y * TS + 12)) { free++; if (!r[y * W + x]) cut++; }
   assert.ok(free > 25000, `${free} free tiles`);
   assert.equal(cut, 0, "no free tile is cut off");
+  // and in the far ground nothing is free that is not a track or a clearing, and all of that is reached
+  let farFree = 0, farCut = 0;
+  for (let y = 0; y < o.h; y++) for (let x = 0; x < W; x++) {
+    if (x >= cx && x < cx + COUNTRY_W && y >= cy && y < cy + COUNTRY_H) continue;
+    if (!isSolidT(o.grid[y * W + x])) { farFree++; if (!r[y * W + x]) farCut++; }
+  }
+  assert.ok(farFree > 10000, `${farFree} far tiles walkable`);
+  assert.equal(farCut, 0, "every walkable far tile is reached");
 });
 
-test("a village the atlas puts in the new country is a placeholder: a marker and a bare clearing, outside the strip, in no closing thicket", () => {
+test("a village the atlas puts beyond the country is a placeholder: a marker and a bare clearing, at its real distance (108 tiles to the km) from Westwake", () => {
   const o = buildOverworld(), a = new Area(o), { x: ox, y: oy } = STRIP_ORIGIN;
   assert.equal(STUB_VILLAGES.length, 7);
+  assert.equal(TILES_PER_KM, 108);
   for (const v of STUB_VILLAGES) {
     const p = o.props.filter((q) => q.kind === `stub_${v.id}`);
     assert.equal(p.length, 1, v.name);
-    assert.ok(!(v.tx >= ox && v.tx < ox + STRIP_W && v.ty >= oy && v.ty < oy + STRIP_H), `${v.name} lies in the country, not on the strip`);
-    assert.ok(v.tx > 12 && v.ty > 12 && v.tx < o.w - 12 && v.ty < o.h - 12, `${v.name} is clear of the closing thicket`);
-    assert.equal(Math.floor(p[0].x / TS), v.tx); assert.equal(Math.floor((p[0].y - 1) / TS), v.ty);
-    assert.match(p[0].id, /^(northland|southland|westland|eastland)\/stub_/);
-    // nothing else blocks within four tiles of it
+    const tx = ox + v.sx, ty = oy + v.sy;
+    assert.ok(tx > 20 && ty > 20 && tx < o.w - 20 && ty < o.h - 20, `${v.name} is clear of the map's edge`);
+    assert.equal(Math.floor(p[0].x / TS), tx); assert.equal(Math.floor((p[0].y - 1) / TS), ty);
+    assert.match(p[0].id, /^far\/stub_/);
+    // its real distance from the middle of Westwake's walls, in tiles, is the atlas's km at 108 a km (to a tile)
+    const km = Math.hypot(v.km.dx, v.km.dy), tiles = Math.hypot(v.sx - 72, v.sy - 37);
+    assert.ok(Math.abs(tiles - km * TILES_PER_KM) < 2, `${v.name}: ${tiles.toFixed(0)} tiles for ${km.toFixed(1)} km`);
+    assert.ok(km >= 5, `${v.name} is a day's walk or the best part of one away`);
+    // the clearing is bare
     for (const q of a.props) if (q.id !== p[0].id && propBlocks(q) && Math.abs(q.x - p[0].x) < 4 * TS && Math.abs(q.y - p[0].y) < 4 * TS) assert.fail(`${q.id} stands in ${v.name}'s clearing`);
   }
 });
@@ -559,5 +579,25 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 36);
+  assert.equal(SAVE_VERSION, 37);
+});
+
+test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {
+  const w = createWorld(9), a = over(w), pl = player(w);
+  enterArea(w, pl, OVERWORLD_ID, a.start.x + 40, a.start.y + 24);
+  a.addProp("torch_post", pl.x + 30, pl.y + 10, { lit: true });
+  const now = JSON.parse(JSON.stringify(serialize(w)));
+  const old = asV36Layout(now);
+  assert.equal(old.version, 36);
+  const { x: fx, y: fy } = COUNTRY_ORIGIN;
+  const op = old.actors.find((x: any) => x.id === old.playerId);
+  assert.deepEqual([op.x, op.y], [pl.x - fx * TS, pl.y - fy * TS], "the player stands where the country had them");
+  assert.deepEqual(migrate(old), now, "migrating it brings back the save it was made from");
+  // a tile edit by index, in the country's own 368-wide grid
+  const hand = JSON.parse(JSON.stringify(old));
+  hand.areas[OVERWORLD_ID].tiles = [[100 * COUNTRY_W + 70, T.FLOOR]];
+  const m: any = migrate(hand);
+  assert.deepEqual(m.areas[OVERWORLD_ID].tiles, [[(100 + fy) * OVERWORLD_W + 70 + fx, T.FLOOR]]);
+  // and the surface's world is the size the atlas needs
+  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [2575, 2326]);
 });

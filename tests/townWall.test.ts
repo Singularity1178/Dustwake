@@ -4,7 +4,8 @@
 // (tests/support/townAudit.ts) finds nothing wrong in the town or its rooms.
 // Headless: builders, sim and the recording fake canvas only.
 import { OVER, TOWN_AT } from "./support/places";
-import { LAND_PAD, SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
+import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
+import { WEST_ROAD } from "../src/game/content/geography";
 import { SITE_BUILDERS } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -83,31 +84,42 @@ test("both gates stand open: nothing bars the West Bar, and the road runs throug
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) if (outside(x, y)) assert.equal(closed[y * a.w + x], 0, `${x},${y} is outside the wall`);
 });
 
-test("walking into the edge of the map: the golem stops where the tiles end; the roads run to the edge, the rest is closed by thicket", () => {
-  // (the land is closed all round by thicket but for the Throne Road north and south and the West Road west: wildland.ts)
-  const w = newWorld(), pl = player(w), o = getArea(w, OVER), H = o.h * TS, W = o.w * TS;
+test("walking to the end of the roads: the golem stops where the far ground's track ends; round the country the rest is closed by thicket", () => {
+  // (the country is closed all round by thicket but for the Throne Road north and south and the West Road west, which run on as tracks
+  // into solid far ground: wildland.ts)
+  const w = newWorld(), pl = player(w), o = getArea(w, OVER), W = o.w * TS;
   const walk = (ix: number, iy: number, n = 1500) => { for (let i = 0; i < n; i++) frame(w, { ix, iy, use: false }); };
-  const lane = (SITE_AT.throneroad.x + 3) * TS + 8;
-  // north up the Throne Road, off the top of the map
-  enterArea(w, pl, OVER, lane, (STRIP_ORIGIN.y + 4) * TS);
+  const laneT = SITE_AT.throneroad.x + 3, lane = laneT * TS + 8, ROWS = o.w;
+  const open = (x: number, y: number) => !isSolidT(o.base.grid[y * ROWS + x]);
+  // the last open tile of the lane to the north and the south of the country
+  let top = COUNTRY_ORIGIN.y; while (open(laneT, top - 1)) top--;
+  let bottom = COUNTRY_ORIGIN.y + COUNTRY_H - 1; while (open(laneT, bottom + 1)) bottom++;
+  assert.ok(top < COUNTRY_ORIGIN.y - 500 && bottom > COUNTRY_ORIGIN.y + COUNTRY_H + 500, "the Throne Road runs a long way on, either end");
+  // north up the Throne Road, to the end of the track
+  enterArea(w, pl, OVER, lane, (top + 25) * TS);
   walk(0, -1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.y >= 5 - 0.01 && pl.y < 12, `stopped at the north edge (${pl.y.toFixed(1)})`);
-  // south down it, off the bottom
-  pl.x = lane; pl.y = H - (LAND_PAD.s + 4) * TS; pl.vx = pl.vy = 0;
+  assert.ok(pl.y >= top * TS - 0.01 && pl.y < (top + 8) * TS, `stopped at the north end (${(pl.y / TS).toFixed(1)}, track ends ${top})`);
+  // south down it
+  pl.x = lane; pl.y = (bottom - 25) * TS; pl.vx = pl.vy = 0;
   walk(0, 1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.y <= H + 0.01 && pl.y > H - 7, `stopped at the south edge (${pl.y.toFixed(1)})`);
-  // the west road beyond the Bar runs to the edge of the map: pushing along it off the map changes nothing
-  pl.x = 40; pl.y = TOWN_AT.y + (STREETS.high.y0 + 1) * TS + 12; pl.vx = pl.vy = 0;
-  walk(-1, 0, 400);
+  assert.ok(pl.y <= (bottom + 1) * TS + 0.01 && pl.y > (bottom - 8) * TS, `stopped at the south end (${(pl.y / TS).toFixed(1)}, track ends ${bottom})`);
+  // the west road beyond the Bar runs on across the country to its far end
+  const rowY = STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1;
+  let west = COUNTRY_ORIGIN.x; while (open(west - 1, rowY)) west--;
+  assert.ok(west < COUNTRY_ORIGIN.x - 500, "the West Road runs a long way on");
+  pl.x = (west + 25) * TS; pl.y = rowY * TS + 12; pl.vx = pl.vy = 0;
+  walk(-1, 0, 1500);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.x >= 5 - 0.01 && pl.x < 12);
-  // elsewhere the edge is thicket: pushing into it from open ground west of the ruins stops short of the map's edge
-  pl.x = W - (LAND_PAD.e + 30) * TS; pl.y = (STRIP_ORIGIN.y + 20) * TS; pl.vx = pl.vy = 0;
+  assert.ok(pl.x >= west * TS - 0.01 && pl.x < (west + 8) * TS);
+  // elsewhere the country's edge is thicket: pushing into it from open ground west of the ruins stops short of it
+  const edge = (COUNTRY_ORIGIN.x + COUNTRY_W) * TS;
+  pl.x = edge - (COUNTRY_PAD.e + 30) * TS; pl.y = (STRIP_ORIGIN.y + 20) * TS; pl.vx = pl.vy = 0;
   walk(1, 0, 900);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.x < W - 8, `the thicket holds the east edge (${pl.x.toFixed(1)} of ${W})`);
+  assert.ok(pl.x < edge - 8, `the thicket holds the country's east edge (${pl.x.toFixed(1)} of ${edge})`);
+  void W; void COUNTRY_H;
 });
 
 test("layout audit: nothing in the town or its rooms stands in a wall, in something else, on a doorstep or out of reach", () => {
@@ -151,6 +163,6 @@ test("a save from before the wall: a golem saved where masonry now stands is set
     assert.ok(Math.hypot(p.x - x, p.y - y) <= 80, `(${x}, ${y}) loads close to where it was saved`);
   }
   // somewhere sensible is left exactly as it was saved
-  const { p } = roundTrip(47 * TS + 8, 34 * TS + 8);
-  assert.deepEqual([p.x, p.y], [47 * TS + 8, 34 * TS + 8]);
+  const sx = (COUNTRY_ORIGIN.x + 47) * TS + 8, sy = (COUNTRY_ORIGIN.y + 34) * TS + 8, { p } = roundTrip(sx, sy);
+  assert.deepEqual([p.x, p.y], [sx, sy]);
 });

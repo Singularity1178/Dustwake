@@ -21,10 +21,10 @@ import { T } from "../src/game/content/tiles";
 import type { Area } from "../src/game/world/area";
 import type { Facing } from "../src/game/golem";
 import { events, frames, slamAt } from "./helpers";
-import { OVER, RUINS, townStart } from "./support/places";
+import { OVER, RUINS, TOWN_AT, townStart } from "./support/places";
 
 /** A clear stretch of Westwake's high street, west of the East Gate. */
-const AT = { x: 1500, y: 556 };
+const AT = { x: TOWN_AT.x + 1116, y: TOWN_AT.y + 508 };
 /** A town tree with open ground on its west side. */
 const TREE = "westwake/towntree@79,37";
 

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
 import { clearFlag, player, currentArea, getArea, setFlag, enterArea, makeActor, type World } from "../src/game/world/world";
+import { STRIP_ORIGIN } from "../src/game/content/places";
 import type { PropInst } from "../src/game/world/area";
 import { serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import { capacity, addItems, giveItem, countItem, hasItem, reconcileCapacity } from "../src/game/sim/inventory";
@@ -179,7 +180,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 36); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 37); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -379,10 +380,12 @@ test("perf report: surface bake and light tracing, full vs view-window", () => {
   const s = getArea(newWorld(), "surface");
   // The wild surface has a single builder light (the rune). Add one far from the
   // view so "only lights near the view get traced" is still exercised.
-  s.lights.push({ x: (s.w - 4) * TS, y: (s.h - 4) * TS, rad: 40, col: [1, 1, 1], int: 0.5, flick: 0, id: "far-probe" });
-  const c = makeCanvas(s.w * TS, s.h * TS);
+  // (the overworld is miles of far ground now: bake the country's own 368 x 184 tiles, not a canvas for all of it)
+  const cx = STRIP_ORIGIN.x - 48, cy = STRIP_ORIGIN.y - 56;
+  s.lights.push({ x: (cx + 364) * TS, y: (cy + 180) * TS, rad: 40, col: [1, 1, 1], int: 0.5, flick: 0, id: "far-probe" });
+  const c = makeCanvas(368 * TS, 184 * TS);
   let t0 = performance.now();
-  bakeRegion(c.ctx, s, 0, 0, s.w - 1, s.h - 1);
+  bakeRegion(c.ctx, s, cx, cy, cx + 367, cy + 183);
   const fullBake = performance.now() - t0;
   const lights = s.lights.map((l) => makeLight(l.x, l.y, l.rad, l.col, l.int, l.flick));
   t0 = performance.now();

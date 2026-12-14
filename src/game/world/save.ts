@@ -165,11 +165,15 @@ import { rleEncode, rleDecode } from "./rle";
  * v35: the golem's energy (sim/energy.ts). An actor with an energy store may carry `energy` (the stored `mana`, the
  *      magical items waiting in the pack's CORE slot, and the unit being absorbed); absent means none, so
  *      MIGRATIONS[34] only bumps the version.
- * v36: the overworld has country round the strip it began as (content/places.ts: LAND_PAD, wildland.ts): 48 tiles more
+ * v36: the overworld has country round the strip it began as (content/places.ts: COUNTRY_PAD, wildland.ts): 48 tiles more
  *      on the west and east, 56 on the north and south. Nothing new is saved. MIGRATIONS[35] (toWiderLand) moves
  *      everything on the surface that was saved by position 48 tiles east and 56 south, and the tiles saved by index.
+ * v37: far ground round the country (content/places.ts: FAR_PAD, wildland.ts: carveFar): the surface grows from 368 x 184
+ *      to 2575 x 2326 tiles so the placeholder villages lie at their real distance (108 tiles to the km), the country
+ *      1810 tiles in from the west and 1070 down from the north. MIGRATIONS[36] (toWiderLand) moves everything saved by
+ *      position and the tiles saved by index. A save that held the whole grid (many edits) keeps only its `tiles` list.
  */
-export const SAVE_VERSION = 36;
+export const SAVE_VERSION = 37;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -197,7 +201,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 36;
+  version: 37;
   seed: number;
   rng: number;
   time: number;
@@ -483,7 +487,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   // v35: the golem's energy. An older save has none, which is an empty store with nothing in the slot.
   34: (s) => ({ ...s, version: 35 }),
   // v36: country round the overworld's strip (see toWiderLand below).
-  35: (s) => toWiderLand(s, 1),
+  35: (s) => toWiderLand(s, 1, V36),
+  // v37: far ground round the country (see toWiderLand above).
+  36: (s) => toWiderLand(s, 1, V37),
 };
 
 /**
@@ -594,7 +600,9 @@ function toPlantedRoad(s: any): any {
  * the north. Everything saved by position on the surface moves with the ground; props are named by their own site's
  * coordinates (`oldroad/heal.tree@162,34`), which did not move.
  */
-const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368 };
+const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368, version: 36 };
+/** v37: far ground is set round the country (frozen likewise). */
+const V37 = { area: "surface", dx: 1810, dy: 1070, oldW: 368, oldH: 184, newW: 2575, version: 37 };
 
 /**
  * Moves every position on the surface by `dir` times the shift (1: forward, -1: back; tests use the back to make a
@@ -602,12 +610,12 @@ const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368 };
  * A position is any object with numeric `x` and `y` (px) or `tx` and `ty` (tiles) on the surface: the object's own
  * `area` says whether it is, and without one it is wherever its owner is (an actor's tasks, paths and goals).
  */
-function toWiderLand(s: any, dir: 1 | -1): any {
-  const { dx, dy } = V36, pdx = dir * dx * TS, pdy = dir * dy * TS, tdx = dir * dx, tdy = dir * dy;
+function toWiderLand(s: any, dir: 1 | -1, V: typeof V36): any {
+  const { dx, dy } = V, pdx = dir * dx * TS, pdy = dir * dy * TS, tdx = dir * dx, tdy = dir * dy;
   const deep = (v: any, on: boolean): any => {
     if (Array.isArray(v)) return v.map((e) => deep(e, on));
     if (!v || typeof v !== "object") return v;
-    const here = typeof v.area === "string" ? v.area === V36.area : on;
+    const here = typeof v.area === "string" ? v.area === V.area : on;
     const o: any = {};
     for (const [k, e] of Object.entries(v)) o[k] = deep(e, here);
     if (here && typeof v.x === "number" && typeof v.y === "number") { o.x = v.x + pdx; o.y = v.y + pdy; }
@@ -616,43 +624,43 @@ function toWiderLand(s: any, dir: 1 | -1): any {
   };
   /** A tile index in the old grid -> the new (dir 1), or back; null where the tile has no place in the old grid. */
   const reindex = (i: number): number | null => {
-    if (dir === 1) return (Math.floor(i / V36.oldW) + dy) * V36.newW + (i % V36.oldW) + dx;
-    const x = (i % V36.newW) - dx, y = Math.floor(i / V36.newW) - dy;
-    return x >= 0 && y >= 0 && x < V36.oldW && y < V36.oldH ? y * V36.oldW + x : null;
+    if (dir === 1) return (Math.floor(i / V.oldW) + dy) * V.newW + (i % V.oldW) + dx;
+    const x = (i % V.newW) - dx, y = Math.floor(i / V.newW) - dy;
+    return x >= 0 && y >= 0 && x < V.oldW && y < V.oldH ? y * V.oldW + x : null;
   };
-  const actors = (s.actors ?? []).map((a: any) => deep(a, a.area === V36.area));
+  const actors = (s.actors ?? []).map((a: any) => deep(a, a.area === V.area));
   const areas: Record<string, any> = { ...(s.areas ?? {}) };
-  const d = areas[V36.area];
+  const d = areas[V.area];
   if (d) {
     const { gridRle, ...rest } = d;
     const tiles: [number, number][] = [];
     const add = (i: number, t: number) => { const j = reindex(i); if (j !== null) tiles.push([j, t]); };
     for (const [i, t] of d.tiles ?? []) add(i, t);
     // a whole saved grid (many edits) becomes the list of what differs from the ground the strip began as
-    if (gridRle && dir === 1) {
-      const g = rleDecode(gridRle, V36.oldW * V36.oldH), base = buildStrip().grid, held = new Set(tiles.map(([j]) => j));
+    if (gridRle && dir === 1 && V.version === 36) {
+      const g = rleDecode(gridRle, V.oldW * V.oldH), base = buildStrip().grid, held = new Set(tiles.map(([j]) => j));
       for (let i = 0; i < g.length; i++) if (g[i] !== base[i] && !held.has(reindex(i)!)) add(i, g[i]);
     }
     const dmg: [number, number][] = [];
     for (const [i, n] of d.tileDmg ?? []) { const j = reindex(i); if (j !== null) dmg.push([j, n]); }
-    areas[V36.area] = {
+    areas[V.area] = {
       ...rest, tiles,
       ...(dmg.length ? { tileDmg: dmg } : {}),
       looseAdded: deep(d.looseAdded ?? [], true), propsAdded: deep(d.propsAdded ?? [], true), decalsAdded: deep(d.decalsAdded ?? [], true),
     };
-    if (!dmg.length) delete areas[V36.area].tileDmg;
+    if (!dmg.length) delete areas[V.area].tileDmg;
   }
   const zoning = s.zoning && Array.isArray(s.zoning.zones) ? {
     ...s.zoning,
     zones: s.zoning.zones.map((z: any) => {
-      if (z.area !== V36.area) return z;
+      if (z.area !== V.area) return z;
       const runs: number[] = [];
       for (let k = 0; k + 2 < z.runs.length; k += 3) runs.push(z.runs[k] + tdy, z.runs[k + 1] + tdx, z.runs[k + 2]);
       return { ...z, runs };
     }),
   } : s.zoning;
   return {
-    ...s, version: dir === 1 ? 36 : 35, actors, areas,
+    ...s, version: dir === 1 ? V.version : V.version - 1, actors, areas,
     ...(zoning ? { zoning } : {}),
     scheduled: deep(s.scheduled ?? [], false),
     specs: deep(s.specs ?? [], false),
@@ -661,7 +669,12 @@ function toWiderLand(s: any, dir: 1 | -1): any {
 
 /** A v36 save written in v35's layout (for tests): the surface's ground and everything on it moved back to where the strip lay. */
 export function asV35Layout(s: any): any {
-  return toWiderLand(s, -1);
+  return toWiderLand(asV36Layout(s), -1, V36);
+}
+
+/** A v37 save written in v36's layout (for tests): the country's ground and everything on it moved back to the origin. */
+export function asV36Layout(s: any): any {
+  return toWiderLand(s, -1, V37);
 }
 
 /**
