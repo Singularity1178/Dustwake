@@ -27,6 +27,8 @@ export const ATTACKS = {
   /** The maintainer's slam. It is built for work, not for fighting. */
   golemSlam: { damage: 8, type: "blunt" },
   guardSpear: { damage: 20, type: "piercing" },
+  /** Wolves bite deer (sim/wildlife.ts); nothing else. */
+  wolfBite: { damage: 8, type: "piercing" },
 } satisfies Record<string, AttackDef>;
 
 export interface BodyDef {
@@ -48,6 +50,8 @@ export const BODIES = {
   // The story needs the Treasury Guardian (its core, the golem's eye), so the slam cannot touch it.
   guardian: { hp: [300, 300], affinity: { blunt: "immune", piercing: "resistant2x" } },
   slime: { hp: [16, 16] },
+  deer: { hp: [20, 24] },
+  wolf: { hp: [32, 32] },
 } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;
 
@@ -58,6 +62,8 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   worker_golem: "workerGolem",
   labour_golem: "labourGolem",
   slime: "slime",
+  deer: "deer",
+  wolf: "wolf",
 };
 /** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
 export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch" };

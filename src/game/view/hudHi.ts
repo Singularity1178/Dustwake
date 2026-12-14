@@ -28,6 +28,13 @@ import type { PropInst } from "../world/area";
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
 
 import { titled } from "../ui/text";
+import { actorDef } from "../content/actors";
+import { animalGone, type AnimalState } from "../sim/wildlife";
+
+const ANIMAL_DOING: Record<AnimalState, string> = {
+  idle: "standing", walk: "wandering", graze: "grazing", alert: "watching", rest: "lying down", shy: "moving off", flee: "fleeing",
+  stalk: "stalking", chase: "hunting", bite: "attacking", eat: "feeding", sniff: "sniffing", howl: "howling", dead: "dead", gone: "",
+};
 
 // "MARTA - LABOURER" -> "Marta - Labourer": the casing is shared with every base-grid screen (ui/text.ts).
 export { titled };
@@ -131,8 +138,8 @@ export class HiHud {
     const g = this.g, area = g.area;
     let best: Pick | null = null, by = -Infinity;
     for (const a of g.world.actors) {
-      if (a.area !== area.id || (a.kind === "folk" && a.life?.state === "indoors")) continue;
-      if (wx >= a.x - 7 && wx <= a.x + 7 && wy >= a.y - (a.slime ? 12 : 26) && wy <= a.y + 3 && a.y > by) { best = { kind: "actor", a }; by = a.y; }
+      if (a.area !== area.id || (a.kind === "folk" && a.life?.state === "indoors") || animalGone(a)) continue;
+      if (wx >= a.x - 7 && wx <= a.x + 7 && wy >= a.y - (a.slime ? 12 : a.animal ? actorDef(a).body.height + 2 : 26) && wy <= a.y + 3 && a.y > by) { best = { kind: "actor", a }; by = a.y; }
     }
     // (a prop's box reaches at most a few tiles from its point: only those standing near the click are asked)
     for (const p of area.propsIn(wx - 128, wy - 32, wx + 128, wy + 256)) {
@@ -161,6 +168,7 @@ export class HiHud {
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
+    if (a.animal) return ANIMAL_DOING[a.animal.state];
     if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;
     if (a.task) return `busy: ${a.task.kind}`;
@@ -188,7 +196,7 @@ export class HiHud {
       const d = this.drag;
       if (d.moved) {
         const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
+        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !animalGone(a) && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
         this.zones.select(null);
       } else if (hit && this.isTarget(hit)) g.mouseUse = true;
       else {
@@ -264,7 +272,7 @@ export class HiHud {
     for (const id of this.selection) {
       const a = g.world.actors.find((x) => x.id === id);
       if (!a || a.area !== g.area.id) continue;
-      const p0 = this.layerOf(a.x - 8, a.y - (a.slime ? 13 : 27)), p1 = this.layerOf(a.x + 8, a.y + 3);
+      const p0 = this.layerOf(a.x - 8, a.y - (a.slime ? 13 : a.animal ? actorDef(a).body.height + 3 : 27)), p1 = this.layerOf(a.x + 8, a.y + 3);
       const r = { x: Math.round(p0.x), y: Math.round(p0.y), w: Math.round(p1.x - p0.x), h: Math.round(p1.y - p0.y) }, k = 4;
       for (const [cx, cy, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w, r.y, -1, 1], [r.x, r.y + r.h, 1, -1], [r.x + r.w, r.y + r.h, -1, -1]]) {
         gui.fill({ x: sx > 0 ? cx : cx - k, y: cy, w: k, h: 1 }, col);
@@ -313,7 +321,7 @@ export class HiHud {
       if (a.life) lines.push(`Doing: ${a.life.act} (${a.life.state})`, `Place held: ${a.life.spot ?? "none"}`);
       if (a.task) lines.push(`Task: ${a.task.kind} ${Math.round((a.task.t / Math.max(0.001, a.task.dur)) * 100)}%`);
       if (a.job) lines.push(`Order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`);
-      if (a.powerCore !== undefined && a.kind !== "folk" && a.kind !== "hauler") lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
+      if (a.powerCore !== undefined && a.kind !== "folk" && a.kind !== "hauler" && !a.animal) lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
       const held = a.inventory.filter(Boolean).map((s) => `${titled(ITEM_NAMES[s!.item])} x${s!.n}`);
       lines.push(held.length ? `Carries: ${held.join(", ")}` : "Carries nothing");
     } else {

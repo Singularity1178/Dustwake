@@ -60,6 +60,8 @@ export class EventReactions {
       const a = actorById(this.g.world, e.actor);
       if (a) for (let i = 0; i < 2; i++)
         this.g.spawn({ x: a.x + (Math.random() - 0.5) * 8, y: a.y, z: 1, vx: (Math.random() - 0.5) * 12, vz: 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
+    } else if (e.t === "animalHit" || e.t === "animalCall") {
+      this.onEvent(e); // heard and seen the same whoever it is: no shake, nothing on screen
     } else if (e.t === "harvestHit") {
       if (e.kind === "tree" || e.kind === "towntree" || e.kind === "log" || e.kind === "stump") this.g.sfx.thud(); else this.g.sfx.clink();
       for (let i = 0; i < (e.depleted ? 14 : 6); i++)
@@ -175,6 +177,19 @@ export class EventReactions {
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 8, y: e.y, z: 2 + Math.random() * 5, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 14 + Math.random() * 28, life: 0.5 + Math.random() * 0.4, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
         break;
       }
+      case "animalHit": {
+        // a thud and a tuft of hair; the golem's blows flash the body as they do anyone's
+        this.struck(e.animal, e, e.actor);
+        this.g.sfx.thud();
+        if (e.dead) this.g.sfx.noise(0.2, 0.08, "lowpass", 500, 2, 0.05, 200);
+        for (let i = 0; i < (e.dead ? 14 : 5); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y + 1, z: 3 + Math.random() * 9, vx: (Math.random() - 0.5) * 44, vy: (Math.random() - 0.5) * 18, vz: 8 + Math.random() * 22, life: 0.5 + Math.random() * 0.4, kind: "dust", col: Math.random() < 0.5 ? "#8a7458" : "#b09c80", g: 70 });
+        break;
+      }
+      case "animalCall":
+        // quieter with distance; a howl carries further than the rest
+        this.animalCall(e.call, Math.hypot(e.x - this.g.pl.x, e.y - this.g.pl.y));
+        break;
       case "deconstructed":
         this.g.sfx.clink(); this.g.sfx.noise(0.2, 0.1, "bandpass", 900, 2);
         for (let i = 0; i < 12; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: e.kind === "torch" || e.kind === "banner" ? 10 : 4, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 20, life: 0.7, kind: "debris", col: Math.random() < 0.5 ? "#7a5634" : "#6a6372", g: 120 });
@@ -541,6 +556,14 @@ export class EventReactions {
 
   /** Embers from a golem's core hatch as a core seats: bright when it powers the body, a few dull ones when too weak. */
   /** Start the hit effect on the body `id`, struck at `at` by the actor `by`. */
+  private animalCall(call: "snort" | "bark" | "howl", d: number) {
+    const near = Math.max(0, 1 - d / (call === "howl" ? 900 : 320)), sfx = this.g.sfx;
+    if (near <= 0) return;
+    if (call === "snort") sfx.noise(0.09, 0.07 * near, "bandpass", 1100, 2, 0, 500);
+    else if (call === "bark") { sfx.tone(260, 0.09, "sawtooth", 0.05 * near, 150); sfx.tone(240, 0.11, "sawtooth", 0.045 * near, 130, 0.14); }
+    else { sfx.tone(300, 0.5, "triangle", 0.06 * near, 520); sfx.tone(520, 1.6, "triangle", 0.05 * near, 330, 0.45); }
+  }
+
   private struck(id: string, at: { x: number; y: number }, by: string) {
     const from = actorById(this.g.world, by);
     if (from) this.g.hits.set(id, hitFrom(at, from));

@@ -71,6 +71,15 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "SLIME", body: { box: [10, 5], height: 9, reach: 12 }, art: { key: "slime" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
+  // Deer and wolves (sim/wildlife.ts). Soft like the slimes; wildlifeArt.ts draws them.
+  deer: {
+    name: "DEER", body: { box: [10, 5], height: 18, reach: 12 }, art: { key: "deer" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
+  wolf: {
+    name: "WOLF", body: { box: [10, 5], height: 13, reach: 12 }, art: { key: "wolf" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
   // Westwake's labour golems (sim/haulers.ts): hired hauling bodies on a fixed run. Soft like townsfolk, with no
   // power socket, pack or orders. The art key "hauler" is the worker's body in the golem's own colour (haulerArt.ts).
   labour_golem: {

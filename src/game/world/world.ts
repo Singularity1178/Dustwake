@@ -18,6 +18,7 @@ import { populateFolk, type Person, type Life } from "../sim/folk";
 import type { ReactionState, Recall } from "../sim/reactions";
 import { populateHaulers, type Hauler } from "../sim/haulers";
 import { populateSlimes, type Slime } from "../sim/slimes";
+import { populateWildlife, type Animal } from "../sim/wildlife";
 import type { EnergyState } from "../sim/energy";
 import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
@@ -67,6 +68,8 @@ export interface Actor {
   hauler?: Hauler;
   /** A forest slime's health and hop (sim/slimes.ts). Saved (v33). */
   slime?: Slime;
+  /** A deer or wolf's behaviour (sim/wildlife.ts). Saved (v38). */
+  animal?: Animal;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
   keeper?: KeeperState;
   /** Health left (sim/combat.ts). Absent: full. Saved (the golem's since v32, everyone's since v34). */
@@ -102,6 +105,10 @@ export type SimEvent =
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
   | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean }
+  /** `actor` (the golem or a wolf) struck the animal `animal` at (x, y); `dead`: that killed it. */
+  | { t: "animalHit"; actor: string; animal: string; x: number; y: number; dead: boolean }
+  /** An animal made itself heard (sim/wildlife.ts). */
+  | { t: "animalCall"; actor: string; call: "snort" | "bark" | "howl"; x: number; y: number }
   /** `actor`'s slam landed on the NPC `npc` at (x, y). `immune`: it did them no harm; `dead`: that killed them. */
   | { t: "npcHit"; actor: string; npc: string; x: number; y: number; immune: boolean; dead: boolean }
   | { t: "containerOpened"; x: number; y: number }
@@ -276,6 +283,8 @@ export function getArea(w: World, id: string): Area {
     populateHaulers(w, id);
     // and the forest's slimes (sim/slimes.ts)
     populateSlimes(w, id);
+    // and the deer and wolves (sim/wildlife.ts)
+    populateWildlife(w, id);
   }
   return a;
 }

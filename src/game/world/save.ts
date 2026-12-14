@@ -15,6 +15,7 @@ import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedu
 import { populateFolk, recruitWatch, calm } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
 import { populateSlimes } from "../sim/slimes";
+import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
@@ -172,8 +173,9 @@ import { rleEncode, rleDecode } from "./rle";
  *      to 2575 x 2326 tiles so the placeholder villages lie at their real distance (108 tiles to the km), the country
  *      1810 tiles in from the west and 1070 down from the north. MIGRATIONS[36] (toWiderLand) moves everything saved by
  *      position and the tiles saved by index. A save that held the whole grid (many edits) keeps only its `tiles` list.
+ * v38: deer and wolves (sim/wildlife.ts): actors of kind "wildlife" carrying `animal`.
  */
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -201,7 +203,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 37;
+  version: 38;
   seed: number;
   rng: number;
   time: number;
@@ -490,6 +492,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   35: (s) => toWiderLand(s, 1, V36),
   // v37: far ground round the country (see toWiderLand above).
   36: (s) => toWiderLand(s, 1, V37),
+  // v38: deer and wolves are made on load (see deserialize); nothing saved needs rewriting.
+  37: (s) => ({ ...s, version: 38 }),
 };
 
 /**
@@ -996,6 +1000,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
   for (const id of w.areas.keys()) populateSlimes(w, id);
+  for (const id of w.areas.keys()) populateWildlife(w, id);
   // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
   for (const a of w.actors) {
     if (a.life && (a.life.fight || a.reaction)) calm(a);

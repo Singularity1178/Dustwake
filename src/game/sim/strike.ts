@@ -1,4 +1,4 @@
-// Who a slam reaches among the NPCs, and what it does to them (sim). Slimes have their own reach (sim/slimes.ts). No DOM.
+// Who a slam reaches among the NPCs, and what it does to them (sim). Slimes and animals have their own reach (sim/slimes.ts, sim/wildlife.ts). No DOM.
 import { ATTACKS } from "../content/combat";
 import { REACT } from "../content/reactions";
 import type { Area } from "../world/area";
@@ -15,7 +15,7 @@ import { clearLine } from "./senses";
  */
 export function strikeNpcs(w: World, by: Actor, area: Area, at: { x: number; y: number }): number {
   const reached = actorsIn(w, area.id).filter((a) =>
-    a !== by && a.id !== w.playerId && !a.slime && a.area === area.id && folkPresent(a) && keeperPresent(a)
+    a !== by && a.id !== w.playerId && !a.slime && !a.animal && a.area === area.id && folkPresent(a) && keeperPresent(a)
     && Math.hypot(a.x - at.x, a.y - at.y) <= REACT.struck && clearLine(area, by.x, by.y, a.x, a.y));
   let killed = 0;
   for (const a of reached) {

@@ -23,6 +23,7 @@ import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickHaulers, haulerCatchUp } from "./haulers";
 import { tickSlimes } from "./slimes";
+import { tickWildlife } from "./wildlife";
 import { tickAwareness } from "./awareness";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
@@ -141,6 +142,8 @@ export function stepWorld(w: World, dt: number) {
   tickHaulers(w, dt);
   // the forest's slimes hop about (sim/slimes.ts)
   tickSlimes(w, dt);
+  // deer graze and run, wolf packs hunt them (sim/wildlife.ts)
+  tickWildlife(w, dt);
   // the golem's core gains energy, and absorbs what it was fed (sim/energy.ts)
   if (pl) tickEnergy(pl, dt);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
