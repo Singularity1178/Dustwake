@@ -88,7 +88,7 @@ function paint(s: Sculpt, o: SlimePose) {
     for (const x of [-3 + gaze, 2 + gaze - (hw > 5 ? 0 : 1)]) {
       if (o.hurt) { s.px(x, ey, EYE); s.px(x + 1, ey + 1, EYE); s.px(x, ey + 2, EYE); continue; }
       if (o.blink || h < 8) { s.px(x, ey + 1, EYE); s.px(x + 1, ey + 1, EYE); continue; }
-      s.rect(x, ey, 2, 3, EYE); s.px(x, ey, GLINT);
+      s.rect(x, ey, 2, 3, EYE);
     }
     const mx = o.look * 2;
     s.px(mx - 1, ey + 3, mat[0]); s.px(mx, ey + 3, mat[0]);
