@@ -18,7 +18,7 @@ const OUT = OUTLINE;
 const BW = 44, BH = 54, OX = 22, OY = 48;
 const SKIN = ["#f0c9a6", "#e0ae86", "#c48e66", "#a4724c", "#85583a", "#62402c"];
 const HAIR = ["#35262a", "#56321f", "#7a4a28", "#a8602a", "#d3a24e", "#c4662c", "#8e8b8a", "#e2ddd2"];
-const EYE = "#2a1a1c", GLINT = "#fff6e8";
+const EYE = "#2a1a1c";
 const WOOD = "#7a5230", WOOD_D = "#4e341e", IRON = "#a2adb8", IRON_D = "#636b76", STEEL = "#e2e9f0";
 const GLOW = { hot: "#fff0b0", mid: "#ffc060", low: "#ff8a30" };
 
@@ -582,7 +582,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     }
     if (long) { for (let j = 3; j < 8; j++) { HP(-4, y + j, hair[2]); HP(4, y + j, hair[1]); } HP(-5, y + 6, hair[2]); HP(5, y + 6, hair[0]); }
     // brows, eyes, nose, mouth
-    if (!p.blink) { for (const x of [-2, 2]) { HP(x, y + 4, EYE); HP(x, y + 5, EYE); } HP(-3, y + 4, GLINT); HP(1, y + 4, GLINT); }
+    if (!p.blink) { for (const x of [-2, 2]) { HP(x, y + 4, EYE); HP(x, y + 5, EYE); } }
     else for (const x of [-3, -2, 2, 3]) HP(x, y + 5, skin[0]);
     HP(0, y + 5, skin[1]);
     HP(0, y + 6, skin[0]);
