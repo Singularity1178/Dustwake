@@ -20,7 +20,7 @@ Westwake's people now go indoors. They walk to a shop's door, go in, browse, que
 
 ### Seams for the next task (contracts, then recruitment)
 
-- **Keeper art: `src/game/keeperArt.ts`.** Every keeper is the placeholder painter (a plain black 10 x 22 box). To texture one, add a painter under the shop's id to `KEEPER_ART` (`smithy`, `armory`, `jeweler`, `tailor`, `tavern`, `guild`); it gets a `Pen`, the feet and a `KeeperPose` (facing, state, moving, clocks). Nothing else changes: `view/actors.ts: drawKeeper` draws every `keeper`-keyed actor through `keeperPainter`, in the scene and in scan mode.
+- **Keeper art: `src/game/keeperArt.ts`.** Each shop's keeper is dressed for the trade (see [People and creatures, redrawn](../art/creatures.md)). To change one, give `KEEPER_ART` another painter under the shop's id (`smithy`, `armory`, `jeweler`, `tailor`, `tavern`, `guild`); it gets a `Pen`, the feet and a `KeeperPose` (facing, state, moving, clocks, name). `view/actors.ts: drawKeeper` draws every `keeper`-keyed actor through `keeperPainter`, in the scene and in scan mode.
 - **Talking to a keeper:** `RULES.keeper` (`content/interactions.ts`) and `keeperTalk` are where a shop screen or the guild's contract desk opens. **A sale:** `keeperServe` / `KeeperState.with`, and the `deal.*` exchanges.
 - **The board:** `BOARD` (its spots and gestures), and `assignDuty(a, { act: "board", area: "town_guild", x, y, facing: "up", until })` sends anyone to read it (tested). A contract will be a duty; `Activity` has `board` for it.
 

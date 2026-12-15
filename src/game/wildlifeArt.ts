@@ -1,7 +1,12 @@
-// Deer and wolves, drawn pixel by pixel. From the side (facing right, mirrored for left) whatever they are doing;
-// from the front or behind while moving up or down the screen. Presentation only: the pose is read from the sim's
-// state (sim/wildlife.ts).
+// Deer and wolves, sculpted form by form (art/sculpt.ts). From the side (facing right, mirrored for left) whatever
+// they are doing; from the front or behind while moving up or down the screen. Presentation only: the pose is read
+// from the sim's state (sim/wildlife.ts).
+//
+// Legs are jointed and follow a real gait: each foot has a stance (planted, carried back) and a swing (lifted,
+// brought forward), and the four feet take their turns in the order the animal's own do. A walk is eight frames,
+// a run eight, and standing still is never quite still (breath, an ear, the tail).
 import { Pen } from "./util";
+import { Sculpt, drawRuns, ramp, type FormOpt, type Ramp, type Runs } from "./art/sculpt";
 import { hash01 } from "./content/daycycle";
 import type { Actor } from "./world/world";
 
@@ -14,7 +19,7 @@ export interface AnimalPose {
   view: "side" | "front" | "back";
   /** Facing left (side view only). */
   flip: boolean;
-  /** Which frame of the act: steps of a walk or run, a chew, a tail flick. */
+  /** Which frame of the act: steps of a walk or run, a chew, a breath. */
   frame: number;
   /** Height off the ground (px): a deer bounding, a wolf leaping. */
   z: number;
@@ -22,28 +27,31 @@ export interface AnimalPose {
   lead: boolean;
 }
 
+/** Frames in each cycle. */
+export const FRAMES: Record<AnimalAct, number> = { stand: 16, walk: 8, run: 8, graze: 8, alert: 8, lie: 8, crouch: 8, lunge: 1, eat: 6, sniff: 6, howl: 5, dead: 1 };
+
 export function animalPose(a: Actor, t: number): AnimalPose {
   const A = a.animal!, deer = A.species === "deer", off = hash01(a.id, 8) * 10;
   const tick = (rate: number, n: number) => Math.floor((t + off) * rate) % n;
-  const step = Math.floor(a.phase) % 4;
-  let act: AnimalAct = "stand", frame = tick(0.8, 4), z = 0;
+  const step = Math.floor(a.phase * 2) % 8;
+  let act: AnimalAct = "stand", frame = tick(4, 16), z = 0;
   switch (A.state) {
     case "walk": case "shy": case "sniff": case "stalk": case "eat":
       if (a.moving) { act = A.state === "stalk" ? "crouch" : "walk"; frame = step; }
-      else if (A.state === "sniff") { act = "sniff"; frame = tick(5, 2); }
-      else if (A.state === "stalk") act = "crouch";
-      else if (A.state === "eat") { act = "eat"; frame = tick(4, 2); }
+      else if (A.state === "sniff") { act = "sniff"; frame = tick(8, 6); }
+      else if (A.state === "stalk") { act = "crouch"; frame = 0; }
+      else if (A.state === "eat") { act = "eat"; frame = tick(8, 6); }
       break;
     case "flee": case "chase":
-      act = "run"; frame = step;
+      act = "run"; frame = Math.floor(a.phase) % 8;
       // a deer bounds; a wolf runs flat
-      z = [0, 3, 4, 1][step] * (deer ? 1 : 0.4) | 0;
+      z = (deer ? [0, 0, 2, 4, 6, 5, 3, 1] : [0, 0, 1, 2, 2, 1, 0, 0])[frame];
       break;
-    case "bite": act = "lunge"; z = Math.round(Math.sin(Math.min(1, A.t / A.dur) * Math.PI) * 5); break;
-    case "graze": act = "graze"; frame = tick(2.5, 2); break;
-    case "alert": act = "alert"; break;
-    case "rest": act = "lie"; frame = tick(0.7, 2); break;
-    case "howl": act = "howl"; frame = A.t > 0.35 && A.t < A.dur - 0.3 ? 1 + tick(5, 2) : 0; break;
+    case "bite": act = "lunge"; frame = 0; z = Math.round(Math.sin(Math.min(1, A.t / A.dur) * Math.PI) * 5); break;
+    case "graze": act = "graze"; frame = tick(5, 8); break;
+    case "alert": act = "alert"; frame = tick(4, 8); break;
+    case "rest": act = "lie"; frame = tick(2, 8); break;
+    case "howl": act = "howl"; frame = A.t > 0.35 && A.t < A.dur - 0.3 ? 1 + tick(8, 4) : 0; break;
     case "dead": act = "dead"; frame = 0; break;
   }
   const upright = (a.facing === "up" || a.facing === "down") && (act === "walk" || act === "run" || act === "stand" || act === "alert");
@@ -53,168 +61,426 @@ export function animalPose(a: Actor, t: number): AnimalPose {
   };
 }
 
-const LINE = "#1c130f";
+// ---------------------------------------------------------------- gait
+/** Where a foot is at `k` (0..1) of its own cycle: x from under its joint, and how high it is lifted. */
+function foot(k: number, stride: number, lift: number, duty: number): [number, number] {
+  k = ((k % 1) + 1) % 1;
+  if (k < duty) return [stride / 2 - (stride * k) / duty, 0];
+  const s = (k - duty) / (1 - duty);
+  return [-stride / 2 + stride * (s * s * (3 - 2 * s)), Math.sin(s * Math.PI) * lift];
+}
+/** Legs in the order: far hind, far front, near hind, near front. */
+interface Gait { off: [number, number, number, number]; stride: number; lift: number; duty: number }
+const WALK: Gait = { off: [0.5, 0.75, 0, 0.25], stride: 7, lift: 2.6, duty: 0.62 };
+const CREEP: Gait = { off: [0.5, 0.75, 0, 0.25], stride: 6, lift: 2, duty: 0.66 };
+/** A bound: the hind pair drive together, then the fore pair reach and take the weight. */
+const BOUND: Gait = { off: [0.1, 0.55, 0, 0.48], stride: 11, lift: 4.5, duty: 0.36 };
 
-/** A block with a dark rim, drawn as two passes so that neighbouring blocks join into one silhouette. */
-type Block = [x: number, y: number, w: number, h: number, c: string];
-function blob(p: Pen, blocks: Block[]) {
-  for (const [x, y, w, h] of blocks) { p.r(x - 1, y, w + 2, h, LINE); p.r(x, y - 1, w, h + 2, LINE); }
-  for (const [x, y, w, h, c] of blocks) p.r(x, y, w, h, c);
+function feet(gait: Gait | null, frame: number): [number, number][] {
+  if (!gait) return [[0, 0], [0, 0], [0, 0], [0, 0]];
+  return gait.off.map((o) => foot(frame / 8 + o, gait.stride, gait.lift, gait.duty));
 }
 
-/** Four legs from the belly down to the ground. `near` first legs are lighter. */
-function legs(p: Pen, o: AnimalPose, top: number, len: number, near: string, far: string) {
-  // back near, back far, front near, front far
-  const xs = [-6, -4, 3, 5];
-  let dx = [0, 0, 0, 0], lift = [0, 0, 0, 0];
-  if (o.act === "walk" || o.act === "crouch") {
-    dx = [[1, -1, -1, 1], [0, 0, 0, 0], [-1, 1, 1, -1], [0, 0, 0, 0]][o.frame];
-    lift = [[0, 0, 0, 0], [1, 0, 0, 1], [0, 0, 0, 0], [0, 1, 1, 0]][o.frame];
-  } else if (o.act === "run" || o.act === "lunge") {
-    // gathered, reaching, stretched, landing
-    const f = o.act === "lunge" ? 2 : o.frame;
-    dx = [[2, 2, -2, -2], [0, 0, 1, 1], [-3, -2, 2, 3], [-1, 0, 0, 1]][f];
-    lift = [[1, 1, 1, 1], [0, 0, 1, 1], [1, 1, 1, 1], [1, 1, 0, 0]][f];
-  }
-  for (const i of [1, 3, 0, 2]) {
-    const c = i % 2 ? far : near, n = len - lift[i], half = Math.ceil(n / 2);
-    // the foot reaches, the thigh half as far
-    p.r(xs[i] + Math.trunc(dx[i] / 2), top, 2 - (i % 2), half, c);
-    p.r(xs[i] + dx[i], top + half, 1, n - half, c);
-    p.p(xs[i] + dx[i], top + n - 1, LINE);
-  }
+/**
+ * One leg: joint at the body, the middle joint (a hind hock stands out behind, a fore knee folds forward as the
+ * foot lifts), and the hoof or paw.
+ */
+function leg(s: Sculpt, hind: boolean, hipX: number, hipY: number, dx: number, up: number, o: { mat: Ramp; far: boolean; thigh: number; shin: number; hoof: string; paw: boolean; group: number }) {
+  const fx = hipX + dx, fy = -1 - up;
+  const my = hipY + (fy - hipY) * (hind ? 0.55 : 0.52);
+  const mx = hind ? hipX + dx * 0.3 - 2 - up * 0.2 : hipX + dx * 0.55 + up * 0.7;
+  const f: FormOpt = { bias: o.far ? -1 : 0 };
+  s.limb(hipX, hipY, mx, my, o.thigh, o.shin + 0.25, o.mat, { ...f, group: o.group });
+  s.limb(mx, my, fx, fy, o.shin + 0.1, o.shin, o.mat, { ...f, group: o.group });
+  const X = Math.round(fx), Y = Math.round(fy);
+  s.px(X, Y, o.hoof);
+  if (o.paw) s.px(X + 1, Y, o.hoof);
 }
 
 // ---------------------------------------------------------------- deer
-const DEER = { coat: "#a9703d", shade: "#7d4f2c", belly: "#d9bd93", white: "#f2ead8", antler: "#d8c39a", nose: "#2a1b14" };
+const D = {
+  coat: ramp("#b0733c"), back: ramp("#8a5530"), cream: ramp("#e3c79a"), white: ramp("#f1e9d6"), leg: ramp("#96602f"),
+  antler: ramp("#d2bc8e"), hoof: "#2c1e18", nose: "#241712", eye: "#1e120c", glint: "#f6efe0", inner: "#c9877a",
+};
 
-function deerSide(p: Pen, o: AnimalPose) {
-  const c = DEER;
-  if (o.act === "dead") {
-    // on its side, legs out stiff
-    for (const x of [-4, -1, 3, 6]) { p.r(x, -2, 1, 4, c.shade); p.p(x, 2, LINE); }
-    blob(p, [[-8, -7, 14, 5, c.coat], [5, -5, 4, 3, c.coat], [8, -5, 5, 4, c.coat]]);
-    p.r(-6, -3, 11, 1, c.belly); p.r(-8, -6, 2, 3, c.white);
-    p.r(10, -4, 2, 1, LINE); p.p(12, -3, c.nose); p.r(9, -7, 1, 2, c.shade);
-    return;
-  }
-  const lying = o.act === "lie", y = lying ? 5 : 0;
-  if (!lying) legs(p, o, -6, 6, c.coat, c.shade);
-  else { p.r(-6, -1, 5, 1, c.shade); p.r(2, -1, 6, 1, c.shade); }
-  // where the head is: up and watchful, at ease, or down to the grass
-  const head = o.act === "graze" || o.act === "sniff" ? { x: 8, y: -6 + (o.frame & 1), neck: [[5, -9], [7, -7]] }
-    : o.act === "alert" ? { x: 6, y: -20, neck: [[4, -13], [5, -16]] }
-    : o.act === "run" || o.act === "walk" ? { x: 8, y: -16, neck: [[4, -12], [6, -14]] }
-    : { x: 7, y: -18, neck: [[4, -12], [5, -15]] };
-  const hx = head.x, hy = head.y + y;
-  blob(p, [
-    [-7, -11 + y, 13, 5, c.coat],
-    ...head.neck.map(([x, ny]): Block => [x, ny + y, 3, 3, c.coat]),
-    [hx, hy, 4, 3, c.coat], [hx + 4, hy + 1, 2, 2, c.shade],
-  ]);
-  p.r(-5, -11 + y, 8, 1, c.shade); p.r(-4, -7 + y, 8, 1, c.belly);
-  // the white rump, and the tail flagged when it runs
-  p.r(-7, -10 + y, 2, 4, c.white);
-  if (o.act === "run") p.r(-9, -14 + y, 2, 4, c.white);
-  else p.r(-8, -10 + y + (o.act === "stand" && o.frame === 0 ? -1 : 0), 1, 2, c.shade);
-  // face: ears, eye, nose
-  p.r(hx, hy - 2, 1, 2, c.shade); p.r(hx + 2, hy - (o.act === "alert" ? 3 : 1), 1, o.act === "alert" ? 3 : 1, c.belly);
-  p.p(hx + 2, hy + 1, LINE); p.p(hx + 5, hy + 1, c.nose);
-  if (o.lead) {
-    for (const [ax, ay, w, h] of [[1, -5, 1, 5], [2, -5, 2, 1], [0, -7, 1, 2], [3, -7, 1, 2], [-1, -4, 2, 1]] as const) p.r(hx + ax, hy + ay, w, h, c.antler);
-  }
+/** The head, muzzle and ears, seen from the side, with the skull at (x, y). `tilt` lowers the muzzle. */
+function deerHead(s: Sculpt, x: number, y: number, tilt: number, ear: "up" | "out" | "back", lead: boolean, blink: boolean) {
+  const g = 40;
+  // the far ear and antler stand behind the skull
+  if (ear === "back") s.limb(x - 1, y - 1, x - 5, y - 2, 0.9, 0.4, D.coat, { bias: -1 });
+  else s.limb(x, y - 2, x + 1, y - (ear === "up" ? 6 : 5), 1, 0.4, D.coat, { bias: -1 });
+  if (lead) antler(s, x + 4, y - 3, -1);
+  s.ball(x, y, 2.6, 2.4, D.coat, { group: g });
+  s.limb(x + 1, y + 0.5 + tilt * 0.3, x + 4.5, y + 1.4 + tilt, 1.7, 1.05, D.coat, { group: g });
+  // pale muzzle band, black nose
+  const nx = Math.round(x + 4.5), ny = Math.round(y + 1.4 + tilt);
+  s.mark(nx - 1, ny, D.cream); s.mark(nx - 1, ny + 1, D.cream); s.mark(nx - 2, ny + 1, D.cream); s.mark(nx - 3, ny + 1, D.cream);
+  s.px(nx + 1, ny, D.nose); s.px(nx + 1, ny - 1, D.nose);
+  const ex = Math.round(x + 1), ey = Math.round(y - 0.4);
+  s.mark(ex, ey - 1, D.cream); s.mark(ex + 1, ey, D.cream);
+  if (blink) s.tint(ex, ey, -2); else { s.px(ex, ey, D.eye); s.px(ex - 1, ey, D.eye); s.px(ex - 1, ey - 1, D.glint); }
+  // the near ear, its hollow showing
+  if (ear === "back") { s.limb(x - 2, y, x - 5, y + 0.5, 1.1, 0.4, D.coat); s.px(Math.round(x - 3), Math.round(y), D.inner); }
+  else if (ear === "up") { s.limb(x - 1.6, y - 1.5, x - 3, y - 6, 1.3, 0.4, D.coat); s.px(Math.round(x - 2.4), Math.round(y - 3.6), D.inner); s.px(Math.round(x - 2), Math.round(y - 2.8), D.inner); }
+  else { s.limb(x - 2, y - 1, x - 5.5, y - 3.4, 1.3, 0.4, D.coat); s.px(Math.round(x - 3.6), Math.round(y - 2.2), D.inner); }
+  if (lead) antler(s, x, y - 2, 0);
 }
 
-function deerEnd(p: Pen, o: AnimalPose) {
-  const c = DEER, back = o.view === "back";
-  const s = o.act === "walk" || o.act === "run" ? o.frame : -1;
-  for (const [i, x] of [-3, 2].entries()) {
-    const lift = s === (i ? 3 : 1) ? 2 : 0;
-    p.r(x, -6, 2, 6 - lift, c.shade); p.r(x, -1 - lift, 2, 1, LINE);
+/** One antler from its root (the bottom of the pattern): a beam leaning back with two tines, open enough to read. */
+const RACK = ["t..t...", "a..a..t", ".a.a..a", "..aa.a.", "...aa..", "....a.."];
+function antler(s: Sculpt, x: number, y: number, far: number) {
+  const X = Math.round(x), Y = Math.round(y);
+  RACK.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch !== ".") s.px(X + i - 4, Y + j - RACK.length + 1, ch === "t" ? D.antler[far ? 2 : 4] : D.antler[far ? 1 : 3]);
+  }));
+}
+
+function deerSide(s: Sculpt, o: AnimalPose) {
+  const f = o.frame;
+  if (o.act === "dead") {
+    // on its side, legs out stiff
+    const stiff = (far: boolean) => {
+      for (const x of far ? [-3, 6] : [-6, 3]) {
+        const ex = x + (x < 0 ? -5 : 5), ey = far ? -12 : 0;
+        s.limb(x, far ? -7 : -4, ex, ey, 1.3, 0.55, D.leg, { bias: far ? -1 : 0 });
+        s.px(ex, ey, D.hoof);
+      }
+    };
+    stiff(true);
+    s.ball(-6, -5, 4.6, 3.8, D.coat, { group: 1 }); s.ball(0, -5, 6.5, 3.6, D.coat, { group: 1 }); s.ball(5, -5, 4, 3.6, D.coat, { group: 1 });
+    for (let x = -5; x <= 5; x++) { s.mark(x, -2, D.cream); s.mark(x, -3, D.cream, -1); }
+    s.ball(-10, -5, 2, 2.6, D.white);
+    stiff(false);
+    s.limb(6, -6, 12, -4, 2.3, 1.5, D.coat);
+    s.ball(14, -3, 2.6, 2.2, D.coat, { group: 40 }); s.limb(15, -3, 18, -1.6, 1.6, 0.9, D.coat, { group: 40 });
+    s.px(19, -2, D.nose); s.px(14, -4, D.eye); s.px(15, -3, D.eye);
+    s.limb(12, -5, 11, -9, 1.1, 0.4, D.coat);
+    if (o.lead) { s.line(14, -5, 16, -9, D.antler[3], true); s.line(16, -9, 19, -10, D.antler[3], true); s.line(15, -7, 18, -7, D.antler[2], true); }
+    return;
   }
-  const hy = o.act === "alert" ? -20 : -17;
-  blob(p, [[-4, -12, 8, 7, c.coat], [-2, hy + 3, 4, -hy - 12, c.coat], [-3, hy, 6, 5, c.coat]]);
-  p.r(-5, hy - 1, 2, 2, c.shade); p.r(3, hy - 1, 2, 2, c.shade);
-  if (o.lead) for (const m of [-1, 1]) {
-    const q = (x: number, w: number) => (m < 0 ? -x - w : x);
-    p.r(q(2, 1), hy - 5, 1, 4, c.antler); p.r(q(3, 2), hy - 5, 2, 1, c.antler); p.r(q(4, 1), hy - 7, 1, 2, c.antler);
+  const lying = o.act === "lie", run = o.act === "run", walk = o.act === "walk" || o.act === "crouch";
+  const breath = (o.act === "stand" || lying) && f % (lying ? 8 : 16) >= (lying ? 4 : 10) ? 1 : 0;
+  const ft = feet(run ? BOUND : walk ? WALK : null, f);
+  // the body rides the gait, and at the bound its forehand and quarters pitch against each other
+  const bob = walk ? (f % 4 === 1 ? -1 : 0) : 0;
+  const pitch = run ? [1, 2, 1, -1, -2, -2, -1, 0][f] : 0;
+  const by = (lying ? 6 : 0) + bob;
+  const hip = { x: -6, y: -11 + by - (pitch < 0 ? 0 : pitch) }, sho = { x: 4, y: -11 + by + (pitch < 0 ? -pitch : 0) + Math.max(0, pitch) };
+  const L = (i: number, far: boolean) => {
+    const hind = i % 2 === 0, j = hind ? hip : sho;
+    leg(s, hind, j.x + (far ? 2 : 0), j.y + 1, ft[i][0], ft[i][1], { mat: D.leg, far, thigh: hind ? 1.9 : 1.6, shin: 0.55, hoof: D.hoof, paw: false, group: far ? 2 : 6 });
+  };
+  if (!lying) { L(0, true); L(1, true); }
+  // neck and head: where they are depends on what it is about
+  const bite = [0, 0, 1, 1, 0, 0, 1, 0][f % 8];
+  const head = o.act === "graze" || o.act === "sniff" || o.act === "eat" ? { x: 12, y: -5 + bite, tilt: 2.2, ear: (f % 8 === 5 ? "back" : "out") as "out" | "back" }
+    : o.act === "alert" ? { x: 8, y: -22, tilt: 0.2, ear: "up" as const }
+    : run ? { x: 10, y: -20 + Math.round(pitch / 2), tilt: 0.5, ear: "back" as const }
+    : walk ? { x: 11, y: -18 + (f % 4 === 2 ? 1 : 0), tilt: 0.8, ear: "out" as const }
+    : { x: 9, y: -20 + by, tilt: 0.6, ear: (f % 16 === 3 ? "back" : f % 16 > 11 ? "up" : "out") as "out" | "up" | "back" };
+  const hx = head.x, hy = head.y;
+  // tail: flagged white when it runs, a flick while it stands
+  const flick = o.act === "stand" && (f === 6 || f === 8);
+  if (run) { s.limb(-10, hip.y - 2, -12, hip.y - 7, 1.6, 0.9, D.white); }
+  // quarters, barrel, chest: one mass
+  s.ball(hip.x, hip.y - 0.5, 4.6, 4.4, D.coat, { group: 3 });
+  s.ball(-1, (hip.y + sho.y) / 2 - 0.5, 6.5, 3.6 + breath * 0.45, D.coat, { group: 3 });
+  s.ball(sho.x, sho.y - 1, 4.2, 4.4 + breath * 0.3, D.coat, { group: 3 });
+  s.limb(sho.x + 1, sho.y - 3, hx - 1, hy + 1, 2.5, 1.8, D.coat, { group: hy > sho.y ? 4 : 3 });
+  // dark saddle, cream belly and throat, the white rump
+  for (let x = -8; x <= 6; x++) { const top = Math.round((hip.y + sho.y) / 2 - 4); s.mark(x, top, D.back); s.mark(x, top - 1, D.back); }
+  for (let x = -4; x <= 4; x++) { const bot = Math.round((hip.y + sho.y) / 2 + 3); s.mark(x, bot, D.cream); s.mark(x, bot + 1, D.cream); }
+  for (let k = 0; k < 5; k++) { const u = k / 5; s.mark(Math.round(sho.x + 4 + (hx - sho.x - 4) * u), Math.round(sho.y + (hy + 3 - sho.y) * u), D.cream, 0); }
+  for (let y = -4; y <= 1; y++) for (let x = -11; x <= -9; x++) s.mark(x, Math.round(hip.y) + y, D.white);
+  // a few spots along the flank
+  for (const [dx, dy] of [[-6, -2], [-4, -3], [-2, -2]]) s.tint(dx, Math.round(sho.y) + dy, 1);
+  if (!run) s.limb(-10, hip.y - 2.5, flick ? -13 : -11, flick ? hip.y - 4 : hip.y + 0.5, 1.3, 0.6, D.back);
+  if (!lying) { L(2, false); L(3, false); }
+  else {
+    // folded under it: a fore knee forward, a hind leg along the belly
+    s.limb(sho.x, -3, sho.x + 7, -1.5, 1.3, 0.6, D.leg, { group: 7 }); s.px(sho.x + 8, -1, D.hoof);
+    s.limb(hip.x, -5, hip.x + 4, -1.5, 2.6, 0.7, D.coat, { group: 8 }); s.px(hip.x + 5, -1, D.hoof);
   }
+  deerHead(s, hx, hy, head.tilt, head.ear, o.lead, lying && f === 6);
+}
+
+/** Head on, and from behind. */
+function deerEnd(s: Sculpt, o: AnimalPose) {
+  const back = o.view === "back", moving = o.act === "walk" || o.act === "run", f = o.frame;
+  const lift = (k: number) => (moving ? Math.round(foot(f / 8 + k, 2, o.act === "run" ? 4 : 2.6, 0.55)[1]) : 0);
+  const bob = moving && f % 4 === 1 ? -1 : 0, breath = !moving && f % 16 >= 10 ? 0.4 : 0;
+  const hy = (o.act === "alert" ? -22 : -19) + bob;
+  // the pair further off (seen between the near ones)
+  for (const [x, k] of [[-2, 0.25], [2, 0.75]] as const) {
+    s.limb(x, -9, x, -3 - lift(k), 0.9, 0.55, D.leg, { bias: -2 }); s.px(x, -3 - lift(k), D.hoof);
+  }
+  const near = () => {
+    for (const [x, k] of [[-4, 0], [4, 0.5]] as const) {
+      const u = lift(k);
+      s.limb(x, -10 + bob, x, -5 - u * 0.6, 1.7, 0.8, D.coat, { group: 3 });
+      s.limb(x, -5 - u * 0.6, x, -1 - u, 0.8, 0.55, D.leg, { group: 3 });
+      s.px(x, -1 - u, D.hoof);
+    }
+  };
+  const ears = () => {
+    for (const m of [-1, 1]) {
+      const up = o.act === "alert" || (f % 16 === 3 && m > 0);
+      s.limb(m * 2.5, hy - 1, m * (up ? 5 : 7), hy - (up ? 5 : 3), 1.4, 0.4, D.coat);
+      if (!back) s.px(m * (up ? 4 : 5), hy - (up ? 3 : 2), D.inner);
+    }
+  };
+  const antlers = () => {
+    if (!o.lead) return;
+    for (const m of [-1, 1]) {
+      const c = D.antler[m < 0 ? 3 : 2];
+      s.line(m * 2, hy - 3, m * 4, hy - 6, c, true); s.line(m * 4, hy - 6, m * 7, hy - 7, c, true);
+      s.line(m * 7, hy - 7, m * 7, hy - 9, c, true); s.line(m * 4, hy - 6, m * 4, hy - 9, c, true);
+      s.px(m * 7, hy - 10, D.antler[4]); s.px(m * 4, hy - 10, D.antler[4]);
+    }
+  };
   if (back) {
-    p.r(-3, -11, 6, 4, c.white);
-    p.r(-1, -12 - (o.act === "run" ? 2 : 0), 2, o.act === "run" ? 5 : 3, o.act === "run" ? c.white : c.shade);
+    // head and neck first: the body stands in front of them
+    antlers(); ears();
+    s.ball(0, hy, 3, 2.8, D.coat, { group: 40 });
+    s.limb(0, -13 + bob, 0, hy + 1, 2.6, 1.9, D.back, { group: 40 });
+    near();
+    s.ball(0, -11 + bob, 5.6, 4.8 + breath, D.coat, { group: 3 });
+    for (let y = -14; y <= -7; y++) for (let x = -3; x <= 3; x++) if (Math.abs(x) <= 3 - Math.max(0, -12 - y)) s.mark(x, y + bob, D.white);
+    for (let y = -17; y <= -15; y++) s.mark(0, y + bob, D.back);
+    if (o.act === "run") s.limb(0, -13 + bob, 0, -19 + bob, 1.4, 0.9, D.white);
+    else s.limb(0, -15 + bob, f === 6 ? 1 : 0, -10 + bob, 1.2, 0.7, D.back);
   } else {
-    p.r(-2, -9, 4, 3, c.belly);
-    p.p(-2, hy + 2, LINE); p.p(1, hy + 2, LINE); p.r(-1, hy + 4, 2, 1, c.nose);
+    near();
+    s.ball(0, -11 + bob, 5.4, 4.4 + breath, D.coat, { group: 3 });
+    for (let y = -11; y <= -7; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) + Math.max(0, y + 9) <= 2) s.mark(x, y + bob, D.cream);
+    antlers();
+    s.limb(0, -12 + bob, 0, hy + 2, 2.7, 2.1, D.coat, { group: 41 });
+    for (let y = hy + 5; y <= -12; y++) { s.mark(0, y + bob, D.cream); s.mark(-1, y + bob, D.cream, -1); }
+    ears();
+    s.ball(0, hy, 3.3, 3, D.coat, { group: 40 });
+    s.limb(0, hy + 1, 0, hy + 4.5, 2, 1.3, D.coat, { group: 40 });
+    for (let x = -1; x <= 1; x++) { s.mark(x, hy + 4, D.cream); s.mark(x, hy + 5, D.cream); }
+    s.px(-1, hy + 4, D.nose); s.px(0, hy + 4, D.nose); s.px(1, hy + 4, D.nose); s.px(0, hy + 5, D.nose);
+    for (const m of [-1, 1]) { s.px(m * 2, hy, D.eye); s.px(m * 2, hy + 1, D.eye); s.mark(m * 2, hy - 1, D.cream); }
+    s.px(-2, hy, D.glint);
   }
 }
 
 // ---------------------------------------------------------------- wolves
-const WOLF = { coat: "#77767c", dark: "#4a4850", belly: "#b4b0aa", leadCoat: "#605e66", eye: "#ffcf4a", tongue: "#c8505a" };
+const wolfTones = (coat: string, saddle: string, pale: string, legs: string) => ({ coat: ramp(coat), saddle: ramp(saddle), pale: ramp(pale), leg: ramp(legs) });
+const W = wolfTones("#7d7b84", "#4c4a58", "#c4bfb6", "#726e76");
+/** The pack's leader is darker. */
+const WL = wolfTones("#625f6c", "#373543", "#a9a4a2", "#57535f");
+const WF = { paw: "#35303a", nose: "#140f14", eye: "#ffc93c", pupil: "#3a2208", tongue: "#d0525c", tooth: "#f4efe4", inner: "#8a6468" };
+type Coat = typeof W;
 
-function wolfSide(p: Pen, o: AnimalPose) {
-  const c = WOLF, coat = o.lead ? c.leadCoat : c.coat;
+interface WolfHead { x: number; y: number; tilt: number; ears: "up" | "back"; mouth: number; shut: boolean }
+
+/** The head from the side: a broad skull, a long muzzle, pricked ears and the cheek ruff. */
+function wolfHead(s: Sculpt, c: Coat, h: WolfHead) {
+  const { x, y, tilt, mouth } = h, g = 50;
+  const ear = (dx: number, far: number) => {
+    if (h.ears === "back") s.limb(x - 1 + dx, y - 1.5, x - 5 + dx, y - 2.5, 1.2, 0.35, c.saddle, { bias: far });
+    else { s.limb(x - 1 + dx, y - 2, x - 1.5 + dx, y - 6, 1.6, 0.35, c.saddle, { bias: far }); if (!far) s.px(Math.round(x - 1.5 + dx), Math.round(y - 4), WF.inner); }
+  };
+  ear(3, -1);
+  if (mouth) { s.limb(x + 1, y + 2.5, x + 5.5, y + 2 + tilt + mouth, 1.2, 0.7, c.pale, { bias: -1 }); for (let k = 2; k <= 5; k++) s.px(Math.round(x + k), Math.round(y + 2 + tilt * (k / 6)), WF.tongue); }
+  s.ball(x, y, 3.3, 3, c.coat, { group: g });
+  s.limb(x + 1, y + 0.6, x + 6.5, y + 1 + tilt, 1.9, 1.1, c.coat, { group: g });
+  // pale cheek and lower muzzle
+  for (let k = -2; k <= 6; k++) { const yy = Math.round(y + 1.6 + tilt * Math.max(0, k / 6.5)); s.mark(Math.round(x + k), yy, c.pale); if (k < 2) s.mark(Math.round(x + k), yy + 1, c.pale); }
+  // cheek ruff, jagged
+  s.limb(x - 1, y + 1, x - 3, y + 4, 1.4, 0.35, c.coat, { group: g }); s.limb(x + 0.5, y + 1.5, x, y + 4.5, 1.1, 0.35, c.pale, { group: g });
+  const nx = Math.round(x + 7), ny = Math.round(y + 0.7 + tilt);
+  s.px(nx, ny, WF.nose); s.px(nx, ny + 1, WF.nose); s.px(nx - 1, ny, WF.nose);
+  if (mouth) s.px(nx - 1, ny + 2, WF.tooth);
+  const ex = Math.round(x + 1), ey = Math.round(y - 0.6);
+  s.mark(ex - 1, ey - 1, c.saddle); s.mark(ex, ey - 1, c.saddle); s.mark(ex + 1, ey - 1, c.saddle); s.mark(ex + 2, ey, c.saddle, -1);
+  if (h.shut) { s.tint(ex, ey, -2); s.tint(ex + 1, ey, -2); }
+  else { s.px(ex, ey, WF.eye, true, true); s.px(ex + 1, ey, WF.pupil); s.tint(ex - 1, ey, -2); }
+  ear(0, 0);
+}
+
+/** The brush: a thick tail with a dark tip, along a few points. */
+function brush(s: Sculpt, c: Coat, pts: [number, number][]) {
+  const [a, b, d] = pts;
+  s.limb(a[0], a[1], b[0], b[1], 1.5, 2.1, c.coat, { group: 9 });
+  s.limb(b[0], b[1], d[0], d[1], 2.1, 0.6, c.coat, { group: 9 });
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) if (Math.abs(dx) + Math.abs(dy) < 4) s.mark(Math.round(d[0]) + dx, Math.round(d[1]) + dy, c.saddle, -1);
+}
+
+function wolfSide(s: Sculpt, o: AnimalPose) {
+  const c = o.lead ? WL : W, f = o.frame;
   if (o.act === "dead") {
-    for (const x of [-4, -2, 3, 5]) p.r(x, -2, 1, 3, c.dark);
-    blob(p, [[-7, -6, 12, 4, coat], [4, -5, 5, 4, coat], [9, -3, 3, 2, c.dark], [-11, -3, 4, 2, c.dark]]);
-    p.r(6, -3, 2, 1, LINE);
+    const stiff = (far: boolean) => {
+      for (const x of far ? [-3, 5] : [-5, 2]) {
+        const ex = x + (x < 0 ? -4 : 4), ey = far ? -10 : 0;
+        s.limb(x, far ? -6 : -3, ex, ey, 1.3, 0.7, c.leg, { bias: far ? -1 : 0 }); s.px(ex, ey, WF.paw); s.px(ex + 1, ey, WF.paw);
+      }
+    };
+    stiff(true);
+    brush(s, c, [[-8, -4], [-12, -2], [-16, -1]]);
+    s.ball(-5, -4.5, 4, 3.2, c.coat, { group: 1 }); s.ball(0, -4.5, 5.5, 3, c.coat, { group: 1 }); s.ball(4, -4.5, 3.8, 3.4, c.coat, { group: 1 });
+    for (let x = -5; x <= 4; x++) s.mark(x, -2, c.pale);
+    for (let x = -7; x <= 5; x++) s.mark(x, -7, c.saddle);
+    stiff(false);
+    s.ball(8, -3.5, 3.2, 2.8, c.coat, { group: 50 }); s.limb(9, -3, 14, -1.5, 1.8, 1, c.coat, { group: 50 });
+    s.px(15, -2, WF.nose); s.px(9, -4, WF.nose); s.px(10, -3, WF.nose); s.px(12, 0, WF.tongue);
+    s.limb(7, -5, 5, -8, 1.3, 0.35, c.saddle);
     return;
   }
   if (o.act === "howl") {
     // sat on its haunches, nose to the sky
-    p.r(1, -5, 2, 5, coat); p.r(4, -5, 1, 5, c.dark); p.r(-5, -2, 6, 2, c.dark);
-    blob(p, [[-6, -6, 7, 4, coat], [-2, -9, 6, 5, coat], [1, -13, 4, 5, coat], [2, -16, 4, 4, coat], [4, -19, 2, 3, c.dark], [-10, -2, 5, 2, c.dark]]);
-    p.r(1, -15, 2, 2, c.dark); p.r(2, -9, 2, 4, c.belly);
-    p.p(4, -14, LINE);
-    if (o.frame) p.p(5, -17, c.tongue);
+    const up = f > 0;
+    brush(s, c, [[-6, -3], [-10, -1.5], [-13, -2 - (f % 4 === 2 ? 1 : 0)]]);
+    s.limb(3, -10, 3, -1, 1.4, 0.8, c.leg, { bias: -1 }); s.px(4, -1, WF.paw);
+    s.ball(-4, -5, 4.6, 4.2, c.coat, { group: 1 });
+    s.limb(-3, -6, 2, -12, 4, 3.4, c.coat, { group: 1 });
+    s.limb(-4, -3, 0, -1.5, 1.6, 0.9, c.coat, { group: 2 }); s.px(1, -1, WF.paw); s.px(0, -1, WF.paw);
+    s.limb(1.5, -10, 1, -1, 1.7, 0.8, c.leg, { group: 3 }); s.px(1, -1, WF.paw); s.px(2, -1, WF.paw);
+    for (let k = 0; k <= 6; k++) s.mark(Math.round(4 + k * 0.1), -15 + k, c.pale);
+    for (let k = 0; k <= 6; k++) s.mark(3, -13 + k, c.pale);
+    const hx = up ? 4 : 5, hy = up ? -19 : -17;
+    s.limb(1, -12, hx, hy + 2, 3.2, 2.6, c.coat, { group: 1 });
+    // the muzzle points up
+    s.limb(hx - 1, hy - 1, hx - 3, hy - 4, 1.3, 0.35, c.saddle);
+    s.ball(hx, hy, 3, 3, c.coat, { group: 50 });
+    s.limb(hx + 0.5, hy - 1, hx + (up ? 3 : 4.5), hy - (up ? 6 : 4.5), 1.8, 0.9, c.coat, { group: 50 });
+    if (up) { s.limb(hx + 2, hy, hx + 5, hy - 3.5, 1.1, 0.5, c.pale, { bias: -1 }); s.px(hx + 3, hy - 2, WF.tongue); s.px(hx + 4, hy - 3, WF.tongue); }
+    s.px(hx + (up ? 3 : 5), hy - (up ? 7 : 5), WF.nose); s.px(hx + (up ? 4 : 5), hy - (up ? 6 : 4), WF.nose);
+    s.tint(hx + 1, hy - 1, -2); s.tint(hx, hy - 1, -2);
     return;
   }
-  const lying = o.act === "lie", low = o.act === "crouch" ? 2 : 0, y = lying ? 3 : low;
-  if (!lying) legs(p, o, -5 + low, 5 - low, coat, c.dark);
-  else { p.r(2, -1, 7, 1, c.dark); p.r(-5, -1, 4, 1, c.dark); }
-  const down = o.act === "eat" || o.act === "sniff";
-  const hx = o.act === "lunge" || o.act === "run" ? 6 : 5;
-  const hy = down ? -6 + (o.frame & 1) : o.act === "crouch" ? -10 : o.act === "run" || o.act === "lunge" ? -11 : lying ? -10 + y : -13;
-  blob(p, [[-7, -10 + y, 12, 5, coat], [3, down ? -8 : Math.min(-9 + y, hy + 3), 3, 4, coat], [hx, hy, 5, 4, coat], [hx + 5, hy + 2, 3, 2, c.dark]]);
-  p.r(-6, -10 + y, 9, 2, c.dark); p.r(-4, -6 + y, 8, 1, c.belly);
-  // the brush of a tail: out behind at a run, low while creeping or at ease, flicking
-  const wag = o.act === "stand" && o.frame === 0 ? -1 : 0;
-  const tail: Block[] = o.act === "run" || o.act === "lunge" ? [[-13, -10, 6, 3, c.dark]]
-    : o.act === "crouch" ? [[-12, -6, 5, 2, c.dark]]
-    : lying ? [[-10, -3, 7, 2, c.dark]]
-    : [[-9, -9 + wag, 2, 3, c.dark], [-11, -7 + wag, 3, 4, c.dark]];
-  blob(p, tail);
-  // ears pricked, or laid back to run and stalk
-  if (o.act === "run" || o.act === "crouch" || o.act === "lunge") p.r(hx - 2, hy, 3, 1, c.dark);
-  else { p.r(hx, hy - 2, 1, 2, c.dark); p.r(hx + 2, hy - 2, 1, 2, coat); }
-  // the eye catches what light there is
-  if (lying && o.frame === 0) p.p(hx + 3, hy + 1, LINE); else p.g(hx + 3, hy + 1, 1, 1, c.eye);
-  p.p(hx + 7, hy + 2, LINE);
-  if (o.act === "lunge") { p.r(hx + 5, hy + 4, 3, 1, c.dark); p.r(hx + 5, hy + 3, 2, 1, c.tongue); }
-  if (o.act === "eat") p.p(hx + 7, hy + 4, c.tongue);
+  const lying = o.act === "lie", run = o.act === "run" || o.act === "lunge", creep = o.act === "crouch";
+  const walk = o.act === "walk" || creep;
+  const breath = (o.act === "stand" || lying) && f % (lying ? 8 : 16) >= (lying ? 4 : 10) ? 1 : 0;
+  if (lying) {
+    // curled: haunch up, chin on its paws, the brush wrapped round in front
+    s.ball(-5, -5, 5, 4.4 + breath * 0.4, c.coat, { group: 1 });
+    s.ball(1, -4.5, 5.5, 3.8 + breath * 0.5, c.coat, { group: 1 });
+    for (let x = -8; x <= 4; x++) { s.mark(x, -9, c.saddle); s.mark(x, -8, c.saddle); }
+    s.limb(3, -2, 11, -1.5, 1.3, 0.8, c.leg); s.px(11, -1, WF.paw); s.px(12, -1, WF.paw);
+    wolfHead(s, c, { x: 6, y: -5 - (f === 2 || f === 3 ? 1 : 0), tilt: 1, ears: f === 5 ? "back" : "up", mouth: 0, shut: f < 5 });
+    brush(s, c, [[-9, -4], [-5, -1], [3, -1]]);
+    return;
+  }
+  const ft = o.act === "lunge" ? ([[-4, 0], [5, 3], [-5, 1], [6, 4]] as [number, number][]) : feet(run ? BOUND : creep ? CREEP : walk ? WALK : null, f);
+  const bob = walk ? (f % 4 === 1 ? -1 : 0) : 0;
+  const pitch = o.act === "run" ? [1, 1, 0, -1, -1, -1, 0, 0][f] : 0;
+  const low = creep ? 2 : 0;
+  const hip = { x: -5, y: -9 + bob + low - pitch }, sho = { x: 3, y: -9 + bob + low + pitch };
+  const L = (i: number, far: boolean) => {
+    const hind = i % 2 === 0, j = hind ? hip : sho;
+    leg(s, hind, j.x + (far ? 2 : 0), j.y + 1, ft[i][0] * 0.9, ft[i][1] * 0.8, { mat: c.leg, far, thigh: hind ? 2 : 1.7, shin: 0.7, hoof: WF.paw, paw: true, group: far ? 2 : 6 });
+  };
+  L(0, true); L(1, true);
+  const wag = o.act === "stand" ? [0, 0, 1, 1, 0, 0, -1, -1, 0, 0, 1, 1, 0, 0, 0, 0][f] : 0;
+  const sway = walk ? [0, 0, 1, 1, 0, 0, -1, -1][f] : 0;
+  brush(s, c, run ? [[-8, hip.y - 1], [-13, hip.y - 2 + (f % 4 < 2 ? -1 : 0)], [-18, hip.y - 1 + (f % 4 < 2 ? 0 : 1)]]
+    : creep ? [[-8, hip.y], [-12, -4], [-16, -3 + sway * 0.5]]
+    : [[-8, hip.y - 1], [-11.5, hip.y + 2 + wag * 0.5], [-13 - sway, -2 + wag * 0.5]]);
+  // head carried forward and low, up at rest
+  const chew = [0, 1, 1, 0, 1, 0][f % 6];
+  const h: WolfHead = o.act === "eat" ? { x: 9, y: -6 + chew, tilt: 1.8, ears: "back", mouth: chew, shut: false }
+    : o.act === "sniff" ? { x: 9 + (f > 2 ? 1 : 0), y: -5 + (f & 1), tilt: 1.6, ears: "up", mouth: 0, shut: false }
+    : o.act === "lunge" ? { x: 9, y: -12, tilt: 0, ears: "back", mouth: 2, shut: false }
+    : run ? { x: 9, y: -12 + pitch, tilt: 0.3, ears: "back", mouth: f > 2 && f < 6 ? 1 : 0, shut: false }
+    : creep ? { x: 10, y: -8 + bob, tilt: 0.8, ears: "back", mouth: 0, shut: false }
+    : walk ? { x: 8, y: -13 + (f % 4 === 2 ? 1 : 0), tilt: 0.8, ears: "up", mouth: 0, shut: false }
+    : { x: 7, y: -15, tilt: 0.5, ears: f % 16 === 4 ? "back" : "up", mouth: f % 16 >= 12 ? 1 : 0, shut: f === 8 };
+  // deep chest, tucked waist, strong haunch
+  s.ball(hip.x, hip.y - 0.5, 4, 3.8, c.coat, { group: 3 });
+  s.limb(hip.x + 1, hip.y - 1, sho.x - 1, sho.y - 1, 3, 3.6 + breath * 0.4, c.coat, { group: 3 });
+  s.ball(sho.x, sho.y - 0.5, 4.4, 4.5 + breath * 0.3, c.coat, { group: 3 });
+  s.limb(sho.x + 1, sho.y - 2, h.x - 2, h.y + 1, 3.4, 2.5, c.coat, { group: 3 });
+  // the dark saddle from nape to tail, the pale chest and belly, hackles
+  for (let x = -8; x <= 5; x++) {
+    const t = Math.round((x < -1 ? hip.y : sho.y) - 3.6);
+    for (let k = -2; k <= 0; k++) s.mark(x, t + k + (x > 1 ? -1 : 0), c.saddle);
+  }
+  for (let x = -2; x <= 5; x++) s.mark(x, Math.round(sho.y + 3 - (x < 1 ? 1 : 0)), c.pale);
+  for (let y = 0; y <= 3; y++) { s.mark(sho.x + 4, sho.y - 1 + y, c.pale); s.mark(sho.x + 3, sho.y + y, c.pale); }
+  for (const x of creep || run ? [-1, 1, 3] : [2, 4]) s.px(x, Math.round(sho.y - 5.5), c.saddle[1]);
+  L(2, false); L(3, false);
+  wolfHead(s, c, h);
 }
 
-function wolfEnd(p: Pen, o: AnimalPose) {
-  const c = WOLF, coat = o.lead ? c.leadCoat : c.coat, back = o.view === "back";
-  const s = o.act === "walk" || o.act === "run" ? o.frame : -1;
-  for (const [i, x] of [-3, 2].entries()) {
-    const lift = s === (i ? 3 : 1) ? 2 : 0;
-    p.r(x, -4, 2, 4 - lift, c.dark); p.r(x, -1 - lift, 2, 1, LINE);
+function wolfEnd(s: Sculpt, o: AnimalPose) {
+  const c = o.lead ? WL : W, back = o.view === "back", moving = o.act === "walk" || o.act === "run", f = o.frame;
+  const lift = (k: number) => (moving ? Math.round(foot(f / 8 + k, 2, o.act === "run" ? 3 : 2.4, 0.55)[1]) : 0);
+  const bob = moving && f % 4 === 1 ? -1 : 0, breath = !moving && f % 16 >= 10 ? 0.4 : 0;
+  for (const [x, k] of [[-2, 0.25], [2, 0.75]] as const) { s.limb(x, -8, x, -3 - lift(k), 1, 0.7, c.leg, { bias: -2 }); s.px(x, -3 - lift(k), WF.paw); }
+  const near = () => {
+    for (const [x, k] of [[-4, 0], [4, 0.5]] as const) {
+      const u = lift(k);
+      s.limb(x, -8 + bob, x, -1 - u, 1.7, 0.9, c.leg, { group: 6 });
+      s.px(x - 1, -1 - u, WF.paw); s.px(x, -1 - u, WF.paw); s.px(x + 1, -1 - u, WF.paw);
+    }
+  };
+  const hy = -13 + bob;
+  const ears = () => {
+    for (const m of [-1, 1]) {
+      const flat = o.act === "run" || (f % 16 === 4 && m < 0);
+      s.limb(m * 2.5, hy - 2, m * (flat ? 4.5 : 4), hy - (flat ? 4 : 7), 1.5, 0.2, c.saddle);
+      if (!back && !flat) s.px(m * 3, hy - 4, WF.inner);
+    }
+  };
+  if (back) {
+    // from behind: tall pointed ears and a jagged ruff over narrow hips, the brush swung out so it reads as a tail
+    for (const m of [-1, 1]) {
+      const flat = o.act === "run";
+      s.limb(m * 2, hy - 2, m * (flat ? 5 : 3.5), hy - (flat ? 5 : 7), 1.5, 0.2, c.saddle);
+    }
+    s.ball(0, hy - 0.5, 3, 2.6, c.coat, { group: 50 });
+    for (const m of [-1, 1]) s.limb(m * 2, hy, m * 5, hy + 3, 1.2, 0.25, c.coat, { group: 50 });
+    s.limb(0, hy - 1, 0, -10 + bob, 1.6, 2.6, c.saddle, { group: 50 });
+    near();
+    s.ball(0, -8 + bob, 4.4, 3.4 + breath, c.coat, { group: 3 });
+    for (let y = -11; y <= -9; y++) s.mark(0, y + bob, c.saddle);
+    const swing = moving ? (f < 4 ? 1 : -1) : f % 16 < 8 ? 0 : 1;
+    brush(s, c, [[0, -9 + bob], [4 + swing, -7 + bob], [8 + swing, -2 - (moving ? 1 : 0)]]);
+  } else {
+    brush(s, c, [[3, -8], [6, -5], [7 + (!moving && f % 8 < 4 ? 1 : 0), -2]]);
+    near();
+    s.ball(0, -8 + bob, 5.4, 4.2 + breath, c.coat, { group: 3 });
+    for (let y = -9; y <= -4; y++) for (let x = -3; x <= 3; x++) if (Math.abs(x) + Math.max(0, y + 6) <= 3) s.mark(x, y + bob, c.pale);
+    ears();
+    s.ball(0, hy, 4.2, 3.6, c.coat, { group: 50 });
+    // the ruff stands out in points at the jaw
+    for (const m of [-1, 1]) { s.limb(m * 3, hy + 1, m * 6, hy + 3, 1.3, 0.35, c.coat, { group: 50 }); s.limb(m * 2, hy + 2, m * 3.5, hy + 5, 1.2, 0.35, c.pale, { group: 50 }); }
+    for (let y = hy - 3; y <= hy; y++) s.mark(0, y, c.saddle);
+    s.limb(0, hy + 1, 0, hy + 4, 2, 1.4, c.pale, { group: 51 });
+    s.mark(0, hy + 1, c.coat); s.mark(0, hy + 2, c.coat);
+    s.px(-1, hy + 3, WF.nose); s.px(0, hy + 3, WF.nose); s.px(1, hy + 3, WF.nose); s.px(0, hy + 4, WF.nose);
+    if (f % 16 >= 12 && !moving) s.px(0, hy + 5, WF.tongue);
+    for (const m of [-1, 1]) {
+      s.mark(m, hy - 1, c.saddle); s.mark(m * 2, hy - 2, c.saddle); s.mark(m * 3, hy - 2, c.saddle);
+      s.px(m * 2, hy, WF.eye, true, f !== 8); s.px(m * 3, hy - 1, WF.pupil);
+    }
   }
-  blob(p, [[-4, -10, 8, 7, coat], [-3, -14, 6, 6, coat]]);
-  p.r(-3, -16, 2, 2, c.dark); p.r(1, -16, 2, 2, c.dark);
-  if (back) { p.r(-2, -10, 4, 4, c.dark); p.r(-1, -6, 2, 5, c.dark); }
-  else {
-    p.r(-2, -10, 4, 6, c.belly);
-    p.g(-2, -12, 1, 1, c.eye); p.g(1, -12, 1, 1, c.eye);
-    p.r(-1, -10, 2, 2, c.dark); p.r(-1, -9, 2, 1, LINE);
+}
+
+// ---------------------------------------------------------------- the cache and the draw call
+const cache = new Map<string, Runs>();
+
+/** The painted frame of a pose (height off the ground aside). Exported for the preview sheet. */
+export function animalSprite(o: AnimalPose): Runs {
+  const flip = o.view === "side" && o.flip;
+  const key = `${o.species}|${o.act}|${o.view}|${+flip}|${o.frame}|${+o.lead}`;
+  let r = cache.get(key);
+  if (!r) {
+    const s = new Sculpt(56, 46, 28, 40);
+    s.flip = flip;
+    if (o.species === "deer") (o.view === "side" ? deerSide : deerEnd)(s, o);
+    else (o.view === "side" ? wolfSide : wolfEnd)(s, o);
+    cache.set(key, (r = s.finish().runs()));
   }
+  return r;
 }
 
 /** Feet at (x, y). */
 export function drawAnimal(p: Pen, x: number, y: number, o: AnimalPose) {
   p.ox = x; p.oy = y - o.z;
-  p.flip = o.view === "side" && o.flip;
-  if (o.species === "deer") (o.view === "side" ? deerSide : deerEnd)(p, o);
-  else (o.view === "side" ? wolfSide : wolfEnd)(p, o);
   p.flip = false;
+  drawRuns(p, animalSprite(o));
 }

@@ -46,10 +46,10 @@ src/game/
   screens/     overlay screens and cards, talking to the host only through UiHost
   game.ts      host: input, screen stack, camera, particles, audio, event reactions,
                world rendering, render loop
-  art/         procedural sprites by family: palette, common (cache), tiles (bake +
+  art/         procedural sprites by family: sculpt (the painter for people and creatures), palette, common (cache), tiles (bake +
                tile sprites), decals, props (+ propsSurface / propsDungeon), items,
                rocks (standing rock), stairs (the one stair's steps)
-  light.ts golem.ts npcArt.ts folkArt.ts keeperArt.ts workerArt.ts circle.ts schematic.ts font.ts audio.ts   procedural art/audio (light.ts also applies the golem's glow;
+  light.ts golem.ts npcArt.ts folkArt.ts keeperArt.ts wildlifeArt.ts slimeArt.ts workerArt.ts circle.ts schematic.ts font.ts audio.ts   procedural art/audio (light.ts also applies the golem's glow;
                workerArt.ts is BODY_ART: bodies with power and work, the worker golem; workerAnim.ts is its animation sequencer)
 tests/         headless sim tests (npm test)
 ```

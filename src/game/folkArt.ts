@@ -1,83 +1,55 @@
-// Townsfolk sprites (presentation). One painter for every generic NPC: a person's look (sim/folk.ts: FolkLook) and
-// garb (content/folk.ts: Garb) give skin, hair, build and outfit; a pose (what they are doing, which way they face
-// and look, the animation frame) gives the posture and what is in their hands.
+// Townsfolk sprites (presentation). One painter for every person in the world: a look (sim/folk.ts: FolkLook) and an
+// outfit (content/folk.ts: Garb, or a shopkeeper's: keeperArt.ts) give skin, hair, build and clothes; a pose (what
+// they are doing, which way they face and look, the animation frame) gives the posture and what is in their hands.
 //
-// A person is painted into a small pixel grid first, then outlined automatically (every empty pixel next to a body
-// pixel takes the outline colour, as the hand-drawn props have), then emitted as rects through Pen, albedo and
-// emissive (a lantern or a lamplighter's wick glows; nothing else does). Sprites are cached by everything that
-// changes a pixel, so a crowd costs one drawImage each per frame.
-import { makeSprite, shade, type Sprite } from "./util";
+// A person is sculpted onto a small pixel grid (art/sculpt.ts: one light from the upper left, hue-shifted ramps,
+// seams where an arm crosses the body, a dark outline), then emitted as rects through Pen, albedo and emissive (a
+// lantern or a lamplighter's wick glows; nothing else does). Sprites are cached by everything that changes a pixel,
+// so a crowd costs one drawImage each per frame.
+import { makeSprite, type Sprite } from "./util";
 import type { Facing } from "./golem";
 import type { ChatIcon, Garb } from "./content/folk";
 import { drawText, textWidth } from "./font";
 import { wrapText } from "./ui/textWrap";
 import { naturalHead, type FolkLook, type FolkPose } from "./sim/folk";
+import { Sculpt, drawRuns, ramp, OUTLINE, type Ramp } from "./art/sculpt";
 
-const OUT = "#1a1418";
-const BW = 36, BH = 50, OX = 18, OY = 45;
-const SKIN: [string, string][] = [["#f2cfae", "#d8a882"], ["#e4b48e", "#c48e68"], ["#c9946a", "#a87650"], ["#a87650", "#87583a"], ["#86583c", "#664028"], ["#5e3c28", "#462a1c"]];
-const HAIR = ["#2a1e1a", "#4a2e1e", "#6e4426", "#9a5a2a", "#c89a50", "#b8622a", "#8c8a88", "#dcd6cc"];
-const EYE = "#241a18";
-const WOOD = "#6e4a2a", WOOD_D = "#4a3018", IRON = "#9aa4ae", IRON_D = "#5c636c", STEEL = "#d4dce4";
+const OUT = OUTLINE;
+const BW = 44, BH = 54, OX = 22, OY = 48;
+const SKIN = ["#f0c9a6", "#e0ae86", "#c48e66", "#a4724c", "#85583a", "#62402c"];
+const HAIR = ["#35262a", "#56321f", "#7a4a28", "#a8602a", "#d3a24e", "#c4662c", "#8e8b8a", "#e2ddd2"];
+const EYE = "#2a1a1c", GLINT = "#fff6e8";
+const WOOD = "#7a5230", WOOD_D = "#4e341e", IRON = "#a2adb8", IRON_D = "#636b76", STEEL = "#e2e9f0";
 const GLOW = { hot: "#fff0b0", mid: "#ffc060", low: "#ff8a30" };
+
+/** What a person can be dressed as: a townsperson's garb, or a shopkeeper's (keeperArt.ts). */
+export type Outfit = Garb | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
 
 interface Garbs { body: string; body2: string; legs: string; shoe: string; trim: string; cloak?: string; apron?: string; sleeve?: string }
 /** Outfit colours by garb and the look's cloth / trim picks: muted, so a crowd reads as one town. */
-function colours(garb: Garb, l: FolkLook): Garbs {
+function colours(garb: Outfit, l: FolkLook): Garbs {
   const pick = <T,>(a: T[], i: number) => a[i % a.length];
   switch (garb) {
-    case "watch": return { body: "#2f4a78", body2: "#c8a040", legs: "#3a3430", shoe: "#2a1e16", trim: "#c8a040", sleeve: "#7c838c" };
-    case "labourer": return { body: pick(["#b8a888", "#a86a3a", "#7a8a5a", "#8a6a5a"], l.cloth), body2: "#6a4a2e", legs: pick(["#5a4632", "#4a4a40", "#5a5040"], l.trim), shoe: "#2e2016", trim: "#3a2a1a", apron: "#6a4a2e" };
-    case "apprentice": return { body: pick(["#8a7a5a", "#6a7a8a", "#9a6a4a", "#7a6a8a"], l.cloth), body2: "#4a3a2a", legs: pick(["#4a3e32", "#3e4248"], l.trim), shoe: "#2e2016", trim: "#3a2a1a", apron: "#5a4030" };
-    case "adventurer": return { body: pick(["#7a2e2e", "#2e5a4a", "#5a4a7a", "#8a6a2a"], l.cloth), body2: "#3a2a1e", legs: pick(["#4a3a2a", "#3a3a3a", "#4a4436"], l.trim), shoe: "#3a2618", trim: pick(["#c8a040", "#a8a8b0", "#a85a3a", "#6a8a9a"], l.trim), cloak: pick(["#3a2e2a", "#2a3440", "#4a3a2a", "#3a2a3a"], l.acc) };
-    case "resident": return { body: pick(["#a85a5a", "#5a7aa8", "#c89a4a", "#6a9a6a"], l.cloth), body2: "#5a4030", legs: pick(["#5a4a3a", "#4a4a5a", "#5a5040"], l.trim), shoe: "#2e2016", trim: pick(["#e0d8c0", "#d8c8a0", "#c8b8a8", "#b8c8b8"], l.trim), apron: l.acc < 2 ? "#e4dcc6" : undefined };
-    case "elder": return { body: pick(["#6a5a6a", "#5a5a4a", "#7a6a5a", "#4a5a6a"], l.cloth), body2: "#3a2e26", legs: "#3e362e", shoe: "#2a1e16", trim: pick(["#a89a7a", "#9a7a6a", "#8a8a9a"], l.trim) };
-    case "hunter": return { body: "#6a4a2e", body2: "#4a3220", legs: pick(["#4a4030", "#3e3a2e"], l.trim), shoe: "#2e2016", trim: "#3a2a1a", cloak: pick(["#3a5a32", "#4a5a2a", "#2e4a3a", "#5a4a2a"], l.cloth) };
-    case "forager": return { body: pick(["#8a7a4a", "#6a6a3a", "#7a5a4a", "#5a6a5a"], l.cloth), body2: "#4a3a26", legs: "#4a4030", shoe: "#2e2016", trim: "#d8b860" };
+    case "watch": return { body: "#33548a", body2: "#d2a844", legs: "#46403c", shoe: "#33241a", trim: "#d2a844", sleeve: "#848c96" };
+    case "labourer": return { body: pick(["#c2b08c", "#b4723c", "#7e9058", "#967060"], l.cloth), body2: "#76502e", legs: pick(["#66503a", "#525246", "#645846"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#80582f" };
+    case "apprentice": return { body: pick(["#948260", "#6e8296", "#a86e4c", "#846e96"], l.cloth), body2: "#544030", legs: pick(["#544638", "#464c54"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#6a4a36" };
+    case "adventurer": return { body: pick(["#8a3434", "#326a56", "#66548c", "#9c7830"], l.cloth), body2: "#46321f", legs: pick(["#564430", "#444448", "#544e3e"], l.trim), shoe: "#48301e", trim: pick(["#d6ac44", "#b4b4be", "#b86440", "#72a0b4"], l.trim), cloak: pick(["#4a3830", "#2e3e50", "#584430", "#46304a"], l.acc) };
+    case "resident": return { body: pick(["#b46060", "#5e82b4", "#d2a04e", "#6ea470"], l.cloth), body2: "#6a4a36", legs: pick(["#665440", "#525268", "#645846"], l.trim), shoe: "#3a281a", trim: pick(["#e8e0c8", "#e0d0a4", "#d4c2b0", "#c2d4c2"], l.trim), apron: l.acc < 2 ? "#ece4ce" : undefined };
+    case "elder": return { body: pick(["#76647a", "#66684e", "#8a745e", "#52687c"], l.cloth), body2: "#44362c", legs: "#4a4036", shoe: "#33241a", trim: pick(["#b8a882", "#ac8472", "#9898ac"], l.trim) };
+    case "hunter": return { body: "#7c5432", body2: "#543822", legs: pick(["#544a36", "#484434"], l.trim), shoe: "#3a281a", trim: "#46321e", cloak: pick(["#426a38", "#56682e", "#346050", "#6a5630"], l.cloth) };
+    case "forager": return { body: pick(["#9a8850", "#788044", "#8c6652", "#66806a"], l.cloth), body2: "#56422a", legs: "#544a36", shoe: "#3a281a", trim: "#e0c06a" };
+    case "smith": return { body: "#8c4a34", body2: "#3c2a22", legs: "#46403c", shoe: "#2e2018", trim: "#c89048", apron: "#5c4030" };
+    case "armourer": return { body: "#4c566c", body2: "#8a2e30", legs: "#3c3840", shoe: "#2e2018", trim: "#d8b050", sleeve: "#7a2c30" };
+    case "jeweller": return { body: "#62408a", body2: "#3e2a58", legs: "#3a3046", shoe: "#2e2028", trim: "#ecc456", sleeve: "#54367a" };
+    case "tailor": return { body: "#2e7a78", body2: "#e8dcc0", legs: "#46405a", shoe: "#33241a", trim: "#f0d060", sleeve: "#e8dcc0" };
+    case "innkeeper": return { body: "#a85a3a", body2: "#54382a", legs: "#56463a", shoe: "#33241a", trim: "#e8d4a0", apron: "#eee6d2" };
+    case "clerk": return { body: "#3e6a4a", body2: "#dcd2b8", legs: "#453c34", shoe: "#2e2018", trim: "#c89c48" };
   }
 }
 
-/** The pixel grid one sprite is painted into, coordinates relative to the feet (x 0 is the middle column, y -1 the ground row). */
-export class FolkGrid {
-  c: (string | null)[] = new Array(BW * BH).fill(null);
-  g = new Uint8Array(BW * BH);
-  /** 1: takes the outline (body and gear); 0: thin things (shafts, strings) stay unoutlined. */
-  o = new Uint8Array(BW * BH);
-  px(x: number, y: number, col: string, line = true, glow = false) {
-    const X = OX + x, Y = OY + y;
-    if (X < 0 || Y < 0 || X >= BW || Y >= BH) return;
-    const i = Y * BW + X;
-    this.c[i] = col; this.g[i] = glow ? 1 : 0; this.o[i] = line ? 1 : 0;
-  }
-  rect(x: number, y: number, w: number, h: number, col: string, line = true) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.px(x + i, y + j, col, line); }
-  line(x0: number, y0: number, x1: number, y1: number, col: string, line = false, glow = false) {
-    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
-    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
-    let err = dx + dy;
-    for (let k = 0; k < 64; k++) {
-      this.px(x0, y0, col, line, glow);
-      if (x0 === x1 && y0 === y1) break;
-      const e2 = 2 * err;
-      if (e2 >= dy) { err += dy; x0 += sx; }
-      if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-  }
-  mirror() {
-    for (let y = 0; y < BH; y++) for (let x = 0; x < OX; x++) {
-      const a = y * BW + x, b = y * BW + (2 * OX - x);
-      if (2 * OX - x >= BW) continue;
-      [this.c[a], this.c[b]] = [this.c[b], this.c[a]]; [this.g[a], this.g[b]] = [this.g[b], this.g[a]]; [this.o[a], this.o[b]] = [this.o[b], this.o[a]];
-    }
-  }
-  outline() {
-    const add: number[] = [];
-    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
-      const i = y * BW + x;
-      if (this.c[i]) continue;
-      if ((x > 0 && this.o[i - 1]) || (x < BW - 1 && this.o[i + 1]) || (y > 0 && this.o[i - BW]) || (y < BH - 1 && this.o[i + BW])) add.push(i);
-    }
-    for (const i of add) { this.c[i] = OUT; this.g[i] = 0; }
-  }
+/** The pixel grid one person is sculpted into, coordinates relative to the feet (x 0 is the middle column, y -1 the ground row). */
+export class FolkGrid extends Sculpt {
+  constructor() { super(BW, BH, OX, OY); }
 }
 
 export interface FolkArtPose {
@@ -85,7 +57,7 @@ export interface FolkArtPose {
   /** Where the head looks, if not where the body faces. */
   head: Facing | null;
   pose: FolkPose;
-  /** Walk frame (0..3) or the motion's frame (0..1). */
+  /** Walk frame (0..7), or the motion's frame (0..3 for a SMOOTH pose, else 0..1; strike 0..2). */
   frame: number;
   carry: boolean;
   /** A lit lantern in the off hand (the watch by night). */
@@ -95,258 +67,431 @@ export interface FolkArtPose {
   blink: boolean;
 }
 
+/** Motions drawn in four frames (there and back through a middle), so the swing reads. */
+export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm"]);
+export const WALK_FRAMES = 8;
+
+/** A foot's place in a walk, `k` 0..1 round the cycle: [how far ahead, how high]. */
+function stepAt(k: number, stride: number): [number, number] {
+  k = ((k % 1) + 1) % 1;
+  if (k < 0.5) return [stride / 2 - stride * (k / 0.5), 0];
+  const s = (k - 0.5) / 0.5;
+  return [-stride / 2 + stride * s, Math.sin(s * Math.PI) * 2.2];
+}
+
 /** Paint one person. Exported for the preview sheet and tests. */
-export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | "adult" | "old", p: FolkArtPose) {
-  const C = colours(garb, l), [skin, skinD] = SKIN[l.skin % SKIN.length], hair = HAIR[l.hair % HAIR.length], hairD = shade(hair, 0.72);
+export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" | "adult" | "old", p: FolkArtPose) {
+  const C = colours(garb, l);
+  const skin = ramp(SKIN[l.skin % SKIN.length]), hair = ramp(HAIR[l.hair % HAIR.length]);
+  const body = ramp(C.body), body2 = ramp(C.body2), legs = ramp(C.legs), shoe = ramp(C.shoe), trim = ramp(C.trim);
+  const cloakR = C.cloak ? ramp(C.cloak) : null, apron = C.apron ? ramp(C.apron) : null;
   const side = p.facing === "left" || p.facing === "right", back = p.facing === "up";
+  // a body facing right is one facing left, mirrored before it is lit
+  gd.flip = p.facing === "right";
+  const pose = p.pose;
   const young = age === "young", old = age === "old";
-  const hw = l.build === 2 ? 4 : 3;
-  const legH = young ? 3 : 4 + (l.tall && !old ? 1 : 0);
-  const torsoH = young ? 5 : 6;
-  const walking = p.pose === "walk";
-  const bob = walking && (p.frame === 1 || p.frame === 3) ? -1 : 0;
-  const sitting = p.pose === "sit", crouching = p.pose === "crouch";
-  const lower = sitting ? 3 : crouching ? 3 : 0;
-  const tb = -legH - 2 + bob + lower, tt = tb - torsoH + 1; // torso bottom / top rows
-  const stoop = old ? 1 : 0;
-  const hb = tt - 1 + stoop, ht = hb - 5; // head rows
-  const skirt = (garb === "resident" && l.fem === 1) || garb === "elder";
+  const hw = l.build === 2 || garb === "smith" || garb === "innkeeper" ? 4 : 3;
+  const broad = l.build === 2 || garb === "smith" || garb === "innkeeper" || garb === "armourer";
+  const legH = young ? 4 : 5 + (l.tall && !old ? 1 : 0);
+  const torsoH = young ? 6 : 7;
+  const walking = pose === "walk";
   const f = p.frame & 1;
+  // how far through a two-ended motion this frame is (0 .. 1)
+  const k = SMOOTH.has(pose) ? [0, 0.5, 1, 0.5][p.frame & 3] : f;
+  const mix = (a: number, b: number) => Math.round(a + (b - a) * k);
+  const bob = walking && p.frame % 4 === 1 ? -1 : 0;
+  const breath = (pose === "stand" || pose === "sit" || pose === "lean") && f ? 1 : 0;
+  const sitting = pose === "sit", crouching = pose === "crouch";
+  const lower = sitting ? 3 : crouching ? 3 : 0;
+  const hips = -legH - 2 + lower + bob; // the torso's bottom row
+  const tb = hips, tt = tb - torsoH + 1 + breath; // torso top row
+  const stoop = old ? 1 : 0;
+  const skirt = (garb === "resident" && l.fem === 1) || garb === "elder" || garb === "jeweller";
+  const bare = garb === "labourer" || garb === "smith" || garb === "innkeeper";
+  const sleeve = C.sleeve ? ramp(C.sleeve) : body;
 
-  // ---- things on the back, behind the body when seen from the front
-  const backItem = () => {
-    if (garb === "forager") { // a wicker basket
-      const x0 = side ? 1 : -4, w = side ? 5 : 9, y0 = tt - 2;
-      gd.rect(x0, y0, w, 7, "#a0784a"); for (let j = 0; j < 7; j += 2) gd.rect(x0, y0 + j, w, 1, "#7a5432"); gd.rect(x0, y0, w, 1, "#c09a62");
-      if (!back && !side) { gd.rect(-4, tt - 3, 2, 1, "#a0784a"); gd.rect(3, tt - 3, 2, 1, "#a0784a"); }
-    }
-    if (garb === "hunter") { // quiver, fletchings showing over the shoulder
-      const qx = side ? 2 : 2;
-      if (back || side) { gd.rect(qx, tt - 1, 2, 6, "#5a3a22"); }
-      gd.px(qx, tt - 3, "#d8d0c0", false); gd.px(qx + 1, tt - 4, "#c84a3a", false); gd.px(qx + 1, tt - 2, "#d8d0c0", false);
-      if (back) gd.line(-3, tt - 2, 3, tb + 1, WOOD_D); // the bow slung across
-    }
-    if (garb === "adventurer" && (back || side)) { // pack with a rolled blanket
-      const x0 = side ? 1 : -3;
-      gd.rect(x0, tt + 1, side ? 3 : 7, 4, "#6a4a2e"); gd.rect(x0, tt, side ? 3 : 7, 1, C.cloak!);
-    }
-  };
-  const cloak = () => {
-    if (!C.cloak) return;
-    const len = garb === "hunter" ? torsoH : torsoH + legH - 1;
-    if (back) gd.rect(-hw - 1, tt, hw * 2 + 3, len, C.cloak);
-    else if (side) gd.rect(0, tt, 3, len - 1, shade(C.cloak, 0.85));
-    else { gd.rect(-hw - 2, tt + 1, 1, len - 2, shade(C.cloak, 0.8)); gd.rect(hw + 2, tt + 1, 1, len - 2, shade(C.cloak, 0.8)); }
-  };
-
-  if (!back) backItem();
-  cloak();
-
-  // ---- legs and feet
-  if (p.pose !== "lie") {
-    if (sitting || crouching) {
-      if (side) { gd.rect(-3, tb + 1, 4, 2, C.legs); gd.rect(-4, tb + 3, 2, -tb - 4 > 0 ? -tb - 4 : 1, C.legs); gd.rect(-5, -1, 3, 1, C.shoe); }
-      else { gd.rect(-2, tb + 1, 2, 2, C.legs); gd.rect(1, tb + 1, 2, 2, C.legs); gd.rect(-3, -1, 3, 1, C.shoe); gd.rect(1, -1, 3, 1, C.shoe); gd.rect(-2, tb + 3, 2, Math.max(1, -tb - 4), shade(C.legs, 0.85)); gd.rect(1, tb + 3, 2, Math.max(1, -tb - 4), shade(C.legs, 0.85)); }
-    } else if (side) {
-      const s = walking ? (p.frame === 1 ? 2 : p.frame === 3 ? -2 : 0) : 0;
-      const lx = -1 - Math.max(0, s) + Math.max(0, -s), rx = -1 + Math.max(0, s) - Math.max(0, -s);
-      gd.rect(rx, -legH - 1 + bob + (s ? 0 : 0), 2, legH, shade(C.legs, 0.8)); gd.rect(rx - 1, -1, 3, 1, shade(C.shoe, 0.8));
-      gd.rect(lx, -legH - 1 + bob, 2, legH, C.legs); gd.rect(lx - 1, -1, 3, 1, C.shoe);
-    } else {
-      const lu = walking && p.frame === 1 ? 1 : 0, ru = walking && p.frame === 3 ? 1 : 0;
-      gd.rect(-2, -legH - 1 + bob, 2, legH - lu, C.legs); gd.rect(1, -legH - 1 + bob, 2, legH - ru, shade(C.legs, 0.85));
-      gd.rect(-3, -1 - lu, 3, 1, C.shoe); gd.rect(1, -1 - ru, 3, 1, C.shoe);
-      if (garb === "adventurer" || garb === "hunter") { gd.rect(-2, -3 - lu, 2, 2 - 0, shade(C.shoe, 1.2)); gd.rect(1, -3 - ru, 2, 2, shade(C.shoe, 1.2)); } // tall boots
-    }
-  }
-
-  // ---- lying down (asleep on a bedroll, seen from above): a head on the pillow, the rest under a blanket
-  if (p.pose === "lie") {
-    gd.rect(-4, -15, 9, 13, shade(C.body, 0.9)); gd.rect(-4, -15, 9, 1, shade(C.body, 1.15)); gd.rect(-4, -9, 9, 1, shade(C.body, 0.75));
-    gd.rect(-3, -21, 7, 6, skin); gd.rect(-3, -22, 7, 3, hair); gd.rect(3, -21, 1, 6, skinD);
-    gd.px(-1, -17, skinD); gd.px(1, -17, skinD);
-    if (l.beard === 1) gd.rect(-2, -16, 5, 2, hair);
-    gd.outline();
+  // ------------------------------------------------------------ lying down (asleep on a bedroll, seen from above)
+  if (pose === "lie") {
+    gd.flip = false;
+    gd.loft(-22, [[-4, 4], [-4, 4], [-4, 4], [-4, 4], [-4, 4], [-4, 4]], ramp("#d8d0bc"));                    // pillow
+    gd.ball(0, -18, 3.4, 3.2, skin);
+    gd.loft(-22, [[-2, 2], [-3, 3], [-4, 4]], hair);
+    gd.rect(-4, -19, 1, 3, hair[2]); gd.rect(4, -19, 1, 3, hair[1]);
+    gd.px(-2, -17, skin[0]); gd.px(-1, -17, skin[0]); gd.px(1, -17, skin[0]); gd.px(2, -17, skin[0]);
+    gd.px(0, -15, skin[1]);
+    if (l.beard === 1) gd.loft(-15, [[-2, 2], [-1, 1]], hair);
+    const blanket = ramp(C.body);
+    gd.loft(-14, [[-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-4, 4]], blanket);
+    gd.rect(-5, -14, 11, 2, trim[3]); gd.rect(-5, -12, 11, 1, trim[1]);
+    for (const [x, y] of [[-2, -8], [-2, -7], [-2, -6], [2, -8], [2, -7], [2, -6], [0, -10]]) gd.tint(x, y, -1);
+    gd.finish();
     return;
   }
 
-  // ---- torso
-  const tx0 = side ? -2 : -hw, tw = side ? 5 : hw * 2 + 1;
-  gd.rect(tx0, tt, tw, torsoH, C.body);
-  gd.rect(tx0, tt, tw, 1, shade(C.body, 1.15)); // shoulders catch the light
-  if (!side) gd.rect(hw, tt + 1, 1, torsoH - 1, shade(C.body, 0.78)); else gd.rect(2, tt + 1, 1, torsoH - 1, shade(C.body, 0.78));
-  const belt = tb - 1;
-  if (skirt) {
-    // a dress or a long robe: the skirt widens to the ankles and hides the legs (not when sitting)
-    if (!sitting && !crouching) for (let y = tb + 1, k = 0; y <= -2; y++, k++) {
-      const w = side ? 5 + (k > 2 ? 1 : 0) : hw * 2 + 1 + (k > 1 ? 2 : 0), x = side ? -2 - (k > 2 ? 1 : 0) : -hw - (k > 1 ? 1 : 0);
-      gd.rect(x, y, w, 1, k === -tb - 3 ? shade(C.body, 0.8) : C.body);
+  // ------------------------------------------------------------ things worn on the back
+  const tw = side ? 2 : hw + (broad ? 1 : 0); // half width of the torso
+  const backItem = () => {
+    if (garb === "forager") { // a wicker basket
+      const a = side ? 2 : -5, b = side ? 7 : 5, y0 = tt - 2;
+      const wicker = ramp("#ab8450");
+      gd.loft(y0, [[a, b], [a, b], [a, b], [a, b], [a, b], [a, b], [a, b], [a + 1, b - 1], [a + 1, b - 1]], wicker);
+      for (let y = y0 + 2; y < y0 + 9; y += 2) for (let x = a + 1; x < b; x += 2) gd.tint(x + ((y >> 1) & 1), y, -1);
+      gd.loft(y0 - 1, [[a, b]], ramp("#d2ac6c"));
+      gd.px(a + 1, y0 - 2, "#6a9a3a"); gd.px(a + 2, y0 - 3, "#8abc48"); gd.px(b - 2, y0 - 2, "#8abc48"); gd.px(b - 1, y0 - 2, "#6a9a3a");
+    }
+    if (garb === "hunter") { // a quiver, fletchings over the shoulder
+      const x = side ? 4 : 3;
+      gd.limb(x, tt - 1, x - (side ? 0 : 1), tt + 6, 1.1, 1.1, ramp("#6a4226"));
+      for (const [dx, dy, c] of [[0, -3, "#e4dccc"], [1, -4, "#d2503c"], [2, -3, "#e4dccc"], [1, -2, "#8a6a44"], [0, -2, "#d2503c"]] as const) gd.px(x + dx, tt + dy, c);
+    }
+    if (garb === "adventurer") { // a pack with a rolled blanket strapped over it
+      const a = side ? 2 : -4, b = side ? 6 : 4;
+      gd.loft(tt + 1, [[a, b], [a, b], [a, b], [a, b], [a + 1, b - 1]], ramp("#7a5432"));
+      gd.limb(a, tt, b, tt, 1.2, 1.2, ramp(C.trim === "#d6ac44" ? "#8a4438" : "#5a7a66"));
+      gd.px((a + b) >> 1, tt + 3, C.trim);
+    }
+  };
+  const cloak = () => {
+    if (!cloakR) return;
+    const len = garb === "hunter" ? torsoH + 1 : torsoH + legH - 1;
+    const sway = walking ? [0, 0, 1, 1, 0, 0, -1, -1][p.frame & 7] : 0;
+    const rows: [number, number][] = [];
+    for (let j = 0; j < len; j++) {
+      const flare = j > len * 0.55 ? 1 : 0;
+      rows.push(side ? [0 + (j > 2 ? 1 : 0), 3 + flare + (walking && j > len - 4 ? 1 : 0)] : [-tw - 2 - flare + (j < 1 ? 1 : 0) + (j > len - 3 ? sway : 0), tw + 2 + flare - (j < 1 ? 1 : 0) + (j > len - 3 ? sway : 0)]);
+    }
+    gd.loft(tt, rows, cloakR, { bias: back ? 0 : -1 });
+    if (back) for (let j = 2; j < len; j++) { gd.tint(-2 + (j > len - 4 ? sway : 0), tt + j, -1); gd.tint(2 + (j > len - 4 ? sway : 0), tt + j, -1); }
+  };
+
+  if (!back) backItem();
+  if (!back) cloak();
+
+  // ------------------------------------------------------------ legs and boots
+  const tall = garb === "adventurer" || garb === "hunter" || garb === "watch" || garb === "smith";
+  /** A boot: its sole on row `y`, toe towards the facing. */
+  const boot = (x0: number, w: number, y: number, far: boolean) => {
+    gd.block(x0, y - 1, w, 2, shoe, { bias: far ? -1 : 0 });
+    if (tall) gd.block(x0 + (side ? 1 : 0), y - 3, side ? 2 : w, 2, shoe, { bias: far ? -1 : 1 });
+  };
+  if (sitting || crouching) {
+    if (side) {
+      gd.limb(1, tb + 1, -4, tb + 1, 1.2, 1, legs, { bias: -1 });
+      gd.limb(0, tb + 2, -5, tb + 2, 1.2, 1, legs);
+      gd.limb(-5, tb + 2, -5, -2, 1, 0.8, legs);
+      boot(-7, 4, -1, false);
+    } else {
+      for (const m of [-1, 1]) {
+        const x0 = m < 0 ? -4 : 1;
+        gd.block(x0, tb + 1, 4, 2, legs, { bias: 0 });
+        gd.block(x0 + (m < 0 ? 0 : 1), tb + 3, 3, Math.max(0, -3 - tb - 2), legs, { bias: -1 });
+        boot(x0 + (m < 0 ? 0 : 1), 3, -1, false);
+      }
+    }
+  } else if (side) {
+    for (const [off, far] of [[0.5, true], [0, false]] as const) {
+      const [ahead, lift] = walking ? stepAt(p.frame / 8 + off, 7) : [far ? -1 : 1, 0];
+      const fx = -Math.round(ahead) + (far ? 1 : 0), fy = -1 - Math.round(lift);
+      const kx = fx * 0.5 - (lift > 0.5 ? 1.5 : 0), ky = (tb + fy) / 2;
+      gd.limb(far ? 0.5 : -0.5, tb, kx, ky, 1.15, 0.9, legs, { bias: far ? -1 : 0, group: far ? 11 : 12 });
+      gd.limb(kx, ky, fx, fy - 1, 0.9, 0.75, legs, { bias: far ? -1 : 0, group: far ? 11 : 12 });
+      boot(fx - 2, 4, fy, far);
+    }
+  } else {
+    for (const [m, off] of [[-1, 0], [1, 0.5]] as const) {
+      const lift = walking ? Math.round(stepAt(p.frame / 8 + off, 2)[1]) : 0;
+      const x0 = m < 0 ? -3 : 1;
+      gd.block(x0, tb + 1, 3, Math.max(1, -2 - tb - lift), legs, { bias: m > 0 ? -1 : 0 });
+      boot(x0 - (m < 0 ? 1 : 0), 4, -1 - lift, false);
     }
   }
+
+  // ------------------------------------------------------------ torso
+  const top = tt, T = { group: 20 };
+  {
+    const rows: [number, number][] = [];
+    for (let j = 0; j < torsoH - breath; j++) {
+      if (side) rows.push(j === 0 ? [-2, 2] : broad && j > 2 ? [-4, 3] : [-3, 3]);
+      else {
+        const gut = (garb === "innkeeper") && j > 2 ? 1 : 0;
+        const waist = !broad && j > 2 && j < torsoH - 2 ? 1 : 0;
+        rows.push(j === 0 ? [-tw + 1, tw - 1] : [-tw + waist - gut, tw - waist + gut]);
+      }
+    }
+    gd.loft(top, rows, body, T);
+  }
+  const belt = tb - 1;
+  const front = !back;
+  if (skirt && !sitting && !crouching) {
+    // a dress or a long robe: the skirt widens to the ankles and hides the legs
+    const rows: [number, number][] = [];
+    const sway = walking ? [0, 1, 1, 0, 0, -1, -1, 0][p.frame & 7] : 0;
+    for (let y = tb + 1, j = 0; y <= -3; y++, j++) {
+      const flare = Math.min(2, Math.floor((j + 1) / 2)), s = y > -5 ? sway : 0;
+      rows.push(side ? [-3 - (flare > 1 ? 1 : 0) + s, 2 + (flare > 0 ? 1 : 0) + s] : [-tw - flare + 1 + s, tw + flare - 1 + s]);
+    }
+    gd.loft(tb + 1, rows, body, T);
+    for (let j = 1; j < rows.length; j++) { const [a, b] = rows[j]; gd.tint(a + 2, tb + 1 + j, -1); if (!side) gd.tint(b - 2, tb + 1 + j, -1); }
+    if (rows.length) for (let x = rows[rows.length - 1][0]; x <= rows[rows.length - 1][1]; x++) gd.tint(x, tb + rows.length, -1);
+  }
+  /** A bib and skirt of cloth or leather over the front. */
+  const wearApron = (m: Ramp, bib: boolean, drop: number) => {
+    if (!front) { for (let x = -tw; x <= tw; x++) gd.mark(x, belt, m); if (!side) { gd.mark(-2, top + 1, m); gd.mark(2, top + 1, m); gd.mark(-1, top + 2, m); gd.mark(1, top + 2, m); gd.mark(0, top + 3, m); } return; }
+    const rows: [number, number][] = [];
+    const y0 = bib ? top + 2 : belt, y1 = sitting || crouching ? tb + 1 : tb + drop;
+    for (let y = y0; y <= y1; y++) rows.push(side ? [-4 + (y < top + 3 ? 1 : 0), -2] : y < belt ? [-2, 2] : [-tw + 1, tw - 1]);
+    gd.loft(y0, rows, m, { group: 21 });
+    if (bib && !side) { gd.mark(-2, top + 1, m); gd.mark(2, top + 1, m); gd.mark(-3, top, m, -1); gd.mark(3, top, m, -1); }
+    for (let x = -tw; x <= tw; x++) gd.tint(x, belt, -1);
+  };
+  const beltRow = (col: string, buckle?: string) => {
+    for (let x = -tw - 1; x <= tw + 1; x++) gd.mark(x, belt, ramp(col));
+    if (buckle && front) { gd.px(side ? -3 : 0, belt, buckle); gd.px(side ? -2 : 1, belt, buckle); }
+  };
+  const vee = (m: Ramp) => { if (!front) return; if (side) { gd.mark(-3, top + 1, m); gd.mark(-2, top, m); return; } for (const [x, y] of [[-1, 0], [0, 0], [1, 0], [0, 1], [0, 2]]) gd.mark(x, top + y, m); };
+
   switch (garb) {
-    case "watch":
-      if (!side) { gd.rect(-hw, tt + 1, 1, torsoH - 1, C.sleeve!); gd.rect(hw, tt + 1, 1, torsoH - 1, shade(C.sleeve!, 0.8)); }
-      if (!back) { gd.rect(side ? -2 : -1, tt + 2, side ? 1 : 3, 2, C.body2); gd.px(side ? -2 : 0, tt + 2, "#fff0a0"); }
-      gd.rect(tx0, belt, tw, 1, "#3a2616"); gd.rect(tx0 + 1, tb + 1, tw - 2, 1, C.body); // tabard hem
+    case "watch": {
+      if (!side) {
+        // the tabard: the town's blue over mail, gold down its edges and a gold badge
+        const mail = ramp("#848c96");
+        for (let y = top; y <= belt; y++) { for (const x of [-tw, tw]) gd.mark(x, y, mail); if (y < belt) for (const x of [-tw + 1, tw - 1]) gd.mark(x, y, trim, -1); }
+        if (front) for (const [x, y, c] of [[0, 1, "#ffe890"], [-1, 2, "#d2a844"], [0, 2, "#ffe890"], [1, 2, "#d2a844"], [0, 3, "#a87c2c"]] as const) gd.px(x, top + y, c);
+      } else for (let y = top; y < belt; y++) gd.mark(-3, y, trim, -1);
+      beltRow("#5a3c22", "#ffe890");
+      gd.loft(tb + 1, [side ? [-3, 2] : [-tw, tw]], body, T);
+      for (let x = side ? -3 : -tw; x <= (side ? 2 : tw); x++) gd.mark(x, tb + 1, trim);
       break;
-    case "labourer": case "apprentice":
-      if (!back) gd.rect(side ? -2 : -hw + 1, tt + 2, side ? 2 : tw - 2, torsoH - 1, C.apron!);
-      if (!back && garb === "apprentice") { gd.px(-1, tt + 3, "#2a2420"); gd.px(1, tt + 4, "#3a3430"); }
-      if (back) gd.rect(tx0, belt, tw, 1, C.apron!);
+    }
+    case "labourer": vee(skin); wearApron(apron!, true, 2); break;
+    case "apprentice":
+      vee(trim); wearApron(apron!, true, 1);
+      if (front && !side) { gd.tint(-1, top + 4, -1); gd.tint(1, belt + 1, -1); }
       break;
-    case "adventurer":
-      gd.rect(tx0, belt, tw, 1, "#2e1e12"); if (!back) gd.px(side ? -2 : 0, belt, C.trim);
-      if (!back) { const sx = side ? 1 : -hw - 1; gd.line(sx, belt, sx - (side ? 0 : 1), belt + 5, "#4a4a52", true); gd.px(sx, belt - 1, C.trim); }
-      if (!back && !side) gd.line(-hw + 1, tt, hw - 1, tb - 2, shade(C.body, 0.7)); // baldric
+    case "smith":
+      wearApron(apron!, true, 3);
+      if (front) { if (!side) { gd.px(-2, top + 2, C.trim); gd.px(2, top + 2, C.trim); } for (const x of side ? [-3] : [-1, 1]) gd.tint(x, belt + 2, -1); gd.px(side ? -3 : 2, belt + 1, IRON); gd.px(side ? -3 : 2, belt + 2, WOOD); }
       break;
+    case "innkeeper": vee(trim); wearApron(apron!, false, 3); break;
+    case "adventurer": {
+      beltRow("#3a2818", C.trim);
+      if (front) {
+        if (!side) { for (let j = 0; j < torsoH - 2; j++) gd.mark(-tw + 1 + j, top + j, body2); vee(trim); }
+        // a sword at the hip
+        const sx = side ? 2 : -tw - 1;
+        gd.line(sx, belt, sx + (side ? 2 : -2), belt + 5, "#5a5560", true); gd.px(sx, belt - 1, C.trim); gd.px(sx - 1, belt, C.trim); gd.px(sx + 1, belt, C.trim); gd.px(sx, belt - 2, WOOD_D);
+      }
+      break;
+    }
     case "resident":
-      if (C.apron && !back) gd.rect(side ? -2 : -hw + 1, tt + 3, side ? 2 : tw - 2, torsoH - 3 + (skirt && !sitting ? -tb - 2 : 0), C.apron);
-      if (!skirt) gd.rect(tx0, belt, tw, 1, C.body2);
+      vee(trim);
+      if (apron && front) wearApron(apron, false, skirt ? 3 : 1);
+      if (!skirt) { beltRow(C.body2, "#d8c070"); if (front && !side) for (let y = top + 1; y < belt; y++) { gd.mark(-tw + 1, y, body2); gd.mark(tw - 1, y, body2, -1); gd.mark(-tw, y, body2); gd.mark(tw, y, body2); } }
+      else beltRow(C.body2);
       break;
-    case "elder":
-      gd.rect(tx0 - (side ? 0 : 1), tt, tw + (side ? 0 : 2), 2, C.trim); // a shawl round the shoulders
+    case "elder": {
+      // a shawl round the shoulders, knotted in front
+      gd.loft(top, side ? [[-3, 2], [-4, 3], [-3, 3]] : [[-tw, tw], [-tw - 1, tw + 1], [-tw, tw]], trim, { group: 22 });
+      if (front && !side) { gd.px(0, top + 3, trim[1]); gd.px(-1, top + 3, trim[2]); gd.px(0, top + 4, trim[0]); gd.tint(0, top + 1, -1); }
+      else if (back) { gd.tint(0, top + 2, -1); gd.px(0, top + 3, trim[1]); }
       break;
+    }
     case "hunter":
-      gd.rect(tx0, belt, tw, 1, "#2e1e12"); if (!back) gd.line(side ? -2 : -hw, tt, side ? 1 : hw, tb - 1, "#3a2616");
+      beltRow("#3a2818", "#c8c0b0");
+      if (front) for (let j = 0; j < torsoH - 2; j++) gd.mark(side ? -2 + (j >> 1) : -tw + j, top + j, ramp("#4a2e1a"));
+      if (front && !side) { gd.tint(-1, top + 1, 1); gd.px(tw - 1, belt + 1, "#8a6238"); gd.px(tw - 1, belt + 2, "#6a4a2a"); }
       break;
     case "forager":
-      gd.rect(tx0, belt, tw, 1, C.body2);
-      if (!back && !side) { gd.line(-2, tt, -2, belt - 1, "#7a5432"); gd.line(2, tt, 2, belt - 1, "#7a5432"); }
+      beltRow(C.body2);
+      if (front && !side) { for (let y = top; y < belt; y++) { gd.mark(-tw + 1, y, ramp("#8a623a")); gd.mark(tw - 1, y, ramp("#8a623a"), -1); } }
+      if (front) { const x = side ? -1 : -tw - 1; gd.block(x, belt + 1, 3, 3, ramp("#9a7244")); gd.px(x + 1, belt + 1, C.trim); }
+      vee(trim);
+      break;
+    case "armourer": {
+      // a polished breastplate over a red gambeson
+      const steel = ramp("#8c98a8");
+      for (let y = top + 1; y < belt; y++) for (let x = side ? -3 : -tw + 1; x <= (side ? 1 : tw - 1); x++) gd.mark(x, y, steel);
+      if (front && !side) { for (let y = top + 1; y < belt; y++) gd.tint(0, y, 1); gd.px(-2, top + 2, STEEL); gd.px(-2, top + 3, STEEL); gd.px(tw - 1, top + 1, C.trim); gd.px(-tw + 1, top + 1, C.trim); }
+      beltRow("#46301e", C.trim);
+      for (let x = side ? -3 : -tw; x <= (side ? 2 : tw); x++) gd.mark(x, tb, body2);
+      break;
+    }
+    case "jeweller":
+      beltRow(C.trim);
+      if (front) {
+        if (!side) { for (const [x, y] of [[-2, 0], [-2, 1], [-1, 2], [0, 3], [1, 2], [2, 1], [2, 0]]) gd.px(x, top + y, y === 3 ? "#ff6a7a" : C.trim); gd.px(0, top + 4, "#c8324a"); }
+        else { gd.px(-3, top + 1, C.trim); gd.px(-3, top + 2, C.trim); gd.px(-3, top + 3, "#ff6a7a"); }
+        for (let y = tb + 2; y <= -4; y++) gd.mark(side ? -3 : 0, y, trim, -1);
+      }
+      break;
+    case "tailor":
+      if (!side) { for (let y = top; y <= belt; y++) for (const x of [-1, 0, 1]) if (front) gd.mark(x, y, body2); if (front) { gd.px(0, top + 2, "#8a6a40"); gd.px(0, top + 4, "#8a6a40"); } }
+      else gd.mark(-3, top + 1, body2);
+      // the measuring tape, loose about the neck
+      if (front) for (const x of side ? [-2] : [-2, 2]) for (let y = 0; y < 6; y++) gd.px(x, top + y, y % 3 === 2 ? "#6a4a20" : C.trim);
+      else { gd.px(-1, top, C.trim); gd.px(0, top, C.trim); gd.px(1, top, C.trim); }
+      beltRow(C.body2 === "#e8dcc0" ? "#3a2c44" : C.body2);
+      if (front && !side) { gd.px(tw - 1, belt - 1, "#d84050"); gd.px(tw - 1, belt - 2, STEEL); }
+      break;
+    case "clerk":
+      vee(body2);
+      beltRow("#46321e", C.trim);
+      if (front && !side) { for (let y = top + 3; y < belt; y++) gd.px(0, y, C.trim); gd.tint(-2, top + 2, 1); }
       break;
   }
 
-  // ---- arms and what the hands hold
-  const sleeve = C.sleeve ?? (garb === "labourer" ? skin : shade(C.body, 0.9));
-  const shoulderY = tt + 1;
-  const arm = (sx: number, dx: number, dy: number, col = sleeve, hand = skin) => {
-    const hx = sx + dx, hy = shoulderY + dy;
-    gd.line(sx, shoulderY, hx, hy, col, true);
-    if (garb === "labourer") gd.px(sx, shoulderY, shade(C.body, 0.9));
-    gd.px(hx, hy, hand);
-    return { x: hx, y: hy };
-  };
-  const A = side ? 0 : hw + 1, dn = torsoH - 1;
+  // ------------------------------------------------------------ arms
+  const armMat = sleeve, shoulderY = top + 1;
   type H = { x: number; y: number };
+  const arm = (sx: number, dx: number, dy: number, far: boolean, out: number): H => {
+    const hx = sx + dx, hy = Math.min(-2, shoulderY + dy);
+    // the elbow: a bend outward, deeper the nearer the hand is to the shoulder
+    const d = Math.hypot(hx - sx, hy - shoulderY), bend = Math.max(0, 7 - d) * 0.42;
+    const ex = (sx + hx) / 2 + out * bend, ey = (shoulderY + hy) / 2 + bend * 0.4;
+    const g = far ? 30 : out < 0 ? 31 : 32, o = { group: g, bias: far ? -1 : 0 };
+    gd.limb(sx, shoulderY, ex, ey, 0.95, 0.75, armMat, o);
+    gd.limb(ex, ey, hx, hy - 0.5, 0.75, 0.65, bare ? skin : armMat, o);
+    const X = Math.round(hx - 0.25), Y = Math.round(hy);
+    gd.block(X - (out < 0 ? 1 : 0), Y - 1, 2, 2, skin, { group: g, bias: far ? -1 : 0 });
+    return { x: X, y: Y };
+  };
+  const A = side ? 0 : tw + 1.4, dn = torsoH - 1;
   let main: H, off: H;
-  const pose = p.pose;
   if (side) {
     // the far arm first (darker), then the body's near side over it
-    const far = (dx: number, dy: number) => arm(1, dx, dy, shade(sleeve, 0.75), skinD);
-    const near = (dx: number, dy: number) => arm(-1, dx, dy);
-    const sw = walking ? (p.frame === 1 ? 2 : p.frame === 3 ? -2 : 0) : 0;
+    const far = (dx: number, dy: number) => arm(1, dx, dy, true, 1);
+    const near = (dx: number, dy: number) => arm(0, dx, dy, false, 1);
+    const sw = walking ? Math.round(stepAt(p.frame / 8, 6)[0]) : 0;
     switch (pose) {
-      case "aim": off = far(-5, 1); main = near(2, 1); break;
-      case "hammer": off = far(-3, 3); main = near(f ? -3 : -1, f ? 3 : -5); break;
-      case "chop": case "dig": case "hoe": off = far(f ? -4 : -1, f ? 4 : -4); main = near(f ? -3 : 0, f ? 4 : -4); break;
-      case "sweep": off = far(-2, 3); main = near(f ? -3 : -1, 4); break;
-      case "hang": case "stretch": off = far(-1, -6); main = near(-2, -6); break;
-      case "wave": off = far(0, dn); main = near(f ? -1 : -2, -6); break;
-      case "chat": off = far(0, dn); main = near(-3, f ? -1 : 1); break;
-      case "drink": off = far(0, dn); main = near(-2, f ? -2 : 2); break;
-      case "feed": off = far(-1, 3); main = near(-4, f ? 0 : 2); break;
-      case "draw": off = far(-3, f ? 1 : 3); main = near(-3, f ? 2 : 4); break;
-      case "browse": off = far(-2, 3); main = near(-2, 3); break;
-      case "warm": off = far(-4, f ? 1 : 2); main = near(-4, f ? 2 : 1); break;
-      case "raise": off = far(0, dn); main = near(-1, -6); break;
-      case "lean": off = far(-2, 2); main = near(-2, 3); break;
-      case "pay": off = far(0, dn); main = near(f ? -5 : -4, 1); break;
-      case "point": off = far(0, dn); main = near(-4, f ? -3 : -2); break;
-      case "note": off = far(-3, 2); main = near(f ? -2 : -3, 1); break;
-      case "crouch": off = far(-3, -shoulderY - 2); main = near(-3 - f, -shoulderY - 2 - f); break;
+      case "aim": off = far(-8, 1); main = near(1, 1); break;
+      case "hammer": off = far(-5, 4); main = near(mix(-1, -5), mix(-7, 4)); break;
+      case "chop": case "dig": case "hoe": off = far(mix(-1, -6), mix(-4, 5)); main = near(mix(1, -4), mix(-5, 5)); break;
+      case "sweep": off = far(-3, 4); main = near(mix(-2, -5), 5); break;
+      case "hang": case "stretch": off = far(-3, -8); main = near(-4, -8); break;
+      case "wave": off = far(0, dn); main = near(mix(-2, -5), -8); break;
+      case "chat": off = far(0, dn); main = near(-5, mix(2, -1)); break;
+      case "drink": off = far(0, dn); main = near(-5, f ? -3 : 3); break;
+      case "feed": off = far(-2, 4); main = near(-6, mix(1, 3)); break;
+      case "draw": off = far(-5, mix(3, 1)); main = near(-5, mix(5, 2)); break;
+      case "browse": off = far(-4, 3); main = near(-4, 4); break;
+      case "warm": off = far(-6, mix(2, 1)); main = near(-6, mix(1, 2)); break;
+      case "raise": off = far(0, dn); main = near(-3, -8); break;
+      case "lean": off = far(-3, 3); main = near(-3, 4); break;
+      case "pay": off = far(0, dn); main = near(f ? -8 : -6, 1); break;
+      case "point": off = far(0, dn); main = near(-7, f ? -3 : -1); break;
+      case "note": off = far(-5, 2); main = near(f ? -4 : -5, 1); break;
+      case "read": off = far(-5, 2); main = near(-5, 3); break;
+      case "crouch": off = far(-5, -shoulderY - 3); main = near(-5 - f, -shoulderY - 3 - f); break;
       // frame 0 drawn back, 1 thrust home, 2 on guard
-      case "strike": off = far(f === 1 ? -5 : f === 0 ? 0 : -3, 3); main = near(f === 1 ? -6 : f === 0 ? 4 : -1, f === 1 ? 2 : 3); break;
+      case "strike": off = far(p.frame === 1 ? -7 : p.frame === 0 ? -1 : -5, 3); main = near(p.frame === 1 ? -7 : p.frame === 0 ? 4 : -2, p.frame === 1 ? 2 : 3); break;
       default: off = far(sw, dn - (sw ? 1 : 0)); main = near(-sw, dn - (sw ? 1 : 0));
     }
   } else {
-    const L_ = (dx: number, dy: number) => arm(-A, dx, dy, back ? sleeve : sleeve);
-    const R_ = (dx: number, dy: number) => arm(A, dx, dy, shade(sleeve, 0.85));
-    const lu = walking && p.frame === 1 ? -1 : walking && p.frame === 3 ? 1 : 0;
+    const L_ = (dx: number, dy: number) => arm(-A, dx, dy, false, -1);
+    const R_ = (dx: number, dy: number) => arm(A, dx, dy, false, 1);
+    const lu = walking ? Math.round(stepAt(p.frame / 8, 3)[0]) : 0;
     switch (pose) {
-      case "hammer": off = L_(1, 3); main = R_(f ? -1 : 1, f ? 3 : -5); break;
-      case "chop": case "dig": case "hoe": off = L_(f ? 2 : 3, f ? 4 : -3); main = R_(f ? -1 : -2, f ? 4 : -4); break;
-      case "sweep": off = L_(2, 3); main = R_(f ? 0 : -1, 4); break;
-      case "hang": case "stretch": off = L_(-1, -5); main = R_(1, -5); break;
-      case "wave": off = L_(0, dn); main = R_(f ? 1 : 2, -6); break;
-      case "chat": off = L_(0, dn); main = R_(f ? -2 : -1, f ? 1 : 2); break;
-      case "drink": off = L_(0, dn); main = R_(-2, f ? -1 : 3); break;
-      case "feed": off = L_(1, 3); main = R_(f ? 3 : 2, f ? 1 : 3); break;
-      case "draw": off = L_(2, f ? 1 : 3); main = R_(-2, f ? 1 : 3); break;
-      case "browse": case "warm": off = L_(2, f && pose === "warm" ? 1 : 3); main = R_(-2, f && pose === "warm" ? 2 : 3); break;
-      case "raise": off = L_(0, dn); main = R_(1, -6); break;
-      case "lean": off = L_(0, dn); main = R_(0, 2); break;
-      case "pay": off = L_(0, dn); main = R_(f ? 3 : 2, 1); break;
-      case "point": off = L_(0, dn); main = R_(f ? 3 : 2, -4); break;
-      case "note": off = L_(2, 2); main = R_(f ? -2 : -1, 2); break;
-      case "crouch": off = L_(1, -shoulderY - 2 - f); main = R_(-1, -shoulderY - 2 - (1 - f)); break;
+      case "hammer": off = L_(2, 4); main = R_(mix(1, -2), mix(-8, 4)); break;
+      case "chop": case "dig": case "hoe": off = L_(mix(5, 3), mix(-3, 5)); main = R_(mix(-3, -4), mix(-6, 5)); break;
+      case "sweep": off = L_(4, 3); main = R_(mix(-1, -3), 5); break;
+      case "hang": case "stretch": off = L_(-1, -7); main = R_(1, -7); break;
+      case "wave": off = L_(0, dn); main = R_(mix(1, 4), -8); break;
+      case "chat": off = L_(0, dn); main = R_(mix(-2, -4), mix(3, 0)); break;
+      case "drink": off = L_(0, dn); main = R_(-3, f ? -3 : 4); break;
+      case "feed": off = L_(2, 4); main = R_(mix(2, 4), mix(4, 1)); break;
+      case "draw": off = L_(4, mix(3, 1)); main = R_(-4, mix(2, 4)); break;
+      case "browse": off = L_(3, 4); main = R_(-3, 4); break;
+      case "warm": off = L_(3, mix(2, 3)); main = R_(-3, mix(3, 2)); break;
+      case "raise": off = L_(0, dn); main = R_(1, -8); break;
+      case "lean": off = L_(0, dn); main = R_(0, 3); break;
+      case "pay": off = L_(0, dn); main = R_(f ? 4 : 2, 2); break;
+      case "point": off = L_(0, dn); main = R_(f ? 5 : 3, -4); break;
+      case "note": off = L_(3, 3); main = R_(f ? -4 : -3, 3); break;
+      case "read": off = L_(3, 3); main = R_(-3, 3); break;
+      case "crouch": off = L_(2, -shoulderY - 3 - f); main = R_(-2, -shoulderY - 3 - (1 - f)); break;
       case "strike": {
-        const reach = back ? (f === 1 ? -3 : f === 0 ? 3 : 0) : f === 1 ? 5 : f === 0 ? 0 : 3;
-        off = L_(2, reach); main = R_(1, reach); break;
+        const reach = back ? (p.frame === 1 ? -3 : p.frame === 0 ? 4 : 0) : p.frame === 1 ? 6 : p.frame === 0 ? 0 : 3;
+        off = L_(4, reach); main = R_(0, reach); break;
       }
       default: off = L_(0, dn + Math.min(0, lu)); main = R_(0, dn + Math.min(0, -lu));
     }
   }
-  // the hand holds (main / off are the hands' pixels)
+
+  // ------------------------------------------------------------ what the hands hold
   const tool = (kind: string) => {
     const m = main, o = off;
     switch (kind) {
       case "spear": {
-        const x = m.x + (side ? -1 : 0);
-        gd.line(x, -1, x, -27 + (sitting ? 3 : 0), WOOD_D);
-        gd.px(x, -28, STEEL); gd.px(x, -29, STEEL); gd.px(x - 1, -28, IRON); gd.px(x + 1, -28, IRON); gd.px(x, -30, IRON);
+        const x = m.x + (side ? -1 : 1);
+        gd.line(x, -1, x, -31 + (sitting ? 3 : 0), WOOD_D);
+        const y = -32 + (sitting ? 3 : 0);
+        gd.px(x, y, STEEL); gd.px(x, y - 1, STEEL); gd.px(x - 1, y, IRON); gd.px(x + 1, y, IRON_D); gd.px(x, y - 2, STEEL); gd.px(x, y - 3, IRON);
+        gd.px(x - 1, y + 2, "#c84a3a"); gd.px(x + 1, y + 2, "#a03830"); gd.px(x - 1, y + 3, "#c84a3a");
         break;
       }
       case "thrust": {
         if (side) {
           // levelled at the golem (painted facing left)
-          const tip = m.x - (f === 1 ? 9 : 7), butt = m.x + (f === 1 ? 7 : 8);
-          gd.line(butt, m.y, tip, m.y, WOOD);
-          gd.px(tip - 1, m.y, STEEL); gd.px(tip - 2, m.y, STEEL); gd.px(tip - 3, m.y, IRON); gd.px(tip - 1, m.y - 1, IRON); gd.px(tip - 1, m.y + 1, IRON);
+          const tip = m.x - (p.frame === 1 ? 11 : 9), butt = m.x + (p.frame === 1 ? 8 : 9);
+          gd.line(butt, m.y, tip, m.y, WOOD, true);
+          gd.px(tip - 1, m.y, STEEL); gd.px(tip - 2, m.y, STEEL); gd.px(tip - 3, m.y, IRON); gd.px(tip - 1, m.y - 1, IRON); gd.px(tip - 1, m.y + 1, IRON_D);
         } else {
-          const d = back ? -1 : 1, len = f === 1 ? 10 : f === 0 ? 4 : 7, x = m.x + 1, tip = m.y + d * len;
-          gd.line(x, m.y - d * (16 - len), x, tip, WOOD);
-          gd.px(x, tip + d, STEEL); gd.px(x, tip + 2 * d, STEEL); gd.px(x, tip + 3 * d, IRON); gd.px(x - 1, tip + d, IRON); gd.px(x + 1, tip + d, IRON);
+          const d = back ? -1 : 1, len = p.frame === 1 ? 11 : p.frame === 0 ? 5 : 8, x = m.x + 1, tip = m.y + d * len;
+          gd.line(x, m.y - d * (18 - len), x, tip, WOOD, true);
+          gd.px(x, tip + d, STEEL); gd.px(x, tip + 2 * d, STEEL); gd.px(x, tip + 3 * d, IRON); gd.px(x - 1, tip + d, IRON); gd.px(x + 1, tip + d, IRON_D);
         }
         break;
       }
       case "pole": {
-        const top = pose === "raise" ? -37 : -28, x = m.x;
-        gd.line(x, pose === "raise" ? m.y + 4 : -1, x, top + 1, WOOD);
-        gd.px(x + 1, top, IRON_D, false); gd.px(x + 1, top + 1, IRON_D, false);
-        gd.px(x + 1, top - 1, GLOW.hot, false, true); gd.px(x + 1, top - 2, GLOW.mid, false, true); gd.px(x + 2, top - 1, GLOW.low, false, true);
+        const top2 = pose === "raise" ? -41 : -32, x = m.x + 1;
+        gd.line(x, pose === "raise" ? m.y + 5 : -1, x, top2 + 1, WOOD);
+        gd.px(x + 1, top2, IRON_D, false); gd.px(x + 1, top2 + 1, IRON_D, false);
+        gd.px(x + 1, top2 - 1, GLOW.hot, false, true); gd.px(x + 1, top2 - 2, GLOW.mid, false, true); gd.px(x + 2, top2 - 1, GLOW.low, false, true);
         break;
       }
       case "lantern": {
         const x = o.x, y = o.y + 1;
-        gd.px(x, y, IRON_D, false); gd.rect(x - 1, y + 1, 3, 1, IRON_D); gd.rect(x - 1, y + 2, 3, 2, GLOW.mid, true); gd.px(x, y + 2, GLOW.hot);
-        for (const [dx, dy] of [[-1, 2], [1, 2], [0, 2], [-1, 3], [0, 3], [1, 3]]) gd.px(x + dx, y + dy, dx === 0 && dy === 2 ? GLOW.hot : GLOW.mid, true, true);
+        gd.px(x, y, IRON_D, false); gd.rect(x - 1, y + 1, 3, 1, IRON_D);
+        for (const [dx, dy] of [[-1, 2], [0, 2], [1, 2], [-1, 3], [0, 3], [1, 3]]) gd.px(x + dx, y + dy, dx === 0 ? GLOW.hot : GLOW.mid, true, true);
         gd.rect(x - 1, y + 4, 3, 1, IRON_D);
         break;
       }
-      case "hammer": { const dirx = side ? -1 : 1; gd.line(m.x, m.y, m.x + dirx, m.y - 3, WOOD); gd.rect(m.x + dirx - 1, m.y - 4, 3, 2, IRON_D); gd.px(m.x + dirx - 1, m.y - 4, IRON); break; }
-      case "axe": { const ex = side ? m.x - 2 : m.x, ey = f ? -1 : m.y - 5; gd.line(m.x, m.y, ex, ey, WOOD); gd.rect(ex - 1, ey - (f ? 1 : 0), 3, 2, IRON); gd.px(ex - 1, ey, STEEL); break; }
-      case "hoe": case "dig": {
-        const ex = side ? m.x - 5 : m.x - 4, ey = f ? -1 : m.y + 1;
-        gd.line(m.x + (side ? 1 : 2), m.y - 2, ex, ey, WOOD);
-        if (kind === "hoe") gd.rect(ex - 1, ey, 3, 1, IRON_D); else { gd.rect(ex - 1, ey - 1, 2, 2, IRON); gd.px(ex - 1, ey, STEEL); }
+      case "hammer": { const d = side ? -1 : 1; gd.line(m.x, m.y, m.x + d, m.y - 4, WOOD, true); gd.block(m.x + d - 2, m.y - 6, 4, 3, ramp("#767e8a")); gd.px(m.x + d - 2, m.y - 6, STEEL); break; }
+      case "axe": {
+        const ex = side ? m.x - mix(1, 4) : m.x + mix(1, -2), ey = m.y + mix(-6, 3);
+        gd.line(m.x, m.y, ex, ey, WOOD, true); gd.block(ex - 2, ey - 1, 4, 3, ramp("#9aa4b0")); gd.px(ex - 2, ey, STEEL); gd.px(ex - 2, ey + 1, STEEL);
         break;
       }
-      case "broom": { const ex = (side ? m.x - 4 : m.x - 3) + (f ? -1 : 1); gd.line(m.x + 1, m.y - 3, ex, -2, WOOD); gd.rect(ex - 1, -2, 3, 2, "#c8a860"); gd.px(ex - 1, -1, "#a88840"); break; }
-      case "mug": gd.rect(m.x - (side ? 1 : 0), m.y - 1, 2, 2, "#8a6a42"); gd.px(m.x - (side ? 1 : 0), m.y - 1, "#f0ead8"); break;
-      case "cane": gd.line(m.x + (side ? -1 : 1), m.y, m.x + (side ? -2 : 1), -1, WOOD_D); gd.px(m.x + (side ? -1 : 1), m.y - 1, WOOD); break;
-      case "basket": gd.rect(m.x - 1, m.y + 1, 4, 3, "#a0784a"); gd.rect(m.x - 1, m.y + 1, 4, 1, "#c09a62"); gd.px(m.x, m.y, "#7a5432"); break;
+      case "hoe": case "dig": {
+        const ex = side ? m.x - mix(5, 6) : m.x - 5, ey = mix(m.y - 2, -1);
+        gd.line(m.x + (side ? 1 : 2), m.y - 2, ex, ey, WOOD, true);
+        if (kind === "hoe") gd.rect(ex - 1, ey, 3, 2, IRON_D); else { gd.rect(ex - 2, ey - 1, 3, 3, IRON); gd.px(ex - 2, ey, STEEL); }
+        break;
+      }
+      case "broom": {
+        const ex = (side ? m.x - 5 : m.x - 4) + mix(-1, 2);
+        gd.line(m.x + 1, m.y - 4, ex, -3, WOOD, true); gd.loft(-3, [[ex - 1, ex + 1], [ex - 2, ex + 2], [ex - 2, ex + 2]], ramp("#ccaa5a"));
+        gd.tint(ex - 1, -1, -1); gd.tint(ex + 1, -1, -1);
+        break;
+      }
+      case "mug": gd.block(m.x - (side ? 2 : 1), m.y - 2, 3, 3, ramp("#96744a")); gd.rect(m.x - (side ? 2 : 1), m.y - 3, 3, 1, "#f6f0dc"); break;
+      case "cane": gd.line(m.x + (side ? -1 : 1), m.y, m.x + (side ? -2 : 1), -1, WOOD, true); gd.px(m.x + (side ? 0 : 2), m.y - 1, WOOD_D); break;
+      case "basket": { const x = m.x - 2; gd.loft(m.y + 1, [[x, x + 4], [x, x + 4], [x + 1, x + 3]], ramp("#ab8450")); gd.px(x + 1, m.y, "#8a623a"); gd.px(x + 3, m.y, "#8a623a"); gd.px(x + 1, m.y + 1, "#c8404a"); gd.px(x + 3, m.y + 1, "#d8a040"); break; }
       case "bow": {
         const x = o.x - (side ? 1 : 0), y = o.y;
-        gd.line(x + 1, y - 6, x, y - 3, WOOD); gd.line(x, y - 3, x, y + 3, WOOD); gd.line(x, y + 3, x + 1, y + 6, WOOD);
-        gd.line(x + 1, y - 6, main.x, main.y, "#d8d0c0"); gd.line(main.x, main.y, x + 1, y + 6, "#d8d0c0");
-        gd.line(main.x, main.y, x - 2, y, "#c8b898"); gd.px(x - 3, y, STEEL, false);
+        gd.line(x + 2, y - 8, x, y - 4, WOOD, true); gd.line(x, y - 4, x, y + 4, WOOD, true); gd.line(x, y + 4, x + 2, y + 8, WOOD, true);
+        gd.line(x + 2, y - 8, main.x, main.y, "#e4dccc"); gd.line(main.x, main.y, x + 2, y + 8, "#e4dccc");
+        gd.line(main.x, main.y, x - 2, y, "#c8b898"); gd.px(x - 3, y, STEEL, false); gd.px(x - 4, y, IRON, false);
         break;
       }
-      case "sack": { const sx = side ? 0 : main.x - 1; gd.rect(sx - 2, tt - 4, 6, 4, "#c8b88a"); gd.rect(sx - 2, tt - 4, 6, 1, "#ddd0a8"); gd.px(sx + 3, tt - 2, "#a89868"); break; }
-      case "cloth": gd.rect(Math.min(m.x, o.x), Math.min(m.y, o.y) - 1, Math.abs(m.x - o.x) + 1, 3, "#e8e0d0"); break;
-      case "grain": if (f) { gd.px(m.x + (side ? -2 : 2), m.y + 2, "#e0c070", false); gd.px(m.x + (side ? -3 : 3), m.y + 4, "#e0c070", false); } break;
-      case "rope": gd.line(m.x, m.y, m.x + (side ? -2 : -1), m.y + 5, "#b09060"); break;
-      case "coin": { const cx = m.x + (side ? -1 : 1); gd.px(cx, m.y, "#e8b830", false); gd.px(cx, m.y - 1, "#fff0a0", false); break; }
-      case "slate": gd.rect(o.x - 1, o.y - 2, 3, 3, "#e8e0c8"); gd.px(o.x, o.y - 1, "#8a8478"); gd.px(m.x, m.y - 1, "#3a3028", false); break;
+      case "sack": { const x = side ? -1 : main.x - 3; gd.loft(top - 6, [[x, x + 3], [x - 2, x + 5], [x - 2, x + 5], [x - 1, x + 4]], ramp("#ccbc8e"), { group: 40 }); gd.px(x + 1, top - 7, "#ab9a6c"); gd.px(x + 2, top - 7, "#e2d6ac"); gd.tint(x + 1, top - 4, -1); break; }
+      case "cloth": gd.block(Math.min(m.x, o.x), Math.min(m.y, o.y) - 1, Math.abs(m.x - o.x) + 1, 5, ramp("#ece4d4")); break;
+      case "rag": gd.block(Math.min(m.x, o.x), m.y - 1, 3, 3, ramp("#ece4d4")); break;
+      case "grain": if (k > 0.3) for (const [a, b] of [[2, 2], [3, 4], [2, 6]]) gd.px(m.x + (side ? -a : a), m.y + Math.round(b * k), "#eccb78", false); break;
+      case "rope": gd.line(m.x, m.y, m.x + (side ? -2 : -1), m.y + 6, "#bc9a68"); break;
+      case "coin": { const cx = m.x + (side ? -2 : 2); gd.px(cx, m.y - 1, "#e8b830", false); gd.px(cx, m.y - 2, "#fff0a0", false); break; }
+      case "slate": gd.block(o.x - 2, o.y - 3, 4, 4, ramp("#ece4cc")); gd.px(o.x - 1, o.y - 2, "#8a8478"); gd.px(o.x, o.y - 1, "#8a8478"); gd.px(m.x, m.y - 2, "#3a3028", false); break;
+      case "quill": gd.px(m.x, m.y - 2, "#f4f0e0"); gd.px(m.x + 1, m.y - 3, "#f4f0e0"); gd.px(m.x + 2, m.y - 4, "#d8d0c0"); break;
     }
   };
 
@@ -369,74 +514,99 @@ export function paintFolk(gd: FolkGrid, garb: Garb, l: FolkLook, age: "young" | 
     case "feed": held.push("grain"); break;
     case "draw": held.push("rope"); break;
     case "pay": held.push("coin"); break;
-    case "note": held.push("slate"); break;
+    case "note": held.push("slate"); if (garb === "clerk") held.push("quill"); break;
+    case "warm": if (garb === "innkeeper") held.push("rag"); break;
   }
   // the watch's spear rests in the off hand while the main hand works or waves
-  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike") { const t = main; main = off; off = t; }
-  for (const k of held) tool(k);
-  if (garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike") { const t = main; main = off; off = t; }
+  const swap = garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
+  if (swap) { const t = main; main = off; off = t; }
+  for (const h of held) tool(h);
+  if (swap) { const t = main; main = off; off = t; }
 
-  // ---- the head (it may look elsewhere than the body faces, a quarter turn at most: never round to the back)
+  // ------------------------------------------------------------ the head
+  // (it may look elsewhere than the body faces, a quarter turn at most: never round to the back)
   const hf: Facing = naturalHead(p.facing, p.head) ?? p.facing;
   const hside = hf === "left" || hf === "right", hback = hf === "up";
-  // the sprite of a body facing right is painted facing left and mirrored at the end: paint the head in that space
-  const mirrorF = (x: Facing): Facing => (x === "left" ? "right" : x === "right" ? "left" : x);
-  const phf = p.facing === "right" ? mirrorF(hf) : hf, headFlip = hside && phf === "right";
-  const hx = -3, hwid = hside ? 6 : 7;
-  const HP = (x: number, y: number, c: string) => gd.px(headFlip ? -x - 1 : x, y, c);
-  const HR = (x: number, y: number, w: number, h: number, c: string) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) HP(x + i, y + j, c); };
+  // in the space the body is painted in (facing right is painted facing left), which way the head's profile points
+  const headRight = hside && (p.facing === "right" ? hf === "left" : hf === "right");
+  const M = (x: number) => (headRight ? -x : x);
+  const HP = (x: number, y: number, c: string, line = true) => gd.px(M(x), y, c, line);
+  const HL = (y: number, rows: [number, number][], m: Ramp, o: { group?: number; bias?: number } = { group: 50 }) =>
+    gd.loft(y, rows.map(([a, b]) => (headRight ? [-b, -a] : [a, b]) as [number, number]), m, o);
   // (a nod dips the head, taking a note bows it, reading a board lifts it now and then)
-  const hy = ht + (pose === "browse" || pose === "crouch" || pose === "note" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
-  const hatCovers = hatKind(garb, l) !== "none";
-  // face / skull
-  HR(hx, hy, hwid, 6, skin);
-  if (hside) HR(hx + hwid - 1, hy, 1, 6, skinD); else HR(hx + hwid - 1, hy + 1, 1, 5, skinD);
-  HR(hx + 1, hy + 5, hwid - 2, 1, skinD);
-  // hair
-  const longHair = l.style === 1 || (l.fem && l.style !== 0);
-  const bald = old && !l.fem && l.style === 0;
-  if (hback) {
-    HR(hx, hy - 1, hwid, bald ? 2 : 6, hair); HR(hx + 1, hy - 1, hwid - 2, 1, shade(hair, 1.15));
-    if (bald) HR(hx + 1, hy, hwid - 2, 2, skin);
-    if (longHair) HR(hx, hy + 5, hwid, 3, hairD);
-    if (l.style === 2) HR(-1, hy, 3, 2, hairD);
-  } else if (hside) {
-    HR(hx, hy - 1, hwid, 2, hair); HR(hx + 3, hy, 3, 4, hair); HR(hx + 1, hy - 1, 3, 1, shade(hair, 1.15));
-    if (bald) HR(hx, hy - 1, 4, 2, skin);
-    if (longHair) HR(hx + 3, hy + 3, 3, 4, hairD);
-    if (l.style === 2) HR(hx + 5, hy, 2, 2, hairD);
-    // eye, nose, ear
-    if (!p.blink) HP(hx + 1, hy + 3, EYE); else HP(hx + 1, hy + 3, skinD);
-    HP(hx - 1, hy + 3, skin); HP(hx - 1, hy + 4, skinD);
-    HP(hx + 3, hy + 3, skinD);
-    if (l.beard === 1) HR(hx, hy + 4, 4, 2, hair); else if (l.beard === 2) HR(hx, hy + 4, 2, 1, hair);
-    if (young) HP(hx + 2, hy + 4, "#e89a8a");
-  } else {
-    HR(hx, hy - 1, hwid, 2, hair); HR(hx + 1, hy - 1, hwid - 2, 1, shade(hair, 1.15));
-    if (bald) { HR(hx + 1, hy - 1, hwid - 2, 2, skin); HR(hx, hy, 1, 3, hair); HR(hx + hwid - 1, hy, 1, 3, hair); }
-    else {
-      HR(hx, hy + 1, 1, 2, hair); HR(hx + hwid - 1, hy + 1, 1, 2, hair);
-      if (l.style === 3) { HP(hx + 1, hy + 1, hair); HP(hx + 4, hy + 1, hair); } else HR(hx + 1, hy + 1, 2, 1, hair); // fringe
-    }
-    if (longHair) { HR(hx - 1, hy + 1, 1, 6, hairD); HR(hx + hwid, hy + 1, 1, 6, hairD); HR(hx, hy + 3, 1, 4, hair); HR(hx + hwid - 1, hy + 3, 1, 4, hair); }
-    if (l.style === 2 && !hatCovers) HR(-1, hy - 2, 3, 1, hairD);
-    const ey = hy + 3;
-    if (!p.blink) { HP(-1 - 1, ey, EYE); HP(1, ey, EYE); HP(-2, ey - 1, shade(skin, 0.92)); } else { HP(-2, ey, skinD); HP(1, ey, skinD); }
-    if (l.beard === 1) { HR(hx + 1, hy + 4, hwid - 2, 2, hair); HR(hx + 2, hy + 6, hwid - 4, 1, hairD); }
-    else if (l.beard === 2) HR(-2, hy + 4, 4, 1, hair);
-    if (young) { HP(-3, ey + 1, "#e89a8a"); HP(2, ey + 1, "#e89a8a"); }
+  const dip = (pose === "browse" || pose === "crouch" || pose === "note" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
+  const hb = tt - 1 + stoop + dip; // the chin's row
+  const y = hb - 7;                // the crown's row
+  const hat = hatKind(garb, l);
+  const long = l.style === 1 || (l.fem === 1 && l.style !== 0);
+  const bald = (old && !l.fem && l.style === 0) || (garb === "smith" && l.style === 0);
+  const H = { group: 50 }, HH = { group: 51 };
+
+  // long hair falls behind the shoulders
+  if (long && !hback) {
+    if (hside) HL(y + 3, [[1, 4], [1, 5], [1, 5], [1, 5], [2, 5], [2, 4]], hair, { group: 52, bias: -1 });
+    else HL(y + 3, [[-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-4, 4]], hair, { group: 52, bias: -1 });
   }
-  // headwear
-  hat(HP, HR, hatKind(garb, l), hf, hx, hy, hwid, C, l);
+  if (hback) {
+    HL(y, [[-2, 2], [-3, 3], [-4, 4], [-4, 4], [-4, 4], [-4, 4], [-3, 3], [-2, 2]], bald ? skin : hair, H);
+    if (bald) HL(y + 4, [[-4, 4], [-4, 4], [-3, 3]], hair, HH);
+    if (long) HL(y + 6, [[-4, 4], [-4, 4], [-3, 3], [-2, 2]], hair, H);
+    if (!bald) { HP(-2, y + 2, hair[4]); HP(-1, y + 1, hair[4]); HP(1, y + 4, hair[1]); HP(1, y + 5, hair[1]); HP(-2, y + 5, hair[1]); }
+  } else if (hside) {
+    // profile, facing left
+    HL(y + 1, [[-3, 2], [-4, 3], [-4, 3], [-4, 3], [-4, 3], [-3, 2], [-2, 1]], skin, H);
+    HP(-5, y + 5, skin[1], false);                            // nose
+    HL(y, bald ? [[-1, 2], [1, 3]] : [[-2, 2], [-4, 3], [-4, 4]], bald ? skin : hair, HH);
+    HL(y + 3, [[1, 4], [2, 4], [2, 4], [2, 3]], hair, HH);
+    if (!bald) { HP(-2, y + 1, hair[4]); HP(-1, y + 1, hair[4]); HP(-4, y + 3, hair[1]); }
+    // eye, brow, ear, mouth
+    if (!p.blink) { HP(-3, y + 4, EYE); HP(-3, y + 5, EYE); } else HP(-3, y + 5, skin[0]);
+    HP(-3, y + 3, hair[1]);
+    HP(1, y + 4, skin[3]); HP(1, y + 5, skin[1]); HP(0, y + 4, skin[1]);
+    HP(-3, y + 6, skin[1]);
+    if (young || l.fem) HP(-2, y + 6, "#e08878");
+    if (l.beard === 1) HL(y + 5, [[-4, -3], [-4, 0], [-3, 0], [-2, -1]], hair, HH);
+    else if (l.beard === 2) { HP(-4, y + 6, hair[2]); HP(-3, y + 6, hair[2]); }
+  } else {
+    HL(y + 1, [[-3, 3], [-4, 4], [-4, 4], [-4, 4], [-4, 4], [-3, 3], [-2, 2]], skin, H);
+    // ears
+    HP(-5, y + 4, skin[2]); HP(5, y + 4, skin[1]); HP(-5, y + 5, skin[1]); HP(5, y + 5, skin[0]);
+    if (bald) { HP(-4, y + 3, hair[2]); HP(-4, y + 4, hair[2]); HP(4, y + 3, hair[1]); HP(4, y + 4, hair[1]); HP(-2, y + 1, skin[4]); HP(-1, y + 1, skin[4]); HL(y, [[-2, 2]], skin, H); }
+    else {
+      HL(y, [[-2, 2], [-4, 3], [-4, 4]], hair, HH);
+      // the fringe: parted, swept, or ragged
+      const fr: [number, number][] = l.style === 3 ? [[-4, 0], [-2, 0], [0, 0], [2, 0], [4, 0]] : l.style === 1 ? [[-4, 0], [-3, 0], [3, 0], [4, 0]] : l.style === 2 ? [[-4, 0], [4, 0]] : [[-4, 0], [-3, 0], [-2, 0], [-1, 0], [4, 0]];
+      for (const [x] of fr) HP(x, y + 3, hair[x < 0 ? 2 : 1]);
+      HP(-4, y + 4, hair[2]); HP(4, y + 4, hair[0]);
+      HP(-2, y + 1, hair[4]); HP(-1, y + 1, hair[4]); HP(-3, y + 2, hair[3]); HP(2, y + 2, hair[1]);
+    }
+    if (long) { for (let j = 3; j < 8; j++) { HP(-4, y + j, hair[2]); HP(4, y + j, hair[1]); } HP(-5, y + 6, hair[2]); HP(5, y + 6, hair[0]); }
+    // brows, eyes, nose, mouth
+    if (!p.blink) { for (const x of [-2, 2]) { HP(x, y + 4, EYE); HP(x, y + 5, EYE); } HP(-3, y + 4, GLINT); HP(1, y + 4, GLINT); }
+    else for (const x of [-3, -2, 2, 3]) HP(x, y + 5, skin[0]);
+    HP(0, y + 5, skin[1]);
+    HP(0, y + 6, skin[0]);
+    if (young || l.fem) { HP(-3, y + 6, "#e08878"); HP(3, y + 6, "#d07868"); }
+    if (l.beard === 1) { HL(y + 6, [[-4, 4], [-3, 3], [-2, 2]], hair, HH); HP(0, y + 6, skin[0]); HP(-4, y + 5, hair[2]); HP(4, y + 5, hair[1]); }
+    else if (l.beard === 2) { HP(-2, y + 6, hair[2]); HP(-1, y + 6, hair[2]); HP(1, y + 6, hair[1]); HP(2, y + 6, hair[1]); }
+  }
+  // a bun or topknot
+  if (l.style === 2 && hat === "none" && !bald) {
+    if (hside) gd.ball(M(4), y + 1, 1.6, 1.6, hair);
+    else { gd.ball(M(0), y - 1, 1.8, 1.4, hair, { group: 53 }); if (hback) HP(0, y, trim[3]); }
+  }
+  headwear(gd, hat, hf, y, C, M, HP, HL);
+  // the jeweller's loupe and the clerk's spectacles
+  if (garb === "clerk" && !hback) { if (hside) { HP(-4, y + 4, "#d8c070"); HP(-2, y + 4, "#d8c070"); HP(-1, y + 4, "#d8c070"); } else for (const x of [-3, -1, 0, 1, 3]) HP(x, y + 4, "#d8c070"); }
+  if (garb === "jeweller" && !hback) { const x = hside ? -4 : 3; HP(x, y + 4, "#ecc456"); HP(x, y + 5, "#9adcf0"); if (!hside) { HP(3, y + 3, "#ecc456"); HP(4, y + 5, "#ecc456"); HP(3, y + 6, "#ecc456"); } }
 
   // things on the back, over the body when seen from behind
-  if (back) backItem();
-  if (p.facing === "right") gd.mirror();
-  gd.outline();
+  if (back) { cloak(); backItem(); if (garb === "hunter") gd.line(-4, top, 3, tb + 1, WOOD_D, true); }
+  gd.finish();
 }
 
-type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "none";
-function hatKind(garb: Garb, l: FolkLook): HatKind {
+type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "none";
+function hatKind(garb: Outfit, l: FolkLook): HatKind {
   switch (garb) {
     case "watch": return "helm";
     case "hunter": return "hood";
@@ -446,37 +616,91 @@ function hatKind(garb: Garb, l: FolkLook): HatKind {
     case "adventurer": return l.hat === 0 ? "hood" : l.hat === 1 ? "band" : "none";
     case "resident": return l.fem ? (l.hat === 0 ? "kerchief" : "none") : (l.hat === 0 ? "flatcap" : "none");
     case "elder": return l.fem ? (l.hat < 2 ? "shawl" : "none") : (l.hat === 0 ? "flatcap" : "none");
+    case "smith": return "band";
+    case "jeweller": return "skullcap";
+    case "innkeeper": return l.fem ? "kerchief" : "none";
+    case "armourer": case "tailor": case "clerk": return "none";
   }
 }
 
-function hat(HP: (x: number, y: number, c: string) => void, HR: (x: number, y: number, w: number, h: number, c: string) => void, k: HatKind, hf: Facing, hx: number, hy: number, w: number, C: Garbs, l: FolkLook) {
-  const side = hf === "left" || hf === "right", back = hf === "up";
-  switch (k) {
+/** `y` the crown's row; `HP` / `HL` paint in the head's own space (facing left in profile). */
+function headwear(gd: Sculpt, kind: HatKind, hf: Facing, y: number, C: Garbs, M: (x: number) => number,
+  HP: (x: number, y: number, c: string, line?: boolean) => void, HL: (y: number, rows: [number, number][], m: Ramp, o?: { group?: number; bias?: number }) => void) {
+  const side = hf === "left" || hf === "right", back = hf === "up", G = { group: 60 };
+  switch (kind) {
     case "helm": {
-      HR(hx, hy - 2, w, 3, IRON); HR(hx + 1, hy - 2, w - 2, 1, STEEL); HR(hx + w - 2, hy - 1, 2, 2, IRON_D);
-      HR(hx - 1, hy + 1, w + 2, 1, IRON_D); // the kettle brim
-      if (!side && !back) HR(hx, hy + 2, w, 1, "rgba(0,0,0,0)"); // nothing: the brim shades the brow in the outline
+      const steel = ramp("#9ca8b6"), dark = ramp("#6c7684");
+      HL(y - 2, side ? [[-2, 1], [-3, 3], [-4, 3], [-4, 4]] : [[-2, 2], [-3, 3], [-4, 4], [-4, 4]], steel, G);
+      HL(y + 2, side ? [[-5, 5]] : [[-5, 5]], dark, { group: 61 });
+      HP(0, y - 3, "#c84a3a"); HP(1, y - 3, "#a03830"); HP(side ? 1 : 0, y - 4, "#c84a3a");
+      HP(-2, y - 1, "#f2f6fa"); HP(-3, y, "#f2f6fa");
+      if (!back) { if (side) HL(y + 3, [[2, 4], [2, 4]], dark, { group: 61 }); else { HP(0, y + 3, C.trim); HP(-5, y + 3, "#6c7684"); HP(5, y + 3, "#525a68"); HP(-5, y + 4, "#6c7684"); HP(5, y + 4, "#525a68"); } }
+      else HL(y + 3, [[-4, 4]], dark, { group: 61 });
       break;
     }
     case "hood": {
-      const c = C.cloak ?? "#3a5a32", cd = shade(c, 0.78);
-      HR(hx - 1, hy - 1, w + 2, 2, c); HR(hx - 1, hy + 1, 1, 6, cd); HR(hx + w, hy + 1, 1, 5, cd);
-      if (back) { HR(hx, hy - 1, w, 7, c); HP(hx + 3, hy + 6, cd); }
-      else if (side) { HR(hx + 3, hy, 4, 6, c); HP(hx + 6, hy + 6, cd); HR(hx - 1, hy, 1, 2, c); }
-      else { HR(hx, hy, 1, 3, c); HR(hx + w - 1, hy, 1, 3, c); HP(hx + 3, hy - 2, c); }
+      const c = ramp(C.cloak ?? "#426a38");
+      if (back) HL(y - 1, [[-2, 2], [-4, 4], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-4, 4], [-3, 3]], c, G);
+      else if (side) { HL(y - 1, [[-3, 2], [-4, 4], [-5, 5]], c, G); HL(y + 2, [[0, 5], [1, 5], [1, 5], [1, 5], [1, 5], [0, 4]], c, G); }
+      else {
+        HL(y - 2, [[-1, 1], [-3, 3], [-4, 4], [-5, 5]], c, G);
+        for (let j = 2; j < 9; j++) { gd.block(M(0) - 5, y + j, j < 7 ? 1 : 2, 1, c, G); gd.block(M(0) + (j < 7 ? 5 : 4), y + j, j < 7 ? 1 : 2, 1, c, G); }
+        for (let x = -4; x <= 4; x++) gd.tint(x, y + 2, -1);
+      }
       break;
     }
-    case "cap": { const c = l.hat === 0 ? "#6a4a2e" : "#8a7a5a"; HR(hx, hy - 2, w, 2, c); HR(hx + 1, hy - 2, w - 2, 1, shade(c, 1.2)); if (side) HR(hx - 2, hy - 1, 3, 1, shade(c, 0.8)); else if (!back) HR(hx + 1, hy, w - 2, 1, shade(c, 0.8)); break; }
+    case "cap": {
+      const c = ramp(C.cloak ?? "#7c5a38");
+      HL(y - 1, side ? [[-2, 2], [-4, 3], [-4, 4]] : [[-3, 2], [-4, 4], [-4, 4]], c, G);
+      if (side) { HP(-5, y + 1, c[1]); HP(-6, y + 1, c[1]); } else if (!back) HL(y + 2, [[-3, 3]], ramp("#5a4028"), { group: 61 });
+      HP(0, y - 2, c[3]);
+      break;
+    }
     case "straw": {
-      const s = "#d8b860", sd = "#a88838";
-      HR(hx + 1, hy - 3, w - 2, 3, s); HR(hx + 1, hy - 1, w - 2, 1, "#8a4a2a"); HR(hx - 2, hy, w + 4, 1, s); HR(hx - 2, hy, 1, 1, sd); HR(hx + w + 1, hy, 1, 1, sd);
-      if (!back && !side) HR(hx, hy + 1, w, 1, "rgba(0,0,0,0.25)");
+      const s = ramp("#dcbc66");
+      HL(y - 2, side ? [[-2, 2], [-3, 3], [-3, 3]] : [[-2, 2], [-3, 3], [-3, 3]], s, G);
+      HL(y + 1, side ? [[-3, 3]] : [[-3, 3]], ramp("#a0502e"), { group: 61 });
+      HL(y + 2, side ? [[-7, 6]] : [[-7, 7]], s, G);
+      HL(y + 3, [[-5, -4]], s, G); HL(y + 3, [[4, 5]], s, G);
+      for (const x of [-5, -2, 1, 4]) gd.tint(M(x), y + 2, -1);
       break;
     }
-    case "kerchief": { const c = C.trim; HR(hx, hy - 2, w, 3, c); HR(hx + 1, hy - 2, w - 2, 1, shade(c, 1.1)); if (back) HP(hx + 3, hy + 1, shade(c, 0.8)); else if (side) HR(hx + 5, hy + 1, 2, 2, shade(c, 0.8)); break; }
-    case "band": HR(hx, hy, w, 1, C.trim); break;
-    case "shawl": { const c = C.trim, cd = shade(c, 0.8); HR(hx - 1, hy - 2, w + 2, 2, c); HR(hx - 1, hy, 1, 6, cd); HR(hx + w, hy, 1, 6, cd); if (back) HR(hx, hy, w, 6, c); else if (side) HR(hx + 3, hy, 4, 6, c); break; }
-    case "flatcap": { const c = "#5a5048"; HR(hx, hy - 2, w, 2, c); HR(hx, hy - 2, w, 1, shade(c, 1.2)); if (side) HR(hx - 1, hy - 1, 2, 1, c); break; }
+    case "kerchief": {
+      const c = ramp(C.trim);
+      HL(y - 1, side ? [[-2, 2], [-4, 3], [-4, 4], [1, 4]] : [[-3, 2], [-4, 4], [-4, 4]], c, G);
+      if (back) { HL(y + 2, [[-3, 3], [-2, 2], [-1, 1]], c, G); }
+      else if (side) { HP(5, y + 2, c[1]); HP(5, y + 3, c[1]); HP(6, y + 4, c[0]); }
+      else { HP(-4, y + 2, c[1]); HP(4, y + 2, c[0]); }
+      HP(-2, y, c[4]);
+      break;
+    }
+    case "band": {
+      const c = ramp(C.trim);
+      HL(y + 2, side ? [[-4, 3]] : [[-4, 4]], c, G);
+      if (side || back) { HP(side ? 4 : 2, y + 3, c[1]); HP(side ? 5 : 2, y + 4, c[0]); }
+      else if (C.trim === "#c89048") HP(0, y + 2, "#f0c070");
+      break;
+    }
+    case "shawl": {
+      const c = ramp(C.trim);
+      if (back) HL(y - 1, [[-2, 2], [-4, 4], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-5, 5], [-4, 4]], c, G);
+      else if (side) { HL(y - 1, [[-3, 2], [-4, 4], [-4, 5]], c, G); HL(y + 2, [[1, 5], [1, 5], [2, 5], [2, 5], [1, 4]], c, G); }
+      else { HL(y - 1, [[-2, 2], [-4, 4], [-5, 5]], c, G); for (let j = 2; j < 8; j++) { gd.block(-5, y + j, 1, 1, c, G); gd.block(5, y + j, 1, 1, c, G); } }
+      break;
+    }
+    case "flatcap": {
+      const c = ramp("#6a5e54");
+      HL(y - 1, side ? [[-3, 2], [-5, 4], [-4, 4]] : [[-3, 3], [-5, 5], [-4, 4]], c, G);
+      if (side) { HP(-6, y, c[1]); } else if (!back) HL(y + 2, [[-3, 3]], ramp("#4a4038"), { group: 61 });
+      HP(-2, y - 1, c[4]);
+      break;
+    }
+    case "skullcap": {
+      const c = ramp("#4a2e68");
+      HL(y - 1, side ? [[-2, 2], [-3, 3], [-4, 3]] : [[-2, 2], [-3, 3], [-4, 4]], c, G);
+      HP(0, y - 2, "#ecc456");
+      break;
+    }
     case "none": break;
   }
 }
@@ -485,7 +709,7 @@ function hat(HP: (x: number, y: number, c: string) => void, HR: (x: number, y: n
 const cache = new Map<string, Sprite>();
 const lookKey = (l: FolkLook) => `${l.skin}${l.hair}${l.style}${l.beard}${l.build}${l.tall}${l.cloth}${l.trim}${l.hat}${l.acc}${l.fem}`;
 
-export function folkSprite(garb: Garb, age: "young" | "adult" | "old", l: FolkLook, p: FolkArtPose): Sprite {
+export function folkSprite(garb: Outfit, age: "young" | "adult" | "old", l: FolkLook, p: FolkArtPose): Sprite {
   p = { ...p, head: naturalHead(p.facing, p.head) }; // one sprite (and cache entry) for every head that draws the same
   const key = `${garb}|${age}|${lookKey(l)}|${p.facing}|${p.head ?? "-"}|${p.pose}|${p.frame}|${+p.carry}${+p.lantern}${+p.pole}${+p.blink}`;
   let s = cache.get(key);
@@ -493,26 +717,15 @@ export function folkSprite(garb: Garb, age: "young" | "adult" | "old", l: FolkLo
   if (cache.size > 6000) cache.clear();
   const gd = new FolkGrid();
   paintFolk(gd, garb, l, age, p);
-  s = makeSprite(BW, BH, OX, OY, 0, (pen) => {
-    for (let y = 0; y < BH; y++) {
-      let x = 0;
-      while (x < BW) {
-        const i = y * BW + x, c = gd.c[i];
-        if (!c) { x++; continue; }
-        let n = 1;
-        while (x + n < BW && gd.c[i + n] === c && gd.g[i + n] === gd.g[i]) n++;
-        if (gd.g[i]) pen.g(x, y, n, 1, c); else pen.r(x, y, n, 1, c);
-        x += n;
-      }
-    }
-  });
+  const runs = gd.runs();
+  s = makeSprite(BW, BH, OX, OY, 0, (pen) => { pen.ox = OX; pen.oy = OY; drawRuns(pen, runs); });
   cache.set(key, s);
   return s;
 }
 
 /** Animation rate (frames per second) of each motion; 0: a still pose. */
 export const POSE_RATE: Partial<Record<FolkPose, number>> = {
-  hammer: 2.4, chop: 1.6, hoe: 1.3, dig: 1.4, sweep: 2.6, hang: 0.9, feed: 1.6, draw: 1.1, chat: 2.6, wave: 4, crouch: 0.8, warm: 0.6, browse: 0.4,
+  stand: 1.1, sit: 0.8, lean: 0.9, hammer: 2.4, chop: 1.6, hoe: 1.3, dig: 1.4, sweep: 2.6, hang: 0.9, feed: 1.6, draw: 1.1, chat: 2.6, wave: 4, crouch: 0.8, warm: 0.6, browse: 0.4,
   pay: 1.6, point: 0.9, note: 3.2, nod: 2.8, shake: 3.2, read: 0.45,
 };
 

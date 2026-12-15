@@ -187,7 +187,7 @@ Developer preview: `node scripts/folkPreview.mjs` renders a sprite sheet of ever
 
 Westwake's six shops are in use. Through the day people walk to a shop's door, go in, and come out later: apprentices are in and out of the smithy, adventurers live between the guild's board and the armoury's racks, residents keep the tailor busy, the well-off (the houses lit by light runes) find the jeweller, labourers take a pint at midday. Inside they browse the shelves, point, queue at the counter, haggle and hand coin across, or look, shake their heads and leave. Arrive at any hour and the shop is as the hour says: a few customers at midday, nobody at night.
 
-- **Shopkeepers.** Each shop has a keeper behind its counter: for now a plain black box (a placeholder to be textured: `src/game/keeperArt.ts`). They keep hours (lunch, closing; the tavern runs past midnight), greet whoever comes in, serve the customer in front of them, tidy the shelves between customers, and answer the golem with a line (E). Out of hours the counter is empty, with a CLOSED card on it.
+- **Shopkeepers.** Each shop has a keeper behind its counter: dressed for the trade, with a face that follows their name (`src/game/keeperArt.ts`). They keep hours (lunch, closing; the tavern runs past midnight), greet whoever comes in, serve the customer in front of them, tidy the shelves between customers, and answer the golem with a line (E). Out of hours the counter is empty, with a CLOSED card on it.
 - **They notice what you do.** People who can see you may stop and stare at a slam, ask what you think you are doing when you harvest in town, run if you hit them, or run to tell the watch. Guards warn you first, and turn on you if you carry on or hit someone. A report sends the watch to where you were seen, more of them the worse it was. Break their line of sight and they search where they think you went, then give up ([docs/sim/reactions.md](docs/sim/reactions.md)).
 - **Talk.** Townsfolk talk to each other in words: short exchanges in speech bubbles, said in turn. A greeting in passing, a nod to the watch, gossip at the well, grumbles from the grumpy, haggling over a counter. Who they are and where they are decides what is said; the same exchange is never had twice running. Far from the golem, or when the street is busy, talk shows as pictograms as before.
 - **The guild board.** People read it: stand before it, point, take a note, nod or shake their heads, discuss a posting. So with the notices in the square. It is only a look: no contracts yet.
@@ -293,7 +293,7 @@ src/
     golem.ts         golem drawing
     npcArt.ts        NPC drawing (NPC_ART, keyed by NpcDef art id)
     folkArt.ts       townsfolk drawing (one painter for look, garb and pose; speech bubbles)
-    keeperArt.ts     shopkeepers: the placeholder black box, and KEEPER_ART where real art goes; the CLOSED card
+    keeperArt.ts     shopkeepers, dressed by trade (KEEPER_ART); the CLOSED card
     schematic.ts     schematic plan drawing (the overlay is screens/schematic.ts)
     light.ts         lighting and glow
     audio.ts         synthesized sound effects

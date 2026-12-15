@@ -22,7 +22,7 @@ import { BOARD, SHOPS } from "../../src/game/content/shops";
 import { ESTABLISHMENTS, interiorId, type Establishment } from "../../src/game/content/town";
 import { isFolk, makePerson, planAt, type FolkPose } from "../../src/game/sim/folk";
 import { folkSprite } from "../../src/game/folkArt";
-import { KEEPER_BOX, keeperPainter } from "../../src/game/keeperArt";
+import { keeperPainter } from "../../src/game/keeperArt";
 import { Pen } from "../../src/game/util";
 import { TS } from "../../src/game/content/tiles";
 import type { Facing } from "../../src/game/golem";
@@ -81,11 +81,10 @@ function poseSheet(): RCanvas {
       ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(x - 5, y - 1, 11, 2);
       ctx.drawImage(s.a, x - s.ax, y - s.ay);
     }
-    // the placeholder keeper beside them, for scale
+    // a keeper beside them, for scale
     const kx = 44 + i * cw + 16, ky = y0 + ch - 4;
     keeperPainter("default")(new Pen(ctx, false), kx, ky, { facing: "down", state: "tend", moving: false, phase: 0, t: 0 });
   });
-  void KEEPER_BOX;
   return out;
 }
 

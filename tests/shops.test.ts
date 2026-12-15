@@ -32,7 +32,7 @@ import { FONT_GLYPHS } from "../src/game/font";
 import { wrapText } from "../src/game/ui/textWrap";
 import { FolkGrid, paintFolk, POSE_RATE } from "../src/game/folkArt";
 import { folkArtPose } from "../src/game/view/actors";
-import { KEEPER_ART, KEEPER_BOX, keeperPainter } from "../src/game/keeperArt";
+import { KEEPER_ART, keeperPainter } from "../src/game/keeperArt";
 import { Pen } from "../src/game/util";
 import type { Facing } from "../src/game/golem";
 import { slow } from "./support/slow";
@@ -507,7 +507,7 @@ test("performance holds with shops in use: a tick of the town and of a busy room
 });
 
 // ------------------------------------------------------------------ art
-test("the new poses paint in every garb and facing (coin in the hand that pays); a shake of the head stays a quarter turn; the keeper is a black box, swappable per shop", () => {
+test("the new poses paint in every garb and facing (coin in the hand that pays); a shake of the head stays a quarter turn; each shop's keeper has its own art", () => {
   const w = createWorld(1); getArea(w, OVER); getArea(w, "surface");
   for (const a of folkOf(w)) for (const pose of ["pay", "point", "read", "note", "nod", "shake"] as FolkPose[]) for (const facing of ROT) for (const frame of [0, 1]) {
     const gd = new FolkGrid();
@@ -518,11 +518,21 @@ test("the new poses paint in every garb and facing (coin in the hand that pays);
     a.facing = facing; a.life!.pose = pose; a.life!.head = null;
     for (const t of [0, 0.2, 0.4, 0.6]) assert.ok(natural(facing, folkArtPose(w, a, t).head), `${pose} ${facing}: the head as a neck allows`);
   }
-  const rects: [number, number, number, number, string][] = [];
-  const ctx = { fillStyle: "", fillRect(x: number, y: number, ww: number, h: number) { rects.push([x, y, ww, h, this.fillStyle]); } };
-  for (const e of ESTABLISHMENTS) assert.equal(keeperPainter(e), KEEPER_ART.default, `${e}: the placeholder until it has art of its own`);
-  keeperPainter("smithy")(new Pen(ctx as unknown as CanvasRenderingContext2D, false), 100, 50, { facing: "down", state: "tend", moving: false, phase: 0, t: 0 });
-  assert.deepEqual(rects, [[100 - KEEPER_BOX.w / 2, 50 - KEEPER_BOX.h, KEEPER_BOX.w, KEEPER_BOX.h, "#000000"]], "one plain black box, about a person's size");
-  assert.ok(KEEPER_BOX.h >= 18 && KEEPER_BOX.h <= 26 && KEEPER_BOX.w >= 8 && KEEPER_BOX.w <= 12);
+  const drawn = (shop: string) => {
+    const rects: [number, number, number, number, string][] = [];
+    const ctx = { fillStyle: "", fillRect(x: number, y: number, ww: number, h: number) { rects.push([x, y, ww, h, this.fillStyle]); } };
+    keeperPainter(shop)(new Pen(ctx as unknown as CanvasRenderingContext2D, false), 100, 50, { facing: "down", state: "tend", moving: false, phase: 0, t: 5, name: "EDDA MARSH" });
+    return rects;
+  };
+  const seen = new Set<string>();
+  for (const e of ESTABLISHMENTS) {
+    assert.ok(KEEPER_ART[e], `${e}: has art of its own`);
+    const rects = drawn(e);
+    assert.ok(new Set(rects.map((r) => r[4])).size > 8, `${e}: a textured person, not a flat box`);
+    const top = Math.min(...rects.map((r) => r[1])), bottom = Math.max(...rects.map((r) => r[1] + r[3]));
+    assert.ok(bottom <= 51 && bottom - top >= 20 && bottom - top <= 30, `${e}: about a person's height, standing on its feet`);
+    seen.add(JSON.stringify(rects));
+  }
+  assert.equal(seen.size, ESTABLISHMENTS.length, "each trade dresses its own way");
   assert.equal(CENSUS.filter((r) => r.zone === WESTWAKE).length, 28, "keepers are not census rows");
 });

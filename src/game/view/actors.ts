@@ -12,7 +12,7 @@ import { Pen, clamp } from "../util";
 import { powered } from "../sim/actorStats";
 import { runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
-import { folkSprite, POSE_RATE, type FolkArtPose } from "../folkArt";
+import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
 import { archetypeOf, folkPresent, naturalHead } from "../sim/folk";
 import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
@@ -44,13 +44,13 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   if (a.animal) {
     if (a.animal.state === "gone") return;
     const pose = animalPose(a, t);
-    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 7, y - 1, 14, 2); }
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 9, y - 1, 18, 2); sc.fillRect(x - 6, y - 2, 12, 4); }
     drawAnimal(new Pen(sc, false), x, y, pose);
     drawAnimal(new Pen(ec, true), x, y, pose);
     return;
   }
   if (a.slime) {
-    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 5, y - 1, 10, 2); }
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 7, y - 1, 14, 2); sc.fillRect(x - 5, y - 2, 10, 4); }
     const pose = slimePose(a.slime, a.facing, t);
     drawSlime(new Pen(sc, false), x, y, pose);
     drawSlime(new Pen(ec, true), x, y, pose);
@@ -136,7 +136,9 @@ function strikeFrame(L: NonNullable<Actor["life"]>): number {
 export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   const L = a.life!, off = hash01(a.id, 3) * 10;
   const rate = POSE_RATE[L.pose] ?? 0;
-  let frame = L.pose === "walk" ? Math.floor(L.phase) % 4 : rate ? Math.floor(t * rate + off) % 2 : 0;
+  // `rate` counts the ends of a motion a second; a smooth one passes through a middle frame on the way
+  const n = SMOOTH.has(L.pose) ? 2 : 1;
+  let frame = L.pose === "walk" ? Math.floor(L.phase * 2) % WALK_FRAMES : rate ? Math.floor((t * rate + off) * n) % (2 * n) : 0;
   if (L.pose === "strike") frame = strikeFrame(L);
   if (L.pose === "drink") frame = (t + off) % 5 < 1.3 ? 1 : 0;
   return {
@@ -152,10 +154,10 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
  */
 export function actorShadowMask(a: Actor): ShadowMask | null {
   const d = actorDef(a);
-  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? bodyMask(9, 20) : null;
-  if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 20) : null;
-  if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(12, a.animal.species === "deer" ? 14 : 10);
-  if (a.slime) return bodyMask(10, 8);
+  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? bodyMask(10, 23) : null;
+  if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
+  if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
+  if (a.slime) return bodyMask(14, 11);
   const w = Math.max(8, Math.round(d.body.box[0]) + 2);
   return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
 }
@@ -174,7 +176,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   }
   if (d.art.key === "keeper") {
     if (!a.keeper || !keeperPresent(a)) return null;
-    const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
+    const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t, name: a.keeper.name };
     return paintedMask((p, x, y) => paint(p, x, y, pose));
   }
   if (a.animal) {
@@ -219,11 +221,11 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   return actorShadowMask(a);
 }
 
-/** A shopkeeper (keeperArt.ts: a placeholder box until textured): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
+/** A shopkeeper (keeperArt.ts): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
 function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, a: Actor, x: number, y: number, t: number) {
   if (!a.keeper || !keeperPresent(a)) return;
   if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4); }
-  const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t };
+  const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t, name: a.keeper.name };
   paint(new Pen(sc, false), x, y, pose);
   paint(new Pen(ec, true), x, y, pose);
 }
