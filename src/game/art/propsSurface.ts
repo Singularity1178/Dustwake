@@ -8,6 +8,7 @@ import { MOSS, mossOver, ivyOn, tufts, fernTuft, leafBlob } from "./overgrowth";
 import { TREE_ART } from "./trees";
 import { paintRock, rockForm, ROCK_SEEDS, IRONSTONE, ORE } from "./rocks";
 import { paintStairHead, paintRockPile } from "./fall";
+import { TOWN_YARD_ART } from "./townYards";
 
 // overgrowth helpers (moss, ivy, tufts, ferns, leaf blobs): art/overgrowth.ts
 
@@ -46,11 +47,7 @@ export const SURFACE_PROP_ART: Record<string, PropArt> = {
       tufts(p, r, 1, 17, 20, v >= 2 ? 5 : 2);
     });
   },
-  torch_post: (_v, alt, M) => M(8, 20, (p) => {
-    p.r(1, 18, 6, 2, S.o); p.r(3, 6, 2, 13, WD.m); p.r(3, 6, 1, 13, WD.l);
-    p.r(2, 3, 4, 3, IR.m); p.r(2, 3, 4, 1, IR.l);
-    if (!alt) p.r(3, 2, 2, 2, "#120e0c"); else p.g(3, 2, 2, 2, "#ff9a3a");
-  }),
+  torch_post: TOWN_YARD_ART.torch_post,
   cart: (_v, _alt, M) => M(34, 22, (p) => {
     p.r(2, 19, 30, 3, "rgba(0,0,0,0.35)");
     p.o(3, 6, 24, 9, WD.m, WD.o); p.r(4, 7, 22, 1, WD.l); for (let x = 7; x < 26; x += 6) p.r(x, 8, 1, 6, WD.d);
