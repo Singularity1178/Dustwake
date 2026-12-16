@@ -1,5 +1,5 @@
 // The real host (Game) on the fake canvas, driven by key presses: on the play
-// screen Space attacks and E / Enter interact, independently, even facing the
+// screen a left click punches and E / Enter interact, independently, even facing the
 // same interactable; overlays keep their own keys (Space still confirms in the
 // pack, and nothing attacks behind it). No browser: update() only, no render.
 import { test } from "node:test";
@@ -27,15 +27,21 @@ function play() {
 const tick = (g: Game, n = 1) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
 const press = (g: Game, key: string) => { g.keyDown(key); tick(g); g.keyUp(key); };
 
-test("play screen: Space slams and E / Enter interact, independently, facing the same interactable", () => {
+test("play screen: a left click punches and E / Enter interact, independently, facing the same interactable", () => {
   const { g, w } = play();
   standAt(w, find(w, (i) => i.looseId === "coin"));
   tick(g);
   press(g, " ");
-  assert.equal(player(w).task?.kind, "slam", "Space attacks");
-  assert.ok(!currentArea(w).looseItem("coin")!.taken, "Space doesn't interact");
+  assert.equal(player(w).punch, undefined, "Space no longer attacks");
+  g.pointerMove(200, 90); g.render();
+  g.pointerDown(0, 200, 90); g.update(1 / 60); g.render(); tick(g);
+  assert.ok(player(w).punch, "a left click punches");
+  g.pointerUp(0, 200, 90); g.update(1 / 60); g.render();
+  assert.ok(!currentArea(w).looseItem("coin")!.taken, "the click doesn't interact");
   tick(g, 90);
-  assert.equal(player(w).task, null, "the slam finished");
+  assert.equal(player(w).punch, undefined, "the punch finished, and one click was one punch");
+  standAt(w, find(w, (i) => i.looseId === "coin"));
+  tick(g);
   press(g, "e");
   assert.equal(player(w).task?.kind, "reach", "E interacts");
   tick(g, 60);
@@ -46,7 +52,7 @@ test("play screen: Space slams and E / Enter interact, independently, facing the
   assert.equal(player(w).task?.kind, "reach", "Enter is still an interact alias");
 });
 
-test("overlays keep their keys: in the pack Space uses the selected item, and no slam starts behind it", () => {
+test("overlays keep their keys: in the pack Space uses the selected item, and no punch starts behind it", () => {
   const { g, w } = play();
   addItems(w, player(w), "basket", 1);
   press(g, "i");

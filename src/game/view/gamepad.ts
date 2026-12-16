@@ -1,7 +1,7 @@
 // Gamepad parity: the standard mapping polled once a frame and turned into the
 // same keys the keyboard sends (so every screen, old and new, works with it
 // unchanged). Stick and D-pad move (and move the UI focus), A uses / activates,
-// B and Start are Esc (back; Start opens the system menu from play), X slams,
+// B and Start are Esc (back; Start opens the system menu from play), X is Space,
 // Y opens the pack, LB / RB switch tabs (Q / R), LT / RT change game speed,
 // Back / Select is Tab. LT / RT are not keyboard keys: they send "padslower" / "padfaster",
 // which only the game speed reads (the keyboard picks a speed with 1-5).

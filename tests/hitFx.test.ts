@@ -43,7 +43,7 @@ test("host: a townsperson struck by a slam shows a hit", () => {
   g.resume(w);
   pl.x = a.x - 16; pl.y = a.y; pl.facing = "right";
   const full = hpOf(w, a);
-  g.keyDown(" "); tick(g); g.keyUp(" ");
+  g.punchAt(a.x, a.y - 10); tick(g);
   for (let i = 0; i < 90 && !g.hits.has(a.id); i++) tick(g);
   assert.ok(hpOf(w, a) < full, "the slam landed");
   assert.ok(g.hits.has(a.id));

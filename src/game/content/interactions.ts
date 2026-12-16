@@ -33,8 +33,8 @@ export const RULES: Record<string, Rule[]> = {
   ],
   // Cracked walls only break under the attack (SLAM_RULES below). E pushes (the old shudder) and says so.
   cracked: [
-    { when: { actorFlags: [FLAGS.golemArm] }, task: { kind: "push", dur: 0.7, effect: { op: "message", text: "IT WON'T PUSH. A HEAVY BLOW WILL BREAK IT (SPACE)", cue: "push" } } },
-    { task: { kind: "push", dur: 0.7, effect: { op: "message", text: "IT SHIFTS, BUT HOLDS. IT NEEDS A HEAVY BLOW (SPACE)", cue: "push" } } },
+    { when: { actorFlags: [FLAGS.golemArm] }, task: { kind: "push", dur: 0.7, effect: { op: "message", text: "IT WON'T PUSH. A HEAVY BLOW WILL BREAK IT (LEFT CLICK)", cue: "push" } } },
+    { task: { kind: "push", dur: 0.7, effect: { op: "message", text: "IT SHIFTS, BUT HOLDS. IT NEEDS A HEAVY BLOW (LEFT CLICK)", cue: "push" } } },
   ],
   center: [
     { when: { items: ["core"] }, task: { kind: "reach", dur: 0.6, effect: { op: "placeCore", consume: "core" } } },
@@ -87,7 +87,7 @@ export const RULES: Record<string, Rule[]> = {
 /** Slotting or removing a power core (C, facing a golem body): a short reach into its chest. sim/power.ts adds the effect. */
 export const CORE_TASK: TaskSpec = { kind: "reach", dur: 0.9 };
 
-/** The attack (Space): a two-arm ground slam. Always the same task; what it does is decided by SLAM_RULES. */
+/** The old ground slam's task. Nothing starts it any more (the attack is sim/punch.ts); kept for work saved mid-swing. */
 export const SLAM_TASK: TaskSpec = { kind: "slam", dur: 1.1 };
 
 /**

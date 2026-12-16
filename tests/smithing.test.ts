@@ -31,7 +31,7 @@ import { buildSurface, IRON_VEINS } from "../src/game/surface";
 import { TOWN_ID, ESTABLISHMENTS, interiorId } from "../src/game/content/town";
 
 import { SURFACE_GATE_ZONE } from "../src/game/content/geography";
-import { newWorld, frame, frames, events, find, useOn, slamAt, propItem } from "./helpers";
+import { newWorld, frame, frames, events, find, useOn, punchAt, propItem } from "./helpers";
 
 const TOWN_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId)];
 const FORGE = "forge@5.5,37", ANVIL = "anvil@6,40", BENCH = "workbench@13.5,37";
@@ -140,7 +140,7 @@ test("iron ore: veins on the surface, placed without the rng; two bare-handed bl
 
   const strike = (w: World, id: string, n: number) => {
     const pl = player(w), p = currentArea(w).prop(id)!;
-    for (let i = 0; i < n; i++) { pl.x = p.x; pl.y = p.y + 10; pl.vx = 0; pl.vy = 0; pl.facing = "up"; slamAt(w); }
+    for (let i = 0; i < n; i++) { pl.x = p.x; pl.y = p.y + 10; pl.vx = 0; pl.vy = 0; pl.facing = "up"; punchAt(w); }
     return p;
   };
   const w = newWorld(), pl = player(w);

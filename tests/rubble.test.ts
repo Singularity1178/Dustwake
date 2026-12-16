@@ -9,7 +9,7 @@ import { buildDungeon, HALL_FALLS } from "../src/game/map";
 import { T, TS } from "../src/game/content/tiles";
 import { isDeepFall } from "../src/game/sim/rubble";
 import { decalBounds } from "../src/game/art/decals";
-import { events, newWorld, slamAt } from "./helpers";
+import { events, newWorld, punchAt } from "./helpers";
 
 const HEAD = "head_pickaxe", FINE = "head_pickaxe_fine";
 /** Stand under tile (tx, ty) facing up at it. */
@@ -27,7 +27,7 @@ test("without a pick head the stone holds, silently", () => {
   const w = armed(null), a = currentArea(w);
   under(w, 56, 35);
   events(w);
-  slamAt(w);
+  punchAt(w);
   assert.equal(a.tile(56, 35), T.RUBBLE);
   assert.equal(a.tileDmg.size, 0);
   const ev = events(w);
@@ -43,7 +43,7 @@ for (const [head, blows] of [[HEAD, 3], [FINE, 2]] as const) test(`${head}: one 
   for (let i = 1; i <= blows; i++) {
     assert.equal(a.tile(56, 35), T.RUBBLE, `still standing before blow ${i}`);
     under(w, 56, 35);
-    slamAt(w);
+    punchAt(w);
   }
   assert.equal(a.tile(56, 35), T.FLOOR);
   assert.equal([...a.grid].filter((t, i) => t !== before[i]).length, 1, "cell by cell");
@@ -55,7 +55,7 @@ test("pick heads on both arms stack: a plain and a fine head break a tile in one
   setFlag(w, FLAGS.slotArmLeft);
   pl.gear = { ...pl.gear, armR: HEAD as never, armL: FINE as never };
   under(w, 56, 35);
-  slamAt(w);
+  punchAt(w);
   assert.equal(a.tile(56, 35), T.FLOOR);
   assert.equal(a.tileDmg.size, 0);
 });
@@ -68,7 +68,7 @@ test("the three deep falls and the stair's passage never give", () => {
     const pl = player(w);
     if (tx === 69) { pl.x = tx * TS - 6; pl.y = ty * TS + 12; pl.facing = "right"; } else under(w, tx, ty);
     events(w);
-    for (let i = 0; i < 4; i++) slamAt(w);
+    for (let i = 0; i < 4; i++) punchAt(w);
     assert.equal(a.tile(tx, ty), T.RUBBLE);
     assert.ok(events(w).some((e) => e.t === "message" && /TOO DEEP/.test(e.text)), `${tx},${ty} says so`);
   }
@@ -79,10 +79,10 @@ test("the three deep falls and the stair's passage never give", () => {
 test("damage and a cleared tile survive a save", () => {
   const w = armed(HEAD);
   under(w, 56, 35);
-  slamAt(w);
+  punchAt(w);
   const half = deserialize(JSON.parse(JSON.stringify(serialize(w))));
   assert.equal(getArea(half, "dungeon").tileDmg.get(35 * 72 + 56), 2);
-  for (let i = 0; i < 2; i++) { under(half, 56, 35); slamAt(half); }
+  for (let i = 0; i < 2; i++) { under(half, 56, 35); punchAt(half); }
   const done = deserialize(JSON.parse(JSON.stringify(serialize(half))));
   assert.equal(getArea(done, "dungeon").tile(56, 35), T.FLOOR);
   assert.equal(getArea(done, "dungeon").tileDmg.size, 0);

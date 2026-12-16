@@ -110,6 +110,8 @@ const icon = (w: World, a: Actor, i: ChatIcon) => emit(w, { t: "folkChat", folk:
 export interface GolemDeed {
   /** Where a slam's fists landed, if it was a slam. */
   strike?: { x: number; y: number };
+  /** How near the fist someone must be to have been hit, px. Default REACT.struck. */
+  struck?: number;
   /** Where the things it harvested stand. */
   harvested?: { x: number; y: number }[];
   /** How many the slam killed: they are no longer there to count as struck, but it was an attack all the same. */
@@ -130,7 +132,7 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
   const at = deed.strike;
   const from = (a: Actor) => (at ? Math.hypot(a.x - at.x, a.y - at.y) : Infinity);
   // (a wall between the golem and someone keeps the fists off them)
-  const hit = new Set(people.filter((a) => from(a) <= REACT.struck && clearLine(area, pl.x, pl.y, a.x, a.y)));
+  const hit = new Set(people.filter((a) => from(a) <= (deed.struck ?? REACT.struck) && clearLine(area, pl.x, pl.y, a.x, a.y)));
   const crowd = people.some((a) => from(a) <= REACT.crowd);
   const owned = !!deed.harvested?.some((p) => OWNED_ZONES.includes(zoneAt(area, p.x, p.y)?.id ?? ""));
   const source = at ?? deed.harvested?.[0];

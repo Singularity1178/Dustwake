@@ -96,12 +96,12 @@ test("settings: defaults, clamping, a rebound key leaves every other action, and
   s.set("volMaster", 143); assert.equal(s.num("volMaster"), 100);
   s.set("volMaster", 42); assert.equal(s.num("volMaster"), 40, "snapped to the step");
   s.set("uiScale", "huge"); assert.equal(s.str("uiScale"), "large", "not an option: the default, Large");
-  s.bind("attack", "e");
-  assert.deepEqual(s.keys("attack").slice(0, 1), ["e"]);
+  s.bind("core", "e");
+  assert.deepEqual(s.keys("core").slice(0, 1), ["e"]);
   assert.ok(!s.keys("interact").includes("e"));
   const again = new Settings(storage);
   assert.equal(again.num("volMaster"), 40);
-  assert.equal(again.keys("attack")[0], "e");
+  assert.equal(again.keys("core")[0], "e");
   again.resetAll();
   assert.deepEqual(again.keys("interact"), DEFAULT_KEYS.interact);
   registerSetting({ id: "test.later", label: "A later feature", category: "game", kind: "toggle", def: true });

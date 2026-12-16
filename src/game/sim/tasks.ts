@@ -13,6 +13,7 @@ import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
+import { PUNCH } from "../content/combat";
 import { witness } from "./reactions";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
@@ -270,32 +271,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       break;
     }
     case "slam": {
-      // The blow lands: both fists into the ground in front of the actor, and
-      // everything slammable within SLAM_RADIUS of the fists (not of the actor)
-      // takes it. Targets are looked up now, in the world as it is at impact.
-      // Harvestables (trees, rocks, logs) are slammable too: each one in reach
-      // takes one blow of work and pays out, however many there are. Stumps too:
-      // the reach is looked up before any tree is felled, so the blow that fells
-      // one leaves its stump standing.
+      // The old ground slam. Nothing starts one any more (the attack is sim/punch.ts); work saved mid-swing lands here.
       const p = strikePoint(a);
-      const hits = slamReach(area, p.x, p.y, SLAM_RADIUS)
-        .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
-        .filter((h) => h.rule);
-      const harvestables = harvestReach(area, p.x, p.y, SLAM_RADIUS);
-      // Fallen stone takes the blow a tile at a time (sim/rubble.ts).
-      const rubble = rubbleReach(area, p.x, p.y, SLAM_RADIUS);
-      const slimes = slimeReach(w, area.id, p.x, p.y, SLAM_RADIUS);
-      const animals = wildReach(w, area.id, p.x, p.y, SLAM_RADIUS);
-      // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
-      const killed = strikeNpcs(w, a, area, p);
-      emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit: hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || animals.length > 0 });
-      for (const s of slimes) strikeSlime(w, a, s);
-      for (const b of animals) strikeAnimal(w, a, b);
-      if (rubble) strikeRubble(w, a, area, rubble);
-      for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
-      const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
-      // whoever can see it takes it in (sim/reactions.ts)
-      if (a.id === w.playerId) witness(w, area, { strike: p, harvested, killed, broke: !!rubble || hits.length > 0 });
+      strike(w, a, area, p, SLAM_RADIUS, (hit) => emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit }));
       break;
     }
     case "withstand":
@@ -373,6 +351,33 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       applyDialogueEffect(w, a, e, target);
       break;
   }
+}
+
+/**
+ * A blow of the attack landing at `p`: everything within `radius` of the fist (not of the actor) takes it. Targets
+ * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, animals, people, and
+ * every harvestable (tree, rock, log, stump) in reach, one blow of work each. Harvest reach is looked up before any
+ * tree is felled, so the blow that fells one leaves its stump standing. `announce` emits the blow's own event.
+ */
+export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number }, radius: number, announce: (hit: boolean) => void) {
+  const hits = slamReach(area, p.x, p.y, radius)
+    .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
+    .filter((h) => h.rule);
+  const harvestables = harvestReach(area, p.x, p.y, radius);
+  const rubble = rubbleReach(area, p.x, p.y, radius);
+  const slimes = slimeReach(w, area.id, p.x, p.y, radius);
+  const animals = wildReach(w, area.id, p.x, p.y, radius);
+  const struck = radius + PUNCH.body;
+  // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
+  const { hit: people, killed } = strikeNpcs(w, a, area, p, struck);
+  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || animals.length > 0 || people > 0);
+  for (const s of slimes) strikeSlime(w, a, s);
+  for (const b of animals) strikeAnimal(w, a, b);
+  if (rubble) strikeRubble(w, a, area, rubble);
+  for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
+  const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
+  // whoever can see it takes it in (sim/reactions.ts)
+  if (a.id === w.playerId) witness(w, area, { strike: p, struck, harvested, killed, broke: !!rubble || hits.length > 0 });
 }
 
 /**

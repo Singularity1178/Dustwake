@@ -31,6 +31,22 @@ export const ATTACKS = {
   wolfBite: { damage: 8, type: "piercing" },
 } satisfies Record<string, AttackDef>;
 
+/**
+ * The golem's punch (sim/punch.ts). Times in seconds, distances in px.
+ */
+export const PUNCH = {
+  /** One arm's share of the chain. With both arms a punch every beat; with one, every second beat. */
+  beat: 0.3,
+  /** How long the arm is out and back, and when in that the fist arrives and the blow is applied. */
+  swing: 0.3, hit: 0.09,
+  /** After it is ready again, how long the second arm still follows on before the chain starts over. */
+  chain: 0.45,
+  /** How far along the aim the fist lands (less up and down: the ground is seen at an angle) and the blow's radius there. */
+  reachX: 14, reachY: 12, radius: 12,
+  /** A person is hit within the radius plus this (their half width). */
+  body: 4,
+};
+
 export interface BodyDef {
   /** Full health, least and most: each actor has their own, from the world seed. */
   hp: [number, number];

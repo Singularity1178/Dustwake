@@ -1,7 +1,7 @@
 // The high-resolution HUD (drawn on the 2x UI layer through ui/gui.ts): the game
 // speed bar, the management rail on the left (view/menuRail.ts), the notification
 // feed, and the mouse in the world: hover tooltips,
-// click to use what E would use, click or drag to select actors, right-click for
+// a click punches, Shift-click uses what E would use, Shift-click or Shift-drag selects actors, right-click for
 // a context menu, an inspector panel for whatever was picked, and the
 // performance readout. Presentation only: it acts through the host (a press of
 // E on the next tick, the speed, the selection), never on the World directly.
@@ -45,6 +45,8 @@ export class HiHud {
   menu: { x: number; y: number; items: { label: string; run: () => void }[] } | null = null;
   private drag: { x0: number; y0: number; x1: number; y1: number; moved: boolean } | null = null;
   private selRow = -1;
+  /** This frame's press went on closing the context menu, so it is not a click on the world. */
+  private menuDismissed = false;
   /** The management rail and its windows. It stays as it is when the golem changes areas (Game.reset clears it). */
   readonly rail: MenuRail;
 
@@ -100,7 +102,7 @@ export class HiHud {
   // ------------------------------------------------------------ speed and feed
   private speedBar() {
     const g = this.g, gui = g.gui, L = g.hiLayout(), pauseKeys = g.keysFor("pause").map(keyLabel).join("/");
-    // Bottom right corner (the clock sits just above it, game.ts renderClock). Mouse only: W / S / E / Enter / Space never move onto or press these (they are the walk, pick up and slam keys).
+    // Bottom right corner (the clock sits just above it, game.ts renderClock). Mouse only: W / S / E / Enter / Space never move onto or press these (they are the walk and pick up keys).
     const y0 = L.lh - 21, pw = 5 * 21 + 5, x0 = L.lw - 3 - pw;
     gui.panel({ x: x0, y: y0, w: pw, h: 18 });
     GAME_SPEEDS.forEach((s, i) => {
@@ -187,7 +189,10 @@ export class HiHud {
     const overUi = gui.pointerOver || !!this.menu;
     const wp = g.cam.toWorld(m.x, m.y, g.vw, g.vh, BASE_W, BASE_H);
     const hit = this.pick(wp.x, wp.y);
-    if (inp.pressed && !overUi && !this.zones.swallow) this.drag = { x0: wp.x, y0: wp.y, x1: wp.x, y1: wp.y, moved: false };
+    // A plain left click on the world is the attack, on the press itself. Using, selecting and box-selecting are Shift + the mouse.
+    const free = inp.pressed && !overUi && !this.zones.swallow && !this.menuDismissed;
+    if (free && !g.keys.has("shift")) g.punchAt(wp.x, wp.y);
+    if (free && g.keys.has("shift")) this.drag = { x0: wp.x, y0: wp.y, x1: wp.x, y1: wp.y, moved: false };
     if (this.drag && inp.down) {
       this.drag.x1 = wp.x; this.drag.y1 = wp.y;
       if (Math.hypot(wp.x - this.drag.x0, wp.y - this.drag.y0) > 4) this.drag.moved = true;
@@ -215,7 +220,7 @@ export class HiHud {
       this.menu = items.length ? { x: inp.mx, y: inp.my, items } : null;
     }
     if (hit && !overUi && !this.drag?.moved) {
-      const lines = [this.label(hit), this.status(hit), this.isTarget(hit) ? "Click to use (E)" : hit.kind === "actor" ? "Click to select, right-click for more" : "Right-click for more"].filter(Boolean);
+      const lines = [this.label(hit), this.status(hit), this.isTarget(hit) ? "Shift-click to use (E)" : hit.kind === "actor" ? "Shift-click to select, right-click for more" : "Right-click for more"].filter(Boolean);
       this.tooltip(lines, inp.mx, inp.my);
     }
   }
@@ -258,13 +263,14 @@ export class HiHud {
 
   private contextMenu() {
     const g = this.g, gui = g.gui, m = this.menu, box = this.contextRect();
+    this.menuDismissed = false;
     if (!m || !box) return;
     const { x, y, w, h } = box;
     gui.panel(box);
     let picked = false;
     m.items.forEach((it, i) => { if (gui.button(`ctx.${i}.${it.label}`, { x: x + 3, y: y + 3 + i * 13, w: w - 6, h: 12 }, it.label)) { it.run(); picked = true; } });
     const inp = gui.input, outside = Number.isFinite(inp.mx) && (inp.mx < x || inp.my < y || inp.mx > x + w || inp.my > y + h);
-    if (picked || ((inp.pressed || inp.rpressed) && outside)) this.menu = null;
+    if (picked || ((inp.pressed || inp.rpressed) && outside)) { this.menu = null; this.menuDismissed = inp.pressed; }
   }
 
   private worldMarks() {

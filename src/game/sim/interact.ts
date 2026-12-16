@@ -8,7 +8,7 @@ import { propDef, propReach } from "../content/props";
 import { HARVEST } from "../content/harvest";
 import { runeAt } from "../content/runes";
 import { isGlyph } from "../content/items";
-import { RULES, SLAM_TASK, type Rule } from "../content/interactions";
+import { RULES, type Rule } from "../content/interactions";
 import { RITUAL_SPOTS, socketPositions } from "../content/ritual";
 import type { Target } from "../content/tasks";
 import { emit, hasFlag, type Actor, type World } from "../world/world";
@@ -16,7 +16,7 @@ import { FLAGS } from "../content/flags";
 import { npcDef } from "../content/npcs";
 import { meets } from "./requirements";
 import type { Area } from "../world/area";
-import { beginTask, faceTo, strikePoint } from "./tasks";
+import { beginTask, faceTo } from "./tasks";
 import { actorDef, capable } from "../content/actors";
 import { buildRows, scanSpec } from "./analysis";
 import { DIG_SITES, digLayerAt } from "../content/digging";
@@ -51,7 +51,7 @@ function deriveInteractables(area: Area): Interactable[] {
       if (!(area.ritual && !area.ritual.core)) I.push({ kind: "rune", x: p.x, y: p.y, r: 18, propId: p.id });
       continue;
     }
-    // Standing trees, rocks and logs are not interactables (so not in the golem's vision either): they are harvested by slamming near them (sim/tasks.ts, op "slam").
+    // Standing trees, rocks and logs are not interactables (so not in the golem's vision either): they are harvested by punching them (sim/tasks.ts: strike).
     if (HARVEST[p.kind] && !p.taken) continue;
     // A dig site (the buried stair) is dug with E until it is through; open, it is only walked into (sim/portals.ts).
     const dig = DIG_SITES[p.kind];
@@ -182,20 +182,4 @@ export function interact(w: World, a: Actor, area: Area, it: Interactable): Inte
   beginTask(a, rule.task, target);
   if (rule.task.kind === "channel") emit(w, { t: "teleport", actor: a.id, first, x: it.x, y: it.y });
   return null;
-}
-
-/**
- * Start the attack: the two-arm ground slam, separate from interacting. It
- * needs only what interacting needs (no task in progress), so it works
- * anywhere, facing anything, with or without the iron arm. Nothing is aimed or
- * chosen here: the blow is an area one around where the fists land (the task's
- * target is just that ground), and what it reaches is looked up when it lands
- * (sim/tasks.ts, op "slam"). With nothing in range, the slam still plays in
- * full and only strikes the ground.
- */
-export function startSlam(a: Actor): boolean {
-  if (a.task || !capable(a, "attack")) return false;
-  const at = strikePoint(a);
-  beginTask(a, { ...SLAM_TASK, effect: { op: "slam" } }, { kind: "ground", x: at.x, y: at.y });
-  return true;
 }

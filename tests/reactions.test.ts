@@ -20,7 +20,7 @@ import { GOLEM_MAX_HP } from "../src/game/content/combat";
 import { T } from "../src/game/content/tiles";
 import type { Area } from "../src/game/world/area";
 import type { Facing } from "../src/game/golem";
-import { events, frames, slamAt } from "./helpers";
+import { events, frames, punchAt } from "./helpers";
 import { OVER, RUINS, TOWN_AT, townStart } from "./support/places";
 
 /** A clear stretch of Westwake's high street, west of the East Gate. */
@@ -115,7 +115,7 @@ test("a slam nearby: who sees it may stop and stare, then carries on; who has th
     const away = t.add("resident", 70, 16, "right");
     assert.ok(seesGolem(t.w, watching) && !seesGolem(t.w, away));
     events(t.w);
-    slamAt(t.w);
+    punchAt(t.w);
     assert.equal(watching.reaction?.stimulus, "slam");
     assert.equal(watching.facing, "left");
     assert.equal(away.reaction?.stimulus, "noise");
@@ -134,7 +134,7 @@ test("a walking villager stops to look, then goes on the way they were going", (
     Object.assign(a.life!, { state: "walk", goal: { x: AT.x + 40, y: AT.y, facing: "left" }, path: [], dawdled: true });
     frames(t.w, 20);
     assert.ok(a.moving);
-    slamAt(t.w);
+    punchAt(t.w);
     const x = a.x;
     frames(t.w, 30);
     assert.equal(a.x, x, "stopped");
@@ -148,7 +148,7 @@ test("hit by the slam, they run from the golem, back turned or not", () => {
     const t = stage();
     const a = t.add("resident", 22, 0, "right");
     const before = dist(a, t.pl);
-    slamAt(t.w);
+    punchAt(t.w);
     assert.equal(a.reaction?.stimulus, "struck");
     let far = 0;
     for (let i = 0; i < 60 * 5; i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
@@ -172,7 +172,7 @@ test("harvesting a town tree: a villager who sees it asks what you are doing; on
     const sees = t.add("resident", -60, 0, "right");
     const blind = t.add("resident", -60, 6, "left");
     events(t.w);
-    slamAt(t.w);
+    punchAt(t.w);
     assert.ok(tree.dmg > 0, "the blow landed on the tree");
     assert.equal(sees.reaction?.stimulus, "harvest");
     assert.equal(blind.reaction?.stimulus, "noise", "heard, not seen");
@@ -196,28 +196,28 @@ test("a guard warns for harvesting, and turns on the golem if it carries on", ()
   atTree(t);
   const g = t.add("watch", -60, 0, "right");
   events(t.w);
-  slamAt(t.w);
+  punchAt(t.w);
   assert.deepEqual(g.reaction?.steps, ["warn"]);
   assert.ok(!g.life!.fight, "a warning first");
   assert.ok(said(t.w).some((e) => e.folk === g.id && /WESTWAKE|LAST WARNING/.test(e.line)));
   frames(t.w, 60);
-  slamAt(t.w);
+  punchAt(t.w);
   assert.ok(g.life!.fight, "it carried on");
 });
 
 test("a guard warns for a slam among people, and turns if there is another; a lone slam only gets a look", () => {
   const t = stage();
   const g = t.add("watch", 80, 0, "left");
-  slamAt(t.w);
+  punchAt(t.w);
   assert.equal(g.reaction?.stimulus, "slam", "nobody near the fists");
   assert.ok(!g.recall?.warnedAt && !g.life!.fight);
   frames(t.w, 60 * (REACT.shrug + 3));
   t.add("hunter", 40, 20, "right"); // someone close to where it lands, looking elsewhere
-  slamAt(t.w);
+  punchAt(t.w);
   assert.equal(g.reaction?.stimulus, "disturbance");
   assert.ok(!g.life!.fight);
   frames(t.w, 60);
-  slamAt(t.w);
+  punchAt(t.w);
   assert.ok(g.life!.fight);
 });
 
@@ -225,9 +225,9 @@ test("a warning is forgotten in time", () => {
   const t = stage();
   atTree(t);
   const g = t.add("watch", -60, 0, "right");
-  slamAt(t.w);
+  punchAt(t.w);
   frames(t.w, 60 * (REACT.warnMemory + 2));
-  slamAt(t.w);
+  punchAt(t.w);
   assert.deepEqual(g.reaction?.steps, ["warn"]);
   assert.ok(!g.life!.fight);
 });
@@ -239,13 +239,13 @@ test("hitting someone where a guard can see it, or hitting the guard, needs no w
   const blind = t.add("watch", -90, 0, "left"); // back turned: they only hear it (until the hue and cry brings them round)
   const look = REACT.look;
   REACT.look = 1e9; // what the slam itself tells them, before any hue and cry
-  try { slamAt(t.w); } finally { REACT.look = look; }
+  try { punchAt(t.w); } finally { REACT.look = look; }
   assert.equal(victim.reaction?.stimulus, "struck");
   assert.ok(g.life!.fight);
   assert.ok(!blind.life!.fight);
   const u = stage();
   const hit = u.add("watch", 22, 0, "right");
-  slamAt(u.w);
+  punchAt(u.w);
   assert.ok(hit.life!.fight, "hit from behind");
 });
 
@@ -259,7 +259,7 @@ test("a villager who goes to report runs to a guard, who then comes for the gole
     const g = t.add("watch", -280, 0, "left");
     assert.ok(!seesGolem(t.w, g));
     events(t.w);
-    slamAt(t.w);
+    punchAt(t.w);
     assert.equal(a.reaction?.steps[0], "report");
     assert.ok(!g.life!.fight);
     let told = false;
@@ -277,7 +277,7 @@ test("fleeing first, then reporting; with no guard to find they give it up", () 
   fixed("villager", "struck", ["flee", "report"], () => {
     const t = stage();
     const a = t.add("resident", 22, 0, "left");
-    slamAt(t.w);
+    punchAt(t.w);
     assert.deepEqual(a.reaction?.steps, ["flee", "report"]);
     let far = 0;
     for (let i = 0; i < 60 * 6; i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
@@ -293,7 +293,7 @@ test("a guard who saw it and warned does not turn hostile on being told of the s
     const a = t.add("resident", -70, 0, "right");
     const g = t.add("watch", -90, 0, "right");
     events(t.w);
-    slamAt(t.w);
+    punchAt(t.w);
     assert.deepEqual(g.reaction?.steps, ["warn"]);
     frames(t.w, 60 * 5);
     assert.ok(!a.reaction, "told");
@@ -344,7 +344,7 @@ test("different kinds of people take the same thing differently", () => {
   atTree(t);
   const hunter = t.add("hunter", -50, 0, "right"), guard = t.add("watch", -70, 0, "right");
   assert.equal(archetypeOf(hunter).reactions, "woodsfolk");
-  fixed("woodsfolk", "slam", ["flee"], () => slamAt(t.w));
+  fixed("woodsfolk", "slam", ["flee"], () => punchAt(t.w));
   assert.deepEqual(guard.reaction?.steps, ["warn"]);
   assert.equal(hunter.reaction?.stimulus, "slam", "the woodsfolk care nothing for the tree, only the noise");
 });
@@ -353,10 +353,10 @@ test("having shrugged something off, they are not asked again at the next blow",
   fixed("villager", "slam", [], () => {
     const t = stage();
     const a = t.add("resident", 70, 0, "left");
-    slamAt(t.w);
+    punchAt(t.w);
     assert.ok(!a.reaction && a.recall?.until);
     fixed("villager", "slam", ["stare"], () => {
-      slamAt(t.w);
+      punchAt(t.w);
       assert.ok(!a.reaction);
     });
     fixed("villager", "harvest", ["confront"], () => {
@@ -372,7 +372,7 @@ test("a load starts afresh: nobody mid-reaction, no warning remembered", () => {
     atTree(t);
     const g = t.add("watch", -60, 0, "right");
     const a = t.add("resident", -40, 0, "right");
-    slamAt(t.w);
+    punchAt(t.w);
     consider(t.w, a, ["struck"]);
     assert.ok(a.reaction && g.recall?.warnedAt !== undefined);
     const back = deserialize(serialize(t.w));
@@ -688,7 +688,7 @@ test("someone who cannot see the golem does not know where it has gone", () => {
   fixed("villager", "slam", ["stare"], () => {
     const t = stage();
     const a = t.add("resident", 70, 0, "left");
-    slamAt(t.w);
+    punchAt(t.w);
     assert.equal(a.facing, "left");
     t.put(a.x + 400, a.y);
     frames(t.w, 2);

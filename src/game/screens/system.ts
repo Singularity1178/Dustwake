@@ -234,7 +234,7 @@ export class SystemMenu {
     this.actSel = res.sel;
     if (res.clicked >= 0 || res.activated >= 0) this.capturing = ACTIONS[res.activated >= 0 ? res.activated : res.clicked].id;
     if (gui.button("sys.keys.reset", { x: b.x, y: b.y + b.h - 40, w: 110, h: 14 }, "Reset keys")) g.settings.resetKeys();
-    gui.para("Gamepad: stick or D-pad moves, A uses, B backs out, X slams, Y opens the pack, LB / RB switch tabs, LT / RT change speed, Start opens this menu. Menus also take the mouse.", { x: b.x, y: b.y + b.h - 22, w: b.w, h: 24 });
+    gui.para("Gamepad: stick or D-pad moves, A uses, B backs out, Y opens the pack, LB / RB switch tabs, LT / RT change speed, Start opens this menu. Left click punches. Menus also take the mouse.", { x: b.x, y: b.y + b.h - 22, w: b.w, h: 24 });
     if (this.status) gui.textIn(this.status, b.x + 120, b.y + b.h - 37, b.w - 120, THEME.ok);
   }
 

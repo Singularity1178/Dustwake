@@ -69,7 +69,7 @@ export function damageGolem(w: World, amount: number, from: { x: number; y: numb
   pl.hp = Math.max(0, golemHp(pl) - taken);
   emit(w, { t: "golemHurt", actor: pl.id, amount: taken, x: from.x, y: from.y });
   if (pl.hp > 0) return;
-  pl.task = null; pl.queue = []; pl.job = null; pl.mode = "normal";
+  pl.task = null; delete pl.punch; pl.queue = []; pl.job = null; pl.mode = "normal";
   pl.vx = 0; pl.vy = 0; pl.moving = false;
   emit(w, { t: "golemDied", actor: pl.id });
 }

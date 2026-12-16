@@ -20,6 +20,8 @@ import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose, slamPose } from "../golemStyle";
+import { punchExt } from "../golem";
+import { PUNCH } from "../content/combat";
 import { drawGolemDeath } from "./golemDeath";
 import { drawHit, hitShift } from "./hitFx";
 import { golemDead } from "../sim/combat";
@@ -672,11 +674,13 @@ export class WorldRenderer {
       }
       if (a.kind === "slam") ({ lift: slam, dip } = slamPose(k));
     }
+    const pu = !a && pl.punch && pl.punch.t < PUNCH.swing ? pl.punch : null;
+    const punch = pu ? { arm: pu.arm, ext: punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing), dx: pu.ax, dy: pu.ay } : undefined;
     const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
-      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip,
+      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip, punch,
     };
   }
 

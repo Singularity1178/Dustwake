@@ -124,6 +124,10 @@ interface NpcLook {
 /** Presentation-only state of the golem's body: boot-up, flicker, hover. */
 interface GolemLook { eye: number; core: number; dormant: number; sparkT: number; sputter: number; z: number }
 
+/** Edge actions waiting for a tick. `attack`: a left click on the world, with the aim it was made at. */
+interface Latch { use: boolean; attack: { x: number; y: number } | null; core: boolean; toggleScan: boolean }
+const emptyLatch = (): Latch => ({ use: false, attack: null, core: false, toggleScan: false });
+
 const newSeed = () => (Math.random() * 4294967296) >>> 0;
 
 
@@ -283,7 +287,7 @@ export class Game {
   /** The look of the game speed (view/timeFx.ts: a hush when paused, warm streaks and a vignette as time speeds up). Presentation only. */
   timeFx = new TimeFx();
   /** Edge actions waiting for the next tick: a press on a frame that runs no tick is not lost. */
-  latch = { use: false, attack: false, core: false, toggleScan: false };
+  latch: Latch = emptyLatch();
   /** A click on what E would use (view/hudHi.ts) uses it on the next tick. */
   mouseUse = false;
   /** Settings (ui/settings.ts), the notification feed (ui/notify.ts) and the save slots (world/saveStore.ts). */
@@ -349,7 +353,7 @@ export class Game {
     this.applyLod();
     this.clock.reset(); this.interp.clear(); this.mouseUse = false;
     this.hits.clear(); this.deathT = 0; this.healthBar.reset(); this.vitals.reset();
-    this.latch = { use: false, attack: false, core: false, toggleScan: false };
+    this.latch = emptyLatch();
     this.hud?.reset();
     this.hud?.rail.reset();
     this.view?.dispose();
@@ -856,17 +860,17 @@ export class Game {
       if (this.held("up")) iy -= 1;
       if (this.held("down")) iy += 1;
     }
-    // E / Enter interact, Space attacks (the two-arm slam): separate actions, both usable next to anything.
+    // E / Enter interact, a left click on the world punches (`punchAt`): separate actions, both usable next to anything.
     // Edge actions wait in the latch for the next tick (core/clock.ts), so a press on a frame that runs no tick still
     // lands; while paused they are dropped. The keys are the player's own (settings: Controls).
     const L = this.latch;
-    L.use ||= this.act("interact") || this.mouseUse; L.attack ||= this.act("attack"); L.core ||= this.act("core"); L.toggleScan ||= this.act("scan");
+    L.use ||= this.act("interact") || this.mouseUse; L.core ||= this.act("core"); L.toggleScan ||= this.act("scan");
     this.mouseUse = false;
-    if (this.speed === 0) this.latch = { use: false, attack: false, core: false, toggleScan: false };
+    if (this.speed === 0) this.latch = emptyLatch();
     const res = this.simulate(dt, this.speed, () => {
       const l = this.latch;
-      this.latch = { use: false, attack: false, core: false, toggleScan: false };
-      return { ix, iy, use: l.use, attack: l.attack, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
+      this.latch = emptyLatch();
+      return { ix, iy, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
     }, true);
     // golem damage sparks
     lk.sparkT -= dt;
@@ -898,7 +902,7 @@ export class Game {
   /** The golem's health ran out (view/reactions.ts): close whatever the HUD had open and start the fall. */
   onGolemDied() {
     this.deathT = 0; this.target = null; this.hits.delete(this.pl.id);
-    this.speed = 1; this.latch = { use: false, attack: false, core: false, toggleScan: false };
+    this.speed = 1; this.latch = emptyLatch();
     this.autosave.soon = -1;
     this.hud.reset();
     this.sfx.rumble();
@@ -1684,6 +1688,12 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- Phase 0: mouse (App.tsx), base-layer px
+  /** A left click on the world (view/hudHi.ts): punch from the golem toward that world point, on the next tick. */
+  punchAt(wx: number, wy: number) {
+    if (this.speed === 0) return;
+    // (aimed from about shoulder height, where the arm is drawn)
+    this.latch.attack = { x: wx - this.pl.x, y: wy - (this.pl.y - 10) };
+  }
   pointerMove(x: number, y: number) { this.mouse.x = x; this.mouse.y = y; }
   pointerLeave() { this.mouse.x = NaN; this.mouse.y = NaN; this.mouse.down = false; this.mouse.rdown = false; }
   pointerDown(button: number, x: number, y: number) {

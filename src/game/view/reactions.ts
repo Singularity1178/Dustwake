@@ -359,6 +359,20 @@ export class EventReactions {
       case "golemDied":
         this.g.onGolemDied();
         break;
+      case "punchSwing":
+        this.g.sfx.slamSwing();
+        break;
+      case "punch": {
+        // The fist arrives. On something: a short knock, a small shake and grit off it. On air, only the whoosh.
+        if (!e.hit) break;
+        this.g.sfx.thud();
+        this.g.shake(0.1, 0.8);
+        for (let i = 0; i < 7; i++) {
+          const ang = Math.random() * Math.PI * 2, v = 12 + Math.random() * 26;
+          this.g.spawn({ x: e.x, y: e.y + 2, z: 8 + Math.random() * 5, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v * 0.5, vz: 8 + Math.random() * 14, life: 0.3 + Math.random() * 0.3, kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#c0b8a8", g: 60 });
+        }
+        break;
+      }
       case "slam": {
         // Both fists hit the ground: a deep thud, a ring of dust where they land, a small shake.
         // Whatever was hit adds its own feedback (wallBroken / withstood).

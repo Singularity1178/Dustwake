@@ -31,8 +31,10 @@ const mid = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2];
 const moveTo = (g: Game, x: number, y: number, frames = 1) => { g.pointerMove(...base(g, x, y)); step(g, frames); };
 function click(g: Game, x: number, y: number, button = 0) {
   moveTo(g, x, y, 2);
+  if (button === 0) g.keys.add("shift"); // on the world a plain left click is the punch; picking takes Shift
   g.pointerDown(button, ...base(g, x, y)); step(g);
   g.pointerUp(button, ...base(g, x, y)); step(g, 2);
+  g.keys.delete("shift");
 }
 const tap = (g: Game, r: Rect) => click(g, ...mid(r));
 const meet = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

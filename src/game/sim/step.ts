@@ -11,8 +11,9 @@ import { reconcileCapacity } from "./inventory";
 import { reconcileGear } from "./gear";
 import { boxFree as boxFreeAt, actorBoxes } from "./collision";
 import { RULES } from "../content/interactions";
-import { findTarget, findScanTarget, interact, npcInteractables, startSlam, type Interactable, type InteractUi } from "./interact";
+import { findTarget, findScanTarget, interact, npcInteractables, type Interactable, type InteractUi } from "./interact";
 import { actorDef } from "../content/actors";
+import { requestPunch, tickPunch, type Aim } from "./punch";
 import { actorSpeed } from "./actorStats";
 import { cancelJob, tickJob } from "./jobs";
 import { toggleScan } from "./analysis";
@@ -34,8 +35,10 @@ import { tickEnergy } from "./energy";
 
 export interface PlayerInput {
   ix: number; iy: number; use: boolean;
-  /** Attack (Space on the play screen): the two-arm ground slam. Independent of `use` (E). */
+  /** Attack (left click on the play screen): a punch (sim/punch.ts). Independent of `use` (E). */
   attack?: boolean;
+  /** Which way the attack goes, from the golem toward the cursor. Absent: the way the golem faces. */
+  aim?: Aim;
   /** Slot or remove a power core in the golem body in front (C on the play screen; sim/commands.ts: coreKey). */
   core?: boolean;
   /** Toggle the sim's interaction mode (the host only forwards a key press). */
@@ -74,7 +77,8 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   // C: the core seam, its own key so talking (E) can never slot or remove one by accident.
   if (!pl.task && !ui && input.core) coreKey(w, pl, area);
   // The attack is separate from interacting: available whenever the golem could act, target or not.
-  if (!pl.task && !ui && input.attack) startSlam(pl);
+  if (!pl.task && !ui && input.attack) requestPunch(w, pl, input.aim);
+  tickPunch(w, pl, dt);
   // Tutorial beat (one-shot): stepping up to the middle of the freshly charged
   // circle starts the first jump through the rune network (the core goes into its
   // socket, then the golem goes). Afterwards runes are used with E.

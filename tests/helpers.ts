@@ -54,12 +54,12 @@ export function useOn(w: World, it: Interactable) {
   return r;
 }
 
-/** Press attack (Space), optionally after standing at `it`, and let the slam play out. */
-export function slamAt(w: World, it?: Interactable) {
+/** Throw one punch the way the golem faces, optionally after standing at `it`, and let it and its chain play out. */
+export function punchAt(w: World, it?: Interactable) {
   if (it) standAt(w, it);
   const r = frame(w, { ix: 0, iy: 0, use: false, attack: true });
   let guard = 0;
-  while (player(w).task && guard++ < 1000) frame(w);
+  while (player(w).punch && guard++ < 1000) frame(w);
   frames(w, 5);
   return r;
 }

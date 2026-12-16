@@ -1,3 +1,4 @@
+import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
 import { SeededRng } from "../core/rng";
@@ -48,6 +49,8 @@ export interface Actor {
   /** Locomotion: gait phase drives the limp, `steps` counts footfalls. */
   phase: number; moving: boolean; steps: number;
   task: Task | null;
+  /** The golem's punch in progress or just thrown (sim/punch.ts). Absent: none. Saved with the actor. */
+  punch?: Punch;
   /** Work waiting to be performed after the current task. */
   queue: Task[];
   /** Ordered slots. Length tracks derived capacity (sim/inventory.ts). Actor-owned so any actor can carry things. */
@@ -99,6 +102,10 @@ export type SimEvent =
   | { t: "gearOff"; actor: string; item: ItemId; slot: GearSlot }
   /** `actor`'s slam landed at (x, y). `hit`: on something slammable (its own event follows: wallBroken / withstood). */
   | { t: "slam"; actor: string; x: number; y: number; hit: boolean }
+  /** `actor` threw a punch with arm `arm` (0 stone, 1 iron). */
+  | { t: "punchSwing"; actor: string; arm: 0 | 1 }
+  /** `actor`'s fist arrived at (x, y). `hit`: on something (that thing's own event follows). */
+  | { t: "punch"; actor: string; x: number; y: number; hit: boolean }
   /** A blow landed on something that held (cracked debris without the iron arm). The world is unchanged. */
   | { t: "withstood"; actor: string; x: number; y: number; tx?: number; ty?: number }
   /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
@@ -326,6 +333,7 @@ export function enterArea(w: World, a: Actor, areaId: string, x: number, y: numb
   // the golem arriving somewhere is how it comes to know the place (world/discovery.ts); anyone else's travels tell it nothing
   if (a.id === w.playerId) discoverAt(w, area, x, y);
   a.task = null;
+  delete a.punch;
   a.queue = a.queue.filter((t) => !t.area || t.area === areaId);
   if (a.job) a.job.nav = null;
   emit(w, { t: "areaEntered", actor: a.id, area: areaId });

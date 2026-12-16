@@ -1,7 +1,7 @@
-// The attack (Space): a two-arm ground slam, separate from interacting (E).
-// Always available when the golem could act; breaks cracked debris with the
-// iron arm and only lands a hit without it. It is also how the golem harvests:
-// every tree, rock and log in the blow's radius takes one blow of work.
+// The attack (left click): a punch at the cursor, chained between the golem's
+// arms, thrown while walking, separate from interacting (E). It breaks cracked
+// debris with the iron arm and only lands a hit without it. It is also how the
+// golem harvests: every tree, rock and log the fist reaches takes one blow of work.
 // Headless, through stepPlayer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,12 +11,13 @@ import { hasItem, countItem } from "../src/game/sim/inventory";
 import { applyEffect } from "../src/game/sim/tasks";
 import { findTarget, interactables } from "../src/game/sim/interact";
 import { visionTargets } from "../src/game/sim/analysis";
+import { punchPoint } from "../src/game/sim/punch";
 import { HARVEST } from "../src/game/content/harvest";
 import { SLAM_TASK } from "../src/game/content/interactions";
-import { SLAM_HIT, SLAM_RADIUS } from "../src/game/content/tasks";
+import { PUNCH } from "../src/game/content/combat";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
-import { DT, events, find, frame, frames, newWorld, standAt, useOn, slamAt } from "./helpers";
+import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt } from "./helpers";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
 const USE = { ix: 0, iy: 0, use: true };
@@ -29,7 +30,7 @@ const crack = (w: World) => find(w, (i) => i.kind === "cracked");
 /** The golem's current task (a call, so the type checker doesn't narrow it between frames). */
 const taskOf = (w: World) => player(w).task;
 
-test("Space attacks with nothing in front: the slam plays in full, thuds, and changes nothing (arm or not)", () => {
+test("a punch with nothing in front plays out and changes nothing (arm or not)", () => {
   for (const arm of [false, true]) {
     const w = newWorld(), pl = player(w);
     if (arm) setFlag(w, FLAGS.golemArm);
@@ -37,197 +38,230 @@ test("Space attacks with nothing in front: the slam plays in full, thuds, and ch
     assert.equal(findTarget(currentArea(w), pl), null, "nothing to interact with here");
     const before = worldState(w);
     events(w);
-    frame(w, ATTACK);
-    assert.equal(pl.task?.kind, "slam");
-    let n = 1;
-    while (pl.task && n < 500) { frame(w); n++; }
-    assert.ok(Math.abs(n * DT - SLAM_TASK.dur) <= 2 * DT, `plays in full (${n} frames)`);
+    punchAt(w);
     const ev = events(w);
-    const slams = ev.filter((e) => e.t === "slam");
-    assert.equal(slams.length, 1);
-    assert.ok(slams[0].t === "slam" && !slams[0].hit, "just the ground");
+    const hits = ev.filter((e) => e.t === "punch");
+    assert.equal(hits.length, 1, "one click, one punch");
+    assert.ok(hits[0].t === "punch" && !hits[0].hit, "just air");
     assert.ok(!ev.some((e) => e.t === "wallBroken" || e.t === "withstood" || e.t === "message"));
     assert.equal(worldState(w), before, "the world is unchanged");
+    assert.equal(pl.task, null);
+    assert.equal(pl.punch, undefined);
   }
 });
 
-test("no attack while another action is in progress; pressing again mid-slam doesn't restart it", () => {
+/** Click on every frame for `seconds` and return the frame and arm of each punch thrown. */
+function mash(w: World, seconds: number) {
+  const out: { f: number; arm: number }[] = [];
+  events(w);
+  for (let f = 0; f < seconds / DT; f++) {
+    frame(w, ATTACK);
+    for (const e of events(w)) if (e.t === "punchSwing") out.push({ f, arm: e.arm });
+  }
+  return out;
+}
+
+test("one arm: only the first punch, waiting out the second arm's beat", () => {
+  const p = mash(newWorld(), 6);
+  assert.ok(p.every((x) => x.arm === 0));
+  for (let i = 1; i < p.length; i++) assert.ok(Math.abs((p[i].f - p[i - 1].f) * DT - 2 * PUNCH.beat) <= DT + 1e-9);
+});
+
+test("two arms: first arm, then second, repeating, a punch every beat", () => {
+  const w = newWorld();
+  setFlag(w, FLAGS.golemArm);
+  const p = mash(w, 6);
+  assert.deepEqual(p.map((x) => x.arm), p.map((_, i) => i % 2));
+  for (let i = 1; i < p.length; i++) assert.ok(Math.abs((p[i].f - p[i - 1].f) * DT - PUNCH.beat) <= DT + 1e-9);
+});
+
+test("both arms attack twice as often as one", () => {
+  const one = mash(newWorld(), 12).length, w = newWorld();
+  setFlag(w, FLAGS.golemArm);
+  const two = mash(w, 12).length;
+  assert.ok(Math.abs(two - 2 * one) <= 1, `${one} vs ${two}`);
+});
+
+test("a click during the recovery is remembered; a chain left alone starts over with the first arm", () => {
+  const w = newWorld(), pl = player(w);
+  setFlag(w, FLAGS.golemArm);
+  frame(w, ATTACK);
+  frames(w, 5);
+  frame(w, ATTACK);
+  assert.equal(pl.punch?.arm, 0);
+  assert.ok(pl.punch?.next, "buffered");
+  frames(w, 15);
+  assert.equal(pl.punch?.arm, 1, "thrown without another click");
+  frames(w, Math.ceil((PUNCH.beat + PUNCH.chain) / DT) + 5);
+  assert.equal(pl.punch, undefined);
+  frame(w, ATTACK);
+  assert.equal((player(w).punch as { arm: number } | undefined)?.arm, 0);
+});
+
+test("the golem walks at full speed while punching", () => {
+  const RIGHT = { ix: 1, iy: 0, use: false };
+  const run = (attack: boolean) => {
+    const w = newWorld(), pl = player(w), x0 = pl.x;
+    for (let f = 0; f < 40; f++) frame(w, { ...RIGHT, attack: attack && f % 10 === 0 });
+    return pl.x - x0;
+  };
+  assert.ok(run(false) > 5);
+  assert.equal(run(true), run(false));
+});
+
+test("the punch goes where it is aimed, whichever way the golem is walking", () => {
+  for (const [aim, facing] of [[{ x: -1, y: 0 }, "left"], [{ x: 1, y: 0 }, "right"], [{ x: 0, y: -1 }, "up"], [{ x: 0, y: 1 }, "down"]] as const) {
+    const w = newWorld(), pl = player(w);
+    events(w);
+    frame(w, { ix: -aim.x, iy: -aim.y, use: false, attack: true, aim });
+    frames(w, 8, { ix: -aim.x, iy: -aim.y, use: false });
+    assert.equal(pl.facing, facing, "faces the aim while walking away from it");
+    const e = events(w).find((x) => x.t === "punch");
+    assert.ok(e?.t === "punch");
+    assert.ok((e.x - pl.x) * aim.x + (e.y - (pl.y - 3)) * aim.y > 8, `${facing}: the fist lands on the aimed side`);
+  }
+});
+
+test("the hitbox is in front of the fist only: a tree behind or beside the aim is untouched", () => {
+  for (const [name, dx, dy, hit] of [["ahead", 22, 0, true], ["behind", -22, 0, false], ["below", 0, 40, false], ["too far", 40, 0, false]] as const) {
+    const w = newWorld(), pl = player(w), tree = currentArea(w).addProp("tree", pl.x + dx, pl.y + dy);
+    frame(w, { ...ATTACK, aim: { x: 1, y: 0 } });
+    frames(w, 15);
+    assert.equal(tree.dmg > 0, hit, name);
+  }
+});
+
+test("no attack while another action is in progress", () => {
   const w = newWorld();
   standAt(w, find(w, (i) => i.kind === "door"));
   frame(w, USE);
   assert.equal(taskOf(w)?.kind, "reach");
   frame(w, ATTACK);
-  assert.equal(taskOf(w)?.kind, "reach", "busy: Space does nothing");
-  while (taskOf(w)) frame(w);
-  frame(w, ATTACK);
-  const task = taskOf(w);
-  assert.ok(task && task.kind === "slam");
-  frames(w, 10, ATTACK);
-  assert.equal(taskOf(w), task, "the same slam carries on");
-  assert.ok(task.t >= 10 * DT);
-  frames(w, 5, { ix: 1, iy: 0, use: false });
-  assert.equal(taskOf(w), task, "it can't be walked out of");
+  assert.equal(taskOf(w)?.kind, "reach");
+  assert.equal(player(w).punch, undefined, "busy: no punch");
 });
 
-test("next to something interactable, E interacts and Space attacks instead, leaving it alone", () => {
+test("starting other work drops the punch before it lands", () => {
+  const w = newWorld();
+  standAt(w, find(w, (i) => i.kind === "door"));
+  frame(w, ATTACK);
+  events(w);
+  frame(w, USE);
+  frames(w, 30);
+  assert.equal(player(w).punch, undefined);
+  assert.ok(!events(w).some((e) => e.t === "punch"));
+});
+
+test("next to something interactable, E interacts and a punch leaves it alone", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   const coin = find(w, (i) => i.looseId === "coin");
   standAt(w, coin);
-  assert.equal(findTarget(area, pl)?.looseId, "coin", "the coin is the interaction target");
-  events(w);
-  slamAt(w);
-  assert.ok(!hasItem(pl, "coin") && !area.looseItem("coin")!.taken, "Space didn't pick it up");
-  assert.ok(events(w).some((e) => e.t === "slam" && !e.hit));
+  punchAt(w);
+  assert.ok(!hasItem(pl, "coin") && !area.looseItem("coin")!.taken);
   useOn(w, coin);
   assert.ok(hasItem(pl, "coin"), "E picks it up");
-  // The locked door: Space slams the floor in front of it, E tries the door.
-  const door = find(w, (i) => i.kind === "door");
-  standAt(w, door);
-  events(w);
-  slamAt(w);
-  let ev = events(w);
-  assert.ok(ev.some((e) => e.t === "slam") && !ev.some((e) => e.t === "cue"), "no door rattle");
-  assert.equal(area.tile(51, 5), T.LOCKED);
-  useOn(w, door);
-  ev = events(w);
-  assert.ok(ev.some((e) => e.t === "cue" && e.cue === "clank") && !ev.some((e) => e.t === "slam"));
 });
 
-test("with the iron arm the slam breaks cracked debris, the moment the fists land", () => {
+test("with the iron arm a punch breaks cracked debris, the moment the fist arrives", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   const decals0 = area.decals.length;
   events(w);
   frame(w, ATTACK);
-  let at = -1, n = 1;
-  for (; pl.task && n < 300; n++) {
-    const t = pl.task.t;
+  let at = -1;
+  while (pl.punch && at < 0) {
+    const t = pl.punch.t;
     frame(w);
     const ev = events(w);
     if (ev.some((e) => e.t === "wallBroken")) {
       at = t + DT;
-      assert.ok(ev.some((e) => e.t === "slam" && e.hit), "the same frame as the blow");
+      assert.ok(ev.some((e) => e.t === "punch" && e.hit), "the same frame as the blow");
     }
   }
-  assert.ok(Math.abs(at - SLAM_HIT * SLAM_TASK.dur) <= DT + 1e-9, `breaks at the impact (${at.toFixed(3)}s)`);
+  assert.ok(Math.abs(at - PUNCH.hit) <= DT + 1e-9, `breaks at the impact (${at.toFixed(3)}s)`);
   assert.equal(area.tile(47, 10), T.FLOOR);
   assert.equal(area.tile(47, 11), T.FLOOR);
   assert.equal(area.decals.length, decals0 + 26, "the usual debris");
   assert.ok(!interactables(area).some((i) => i.kind === "cracked"));
 });
 
-/** Put the golem at (x, y) facing `facing`, slam, and report what the blow did. */
-const slamFrom = (w: World, x: number, y: number, facing: "left" | "right" | "up" | "down") => {
+/** Put the golem at (x, y) facing `facing`, punch, and report what the blow did. */
+const punchFrom = (w: World, x: number, y: number, facing: "left" | "right" | "up" | "down") => {
   const pl = player(w);
   pl.x = x; pl.y = y; pl.vx = 0; pl.vy = 0; pl.facing = facing;
   events(w);
-  frame(w, ATTACK);
-  let g = 0;
-  while (pl.task && g++ < 300) frame(w);
+  punchAt(w);
   return events(w);
 };
-
-test("the slam hits in a radius around the fists, not around the golem's centre", () => {
-  // The cracked wall is tiles (47, 10-11): pixels x 752..768, y 160..192. Facing right, the fists land 10 px ahead.
-  const left = 47 * TS, mid = 11 * TS;
-  const cases: { name: string; x: number; facing: "left" | "right"; breaks: boolean }[] = [
-    // The golem itself is 28 px from the wall, outside the radius, but its fists land 18 px from it: hit.
-    { name: "fists reach it from beyond the golem's own radius", x: left - 28, facing: "right", breaks: true },
-    // Only 24 px from the fists to the wall: just out of reach.
-    { name: "fists land just out of reach", x: left - 34, facing: "right", breaks: false },
-    // The golem is 12 px from the wall, well inside the radius, but facing away its fists land 22 px from it: no hit.
-    { name: "facing away, the golem's own proximity doesn't count", x: left - 12, facing: "left", breaks: false },
-    // Fists driven straight into the wall.
-    { name: "fists in the wall", x: left - 8, facing: "right", breaks: true },
-  ];
-  for (const c of cases) {
-    const w = newWorld(), area = currentArea(w);
-    setFlag(w, FLAGS.golemArm);
-    const ev = slamFrom(w, c.x, mid, c.facing);
-    const slam = ev.find((e) => e.t === "slam");
-    assert.ok(slam && slam.t === "slam", `${c.name}: the slam landed`);
-    assert.equal(slam.x, c.x + (c.facing === "right" ? 10 : -10), `${c.name}: centred on the fists`);
-    assert.equal(slam.hit, c.breaks, c.name);
-    assert.equal(ev.some((e) => e.t === "wallBroken"), c.breaks, c.name);
-    assert.equal(area.tile(47, 10), c.breaks ? T.FLOOR : T.CRACKED, c.name);
-  }
-});
-
-test("the slam's reach is a small area, about the dust it throws up (a tile or so), whichever way the golem faces", () => {
-  assert.ok(SLAM_RADIUS >= TS && SLAM_RADIUS <= 2 * TS, `radius ${SLAM_RADIUS}px`);
-  const top = 10 * TS - 1, bottom = 12 * TS;
-  const w = newWorld();
-  setFlag(w, FLAGS.golemArm);
-  // Above the wall facing down: the fists land 3 px below the golem; level with the wall's top edge they are in it.
-  assert.ok(slamFrom(w, 47 * TS + 8, top - 4, "down").some((e) => e.t === "wallBroken"), "from above");
-  const w2 = newWorld();
-  setFlag(w2, FLAGS.golemArm);
-  // Below the wall facing up (fists 7 px up): in reach from just under its foot, not from 4 tiles away.
-  assert.ok(!slamFrom(w2, 47 * TS + 8, bottom + 4 * TS, "up").some((e) => e.t === "wallBroken"), "far below");
-  assert.equal(currentArea(w2).tile(47, 11), T.CRACKED);
-  assert.ok(slamFrom(w2, 47 * TS + 8, bottom + 10, "up").some((e) => e.t === "wallBroken"), "just below");
-});
 
 test("without the arm the debris takes the hit and holds: nothing changes, and it still breaks later", () => {
   const w = newWorld(), area = currentArea(w);
   frames(w, 2);
   const before = worldState(w);
-  slamAt(w, crack(w));
+  punchAt(w, crack(w));
   const ev = events(w);
-  assert.ok(ev.some((e) => e.t === "slam" && e.hit), "the slam struck it");
+  assert.ok(ev.some((e) => e.t === "punch" && e.hit), "the punch struck it");
   const held = ev.find((e) => e.t === "withstood");
   assert.ok(held?.t === "withstood" && held.tx === 47 && held.ty === 10, "it held (the shudder's tile)");
   assert.ok(ev.some((e) => e.t === "message" && /HOLDS/.test(e.text)));
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
   assert.equal(area.tile(47, 10), T.CRACKED);
   assert.equal(worldState(w), before, "no world change at all");
-  slamAt(w, crack(w));
+  punchAt(w, crack(w));
   assert.equal(area.tile(47, 10), T.CRACKED, "again: still holds");
   setFlag(w, FLAGS.golemArm);
-  slamAt(w, crack(w));
+  punchAt(w, crack(w));
   assert.equal(area.tile(47, 10), T.FLOOR, "with the arm it breaks");
 });
 
-test("E on the cracked wall never breaks it: it shudders and hints at Space, with or without the arm", () => {
+test("E on the cracked wall never breaks it: it shudders and hints at left click, with or without the arm", () => {
   for (const arm of [false, true]) {
     const w = newWorld();
     if (arm) setFlag(w, FLAGS.golemArm);
     useOn(w, crack(w));
     const ev = events(w);
     assert.ok(ev.some((e) => e.t === "cue" && e.cue === "push"));
-    assert.ok(ev.some((e) => e.t === "message" && /\(SPACE\)/.test(e.text)));
-    assert.ok(!ev.some((e) => e.t === "slam" || e.t === "wallBroken" || e.t === "withstood"));
+    assert.ok(ev.some((e) => e.t === "message" && /\(LEFT CLICK\)/.test(e.text)));
+    assert.ok(!ev.some((e) => e.t === "punch" || e.t === "wallBroken" || e.t === "withstood"));
     assert.equal(currentArea(w).tile(47, 10), T.CRACKED);
   }
 });
 
-test("the blow re-checks its target: debris gone by the impact means the slam just hits the ground", () => {
-  const w = newWorld(), pl = player(w), area = currentArea(w);
+test("the blow re-checks its target: debris gone by the impact means the punch hits nothing", () => {
+  const w = newWorld(), area = currentArea(w);
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   frame(w, ATTACK);
   area.setTile(47, 10, T.FLOOR); area.setTile(47, 11, T.FLOOR);
   const decals = area.decals.length;
   events(w);
-  while (pl.task) frame(w);
+  frames(w, 15);
   const ev = events(w);
-  assert.ok(ev.some((e) => e.t === "slam" && !e.hit));
+  assert.ok(ev.some((e) => e.t === "punch" && !e.hit));
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
   assert.equal(area.decals.length, decals, "no second break");
 });
 
-test("a slam in progress is plain task data: saved mid-swing, it lands after loading", () => {
+test("a punch in progress is plain actor data: saved mid-swing, it lands after loading", () => {
   const w = newWorld();
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   frame(w, ATTACK);
-  frames(w, 10);
+  frames(w, 2);
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(player(w2).task?.kind, "slam");
-  let g = 0;
-  while (player(w2).task && g++ < 300) frame(w2);
+  assert.equal(player(w2).punch?.fired, false);
+  frames(w2, 15);
   assert.equal(currentArea(w2).tile(47, 10), T.FLOOR);
+});
+
+test("a slam saved mid-swing by an older build still lands", () => {
+  const w = newWorld(), pl = player(w);
+  setFlag(w, FLAGS.golemArm);
+  standAt(w, crack(w));
+  pl.task = { ...SLAM_TASK, effect: { op: "slam" }, t: 0.2, fired: false, area: pl.area };
+  frames(w, 70);
+  assert.equal(currentArea(w).tile(47, 10), T.FLOOR);
 });
 
 // ---------------------------------------------------------------- harvesting
@@ -259,95 +293,96 @@ test("standing trees, rocks and logs are not interactables: E finds nothing and 
   assert.ok(!visionTargets(w, surface).some((v) => wildIds.has(v.id)), "not in the surface's vision");
 });
 
-test("a slam harvests the tree it lands in: one blow of work each, wood per blow, then the final bonus on depletion", () => {
+test("a punch harvests the tree it lands in: one blow of work each, wood per blow, then the final bonus on depletion", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   const tree = area.addProp("tree", pl.x + 14, pl.y), d = HARVEST.tree;
   const at = { x: pl.x, y: pl.y };
   for (let i = 1; i < d.hp; i++) {
-    const ev = slamFrom(w, at.x, at.y, "right");
-    assert.ok(ev.some((e) => e.t === "slam" && e.hit), `blow ${i} struck it`);
+    const ev = punchFrom(w, at.x, at.y, "right");
+    assert.ok(ev.some((e) => e.t === "punch" && e.hit), `blow ${i} struck it`);
     assert.equal(harvestHits(ev).length, 1);
     assert.equal(tree.dmg, i);
     assert.equal(wood(w), i * d.perHit.n);
     assert.equal(tree.taken, false);
   }
-  const last = slamFrom(w, at.x, at.y, "right");
+  const last = punchFrom(w, at.x, at.y, "right");
   const hit = harvestHits(last)[0];
   assert.ok(hit?.t === "harvestHit" && hit.depleted && hit.prop === tree.id && hit.actor === pl.id);
   assert.equal(tree.taken, true);
   assert.equal(wood(w), d.hp * d.perHit.n + d.final!.n);
   // One more blow breaks up the stump: it pays once and is gone.
   const felled = d.hp * d.perHit.n + d.final!.n;
-  const stumpBlow = slamFrom(w, at.x, at.y, "right");
+  const stumpBlow = punchFrom(w, at.x, at.y, "right");
   const broke = harvestHits(stumpBlow)[0];
   assert.ok(broke?.t === "harvestHit" && broke.stump && broke.depleted && broke.prop === tree.id);
   assert.equal(area.prop(tree.id), undefined, "the stump is removed");
   assert.equal(wood(w), felled + HARVEST.stump.perHit.n);
-  const after = slamFrom(w, at.x, at.y, "right");
-  assert.ok(after.some((e) => e.t === "slam" && !e.hit) && !harvestHits(after).length);
+  const after = punchFrom(w, at.x, at.y, "right");
+  assert.ok(after.some((e) => e.t === "punch" && !e.hit) && !harvestHits(after).length);
   assert.equal(wood(w), felled + HARVEST.stump.perHit.n, "no more wood");
   // Rocks pay stone the same way.
   const rock = area.addProp("rock", pl.x + 14, pl.y + 40), rd = HARVEST.rock;
-  for (let i = 0; i < rd.hp; i++) slamFrom(w, at.x, at.y + 40, "right");
+  for (let i = 0; i < rd.hp; i++) punchFrom(w, at.x, at.y + 40, "right");
   assert.equal(rock.taken, true);
   assert.equal(stone(w), rd.hp * rd.perHit.n + rd.final!.n);
 });
 
-test("a slam in reach of several harvestables harvests all of them at once", () => {
+test("a punch in reach of several harvestables harvests all of them at once", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   // Fists land at (x + 10, y). All three footprints are within the radius of that point; the fourth tree is not.
   const tree = area.addProp("tree", pl.x + 14, pl.y);
   const rock = area.addProp("rock", pl.x + 14, pl.y + 6);
   const log = area.addProp("log", pl.x + 14, pl.y - 8);
   const far = area.addProp("tree", pl.x + 10 + 3 * TS * 4, pl.y);
-  const ev = slamFrom(w, pl.x, pl.y, "right");
+  const ev = punchFrom(w, pl.x, pl.y, "right");
   const hits = harvestHits(ev);
   assert.deepEqual(hits.map((e) => e.t === "harvestHit" && e.prop).sort(), [tree.id, rock.id, log.id].sort());
-  assert.ok(ev.some((e) => e.t === "slam" && e.hit));
+  assert.ok(ev.some((e) => e.t === "punch" && e.hit));
   assert.equal(wood(w), 2, "one wood from the tree and one from the log");
   assert.equal(stone(w), 1, "one stone from the rock");
   for (const p of [tree, rock, log]) assert.equal(p.dmg, 1, p.kind);
   assert.equal(far.dmg, 0, "out of reach");
   // Once one is used up, the rest carry on in the same blows.
-  for (let i = 0; i < HARVEST.rock.hp; i++) slamFrom(w, pl.x, pl.y, "right");
+  for (let i = 0; i < HARVEST.rock.hp; i++) punchFrom(w, pl.x, pl.y, "right");
   assert.equal(rock.taken, true);
   assert.equal(tree.taken || log.taken, true, "the quicker ones were depleted along the way too");
   assert.equal(far.dmg, 0);
 });
 
-test("a slam harvests only what is within the radius of the fists, wherever the golem stands", () => {
-  const edge = SLAM_RADIUS + 5; // a tree's box is 10 px wide, centred on its x
+test("a punch harvests only what is within the radius of the fist, wherever the golem stands", () => {
+  const edge = PUNCH.reachX + PUNCH.radius + 5; // a tree's box is 10 px wide, centred on its x
   const cases: { name: string; at: number; facing: "left" | "right"; hit: boolean }[] = [
-    { name: "box edge just inside the radius of the fists", at: 10 + edge, facing: "right", hit: true },
-    { name: "box edge just outside it", at: 10 + edge + 1, facing: "right", hit: false },
-    { name: "the golem is close, but its fists land away from the tree", at: 30, facing: "left", hit: false },
-    { name: "the same tree, fists toward it", at: 30, facing: "right", hit: true },
+    { name: "box edge just inside the radius of the fist", at: edge, facing: "right", hit: true },
+    { name: "box edge just outside it", at: edge + 1, facing: "right", hit: false },
+    { name: "the golem is close, but punches away from the tree", at: 26, facing: "left", hit: false },
+    { name: "the same tree, punched toward", at: 26, facing: "right", hit: true },
   ];
   for (const c of cases) {
-    const w = newWorld(), pl = player(w), area = currentArea(w), x = pl.x, y = pl.y;
-    const tree = area.addProp("tree", x + c.at, y);
-    const ev = slamFrom(w, x, y, c.facing);
+    const w = newWorld(), pl = player(w), area = currentArea(w);
+    pl.facing = c.facing;
+    // measured from the fist, which sits a little above the golem's feet
+    const tree = area.addProp("tree", pl.x + c.at, punchPoint(pl, 1, 0).y + 2);
+    const ev = punchFrom(w, pl.x, pl.y, c.facing);
     assert.equal(tree.dmg > 0, c.hit, c.name);
     assert.equal(harvestHits(ev).length, c.hit ? 1 : 0, c.name);
-    assert.equal(ev.some((e) => e.t === "slam" && e.hit), c.hit, c.name);
+    assert.equal(ev.some((e) => e.t === "punch" && e.hit), c.hit, c.name);
     assert.equal(wood(w), c.hit ? 1 : 0, c.name);
   }
 });
 
-test("harvesting needs the attack to land: a slam saved mid-swing harvests after loading, and a busy golem harvests nothing", () => {
+test("harvesting needs the attack to land: a punch saved mid-swing harvests after loading, and a busy golem harvests nothing", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   const tree = area.addProp("tree", pl.x + 14, pl.y);
   pl.facing = "right";
   frame(w, ATTACK);
-  frames(w, 10);
+  frames(w, 2);
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(player(w2).task?.kind, "slam");
+  assert.ok(player(w2).punch);
   assert.equal(currentArea(w2).prop(tree.id)!.dmg, 0, "nothing yet: the blow hasn't landed");
-  let g = 0;
-  while (player(w2).task && g++ < 300) frame(w2);
+  frames(w2, 15);
   assert.equal(currentArea(w2).prop(tree.id)!.dmg, 1);
   assert.equal(countItem(player(w2), "wood"), 1);
-  // Mid-task, Space is ignored, so nothing is harvested.
+  // Mid-task, a click is ignored, so nothing is harvested.
   const w3 = newWorld(), busy = player(w3), t3 = currentArea(w3).addProp("tree", busy.x + 14, busy.y);
   busy.facing = "right";
   const door = find(w3, (i) => i.kind === "door");
