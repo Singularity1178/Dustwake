@@ -46,6 +46,8 @@ export interface Actor {
   area: string;
   x: number; y: number; vx: number; vy: number;
   facing: Facing;
+  /** The way it last walked under input (sim/step.ts: move). A punch turns `facing` to its aim; the legs keep to this. */
+  stride?: Facing;
   /** Locomotion: gait phase drives the limp, `steps` counts footfalls. */
   phase: number; moving: boolean; steps: number;
   task: Task | null;

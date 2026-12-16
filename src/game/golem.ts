@@ -9,6 +9,11 @@ import { SLAM_HIT } from "./content/tasks";
 export type Facing = "down" | "up" | "left" | "right";
 export interface GolemPose {
   facing: Facing;
+  /**
+   * The way the legs walk, when it is not the way the body faces (attacking one way while walking another). The legs
+   * are drawn as a walk that way, under whatever the upper body is doing. Only used while moving; absent: `facing`.
+   */
+  stride?: Facing;
   phase: number;
   moving: boolean;
   hasArm: boolean;
@@ -176,10 +181,12 @@ class Layer {
   dy = 0;
   private col: (string | null)[] = new Array(BW * BH).fill(null);
   private lit: boolean[] = new Array(BW * BH).fill(false);
-  clear() { this.col.fill(null); this.dx = this.dy = 0; }
+  /** Draw left-right swapped, for a part that faces the other way from the rest of the sprite. */
+  mirror = false;
+  clear() { this.col.fill(null); this.dx = this.dy = 0; this.mirror = false; }
   at(x: number, y: number) { this.dx = x; this.dy = y; }
   private put(x: number, y: number, c: string, glow: boolean) {
-    const i = x + this.dx + BX, j = y + this.dy + BY;
+    const i = (this.mirror ? -(x + this.dx) - 1 : x + this.dx) + BX, j = y + this.dy + BY;
     if (i < 0 || j < 0 || i >= BW || j >= BH) return;
     this.col[j * BW + i] = c; this.lit[j * BW + i] = glow;
   }
@@ -364,6 +371,37 @@ function posture(g: GolemPose) {
 }
 type Posture = ReturnType<typeof posture>;
 
+/**
+ * Both legs, drawn as the view of the way the golem is walking, which need not be the way its body faces. `shift` is
+ * how far the body above has swayed or leaned, in the body's own (unflipped) frame.
+ */
+function drawLegs(g: GolemPose, m: Posture, shift: number) {
+  const way = legsWay(g);
+  const { by, c, slam } = m;
+  // the whole sprite is flipped for a body facing left: undo or add that for legs that differ
+  L.mirror = (way === "left") !== (g.facing === "left");
+  const x = L.mirror ? -shift : shift;
+  L.at(0, 0);
+  if (way === "up" || way === "down") {
+    const back = way === "up";
+    const spread = slam !== undefined && Math.abs(slam) > 0.5 ? 1 : 0;
+    const slump = g.dormant > 0.6 ? 1 : 0;
+    leg({ x: -4 + x, y: -6 + Math.min(by, 2) }, -4 - spread - slump, m.liftA, !back);
+    leg({ x: 3 + x, y: -6 + Math.min(by, 2) }, 3 + spread + slump, m.liftB, back);
+  } else {
+    const soundNear = way === "right";
+    // leg A is the sound side's: it swings forward while lifted, as the other pushes back
+    const footA = m.walk ? Math.round(-c * 2.6) : 0, footB = m.walk ? Math.round(c * 2.6) : 0;
+    const brace = slam !== undefined && Math.abs(slam) > 0.5 ? 2 : 0;
+    const hip = { x, y: -7 + Math.min(by, 2) };
+    const slump = Math.round(g.dormant * 2);
+    leg(hip, (soundNear ? footB : footA) - 1 - brace + slump, soundNear ? m.liftB : m.liftA, false);
+    leg(hip, (soundNear ? footA : footB) + brace + slump, soundNear ? m.liftA : m.liftB, true);
+  }
+  L.mirror = false;
+}
+const legsWay = (g: GolemPose): Facing => (g.moving && g.stride) || g.facing;
+
 /** Facing down or up. The sound arm is screen-left facing down, screen-right facing up. */
 function drawFrontBack(g: GolemPose, m: Posture) {
   const back = g.facing === "up";
@@ -373,13 +411,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
   const upper = (extra = 0) => L.at(sway, by + extra);
   if (basket && !back) { upper(); basketFront(L, 0); }
 
-  const spread = slam !== undefined && Math.abs(slam) > 0.5 ? 1 : 0;
-  const legs = () => {
-    L.at(0, 0);
-    const slump = g.dormant > 0.6 ? 1 : 0;
-    leg({ x: -4 + sway, y: -6 + Math.min(by, 2) }, -4 - spread - slump, m.liftA, !back);
-    leg({ x: 3 + sway, y: -6 + Math.min(by, 2) }, 3 + spread + slump, m.liftB, back);
-  };
+  const legs = () => drawLegs(g, m, sway);
   if (by < 3) legs();
 
   const arms = () => {
@@ -479,8 +511,6 @@ function drawSide(g: GolemPose, m: Posture) {
   // the upper body leans into a blow and back from a wind-up
   const lean = g.punch ? Math.round(g.punch.ext * 2) : slam !== undefined ? Math.round(-slam) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
   const soundNear = right;
-  // leg A is the sound side's: it swings forward while lifted, as the other pushes back
-  const footA = walk ? Math.round(-c * 2.6) : 0, footB = walk ? Math.round(c * 2.6) : 0;
   let nearElbow: Pt = { x: -1, y: -9 };
 
   const drawArm = (sound: boolean, near: boolean) => {
@@ -536,12 +566,7 @@ function drawSide(g: GolemPose, m: Posture) {
   };
 
   drawArm(!soundNear, false);
-  L.at(0, 0);
-  const brace = slam !== undefined && Math.abs(slam) > 0.5 ? 2 : 0;
-  const hip = { x: lean, y: -7 + Math.min(by, 2) };
-  const slump = Math.round(g.dormant * 2);
-  leg(hip, (soundNear ? footB : footA) - 1 - brace + slump, soundNear ? m.liftB : m.liftA, false);
-  leg(hip, (soundNear ? footA : footB) + brace + slump, soundNear ? m.liftA : m.liftB, true);
+  drawLegs(g, m, lean);
 
   L.at(lean, by);
   if (g.back === "basket") basketSide(L, 0);

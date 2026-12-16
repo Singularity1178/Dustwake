@@ -139,6 +139,24 @@ function coreCol(v: number, hot = false) {
   return hot ? `rgb(${255 * v | 0},${224 * v | 0},${160 * v | 0})` : `rgb(${255 * v | 0},${150 * v | 0},${60 * v | 0})`;
 }
 
+/** Both legs, as the view of the way the golem is walking (GolemPose.stride), then the pen put back for the body. */
+function drawLegs(p: Pen, g: GolemPose, by: number, liftA: number, liftB: number) {
+  const way = (g.moving && g.stride) || g.facing, flip = p.flip;
+  p.flip = way === "left";
+  if (way === "down" || way === "up") {
+    p.o(-6, -5 - liftA + Math.min(by, 2), 5, 5 + liftA - Math.min(by, 2), C.m, C.o);
+    p.r(-5, -4 - liftA + Math.min(by, 2), 3, 1, C.l);
+    p.o(1, -5 - liftB + Math.min(by, 2), 5, 5 + liftB - Math.min(by, 2), C.d, C.o);
+    p.r(2, -4 - liftB + Math.min(by, 2), 3, 1, C.m);
+  } else {
+    const legOff = g.moving ? Math.round(Math.sin(g.phase) * 2) : 0;
+    p.o(-3 - legOff, -5 + Math.min(by, 2), 5, 5 - Math.min(by, 2), C.d, C.o);
+    p.o(-2 + legOff, -5 - (liftA || liftB ? 1 : 0) + Math.min(by, 2), 5, 5 + (liftA || liftB ? 1 : 0) - Math.min(by, 2), C.m, C.o);
+    p.r(-1 + legOff, -4 + Math.min(by, 2), 3, 1, C.l);
+  }
+  p.flip = flip;
+}
+
 export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
   p.ox = Math.round(x);
   p.oy = Math.round(y);
@@ -160,11 +178,7 @@ export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
     const back = g.facing === "up";
     const basket = g.back === "basket";
     if (basket && !back) basketFront(p, by);
-    // legs
-    p.o(-6, -5 - liftA + Math.min(by, 2), 5, 5 + liftA - Math.min(by, 2) + 0, C.m, C.o);
-    p.r(-5, -4 - liftA + Math.min(by, 2), 3, 1, C.l);
-    p.o(1, -5 - liftB + Math.min(by, 2), 5, 5 + liftB - Math.min(by, 2), C.d, C.o);
-    p.r(2, -4 - liftB + Math.min(by, 2), 3, 1, C.m);
+    drawLegs(p, g, by, liftA, liftB);
     // arms: intact side is screen-left when facing down, screen-right when up
     const intactX = back ? 6 : -10;
     const damX = back ? -10 : 6;
@@ -243,10 +257,7 @@ export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
   p.flip = !right;
   // facing right: near arm = intact (right hand). facing left: near arm = damaged.
   const nearIntact = right;
-  const legOff = g.moving ? Math.round(s * 2) : 0;
-  p.o(-3 - legOff, -5 + Math.min(by, 2), 5, 5 - Math.min(by, 2), C.d, C.o);
-  p.o(-2 + legOff, -5 - (liftA || liftB ? 1 : 0) + Math.min(by, 2), 5, 5 + (liftA || liftB ? 1 : 0) - Math.min(by, 2), C.m, C.o);
-  p.r(-1 + legOff, -4 + Math.min(by, 2), 3, 1, C.l);
+  drawLegs(p, g, by, liftA, liftB);
   const arm = (intact: boolean, near: boolean) => {
     const ax = near ? -2 : 0;
     const sw = near ? swing : -swing;

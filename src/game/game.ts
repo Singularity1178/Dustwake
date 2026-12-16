@@ -290,6 +290,8 @@ export class Game {
   latch: Latch = emptyLatch();
   /** A click on what E would use (view/hudHi.ts) uses it on the next tick. */
   mouseUse = false;
+  /** The left button went down as an attack (view/hudHi.ts): while it stays down the golem keeps punching. */
+  attackHeld = false;
   /** Settings (ui/settings.ts), the notification feed (ui/notify.ts) and the save slots (world/saveStore.ts). */
   settings = new Settings(browserStorage());
   notes = new NotificationFeed();
@@ -351,7 +353,7 @@ export class Game {
   reset(world: World = createWorld(newSeed())) {
     this.world = world;
     this.applyLod();
-    this.clock.reset(); this.interp.clear(); this.mouseUse = false;
+    this.clock.reset(); this.interp.clear(); this.mouseUse = false; this.attackHeld = false;
     this.hits.clear(); this.deathT = 0; this.healthBar.reset(); this.vitals.reset();
     this.latch = emptyLatch();
     this.hud?.reset();
@@ -870,7 +872,7 @@ export class Game {
     const res = this.simulate(dt, this.speed, () => {
       const l = this.latch;
       this.latch = emptyLatch();
-      return { ix, iy, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
+      return { ix, iy, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
     }, true);
     // golem damage sparks
     lk.sparkT -= dt;
@@ -1691,13 +1693,19 @@ export class Game {
   /** A left click on the world (view/hudHi.ts): punch from the golem toward that world point, on the next tick. */
   punchAt(wx: number, wy: number) {
     if (this.speed === 0) return;
-    // (aimed from about shoulder height, where the arm is drawn)
-    this.latch.attack = { x: wx - this.pl.x, y: wy - (this.pl.y - 10) };
+    this.latch.attack = this.aimFrom(wx, wy);
+  }
+  /** The aim toward a world point, from about shoulder height, where the arm is drawn. */
+  private aimFrom(wx: number, wy: number) { return { x: wx - this.pl.x, y: wy - (this.pl.y - 10) }; }
+  private aimAtPointer() {
+    const p = this.cam.toWorld(this.mouse.x, this.mouse.y, this.vw, this.vh, BASE_W, BASE_H);
+    return this.aimFrom(p.x, p.y);
   }
   pointerMove(x: number, y: number) { this.mouse.x = x; this.mouse.y = y; }
-  pointerLeave() { this.mouse.x = NaN; this.mouse.y = NaN; this.mouse.down = false; this.mouse.rdown = false; }
+  pointerLeave() { this.mouse.x = NaN; this.mouse.y = NaN; this.mouse.down = false; this.mouse.rdown = false; this.attackHeld = false; }
   pointerDown(button: number, x: number, y: number) {
     this.pointerMove(x, y);
+    this.attackHeld = false; // any new press ends it; a click on the world starts it again
     if (button === 2) { this.mouse.rdown = true; this.mouse.rpressed = true; return; }
     this.mouse.down = true; this.mouse.pressed = true;
     if (!this.gui.pointerOver) this.pressed.add("click");
@@ -1705,7 +1713,7 @@ export class Game {
   pointerUp(button: number, x: number, y: number) {
     this.pointerMove(x, y);
     if (button === 2) { this.mouse.rdown = false; return; }
-    this.mouse.down = false; this.mouse.released = true;
+    this.mouse.down = false; this.mouse.released = true; this.attackHeld = false;
   }
   /** The widget kit's input this frame, in the hi-res layer's logical px. */
   guiInput(lw: number, lh: number): GuiInput {

@@ -134,10 +134,11 @@ export default function App() {
     hi.addEventListener("pointermove", pm);
     hi.addEventListener("pointerdown", pd);
     window.addEventListener("pointerup", pu);
+    window.addEventListener("pointercancel", pl);
     hi.addEventListener("pointerleave", pl);
     hi.addEventListener("contextmenu", cm);
     window.addEventListener("wheel", wh, { passive: false });
-    const blur = () => game.keys.clear();
+    const blur = () => { game.keys.clear(); game.pointerLeave(); }; // the button's release may never arrive
     window.addEventListener("blur", blur);
 
     // Real frame time goes in; the game turns it into whole fixed simulation ticks at the chosen speed (core/clock.ts)
@@ -165,6 +166,7 @@ export default function App() {
       window.removeEventListener("blur", blur);
       window.removeEventListener("wheel", wh);
       window.removeEventListener("pointerup", pu);
+      window.removeEventListener("pointercancel", pl);
       hi.removeEventListener("pointermove", pm);
       hi.removeEventListener("pointerdown", pd);
       hi.removeEventListener("pointerleave", pl);

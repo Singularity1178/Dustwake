@@ -410,3 +410,27 @@ test("a broken stump of a built-in tree stays gone through a save, and no longer
     assert.equal(loaded.prop(tree.id), undefined, `${kind}: still gone after loading`);
   }
 });
+
+test("holding the button keeps punching at the cursor, and letting go stops at once", () => {
+  const w = newWorld(), pl = player(w);
+  setFlag(w, FLAGS.golemArm);
+  events(w);
+  const swings = (input: Parameters<typeof frame>[1], seconds: number) => {
+    let n = 0;
+    for (let f = 0; f < Math.round(seconds / DT); f++) { frame(w, input); n += events(w).filter((e) => e.t === "punchSwing").length; }
+    return n;
+  };
+  const held = { ix: 0, iy: 0, use: false, hold: { x: 1, y: 0 } };
+  assert.equal(swings(held, PUNCH.beat * 4), 4, "one punch a beat");
+  assert.equal(swings({ ...held, hold: { x: 0, y: -1 } }, PUNCH.beat), 1);
+  assert.equal(pl.facing, "up", "the aim follows the cursor");
+  assert.equal(swings({ ix: 0, iy: 0, use: false }, 2), 0, "nothing queued after letting go");
+  assert.equal(pl.punch, undefined);
+});
+
+test("a punch turns the body but not the way it walks", () => {
+  const w = newWorld(), pl = player(w);
+  frame(w, { ix: -1, iy: 0, use: false, attack: true, aim: { x: 1, y: 0 } });
+  assert.equal(pl.facing, "right");
+  assert.equal(pl.stride, "left");
+});

@@ -191,7 +191,7 @@ export class HiHud {
     const hit = this.pick(wp.x, wp.y);
     // A plain left click on the world is the attack, on the press itself. Using, selecting and box-selecting are Shift + the mouse.
     const free = inp.pressed && !overUi && !this.zones.swallow && !this.menuDismissed;
-    if (free && !g.keys.has("shift")) g.punchAt(wp.x, wp.y);
+    if (free && !g.keys.has("shift")) { g.punchAt(wp.x, wp.y); g.attackHeld = true; }
     if (free && g.keys.has("shift")) this.drag = { x0: wp.x, y0: wp.y, x1: wp.x, y1: wp.y, moved: false };
     if (this.drag && inp.down) {
       this.drag.x1 = wp.x; this.drag.y1 = wp.y;

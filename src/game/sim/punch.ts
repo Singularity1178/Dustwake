@@ -56,6 +56,17 @@ export function requestPunch(w: World, a: Actor, aim?: Aim) {
   else begin(w, a, dir);
 }
 
+/**
+ * The button still down: throws the next punch the moment the golem is ready, and re-aims one a click has queued. It
+ * queues nothing of its own, so letting go stops the attack with the punch already in the air.
+ */
+export function holdPunch(w: World, a: Actor, aim: Aim) {
+  if (a.task || !capable(a, "attack")) return;
+  const p = a.punch;
+  if (!p || p.t + EPS >= punchCooldown(a)) begin(w, a, unit(a, aim));
+  else if (p.next) p.next = unit(a, aim);
+}
+
 /** Advance the punch in progress. Call after locomotion, so the swing keeps the golem facing its aim while it walks. */
 export function tickPunch(w: World, a: Actor, dt: number) {
   const p = a.punch;

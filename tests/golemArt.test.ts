@@ -126,3 +126,14 @@ test("without the iron arm, an attack grows nothing at the broken shoulder", () 
     }
   }
 });
+
+test("the legs can walk a different way from the body", () => {
+  for (const facing of FACINGS) for (const stride of FACINGS) for (const phase of [0.4, 1.3, 3.6, 5.0]) {
+    const walk: GolemPose = { ...BASE, facing, phase, moving: true };
+    const same = golemTrace([walk]), split = golemTrace([{ ...walk, stride }]);
+    if (stride === facing) assert.equal(split, same, "walking the way it looks is the ordinary walk");
+    assert.equal(golemTrace([{ ...walk, stride, moving: false }]), golemTrace([{ ...walk, moving: false }]), "standing feet follow the body");
+  }
+  for (const [facing, stride] of [["right", "left"], ["right", "up"], ["down", "left"]] as const)
+    assert.notEqual(golemTrace([{ ...BASE, facing, stride, phase: 1.3, moving: true }]), golemTrace([{ ...BASE, facing, phase: 1.3, moving: true }]), `${facing} / ${stride}`);
+});
