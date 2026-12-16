@@ -5,7 +5,8 @@
 import { SIGNS } from "./town";
 import type { LightHabit } from "./daycycle";
 import type { StationId } from "./crafting";
-import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, STUB_VILLAGES } from "./geography";
+import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP } from "./geography";
+import { VILLAGES } from "./villages";
 
 export interface PropLightDef {
   dx: number; dy: number; rad: number; col: [number, number, number]; int: number; flick: number;
@@ -89,13 +90,11 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
     examine: "THE CHARTER STONE. BY GRANT OF THE ALIGARCH THRONE, WESTWAKE HOLDS MARKET EVERY SEVENTH DAY. THE LIGHT RUNE AT ITS HEAD HAS NEVER GONE OUT.",
   },
   noticeboard: { box: [20, 4], examine: "NOTICES. MARKET ON THE SEVENTH DAY. HAULERS FOR HIRE AT THE STONE YARD. LOST: ONE GOAT. THE GUILD PAYS FOR NEWS OF THE OLD RUIN EAST OF TOWN." },
-  waymark: { box: [8, 4], examine: "A WAYMARK, LEANING. WEST: WESTWAKE. NORTH AND SOUTH: THE THRONE ROAD. FOR THE TRACK EAST, NOTHING IS CUT. THE LETTERS ARE NEWER THAN THE POST." },
+  waymark: { box: [8, 4], examine: "NORTH TO THE HONEY TRACK FOR BRACKEN. SOUTH TO MARSH END, OVER THE BROOK. FOR DALE GO WEST THROUGH WESTWAKE." },
   milestone: { box: [8, 5], examine: "A MILESTONE. WEST: WESTWAKE. EAST: NOTHING IS CARVED. SOMEONE HAS SCRATCHED BELOW IT: RUINS. KEEP OUT." },
   // the Throne's own stones: the same cut as the old one, newer, lettered by a guild hand, and they say more
   kingsmilestone: { box: [8, 5], art: "milestone", examine: "A MILESTONE, SQUARE AND CLEAN. THE THRONE ROAD RUNS NORTH AND SOUTH FROM HERE, AS FAR AS A STONE CAN SAY. WEST: WESTWAKE. EAST, WHERE A TRACK LEAVES THE ROAD, THE STONE IS BLANK." },
-  kingsmilestone_w: { box: [8, 5], art: "milestone", examine: "A MILESTONE, SQUARE AND CLEAN. EAST: WESTWAKE, A MARKET TOWN BY GRANT OF THE ALIGARCH THRONE. THE ROAD UNDER YOUR FEET WAS LAID BY LABOUR GOLEMS. IT IS THE BEST ROAD FOR FOUR DAYS." },
-  // placeholders for villages the atlas puts in the country round Westwake (wildland.ts); nothing is built there yet
-  ...Object.fromEntries(STUB_VILLAGES.map((v) => [`stub_${v.id}`, { box: [8, 5], art: "milestone", examine: `PLACEHOLDER. ${v.name}: A VILLAGE OF ABOUT ${v.pop}, FOR ${v.trade}. NOTHING IS BUILT HERE YET.` } satisfies PropKindDef])),
+  kingsmilestone_w: { box: [8, 5], art: "milestone", examine: "EAST: WESTWAKE. WEST: TAKE THE FIRST TURN NORTH FOR DALE. THE ROAD WAS LAID BY LABOUR GOLEMS. IT IS THE BEST ROAD FOR FOUR DAYS." },
   // ---- labour: what the golems that haul and lift leave behind (there are none here to see)
   golempad: { flat: true, examine: "A GOLEM STAND: A SLAB WORN INTO TWO FLAT HOLLOWS, AN IRON RING FOR THE TETHER. LABOUR GOLEMS ARE STOOD HERE WHEN THERE IS NOTHING TO HAUL. IT IS EMPTY." },
   yokerack: { box: [24, 5], examine: "CARRYING YOKES AND A STONE HOD, CUT FAR TOO WIDE FOR HUMAN SHOULDERS. THE GRIPS ARE WORN TO THE SHAPE OF BROAD, FINGERLESS HANDS." },
@@ -236,6 +235,27 @@ export const PROPS: Record<string, PropKindDef> = {
   runesite: { rune: true },
   runecircle: { rune: true },
   chains: { wallMounted: true },
+  ...Object.fromEntries(VILLAGES.map((village) => [`roll_${village.id}`, { art: "noticeboard", box: [20, 4], examine: `${village.name}. ${village.population} SOULS ON THE REEVE'S ROLL. TO WESTWAKE EACH SEVENTH DAY: ${village.produce}.` } satisfies PropKindDef])),
+  way_bracken: { art: "fingerpost", box: [6, 4], examine: "THE HONEY TRACK. NORTH-EAST TO BRACKEN. FOLLOW THE AMBER BEE. BACK TO THE THRONE ROAD FOR WESTWAKE." },
+  plaque_bracken: { art: "tradeplate", wallMounted: true, examine: "THE HONEY HOUSE. WAX, COMB AND CLEAR HONEY. TRAVELLERS MAY USE THE BENCH." },
+  plaque_dale: { art: "tradeplate", wallMounted: true, examine: "DALE WOOL HALL. ALL CLIPS WEIGHED HERE BEFORE MARKET. TRAVELLERS MAY USE THE BENCH." },
+  plaque_marshend: { art: "tradeplate", wallMounted: true, examine: "THE EEL HOUSE. NO WET NETS BY THE HEARTH. TRAVELLERS MAY USE THE BENCH." },
+  way_dale: { art: "fingerpost", box: [6, 4], examine: "DALE. FOLLOW THE WHITE FLEECE NORTH. KEEP SOUTH FOR THE WEST ROAD AND WESTWAKE." },
+  wool_rest: { art: "leanto", box: [26, 6], examine: "THE DROVERS' SHELTER. A LINE OF NOTCHES MARKS THE HEIGHT OF EACH YEAR'S SNOW. THE TOP ONE IS AT YOUR CHIN." },
+  honey_cart: { art: "wagon", box: [34, 10], examine: "CHARCOAL DUST IN THE BED AND HONEY ON THE REINS. THE CARTER HAS LEFT A TWIG IN THE LATCH TO KEEP THE ANTS OFF." },
+  fen_stack: { art: "reedshock", box: [14, 7], examine: "BUNDLES FOR THE THATCHERS. THE CUT ENDS POINT TO THE BRIDGE. A GOOD THING TO KNOW IN THE FOG." },
+  way_marshend: { art: "fingerpost", box: [6, 4], examine: "MARSH END. FOLLOW THE BLUE EEL SOUTH OVER WESTWAKE BROOK. NORTH FOR THE THRONE ROAD." },
+  scuttle: { art: "coalbin", box: [14, 7], examine: "CHARCOAL FOR THE BLACK ANVIL. THE SMITH PAYS BY THE SACK, NOT BY WEIGHT. KEEP DRY." },
+  burn: { box: [32, 15], smoke: { dx: 1, z: 21, rate: 3 }, examine: "A CHARCOAL CLAMP. OAK BILLETS UNDER EARTH AND TURF. SOMEONE HAS PATCHED EVERY CRACK BUT ONE." },
+  skep: { box: [14, 7], examine: "A COILED STRAW HIVE. A HUNDRED PAIRS OF GOLDEN LEGS VANISH INSIDE. THE WHOLE BASKET HUMS." },
+  honeybench: { box: [25, 8], examine: "THE LIGHT HONEY IS CLOVER. THE DARK IS FROM THE WOOD. A STICKY THUMBPRINT ON EACH LID." },
+  clip: { box: [21, 10], examine: "FLEECES, ROLLED CUT SIDE OUT. A BLUE THREAD MARKS THE BALES BOUND FOR THE LOOMS AT SELHAVEN." },
+  meatstall: { box: [30, 8], examine: "LEGS OF MUTTON UNDER A STRIPED AWNING. A SLATE OFFERS THE BONES FOR THE PRICE OF A SONG." },
+  bulrush: { sway: true }, mooring: { box: [5, 4] },
+  eelpot: { box: [17, 7], examine: "A WILLOW EEL POT. THE FUNNEL POINTS IN. THERE IS SOMETHING MOVING AT THE OTHER END." },
+  smokehouse: { box: [30, 8], smoke: { dx: -4, z: 14, rate: 1.1 }, examine: "EELS SMOKING OVER ALDER. THEY WILL KEEP ALL THE WAY TO MARKET. MOST OF THEM NEVER GET THAT FAR." },
+  reedshock: { box: [14, 7], examine: "CUT REEDS, STOOD TO DRY. THE LONG ONES MAKE THATCH. THE SHORT ONES GO UNDERFOOT IN WESTWAKE'S TAVERN." },
+  punt: { box: [34, 8], examine: "A FLAT BOTTOM AND A LONG POLE. TWO BOOT PRINTS IN THE MUD INSIDE. NOT RATED FOR STONE." },
   ...TOWN_PROPS,
   ...FOLK_PROPS,
 };

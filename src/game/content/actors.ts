@@ -76,6 +76,10 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "DEER", body: { box: [10, 5], height: 18, reach: 12 }, art: { key: "deer" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
+  sheep: {
+    name: "SHEEP", body: { box: [10, 5], height: 13, reach: 12 }, art: { key: "sheep" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
   wolf: {
     name: "WOLF", body: { box: [10, 5], height: 13, reach: 12 }, art: { key: "wolf" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],

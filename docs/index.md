@@ -21,7 +21,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Areas](world/areas.md)
 - [Player zones: painted, named and typed tiles (v25)](world/player-zones.md)
 - [The overworld: one surface made of sites, zones, discovery (v22), navigation and the view at scale, simulation by distance](world/overworld.md)
-- [The Aligarch region: where the map sits in the atlas, how big Aligarch is (a middle-strength realm), its neighbours, and the placeholder villages](world/aligarch-region.md)
+- [The Aligarch region: borders, neighbours and walks from Westwake to Bracken, Dale and Marsh End](world/aligarch-region.md)
 - [The dungeon audit](world/dungeon-audit.md)
 - [AreaSpec: areas made at runtime, links, compressed grids (0.3)](world/dynamic-areas.md)
 - [The entrance (v14)](world/entrance.md)

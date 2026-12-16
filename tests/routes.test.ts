@@ -2,7 +2,7 @@
 // nobody, waking nothing), a worker's routes over runes and portals alike (the dug-out stair, the old road to
 // Westwake, the shops' doors), gather orders that keep what they gather, and the v16 -> v17 migration. The host's
 // side (the rune's refusal as it is drawn) is tests/runeHost.test.ts.
-import { preOverworld } from "./support/preOverworld";
+import { preOverworld, withoutVillages } from "./support/preOverworld";
 import { TOWN_AT } from "./support/places";
 import { discover } from "../src/game/world/discovery";
 import { zoneAt } from "../src/game/world/zones";
@@ -129,7 +129,7 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   assert.equal(blockText("noRoute"), "NO WAY THERE"); assert.ok(!("noRuneRoute" in BLOCK_TEXT));
   // (the order names ground in Westwake: a save from before v22 takes the place an order names, and the road to it, as known)
   discover(w, "surface", "westwake"); discover(w, "surface", "oldroad");
-  const now = JSON.parse(JSON.stringify(serialize(w)));
+  const now = JSON.parse(JSON.stringify(withoutVillages(w)));
   // that world as v16 saved it once the bug had bitten: the dark circle's flag set by a trip down, the old reason name
   const pre = preOverworld(now); // (as a save from before the overworld held it: tests/support/preOverworld.ts)
   const v16 = { ...pre, version: 16, flags: [...pre.flags, "rune.dungeon.active"], actors: pre.actors.map((a: { id: string; job: object }) => (a.id === WORKER ? { ...a, job: { ...a.job, reason: "noRuneRoute" } } : a)) };
@@ -140,7 +140,7 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   const w2 = deserialize(v16);
   assert.equal(runeState(w2, S), "severed"); assert.equal(runeState(w2, D), "dormant");
   // a circle that is lit keeps its flag; a save that never reached the ritual is untouched
-  const lit = JSON.parse(JSON.stringify(serialize(crossed().w)));
+  const lit = JSON.parse(JSON.stringify(withoutVillages(crossed().w)));
   assert.deepEqual(migrate({ ...preOverworld(lit), version: 16 }), lit);
   const early = JSON.parse(JSON.stringify(serialize(newWorld())));
   assert.deepEqual(migrate({ ...preOverworld(early), version: 16 }), early);
@@ -219,7 +219,7 @@ test("every road, door and stair can be stood in by a worker's body and walked t
       assert.ok(portalsOf(getArea(w, p.to.area)).some((q) => q.id === p.to.portal), `${id}.${p.id}: its far side exists`);
     }
   }
-  assert.equal(n, 14, "the stair's two ends, six shop doors and the six ways back out (the road is no way between areas now: it is one area)");
+  assert.equal(n, 20, "the stair, six shops and three workshops, both ways");
   // a box that is blocked whole has nowhere to stand
   assert.equal(portalStand(portalsOf(getArea(w, "surface"))[0], () => false), null);
 });

@@ -31,7 +31,8 @@
 import { TS, T, isWallMassT } from "../content/tiles";
 import { makeCanvas, Pen, type Sprite } from "../util";
 import { falloffMap, LAMP_OVERRUN, type Light } from "../light";
-import { BUILDINGS, ridgeY, roofH } from "../content/town";
+import { ridgeY, roofH } from "../content/town";
+import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
 import { decalsNear } from "../art/decals";
 
 /** A caster's silhouette: alpha bits, the opaque span of each row, its footprint and its height above the anchor. */

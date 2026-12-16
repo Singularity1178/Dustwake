@@ -8,7 +8,8 @@ import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
 import { decalsNear, drawDecal } from "./decals";
-import { BUILDINGS, DOOR, FRONT_H, doorPx } from "../content/town";
+import { DOOR, FRONT_H, doorPx } from "../content/town";
+import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
 import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
@@ -23,6 +24,17 @@ export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> 
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
+
+function waterPix(worldX: number, worldY: number, shore: number): C3 {
+  const drift = Math.round(2 * Math.sin(worldX / 10 + worldY / 6));
+  const ripple = hash2((worldX + drift) >> 3, worldY, 844);
+  const depth = hash2(worldX >> 4, (worldY + drift) >> 3, 845) * 6;
+  const edge = shore + hash2(worldX >> 1, worldY >> 1, 846) * 2;
+  if (edge < 1.8) return [29, 41, 29];
+  if (edge < 3.5) return [76, 103, 81];
+  const sheen = ripple > 0.966 ? 34 : ripple > 0.91 ? 13 : ripple * 5;
+  return [26 + sheen + depth, 60 + sheen + depth, 66 + sheen + depth];
+}
 
 function floorPix(style: number, tx: number, ty: number, lx: number, ly: number): C3 {
   const wx = tx * TS + lx, wy = ty * TS + ly;
@@ -337,6 +349,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
       const t = m.grid[ty * MW + tx];
+      const index = ty * MW + tx;
+      const bank = (offset: number) => t === T.WATER && m.grid[index + offset] !== T.WATER && m.style[index + offset] !== FS.WOOD;
+      const north = bank(-MW), south = bank(MW), east = bank(1), west = bank(-1);
       // a cracked wall bakes as the wall it is part of; its damage is the tile sprite drawn over it (rubbleSprite)
       const wall = t === T.WALL || t === T.CRACKED;
       const face = wall && !isWall(m, tx, ty + 1);
@@ -364,6 +379,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
         for (let lx = 0; lx < TS; lx++) {
           let c: C3;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
+          else if (t === T.WATER) c = waterPix(tx * TS + lx, ty * TS + ly, Math.min(north ? ly : TS, south ? 15 - ly : TS, west ? lx : TS, east ? 15 - lx : TS));
           else if (wall && hw) c = face ? hallFacePix(hw, tx, ty, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx, ty, lx, ly, hallTopOpen(m, tx, ty));
           else if (wall) c = face ? (st >= WS.PLASTER ? townWallFacePix(st, tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {

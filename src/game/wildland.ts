@@ -10,15 +10,10 @@
 //     there is no seam where one band ends: meadow, woods, rock and hollows by noise, leaning east to the great wood,
 //     west to open downs and south to wet ground (the Sel valley). Nothing here is lore: it is where the atlas puts
 //     the East Wood, the Wold Downs and the Sel (docs/world/aligarch-region.md).
-//   - The Throne's roads run on, straight, off the edge of the map: the Throne Road north and south in its own
-//     columns, the West Road west on the High Street's rows. A paved road, verges and the labour golems' dressing, but
-//     no lamps: the lamps stop where the town's rounds do.
-//   - The map closes with thicket all the way round (`rimDepth`), except where a road runs off it.
-//   - Where the atlas puts a village in the new ground there is a PLACEHOLDER (content/geography.ts: STUB_VILLAGES): one
-//     marker stone and a bare clearing, nothing else. Not a settlement, not a zone, nobody lives there.
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
-import { CROSS_LANE, STUB_VILLAGES, WEST_ROAD } from "./content/geography";
+import { CROSS_LANE, WEST_ROAD } from "./content/geography";
+import { VILLAGES, villageRoad } from "./content/villages";
 import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, type SiteId } from "./content/places";
 import { hash2, mulberry } from "./core/rng";
 import { dress, verge } from "./roadKit";
@@ -211,6 +206,11 @@ export function buildBand(zone: Extract<SiteId, keyof typeof BAND_SIZE>): AreaDa
   plant({ W, H, ox: o.x, oy: o.y, grid, props: k.props, decals: k.decals }, tiles, (i) => land[i], rng, "", () => true);
   dressLand({ W, H, ox: o.x, oy: o.y, grid, props: k.props, decals: k.decals }, 0, tiles, style, rng);
   dress(k, W, H, lane, SEED + 50);
+  for (let row = 0; row < H; row++) for (let col = 0; col < W; col++) {
+    const index = I(col, row), east = col + o.x, south = row + o.y;
+    if (grid[index] === T.THICKET && ((south < 8 && east >= 9 && east < 344) || (south >= COUNTRY_H - 8 && east >= 32 && east < 216))) grid[index] = T.FLOOR;
+    if (east < 6 && nearRoad(east, south, 1)) grid[index] = T.THICKET;
+  }
 
   return {
     id: zone, w: W, h: H, grid, plan: grid.slice(), style, tvar: k.tvar, rooms: [], props: k.props, decals: k.decals, lights: [], loose: [],
@@ -259,50 +259,107 @@ export function openEdges(d: AreaData): AreaData {
   return d;
 }
 
-// ---- the far ground
-/** The ground a placeholder village stands in: a bare square this many tiles to a side, at the end of its track. */
-const CLEARING = 17;
-/** A track is this many tiles wide (the Throne Road's own lanes are `CROSS_LANE`'s). */
-const TRACK = 5;
-/** Villages further west of the strip than this many tiles are reached from the West Road; the rest from the Throne Road. */
-const WEST_OF = -900;
-
-/** The tile of a placeholder village on the overworld. */
-export const stubTile = (v: { sx: number; sy: number }) => ({ x: STRIP_ORIGIN.x + v.sx, y: STRIP_ORIGIN.y + v.sy });
-
-/**
- * Far ground, a PLACEHOLDER (no effort on purpose): solid everywhere (the compositor fills it so), but for the way to
- * each village the atlas puts round Westwake at its real distance (content/geography.ts). The Throne Road runs on, north
- * and south, as far as the furthest village it serves, and the West Road west; from them a straight track runs to each
- * village, whose stone stands in a bare clearing. Everything here is walkable, nothing else is. Runs on the composed
- * overworld, in place; returns it.
- */
-export function carveFar(d: AreaData): AreaData {
-  const W = d.w;
-  const floor = (x: number, y: number, style: number) => { const i = y * W + x; d.grid[i] = T.FLOOR; d.plan[i] = T.FLOOR; d.style[i] = style; };
-  const box = (x0: number, y0: number, x1: number, y1: number, style: number) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) floor(x, y, style); };
-  const lane = { x0: SITE_AT.throneroad.x + CROSS_LANE.x0, x1: SITE_AT.throneroad.x + CROSS_LANE.x1 };
-  const road = { y0: STRIP_ORIGIN.y + WEST_ROAD.surface.y0, y1: STRIP_ORIGIN.y + WEST_ROAD.surface.y1 };
-  const top = COUNTRY_ORIGIN.y, bottom = COUNTRY_ORIGIN.y + COUNTRY_H, left = COUNTRY_ORIGIN.x, half = TRACK >> 1;
-  let north: number = top, south: number = bottom, west: number = left;
-  const vs = STUB_VILLAGES.map((v) => ({ v, ...stubTile(v), viaWest: v.sx < WEST_OF }));
-  for (const t of vs) {
-    if (t.viaWest) west = Math.min(west, t.x - half);
-    else { north = Math.min(north, t.y - half); south = Math.max(south, t.y + half + 1); }
+function hinterland(north: boolean) {
+  const width = COUNTRY_W, height = 134, top = north ? -height : COUNTRY_H;
+  const kit = areaKit(width, height), rng = mulberry(north ? 3381 : 3382);
+  const land: Land[] = [], tiles: number[] = [];
+  const lane = (col: number, row: number) => isCountryLane(col, row + top);
+  kit.grid.fill(T.THICKET);
+  for (let col = 0; col < width; col++) {
+    const reach = north ? Math.max(40, 132 - Math.max(0, col - 78) * 0.88, 94 - Math.max(0, 267 - col) * 0.54)
+      : Math.min(133, 133 - Math.max(0, col - 135) * 1.32);
+    for (let row = 0; row < height; row++) {
+      const south = row + top, index = row * width + col, depth = north ? -south : row + 1;
+      const edge = north ? Math.min(col, 351 - col) : Math.min(col - 24, 224 - col);
+      if (Math.min(reach - depth, edge) < rimDepth(col, south)) continue;
+      if (VILLAGES.some((village) => {
+        const origin = SITE36(village.id);
+        return col >= origin.x && col < origin.x + village.width && south >= origin.y && south < origin.y + village.height;
+      })) continue;
+      const ground = countryAt(col, south);
+      kit.set(col, row, T.FLOOR, lane(col, row) ? FS.ROAD : ground.style);
+      if (!north && col < 169 && col > 60) {
+        const brook = 197 + Math.round(2 * Math.sin((col - 124) / 7) + (vnoise(col, 1, 7, 247) - 0.5) * 3);
+        const distance = Math.abs(south - brook) + Math.max(0, Math.abs(col - 115) - 48);
+        if (distance < 3) { kit.set(col, row, T.WATER, FS.MUD); continue; }
+        if (distance < 6) {
+          kit.style[index] = FS.MUD;
+          if (rng() < 0.42) kit.Pt("bulrush", col, row, { v: col % 3 });
+          continue;
+        }
+      }
+      if (lane(col, row)) continue;
+      tiles.push(index); land[index] = ground.land;
+    }
   }
-  box(lane.x0, north, lane.x1, top - 1, FS.ROAD);
-  box(lane.x0, bottom, lane.x1, south - 1, FS.ROAD);
-  box(west, road.y0, left - 1, road.y1, FS.ROAD);
-  for (const t of vs) {
-    if (t.viaWest) box(t.x - half, Math.min(road.y1, t.y), t.x + half, Math.max(road.y0, t.y), FS.DIRT);
-    else if (t.x < lane.x0) box(t.x, t.y - half, lane.x0 - 1, t.y + half, FS.DIRT);
-    else box(lane.x1 + 1, t.y - half, t.x, t.y + half, FS.DIRT);
-    const c = CLEARING >> 1;
-    box(t.x - c, t.y - c, t.x + c, t.y + c, FS.DIRT);
-    d.props.push({ id: `far/stub_${t.v.id}`, kind: `stub_${t.v.id}`, x: t.x * TS + 8, y: t.y * TS + 16, v: 0 });
+  verge(kit.style, kit.grid, width, height, lane, SEED + 21);
+  const ground = { ...kit, W: width, H: height, ox: 0, oy: top };
+  plant(ground, tiles, (index) => land[index], rng, "", () => true);
+  dressLand(ground, 0, tiles, kit.style, rng);
+  dress(kit, width, height, lane, SEED + 51);
+  if (!north) {
+    kit.rect(123, 191 - top, 3, 13, T.FLOOR, FS.WOOD);
+    kit.D("planks", 123 * TS, (191 - top) * TS, 0, 3 * TS, 13 * TS);
   }
-  return d;
+  return { kit, width, height, top };
 }
 
-/** The overworld's last steps, in order: the strip's rim opened, then the far ground's tracks cut. */
-export const finishLand = (d: AreaData): AreaData => carveFar(openEdges(d));
+const outskirts = new Map<boolean, ReturnType<typeof hinterland>>();
+
+export function finishLand(area: AreaData): AreaData {
+  openEdges(area);
+  const { x: west, y: north } = COUNTRY_ORIGIN;
+  for (const upper of [true, false]) {
+    if (!outskirts.has(upper)) outskirts.set(upper, hinterland(upper));
+    const { kit, width, height, top } = outskirts.get(upper)!;
+    const name = upper ? "THE HIGH WOLDS" : "WESTWAKE BROOK";
+    area.zones!.push({
+      id: upper ? "highwolds" : "brook", kind: "wild", name, label: name, wake: "bubble",
+      x: west, y: north + top, w: width, h: height, ox: west * TS, oy: (north + top) * TS,
+      anchor: { x: (west + THRONE_COLS.x0 + 1) * TS + 8, y: (north + (upper ? -12 : COUNTRY_H + 12)) * TS + 11 },
+    });
+    for (let row = 0; row < height; row++) {
+      const start = (row + north + top) * area.w + west;
+      for (let col = 0; col < width; col++) {
+        const index = row * width + col;
+        if (kit.grid[index] === T.THICKET) continue;
+        area.grid[start + col] = area.plan[start + col] = kit.grid[index];
+        area.style[start + col] = kit.style[index];
+      }
+    }
+    for (const prop of kit.props) area.props.push({ ...prop, id: `wolds/${prop.id}`, x: prop.x + west * TS, y: prop.y + (north + top) * TS });
+    for (const decal of kit.decals) area.decals.push({ ...decal, x: decal.x + west * TS, y: decal.y + (north + top) * TS });
+  }
+  const clear = new Set<number>();
+  const reserve = (east: number, south: number, radius: number) => {
+    for (let row = -radius; row <= radius; row++) for (let col = -radius; col <= radius; col++) {
+      clear.add((Math.round(south) + row) * area.w + Math.round(east) + col);
+    }
+  };
+  const landmarks: PropDef[] = [];
+  const wayside = (kind: string, east: number, south: number, variant = 0) => {
+    reserve(east, south, 1);
+    landmarks.push({ id: `way/${kind}@${east},${south}`, kind, x: (west + east) * TS + 8, y: (north + south) * TS + 15, v: variant });
+  };
+  for (const village of VILLAGES) {
+    const points = villageRoad(village);
+    area.trails!.push({ pts: points.map(([east, south], index) => ({ x: (west + east) * TS + 8, y: (north + south) * TS + 9, r: 16 + index % 4 })) });
+    for (let index = 1; index < points.length; index++) {
+      const [east, south] = points[index - 1], [endX, endY] = points[index];
+      const count = Math.ceil(Math.hypot(endX - east, endY - south));
+      for (let step = 0; step <= count; step++) reserve(east + (endX - east) * step / count, south + (endY - south) * step / count, 2);
+    }
+    for (const [east, south] of village.signs) wayside(`way_${village.id}`, east, south, VILLAGES.indexOf(village));
+  }
+  wayside("wool_rest", 41, -16); wayside("seatlog", 42, -13); wayside("haybale", 39, -15); wayside("trough", 43, -16);
+  wayside("honey_cart", 227, 6); wayside("scuttle", 225, 7); wayside("timberstack", 225, 4); wayside("stump", 229, 3);
+  wayside("fen_stack", 149, 168); wayside("reedshock", 150, 167); wayside("reedshock", 151, 168); wayside("eelpot", 148, 169);
+  const onRoad = (east: number, south: number) => clear.has((Math.floor((south - 1) / TS) - north) * area.w + Math.floor(east / TS) - west);
+  area.props = area.props.filter((prop) => !onRoad(prop.x, prop.y) || !/^(northland|southland|westland|wolds)\//.test(prop.id));
+  area.decals = area.decals.filter((decal) => !onRoad(decal.x, decal.y) || !["shade", "roots", "wildflowers", "puddle", "tuft", "flowers"].includes(decal.kind));
+  area.props.push(...landmarks);
+  for (const col of [122, 126]) for (const south of [191, 195, 199, 203]) {
+    area.props.push({ id: `brook/pile@${col},${south}`, kind: "mooring", x: (west + col) * TS + (col === 122 ? 14 : 2), y: (north + south) * TS + 12, v: 0 });
+  }
+  return area;
+}

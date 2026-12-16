@@ -196,6 +196,22 @@ function thinkDeer(w: World, a: Actor, all: readonly Actor[]) {
   }
 }
 
+function thinkSheep(w: World, sheep: Actor, all: readonly Actor[]) {
+  const animal = sheep.animal!;
+  if (animal.state === "flee") {
+    if (animal.t >= animal.dur) set(sheep, "idle", 1);
+    return;
+  }
+  if (dist(sheep, animal.home) > 44) { set(sheep, "walk", 4, animal.home); return; }
+  if (animal.state === "shy" || animal.state === "rest") return;
+  const near = nearest(sheep, all.filter((other) => other !== sheep && (other.id === w.playerId || other.animal?.group === animal.group && animalAlive(other))));
+  if (near && dist(near, sheep) < (near.animal ? 14 : 23)) {
+    const angle = Math.atan2(sheep.y - near.y, sheep.x - near.x);
+    const target = spotNear(getArea(w, sheep.area), sheep, angle, 17);
+    if (target) set(sheep, "shy", 1, target);
+  }
+}
+
 /** A calm deer's next thing to do. */
 function idleDeer(w: World, a: Actor, all: readonly Actor[]) {
   const A = a.animal!, area = getArea(w, a.area);
@@ -322,7 +338,7 @@ export function hurtAnimal(w: World, a: Actor, attack: AttackDef): boolean {
 
 // ---------------------------------------------------------------- doing
 function act(w: World, a: Actor, dt: number, all: readonly Actor[]) {
-  const A = a.animal!, deer = A.species === "deer";
+  const A = a.animal!, deer = A.species !== "wolf";
   switch (A.state) {
     case "flee": {
       const from = A.to ?? a, speed = deer ? (A.t > DEER.stamina || A.hurt > 0 ? DEER.tired : DEER.flee) : WOLF.chase;
@@ -391,7 +407,9 @@ function tickAnimal(w: World, a: Actor, dt: number) {
   A.look -= dt;
   if (A.look <= 0) {
     A.look = LOOK;
-    if (A.species === "deer") thinkDeer(w, a, all); else thinkWolf(w, a, all);
+    if (A.species === "sheep") thinkSheep(w, a, all);
+    else if (A.species === "deer") thinkDeer(w, a, all);
+    else thinkWolf(w, a, all);
   }
   act(w, a, dt, all);
 }
@@ -432,6 +450,10 @@ export function strikeAnimal(w: World, by: Actor, a: Actor) {
   const dead = hurtAnimal(w, a, ATTACKS.golemSlam);
   emit(w, { t: "animalHit", actor: by.id, animal: a.id, x: a.x, y: a.y, dead });
   const all = actorsIn(w, a.area), from = { x: by.x, y: by.y };
+  if (A.species === "sheep") {
+    for (const mate of groupOf(all, A.group)) set(mate, "flee", 0.6, from);
+    return;
+  }
   if (A.species === "deer") {
     if (!dead) bolt(w, a, from, all);
     else { const mate = nearest(a, groupOf(all, A.group)); if (mate && dist(a, mate) <= DEER.alarm) bolt(w, mate, from, all); }

@@ -16,7 +16,8 @@
 // `customer` spot in front; every stool has a `seat` spot; the middle of each
 // floor and the line from the door to the counter are kept clear.
 import { TS, T, FS, WS } from "./content/tiles";
-import { ESTABLISHMENTS, HIGH_END, building, interiorId, type Establishment } from "./content/town";
+import { ESTABLISHMENTS, building, interiorId, type Building, type Establishment } from "./content/town";
+import { VILLAGES, type VillageId } from "./content/villages";
 import { OVERWORLD_ID, ZONE, zoneRef } from "./content/places";
 import { areaKit } from "./town";
 import type { AreaData, PropDef, Spot } from "./map";
@@ -47,9 +48,9 @@ interface Room {
   w: number; h: number;
 }
 
-function buildRoom(e: Establishment, s: RoomSpec): AreaData {
+function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
   const k = areaKit(INTERIOR_W, INTERIOR_H);
-  const rx = (INTERIOR_W - s.w) >> 1, ry = (INTERIOR_H - s.h) >> 1, b = building(e), rich = HIGH_END[e];
+  const rx = (INTERIOR_W - s.w) >> 1, ry = (INTERIOR_H - s.h) >> 1, rich = b.light === "rune";
   k.rect(rx, ry, s.w, s.h, T.FLOOR, s.floor);
   k.rect(rx - 1, ry - 1, s.w + 2, 1, T.WALL, s.wall);
   // the way out
@@ -58,7 +59,7 @@ function buildRoom(e: Establishment, s: RoomSpec): AreaData {
   k.D("threshold", dx * TS, dy * TS, 0, s.doorW * TS);
   k.portals.push({
     id: "door", x: dx * TS + 1, y: dy * TS + 6, w: s.doorW * TS - 2, h: 11, dir: "down", door: true,
-    to: { area: OVERWORLD_ID, portal: zoneRef(ZONE.westwake, `door.${e}`) }, arrive: { x: mid, y: dy * TS - 3 }, label: b.name,
+    to: { area: OVERWORLD_ID, portal: zoneRef(zone, `door.${b.id}`) }, arrive: { x: mid, y: dy * TS - 3 }, label: b.name,
   });
   // the sky outside leaks a little way in over the sill: the night as authored, daylight by day (`sky`)
   k.lights.push({ x: mid, y: dy * TS + 10, rad: 44, col: [0.5, 0.6, 0.95], int: 0.3, flick: 0, sky: true });
@@ -77,8 +78,8 @@ function buildRoom(e: Establishment, s: RoomSpec): AreaData {
   room.spot("door", "door", s.door + s.doorW / 2 - 0.5, s.h - 0.9, "up");
   s.dress(room);
   return {
-    id: interiorId(e), w: INTERIOR_W, h: INTERIOR_H, grid: k.grid, plan: k.grid.slice(), style: k.style, tvar: k.tvar,
-    rooms: [{ num: 1, name: b.name ?? e.toUpperCase(), x: rx, y: ry, w: s.w, h: s.h }],
+    id: b.interior!, w: INTERIOR_W, h: INTERIOR_H, grid: k.grid, plan: k.grid.slice(), style: k.style, tvar: k.tvar,
+    rooms: [{ num: 1, name: b.name ?? b.id.toUpperCase(), x: rx, y: ry, w: s.w, h: s.h }],
     props: k.props, decals: k.decals, lights: k.lights, loose: k.loose, drips: [], exits: [],
     start: { x: mid, y: dy * TS - 3 }, interior: true, ambient: rich ? [0.3, 0.33, 0.4] : [0.3, 0.25, 0.22],
     portals: k.portals, spots: k.spots,
@@ -223,7 +224,50 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   },
 };
 
-export const buildInterior = (e: Establishment): AreaData => buildRoom(e, ROOMS[e]);
+export const buildInterior = (e: Establishment): AreaData => buildRoom(ZONE.westwake, building(e), ROOMS[e]);
+
+const WORKSHOPS: Record<VillageId, RoomSpec> = {
+  bracken: {
+    w: 13, h: 8, floor: FS.BOARD, wall: WS.PLASTER, door: 6, doorW: 1,
+    dress: ({ Q, D, spot }) => {
+      Q("goodshelf", 2, -1); Q("lantern", 4, -1); Q("goodshelf", 6, -1); Q("lantern", 8, -1);
+      Q("fireplace", 10, 0.6); Q("scuttle", 12, 1); Q("barrel", 0, 1); Q("barrel", 1, 1);
+      Q("honeybench", 3, 2); Q("honeybench", 5, 2); Q("roundtable_lit", 9, 4); Q("chair", 10.5, 4);
+      Q("workbench", 2, 6); Q("candlestand", 4, 6); Q("skep", 11, 6); Q("skep", 12, 6);
+      D("rug", 5, 4, 1, 48, 54); D("straw", 11, 6.5, 0, 42, 20);
+      spot("work.apiarist.jar", "work", 3, 3, "up"); spot("work.apiarist.wax", "work", 8, 1, "right");
+      spot("idle.cross.hearth", "idle", 9, 2, "up"); spot("wander.jar", "wander", 6, 3, "left");
+    },
+  },
+  dale: {
+    w: 17, h: 10, floor: FS.FLAG, wall: WS.STONE, door: 7, doorW: 2,
+    dress: ({ Q, D, spot }) => {
+      Q("lantern", 1, -1); Q("lantern", 7, -1); Q("lantern", 14, -1); Q("goodshelf", 10, -1, { v: 1 });
+      for (const col of [2, 5]) { Q("loom", col, 1); Q("loom", col, 5); Q("stool", col, 6); }
+      for (const col of [9.5, 11.5, 13.5, 15.5]) { Q("clip", col, 1); Q("clip", col, 2.2); }
+      Q("clothrack", 1, 8); Q("clothrack", 4, 8, { v: 1 }); Q("candlestand", 6, 7);
+      Q("workbench", 14, 7); Q("candlestand", 12, 7); Q("roundtable_lit", 11, 4.5); Q("stool", 10, 5);
+      D("rug", 7, 1, 2, 32, 140); D("straw", 14, 3, 1, 80, 35);
+      spot("work.wool.loom", "work", 2, 2, "up"); spot("work.wool.grade", "work", 12, 3.4, "up");
+      spot("idle.cross.loom", "idle", 5, 3, "up"); spot("wander.bolt", "wander", 3, 7, "down");
+    },
+  },
+  marshend: {
+    w: 14, h: 8, floor: FS.WOOD, wall: WS.PANEL, door: 6, doorW: 2,
+    dress: ({ Q, D, spot }) => {
+      Q("lantern", 1, -1); Q("lantern", 8, -1); Q("goodshelf", 5, -1); Q("fireplace", 11, 0.7);
+      Q("smokehouse", 9, 2); Q("smokehouse", 12, 2); Q("woodpile", 12, 4); Q("bucket", 8, 2);
+      Q("workbench", 3, 2); Q("eelpot", 1, 2); Q("eelpot", 5, 2); Q("reedshock", 0, 1); Q("reedshock", 1, 1);
+      Q("barrel", 1, 6); Q("barrel", 2, 6); Q("candlestand", 3, 6); Q("longtable", 10, 6); Q("candlestand", 12, 6);
+      D("stain", 4, 5, 1, 48, 22); D("straw", 2, 2, 0, 64, 28);
+      spot("work.eeler.alder", "work", 9, 3, "up"); spot("work.eeler.willow", "work", 5, 3, "up");
+      spot("idle.cross.table", "idle", 10, 5, "down"); spot("wander.pot", "wander", 4, 5, "left");
+    },
+  },
+};
 
 /** Area registry rows (world/areas.ts): interior area id -> builder. */
 export const INTERIOR_BUILDERS: Record<string, () => AreaData> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), () => buildInterior(e)]));
+for (const village of VILLAGES) for (const house of village.houses) {
+  if (house.interior) INTERIOR_BUILDERS[house.interior] = () => buildRoom(village.id, house, WORKSHOPS[village.id]);
+}

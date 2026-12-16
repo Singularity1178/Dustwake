@@ -5,7 +5,7 @@
 // draws them.
 import type { SiteId } from "./places";
 
-export type Species = "deer" | "wolf";
+export type Species = "deer" | "wolf" | "sheep";
 
 /** A herd or a pack: where it lives (a tile in the site's own coordinates) and how many are in it. */
 export interface GroupRow { id: string; species: Species; site: SiteId; tx: number; ty: number; n: number }
@@ -25,6 +25,8 @@ export const WILDLIFE: GroupRow[] = [
   pack(1, "northland", 292, 14, 4),
   pack(2, "southland", 304, 36, 4),
   pack(3, "eastland", 32, 54, 3),
+  { id: "flock.west", species: "sheep", site: "dale", tx: 6, ty: 20, n: 6 },
+  { id: "flock.east", species: "sheep", site: "dale", tx: 48, ty: 18, n: 4 },
 ];
 
 /** Distances in px, times in seconds, speeds in px per second. */

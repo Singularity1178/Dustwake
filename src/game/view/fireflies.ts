@@ -33,7 +33,7 @@ export function fireflyPockets(area: Area, x0: number, y0: number, x1: number, y
   const r0 = Math.floor((y0 - m) / FIREFLY_CELL), r1 = Math.floor((y1 + m) / FIREFLY_CELL);
   for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
     const p = fireflyPocketAt(area, cx, cy);
-    if (p) out.push(p);
+    if (p && p.x + p.r >= x0 && p.x - p.r <= x1 && p.y + p.r >= y0 && p.y - p.r <= y1) out.push(p);
   }
   return out;
 }

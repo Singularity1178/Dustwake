@@ -12,7 +12,8 @@
 import type { DecalDef } from "../map";
 import { hash2, makeCanvas, mulberry, shade, Pen, type Rng } from "../util";
 import { IR, GD } from "./palette";
-import { BUILDINGS, DOOR, FRONT_H, UPWIN, WIN, chimneyPx, dormerPx, ridgeY, roofH, type Building, type RoofKind } from "../content/town";
+import { DOOR, FRONT_H, UPWIN, WIN, chimneyPx, dormerPx, ridgeY, roofH, type Building, type RoofKind } from "../content/town";
+import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
 
 const OUT = "#141016";
 /** Roof ramps: outline, dark, mid, light, highlight. Two weatherings each. */

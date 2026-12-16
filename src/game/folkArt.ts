@@ -30,6 +30,10 @@ interface Garbs { body: string; body2: string; legs: string; shoe: string; trim:
 function colours(garb: Outfit, l: FolkLook): Garbs {
   const pick = <T,>(a: T[], i: number) => a[i % a.length];
   switch (garb) {
+    case "fleece": return { body: pick(["#815a43", "#6b7745", "#876837", "#56796b"], l.cloth), body2: "#614129", legs: "#504534", shoe: "#392719", trim: "#e4d8b2" };
+    case "beekeeper": return { body: "#d0bd89", body2: "#7e5826", legs: "#665333", shoe: "#412c18", trim: "#f4d684", apron: "#b69543" };
+    case "fen": return { body: pick(["#557e82", "#49666a", "#526c85", "#547166"], l.cloth), body2: "#3c3e34", legs: "#423834", shoe: "#38271b", trim: "#9fc4b7", apron: "#644933" };
+    case "soot": return { body: "#60585a", body2: "#322f32", legs: "#474048", shoe: "#362620", trim: "#c47342", apron: "#453931" };
     case "watch": return { body: "#33548a", body2: "#d2a844", legs: "#46403c", shoe: "#33241a", trim: "#d2a844", sleeve: "#848c96" };
     case "labourer": return { body: pick(["#c2b08c", "#b4723c", "#7e9058", "#967060"], l.cloth), body2: "#76502e", legs: pick(["#66503a", "#525246", "#645846"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#80582f" };
     case "apprentice": return { body: pick(["#948260", "#6e8296", "#a86e4c", "#846e96"], l.cloth), body2: "#544030", legs: pick(["#544638", "#464c54"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#6a4a36" };
@@ -263,6 +267,11 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       for (let x = side ? -3 : -tw; x <= (side ? 2 : tw); x++) gd.mark(x, tb + 1, trim);
       break;
     }
+    case "fleece":
+      gd.loft(top, side ? [[-3, 3], [-4, 3], [-3, 2]] : [[-tw, tw], [-tw - 1, tw + 1], [-tw, tw]], trim, { group: 22 });
+      if (front) gd.px(0, top + 2, "#aa702b");
+      beltRow(C.body2); break;
+    case "fen": case "beekeeper": case "soot": vee(trim); wearApron(apron!, true, garb === "fen" ? 3 : 2); break;
     case "labourer": vee(skin); wearApron(apron!, true, 2); break;
     case "apprentice":
       vee(trim); wearApron(apron!, true, 1);
@@ -610,7 +619,10 @@ function hatKind(garb: Outfit, l: FolkLook): HatKind {
   switch (garb) {
     case "watch": return "helm";
     case "hunter": return "hood";
-    case "forager": return "straw";
+    case "beekeeper": case "forager": return "straw";
+    case "fleece": return l.hat === 1 ? "shawl" : "flatcap";
+    case "soot": return "band";
+    case "fen": return "hood";
     case "labourer": return l.hat === 2 ? "none" : "cap";
     case "apprentice": return l.hat === 0 ? "cap" : "none";
     case "adventurer": return l.hat === 0 ? "hood" : l.hat === 1 ? "band" : "none";

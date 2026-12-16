@@ -69,7 +69,7 @@ export function composeArea(def: ComposeDef): AreaData {
   const grid = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), plan = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), style = new Uint8Array(n).fill(def.fill?.style ?? 0), tvar = new Uint8Array(n);
   const covered = new Uint8Array(n);
   // ground no site covers: plain meadow, so the land between and beyond sites is simply there to walk on
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (!def.fill) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const h = hash2(x >> 2, y >> 2, 911);
     style[y * W + x] = h > 0.86 ? FS.DIRT : h < 0.12 ? FS.MOSS : FS.GRASS;
   }
@@ -125,6 +125,7 @@ export function composeArea(def: ComposeDef): AreaData {
       lights.push(out);
     }
     for (const c of d.decals) decals.push({ ...c, x: c.x + px, y: c.y + py });
+    for (const trail of d.trails ?? []) trails.push({ pts: trail.pts.map((pt) => ({ ...pt, x: pt.x + px, y: pt.y + py })) });
     for (const l of d.loose) loose.push({ ...l, id: pid(l.id), x: l.x + px, y: l.y + py });
     for (const p of d.portals ?? []) {
       if (s.dropPortals?.includes(p.id)) continue;

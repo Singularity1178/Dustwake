@@ -51,6 +51,7 @@ export const BODIES = {
   guardian: { hp: [300, 300], affinity: { blunt: "immune", piercing: "resistant2x" } },
   slime: { hp: [16, 16] },
   deer: { hp: [20, 24] },
+  sheep: { hp: [18, 20] },
   wolf: { hp: [32, 32] },
 } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;
@@ -63,6 +64,7 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   labour_golem: "labourGolem",
   slime: "slime",
   deer: "deer",
+  sheep: "sheep",
   wolf: "wolf",
 };
 /** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
