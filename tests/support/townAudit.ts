@@ -30,7 +30,7 @@ import { BUILDINGS, DOOR, ESTABLISHMENTS, TOWN_ID, doorPx, interiorId } from "..
 import { reachable, freeAt, cellFeet, type Box } from "../../src/game/sim/reach";
 import { propBlocks, boxFree } from "../../src/game/sim/collision";
 
-export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId)];
+export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels"];
 
 /** Foliage the ground-cover pass scatters: it may brush against things. */
 const SOFT = new Set(["towntree", "tree", "bush", "tallgrass", "fern", "fence", "fence_v"]);

@@ -21,7 +21,7 @@
 import { OVERWORLD_ID, ZONE } from "./places";
 import type { Spot } from "../map";
 
-export type FolkHabitat = "town" | "forest";
+export type FolkHabitat = "town" | "forest" | "village";
 
 /** What someone is doing in a block of their day. Each has its own behaviour in sim/folk.ts. */
 export type Activity =
@@ -65,7 +65,7 @@ export interface RoutineBlock {
 export interface RoutineDef { id: string; blocks: RoutineBlock[] }
 
 /** Drawn outfit family (folkArt.ts: GARB). */
-export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager";
+export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot";
 
 export interface ArchetypeDef {
   id: string;
@@ -139,7 +139,23 @@ const WANDER = Q(["wander", "idle", "bench"]);
 const GATHER = Q(["gather"]);
 const TAVERN = Q(["seat"]);
 
+function villageDay(trade: string, dawn: number): RoutineDef {
+  const yard = Q(["work"], [`work.${trade}.`]);
+  return { id: trade, blocks: [
+    { from: 0, to: dawn, act: "sleep", at: HOME },
+    { from: dawn, to: 11.5, act: "work", at: yard },
+    { from: 11.5, to: 13, act: "socialize", at: MEET },
+    { from: 13, to: 16.5, act: "work", at: yard },
+    { from: 16.5, to: 18.5, act: "wander", at: WANDER },
+    { from: 18.5, to: 20, act: dawn < 5 ? "work" : "socialize", at: dawn < 5 ? yard : MEET },
+    { from: 20, to: 24, act: "sleep", at: HOME },
+  ] };
+}
+
 export const ROUTINES: Record<string, RoutineDef> = {
+  coaler: villageDay("coaler", 4), apiarist: villageDay("apiarist", 7),
+  shepherd: villageDay("shepherd", 4.5), wool: villageDay("wool", 6), mutton: villageDay("mutton", 5),
+  eeler: villageDay("eeler", 4), reed: villageDay("reed", 6),
   // the two companies of the watch (WATCH): twelve hours on, and the hours kept to the minute (no trait moves them)
   watch_day: { id: "watch_day", blocks: [
     { from: 0, to: 5.4, act: "sleep", at: HOME },
@@ -225,7 +241,39 @@ export const ROUTINES: Record<string, RoutineDef> = {
   ] },
 };
 
+function trade(id: string, title: string, garb: Garb, speed: number, lines: string[]): ArchetypeDef {
+  return { id, title, garb, speed, lines, habitat: "village", routines: [id], reactions: "villager", age: "adult", topics: ["sun", "coin", "leaf", "bread", "laugh"] };
+}
+
 export const ARCHETYPES: Record<string, ArchetypeDef> = {
+  coaler: trade("coaler", "CHARCOAL BURNER", "soot", 17, [
+    "BLUE SMOKE. NEARLY DONE.", "I SLEEP BY THE CLAMP WHEN THE WIND TURNS.", "OAK FOR THE SMITH. WILLOW FOR THE SCRIBE.",
+    "THE HILL KINGS SELL US RUBIES. WE SELL THEM GOLEMS. I RECKON THEY HAVE THE BETTER END OF IT.",
+  ]),
+  apiarist: trade("apiarist", "BEEKEEPER", "beekeeper", 16, [
+    "THE BEES TOOK TO THE NEW QUEEN.", "A LID OF WAX KEEPS THE HONEY IN.", "THE CLOVER'S NEARLY OVER.",
+    "STAND STILL, STONE ONE. THERE'S A SWARM ON THE MOVE AND THEY LIKE A WARM ROOF.",
+  ]),
+  shepherd: trade("shepherd", "SHEPHERD", "fleece", 20, [
+    "THREE TIMES I COUNTED. SAME ONE MISSING.", "THE OLD EWE KNOWS THE WAY TO MARKET.", "WOLVES WON'T CROSS THE OPEN DOWNS BY DAY.",
+    "STEP SOFTLY BY THE FOLD. LAST TIME A GOLEM CAME THROUGH, WE FETCHED TWO EWES OUT OF THE BAKERY.",
+  ]),
+  wool: trade("wool", "WOOL SORTER", "fleece", 16, [
+    "KEEP THE BELLY WOOL APART.", "BLUE THREAD FOR THE SELHAVEN BALES.", "FINE ENOUGH FOR A BABY'S CAP.",
+    "A FLEECE CAN GO ALL THE WAY TO THE COAST AND BACK BEFORE IT'S A COAT IN WESTWAKE.",
+  ]),
+  mutton: trade("mutton", "BUTCHER", "labourer", 17, [
+    "NECK FOR STEW. LEG FOR THE SPIT.", "THE CROWN TAKES TWO SIDES EACH MARKET.", "OUT OF SALT AGAIN.",
+    "NO APPETITE? A SHAME. DALE MUTTON IS WORTH THE WALK.",
+  ]),
+  eeler: trade("eeler", "EEL FISHER", "fen", 18, [
+    "LIFT THE POTS BEFORE THE HERON DOES.", "TWO SLIPPED THE NET THIS MORNING.", "ALDER SMOKE SWEETENS THE CATCH.",
+    "IF THE PLANKS CREAK, WALK DOWN THE MIDDLE. IF THEY STOP CREAKING, SWIM.",
+  ]),
+  reed: trade("reed", "THATCHER", "forager", 18, [
+    "A DRY ROOF STARTS WITH WET FEET.", "CUT THE REEDS BELOW THE KNOT.", "GOOD FOR TWENTY WINTERS, THAT RIDGE.",
+    "THAT BRIDGE ON THE WAY IN? WE HAD TO LAY IT TWICE. THE FIRST ONE'S IN THE SEL SOMEWHERE.",
+  ]),
   watch: {
     reactions: "watch",
     id: "watch", title: "TOWN WATCH", habitat: "town", garb: "watch", speed: 19, routines: ["watch_day", "watch_night"], age: "adult",
@@ -278,6 +326,10 @@ export const ARCHETYPES: Record<string, ArchetypeDef> = {
 
 /** Given names and family names (the bitmap font: uppercase letters only). */
 export const NAMES = {
+  rural: [
+    "ABEL", "BERT", "COL", "DAVEN", "EWAN", "FELIX", "GILES", "HUGH", "ISAAC", "JOSS", "KERR", "LARK", "MART", "NED", "OLEN", "PER", "QUIN", "RAFE", "SIM", "WILL",
+    "AGNES", "BESS", "CLEO", "DORA", "ESME", "FERN", "GAIL", "HESTER", "IDA", "JUNE", "KATE", "LUCY", "MARA", "NAN", "OLIVE", "PEARL", "ROSE", "SALLY", "TESS", "UNA",
+  ],
   given: [
     "ALDRIC", "BRAM", "CORWIN", "DUNCAN", "EDRIC", "FENN", "GARETH", "HOLT", "IVO", "JORAH", "KELL", "LUDO", "MERRICK", "NOLL", "OSRIC", "PIP", "ROLF", "SEB", "TAM", "WAT",
     "ADA", "BRYNN", "CATRIN", "DELL", "EDDA", "FAY", "GWEN", "HILDE", "ISOLDE", "JOAN", "KIT", "LIS", "MAUD", "NELL", "ODILE", "PRU", "ROWAN", "SIBYL", "TILDE", "WYNN",
@@ -293,6 +345,10 @@ export const NAMES = {
  * which: their home, the places they go and the rounds they walk are all that zone's (world/zones.ts).
  */
 export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string }
+
+function households(zone: string, homes: Record<string, string>): CensusRow[] {
+  return Object.entries(homes).map(([home, archetype]) => ({ id: `folk.${zone}.${home}`, area: OVERWORLD_ID, zone, archetype, home: `door.${home}` }));
+}
 
 export const CENSUS: CensusRow[] = [
   // ---- Westwake
@@ -329,6 +385,12 @@ export const CENSUS: CensusRow[] = [
   { id: "folk.hunt.1", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.1" },
   { id: "folk.hunt.2", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.2" },
   { id: "folk.forage.1", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "forager", home: "bed.3" },
+  ...households(ZONE.bracken, { coaler: "coaler", cordwood: "coaler", bee_house: "apiarist", hollow_oak: "coaler", comb: "apiarist", hazel: "coaler", wax: "apiarist" }),
+  ...households(ZONE.dale, { fell: "shepherd", lamb: "shepherd", woolhall: "wool", shearing: "wool", bell: "mutton", butcher: "mutton", croft: "shepherd", spinner: "wool", dyer: "wool", byre: "shepherd" }),
+  ...households(ZONE.marshend, { reedcut: "reed", sedge: "reed", thatch: "reed", osier: "eeler", eelhouse: "eeler", ferryman: "eeler", cork: "reed", net: "eeler" }),
+  { id: "folk.bracken.waxer", area: "bracken_honey", archetype: "apiarist", home: "door" },
+  { id: "folk.dale.weaver", area: "dale_wool", archetype: "wool", home: "door" },
+  { id: "folk.marshend.smoker", area: "marshend_eels", archetype: "eeler", home: "door" },
 ];
 
 /** Watch routes: spot ids walked in order, there and back. */
@@ -374,7 +436,10 @@ export const FOLK_INTERIORS: Record<string, { area: string; door: string }> = {
 export const INTERIOR_OF: Partial<Record<Activity, string>> = { tavern: "tavern" };
 
 /** Each area's people: the habitat they belong to. */
-export const HABITAT_AREAS: Record<FolkHabitat, string[]> = { town: [OVERWORLD_ID, "town_tavern", "town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_guild"], forest: [OVERWORLD_ID] };
+export const HABITAT_AREAS: Record<FolkHabitat, string[]> = {
+  town: [OVERWORLD_ID, "town_tavern", "town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_guild"],
+  forest: [OVERWORLD_ID], village: [OVERWORLD_ID, "bracken_honey", "dale_wool", "marshend_eels"],
+};
 
 /**
  * Places one person holds at a time: a stool or a bench, a work place (an anvil, a haul pile), a chore, a bedroll, a

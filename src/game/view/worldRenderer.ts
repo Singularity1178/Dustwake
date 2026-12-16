@@ -14,6 +14,7 @@ import { propDef } from "../content/props";
 import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
+import { eelRipple, hiveFlight } from "../art/propsVillage";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
@@ -293,6 +294,7 @@ export class WorldRenderer {
         y: def.wallMounted ? p.y - 0.5 : def.flat ? p.y - 16 : p.y,
         f: () => {
           if (!lies) body();
+          if (p.kind === "skep" && area.base.outdoor && daylight > 0.4) hiveFlight(sc, p.x - camX, p.y - camY, this.g.envT, p.x + p.y * 7);
           if (p.lit && def.fire && lvl > 0.05) this.drawFlame(p, def.fire.big, camX, camY);
           if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
             const ic = propItemIcon(p.item);
@@ -317,6 +319,9 @@ export class WorldRenderer {
     for (let ty = sy0; ty <= sy1; ty++)
       for (let tx = sx0; tx <= sx1; tx++) {
         const t = area.grid[ty * AW + tx];
+        if (t === T.WATER && hash2(tx, ty, 994) < 0.055 && area.tile(tx - 1, ty) === T.WATER && area.tile(tx + 1, ty) === T.WATER) {
+          eelRipple(sc, tx * TS + 8 - camX, ty * TS + 8 - camY, this.g.envT, tx + ty);
+        }
         const x = tx * TS + 8, y = ty * TS + 16;
         // (the fall on the stair keeps its own heaps; the others are shaped by how deep in a heap the tile lies)
         const rubble = () => {

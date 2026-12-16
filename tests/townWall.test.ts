@@ -84,9 +84,7 @@ test("both gates stand open: nothing bars the West Bar, and the road runs throug
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) if (outside(x, y)) assert.equal(closed[y * a.w + x], 0, `${x},${y} is outside the wall`);
 });
 
-test("walking to the end of the roads: the golem stops where the far ground's track ends; round the country the rest is closed by thicket", () => {
-  // (the country is closed all round by thicket but for the Throne Road north and south and the West Road west, which run on as tracks
-  // into solid far ground: wildland.ts)
+test("walking past all three village turnings, the golem stops at the thicket", () => {
   const w = newWorld(), pl = player(w), o = getArea(w, OVER), W = o.w * TS;
   const walk = (ix: number, iy: number, n = 1500) => { for (let i = 0; i < n; i++) frame(w, { ix, iy, use: false }); };
   const laneT = SITE_AT.throneroad.x + 3, lane = laneT * TS + 8, ROWS = o.w;
@@ -94,7 +92,7 @@ test("walking to the end of the roads: the golem stops where the far ground's tr
   // the last open tile of the lane to the north and the south of the country
   let top = COUNTRY_ORIGIN.y; while (open(laneT, top - 1)) top--;
   let bottom = COUNTRY_ORIGIN.y + COUNTRY_H - 1; while (open(laneT, bottom + 1)) bottom++;
-  assert.ok(top < COUNTRY_ORIGIN.y - 500 && bottom > COUNTRY_ORIGIN.y + COUNTRY_H + 500, "the Throne Road runs a long way on, either end");
+  assert.ok(top < COUNTRY_ORIGIN.y - 25 && bottom > COUNTRY_ORIGIN.y + COUNTRY_H + 25, "both ends of the Throne Road reach the new countryside");
   // north up the Throne Road, to the end of the track
   enterArea(w, pl, OVER, lane, (top + 25) * TS);
   walk(0, -1);
@@ -107,8 +105,8 @@ test("walking to the end of the roads: the golem stops where the far ground's tr
   assert.ok(pl.y <= (bottom + 1) * TS + 0.01 && pl.y > (bottom - 8) * TS, `stopped at the south end (${(pl.y / TS).toFixed(1)}, track ends ${bottom})`);
   // the west road beyond the Bar runs on across the country to its far end
   const rowY = STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1;
-  let west = COUNTRY_ORIGIN.x; while (open(west - 1, rowY)) west--;
-  assert.ok(west < COUNTRY_ORIGIN.x - 500, "the West Road runs a long way on");
+  let west = SITE_AT.westroad.x; while (open(west - 1, rowY)) west--;
+  assert.ok(west >= COUNTRY_ORIGIN.x && west < COUNTRY_ORIGIN.x + 10, "the West Road ends beyond the turn for Dale");
   pl.x = (west + 25) * TS; pl.y = rowY * TS + 12; pl.vx = pl.vy = 0;
   walk(-1, 0, 1500);
   assert.equal(pl.area, OVER);

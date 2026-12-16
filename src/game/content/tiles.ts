@@ -13,6 +13,7 @@ export const T = {
    * two-storey front (the wall mass behind it still stops the light).
    */
   FRONT: 9,
+  WATER: 10,
 } as const;
 export type TileId = (typeof T)[keyof typeof T];
 

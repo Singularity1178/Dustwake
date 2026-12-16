@@ -9,7 +9,17 @@
 //
 // Frozen numbers, as in the migration: where v21 set the two maps down. (Nothing that stands on the old road can be
 // expressed in a v20 save, which had no such ground; the tests that use this put nothing there.)
-import { asV22Layout } from "../../src/game/world/save";
+import { asV22Layout, serialize } from "../../src/game/world/save";
+import { VILLAGES } from "../../src/game/content/villages";
+import type { World } from "../../src/game/world/world";
+
+export function withoutVillages(world: World) {
+  const data = serialize(world);
+  data.actors = data.actors.filter((actor) => !VILLAGES.some((village) => actor.person?.zone === village.id) && actor.animal?.species !== "sheep");
+  data.flags = data.flags.filter((flag) => !VILLAGES.some((village) => flag === `census.${village.id}`));
+  return data;
+}
+
 type Site = { tx: number; ty: number; w: number; prefix: string; zone: string; area: string };
 const TOWN: Site = { tx: 0, ty: 3, w: 96, prefix: "westwake/", zone: "westwake", area: "town" };
 const WILD: Site = { tx: 144, ty: 0, w: 96, prefix: "", zone: "ruins", area: "surface" };

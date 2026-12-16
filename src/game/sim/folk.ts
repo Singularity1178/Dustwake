@@ -164,12 +164,13 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
   }
   // a name nobody else in the census has
   let name = "";
+  const given: readonly string[] = arch.habitat === "village" ? NAMES.rural : NAMES.given;
   for (let k = 0; k < 60; k++) {
-    const g = NAMES.given[Math.floor(h(30 + k) * NAMES.given.length)], f = NAMES.family[Math.floor(h(31 + k * 3) * NAMES.family.length)];
+    const g = given[Math.floor(h(30 + k) * given.length)], f = NAMES.family[Math.floor(h(31 + k * 3) * NAMES.family.length)];
     name = `${g} ${f}`;
     if (!taken.has(g) || k > 40) { taken.add(g); break; }
   }
-  const fem = NAMES.given.indexOf(name.split(" ")[0] as never) >= 20 ? 1 : 0;
+  const fem = given.indexOf(name.split(" ")[0]) >= 20 ? 1 : 0;
   const old = arch.age === "old", young = arch.age === "young";
   const look: FolkLook = {
     skin: Math.floor(h(50) * 6),
@@ -428,7 +429,10 @@ function fireLights(area: Area, zone: Zone | undefined): PropInst[] {
   return list;
 }
 
-const MOTION: Record<string, FolkPose> = { chop: "chop", hang: "hang", feed: "feed", draw: "draw", sweep: "sweep", hoe: "hoe", hammer: "hammer", dig: "dig", haul: "crouch" };
+const MOTION: Record<string, FolkPose> = {
+  chop: "chop", hang: "hang", feed: "feed", draw: "draw", sweep: "sweep", hoe: "hoe", hammer: "hammer", dig: "dig", haul: "crouch",
+  coaler: "dig", apiarist: "browse", shepherd: "feed", wool: "hang", mutton: "browse", eeler: "crouch", reed: "hang",
+};
 const motionOf = (spot: string | null): FolkPose => (spot ? MOTION[spot.split(".")[1]] : undefined) ?? "stand";
 
 // ---------------------------------------------------------------- choosing the next stop

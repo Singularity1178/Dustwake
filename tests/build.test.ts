@@ -1,7 +1,7 @@
 // Building overhaul: catalog data, wall placement, gating, built-prop saves,
 // the crafting bench's station path, and deconstruction (refunds, overflow,
 // caches, persistence of removed authored props, refusals).
-import { preOverworld } from "./support/preOverworld";
+import { preOverworld, withoutVillages } from "./support/preOverworld";
 import { SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W } from "../src/game/content/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -240,7 +240,7 @@ test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, kee
   assert.ok(orderBuild(w, pl, "craftbench", SITE_AT.ruins.x + 20, STRIP_ORIGIN.y + 52)); finish(w);
   const bench = a.props.find((p) => p.dyn && p.kind === "workbench")!;
   // what a v6 save looked like: the bench was its own `craftbench` kind
-  const s: any = serialize(w);
+  const s: any = withoutVillages(w);
   Object.assign(s, preOverworld(s)); s.version = 6; // (as a save from before the overworld held it)
   s.areas.surface.propsAdded.find((p: any) => p.id === bench.id).kind = "craftbench";
   const m: any = migrate(s);
@@ -252,9 +252,9 @@ test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, kee
   const b2 = a2.prop(bench.id)!;
   assert.ok(b2 && b2.dyn && b2.kind === "workbench" && b2.recipe === "craftbench");
   assert.equal(interactables(a2).find((i) => i.propId === bench.id)!.kind, "station");
-  const expected = serialize(w);
+  const expected = withoutVillages(w);
   for (const f of ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"].map((id) => `analysis.${id}`)) if (!expected.flags.includes(f)) expected.flags.push(f);
-  assert.deepEqual(serialize(w2), expected, "same world, plus v10's frozen legacy analysis grants");
+  assert.deepEqual(withoutVillages(w2), expected, "same world, plus v10's frozen legacy analysis grants");
 });
 
 // ------------------------------------------------------------------ crafting bench

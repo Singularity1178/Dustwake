@@ -24,6 +24,8 @@ import { composeArea, type ComposeDef, type SiteDef } from "./world/compose";
 import { openWoodGap } from "./woodGap";
 import { trailAnchor, wearHuntersTrail } from "./huntersTrail";
 import { buildBand, finishLand } from "./wildland";
+import { VILLAGES } from "./content/villages";
+import { buildVillage } from "./village";
 
 /**
  * A site's own build is pure data that the compositor copies, so it is made once and kept: composing the overworld
@@ -94,12 +96,16 @@ export const COUNTRY_SITES: readonly SiteDef[] = [
   band(ZONE.southland, "THE SOUTH COUNTRY"),
   band(ZONE.westland, "THE WOLD DOWNS"),
   band(ZONE.eastland, "THE EAST WOOD"),
+  ...VILLAGES.map((village): SiteDef => ({
+    zone: village.id, at: SITE_AT[village.id], kind: "settlement", ids: `${village.id}/`,
+    name: village.name, label: village.name, build: once(() => buildVillage(village)),
+  })),
 ];
 
 /** The overworld's definition: the country's four bands, with the strip set down whole (`base`). */
 export const overworldDef = (): ComposeDef => ({
   id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: COUNTRY_SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
-  base: { area: buildStrip(), at: STRIP_ORIGIN }, fill: { tile: T.WALL, style: 0 },
+  base: { area: buildStrip(), at: STRIP_ORIGIN }, fill: { tile: T.THICKET, style: FS.LEAF },
 });
 
 /** The overworld: the strip set into its country, with the strip's own closing thicket opened where the country meets it (wildland.ts). */

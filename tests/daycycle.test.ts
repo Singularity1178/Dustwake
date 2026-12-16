@@ -124,13 +124,13 @@ test("the first crossing lands in the last dark before dawn; later hops take no 
 const town = () => buildTown(); // Westwake's own map (a site of the overworld: overworld.ts), where its lights are authored
 const tended = (habit: string) => town().props.filter((p) => propDef(p.kind).habit === habit).map((p) => p.id!);
 
-test("only the town is tended, and its lights have their habits (the charter stone's rune never sleeps)", () => {
+test("settlements and the Throne Road are tended, and the charter stone's rune never sleeps", () => {
   assert.equal(town().tended, true);
   assert.ok(!AREAS.surface().tended && !AREAS.dungeon().tended, "the wild and the halls keep no hours");
   // on the overworld it is Westwake's ground that is tended (world/zones.ts), not the whole surface; and the Throne Road,
   // whose rune lamps the town's own labourers keep (the empire pays for them, as it pays for the road)
   const over = AREAS.surface(), zones = over.zones!;
-  assert.deepEqual(zones.filter((z) => z.tended).map((z) => z.id), ["westwake", "throneroad"]);
+  assert.deepEqual(zones.filter((z) => z.tended).map((z) => z.id), ["westwake", "throneroad", "bracken", "dale", "marshend"]);
   const ww = zones.find((z) => z.id === "westwake")!;
   assert.ok(tendedAt(over, ww.anchor.x, ww.anchor.y) && !tendedAt(over, over.start.x, over.start.y), "lamps are kept inside the town, not at the rune");
   assert.ok(!AREAS.town_tavern().tended, "a room keeps its own lamps lit");

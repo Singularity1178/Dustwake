@@ -48,6 +48,9 @@ const X = (id: string, ctx: TalkContext[], lines: TalkLine[], o: Partial<Exchang
 const STREET: TalkContext[] = ["meet", "well"];
 
 export const EXCHANGES: ExchangeDef[] = [
+  X("swarm", STREET, [["a", "FOUND THE SWARM?"], ["b", "IN THE BURNER'S HAT."], ["a", "WAS HE IN IT?", "shake"]], { a: { arch: ["apiarist", "coaler"] }, weight: 10 }),
+  X("fleece", STREET, [["a", "DID THE WOOL CART LEAVE?"], ["b", "NO. LOST A WHEEL."], ["a", "SAME ONE AS LAST WEEK?"]], { a: { arch: ["shepherd", "wool", "mutton"] }, weight: 10 }),
+  X("brook", STREET, [["a", "BROOK'S UP A HAND."], ["b", "MOVE THE POTS, THEN."], ["a", "AND THE HOUSE?", "shake"]], { a: { arch: ["eeler", "reed"] }, weight: 10 }),
   // ---- meeting in the street, the square, on a bench
   X("hello", STREET, [["a", "{hail}, {b}."], ["b", "{hail}. KEEPING WELL?"], ["a", "@say"], ["b", "@re"]], { weight: 2 }),
   X("own", [...STREET, "ale", "camp"], [["a", "@say"], ["b", "@re"]], { weight: 2 }),

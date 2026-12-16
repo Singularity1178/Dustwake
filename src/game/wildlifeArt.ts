@@ -9,12 +9,13 @@ import { Pen } from "./util";
 import { Sculpt, drawRuns, ramp, type FormOpt, type Ramp, type Runs } from "./art/sculpt";
 import { hash01 } from "./content/daycycle";
 import type { Actor } from "./world/world";
+import type { Species } from "./content/wildlife";
 
 export type AnimalAct =
   | "stand" | "walk" | "run" | "graze" | "alert" | "lie" | "crouch" | "lunge" | "eat" | "sniff" | "howl" | "dead";
 
 export interface AnimalPose {
-  species: "deer" | "wolf";
+  species: Species;
   act: AnimalAct;
   view: "side" | "front" | "back";
   /** Facing left (side view only). */
@@ -463,6 +464,33 @@ function wolfEnd(s: Sculpt, o: AnimalPose) {
 // ---------------------------------------------------------------- the cache and the draw call
 const cache = new Map<string, Runs>();
 
+function drawSheep(body: Sculpt, pose: AnimalPose) {
+  const wool = ramp(pose.lead ? "#c6b79a" : "#e4dcc4"), dark = ramp("#51413a");
+  const side = pose.view === "side", down = pose.act === "lie" || pose.act === "dead";
+  const gait = pose.act === "walk" ? WALK : pose.act === "run" ? BOUND : null;
+  const bob = gait ? pose.frame % 4 === 1 ? 1 : 0 : pose.frame < 4 ? 0 : 0.5;
+  const centre = down ? -4 : -8 + bob, width = side ? 7 : 5;
+  if (!down) feet(gait, pose.frame).forEach(([stride, lift], index) => {
+    const hip = side ? (index % 2 ? 4 : -4) + (index < 2 ? 1 : -1) : index % 2 ? -2 : 2;
+    const toe = Math.round(hip + (side ? stride * 0.52 : 0)), base = -1 - Math.round(lift * 0.6) - (!side && index < 2 ? 2 : 0);
+    body.limb(hip, -6, toe, base, 1, 0.6, dark); body.px(toe, base, "#241d1b");
+  });
+  body.ball(0, centre, width, 5, wool, { group: 20 });
+  for (let col = -width + 2; col <= width - 2; col += 3) {
+    body.ball(col, centre - 3 + Math.abs(col) * 0.25, 2.5, 2.6, wool, { group: 20 });
+    body.ball(col, centre + 2, 2.4, 2.3, wool, { group: 20 });
+  }
+  if (side || pose.view === "back") body.ball(side ? -7 : 0, centre + 1, 1.5, 2, wool);
+  if (pose.view === "back") return;
+  const graze = pose.act === "graze", headX = side ? 7 : 0;
+  const headY = graze ? -4 + (pose.frame % 4 === 1 ? 1 : 0) : down ? -5 : centre - (pose.act === "alert" ? 4 : 2);
+  body.ball(headX, headY, 3, 3.3, dark);
+  for (const sign of [-1, 1]) body.limb(headX + sign, headY - 1, headX + 4 * sign, headY - 2, 1, 0.65, dark);
+  body.ball(headX - (side ? 1 : 0), headY - 3, 2.8, 1.5, wool);
+  body.ball(headX + (side ? 2 : 0), headY + 2, 1.9, 1.2, ramp("#352826"));
+  if (pose.act !== "dead") for (const offset of side ? [1] : [-2, 2]) body.px(headX + offset, Math.round(headY) - 1, "#140f0e");
+}
+
 /** The painted frame of a pose (height off the ground aside). Exported for the preview sheet. */
 export function animalSprite(o: AnimalPose): Runs {
   const flip = o.view === "side" && o.flip;
@@ -471,7 +499,8 @@ export function animalSprite(o: AnimalPose): Runs {
   if (!r) {
     const s = new Sculpt(56, 46, 28, 40);
     s.flip = flip;
-    if (o.species === "deer") (o.view === "side" ? deerSide : deerEnd)(s, o);
+    if (o.species === "sheep") drawSheep(s, o);
+    else if (o.species === "deer") (o.view === "side" ? deerSide : deerEnd)(s, o);
     else (o.view === "side" ? wolfSide : wolfEnd)(s, o);
     cache.set(key, (r = s.finish().runs()));
   }

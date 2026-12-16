@@ -152,6 +152,14 @@ Open with `?debug` and call `window.dustwake.foundations()` in the browser conso
 
 This opts into the chest, inverse recipes and Ruby core recipe fixtures. They are not added to the normal game's catalogs or dungeon spawns. The normal building progression is unchanged; the fixture chest proves analysis gating. The worker management and storage screens work on it (`E` on the golem or the chest); recruitment and a job board are deferred. See `docs/ARCHITECTURE.md` for the v10 schema and migration decisions.
 
+## Villages of the Wolds
+
+Three working villages supply Westwake. Read the signs with `E`. The same emblem hangs over each public workshop: walk up through its door to find a crafting bench. At the ordinary game speed, a repaired golem without speed runes takes about a minute from the nearest gate to each village green.
+
+- **Bracken:** leave by the East Gate, turn north on the Throne Road and follow the amber bee east into the woods. The charcoal burners work west of the Honey House; the hives are among the flower beds to the east.
+- **Dale:** leave by the West Bar. Follow the white fleece north past the drovers' shelter. Between the sheep folds are the wool hall, sorting yard and mutton stalls.
+- **Marsh End:** take the Throne Road south from the East Gate. Follow the blue eel southwest, cross the timber bridge over Westwake Brook and head down the boardwalk to the Eel House. Deep water blocks movement.
+
 ## Westwake (the market town)
 
 The Treasury Guardian remembers "a village west of here". Follow the overgrown track that leaves the surface through the thicket on its west side and it crosses the Throne Road (a leaning waymark stands on the corner) just before the east gate of **Westwake**: the same village, a long time later, grown into a provincial market town of the Aligarch Empire. To jump straight there while testing: `Ctrl+0`, TELEPORT, any `WESTWAKE` row.

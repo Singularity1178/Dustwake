@@ -19,7 +19,7 @@ import { beginTask, faceTo } from "./tasks";
 import { countItem, roomFor } from "./inventory";
 import { actorSpeed, powered } from "./actorStats";
 import { lineOfSight, navGrid, reachable, walkStraight, walkTo } from "./navigation";
-import { inZone, zoneById } from "../world/zones";
+import { zoneAt, zoneById } from "../world/zones";
 import { firstHops, meansOf, type Hop } from "./routes";
 import { inPortal, portalById, portalStand, walkThrough } from "./portals";
 import type { Area } from "../world/area";
@@ -251,7 +251,7 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   const source = getArea(w, pz ? pz.area : (j.args.fromArea as string)), zone = zoneById(source, text(j.args.fromZone) ? j.args.fromZone : undefined);
   if (a.area !== source.id) { approach(w, a, { area: source.id, ...(pz ? zoneMiddle(pz) : zone?.anchor ?? source.start), range: 1 }, dt); return; }
   if (!roomFor(w, a, item)) { block(w, a, "packFull"); return; }
-  const within = (p: { x: number; y: number }) => (!zone || inZone(zone, p.x, p.y)) && (!pz || zoneHolds(pz, source.id, p.x, p.y));
+  const within = (p: { x: number; y: number }) => (!zone || zoneAt(source, p.x, p.y) === zone) && (!pz || zoneHolds(pz, source.id, p.x, p.y));
   let p = j.target ? source.prop(j.target.prop) : undefined;
   // (a zone repainted under the order leaves its chosen source behind)
   if (!p || !harvestDefOf(p) || (pz && !within(p))) {
