@@ -75,6 +75,10 @@ Holding (or toggling) the sprint key spends `SPRINT.cost` (1) a second while the
 planted foot slips forward slightly rather than the stride lengthening. Numbers: `content/sprint.ts`; the rule:
 `sim/step.ts: stepPlayer`; tests: `tests/sprint.test.ts`.
 
+The drawn golem eases into and out of the sprint: `view/sprintBlend.ts` turns `Actor.sprinting` into `GolemPose.run`
+(0..1, blended in `golem.ts`), with a crouch when launching from a standstill and a brace when stopping dead.
+Presentation only: speed and cost change with the flag, and nothing is saved.
+
 ## Saves
 
 `Actor.energy = { mana, feed, burn }` (absent: none). v35 only adds the field; `MIGRATIONS[34]` bumps the version.

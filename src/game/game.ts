@@ -30,6 +30,7 @@ import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
 import { golemStyle } from "./golemStyle";
 import { SPRINT } from "./content/sprint";
+import { SprintBlend } from "./view/sprintBlend";
 import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
@@ -203,6 +204,10 @@ export class Game {
   /** Sprint in Toggle mode (settings: Sprint): switched on, and whether it was the press still held that flipped it. */
   sprintOn = false;
   private sprintFlip = false;
+  /** How far the golem's body is into its sprint (presentation: the sim only knows sprinting or not). */
+  sprintBlend = new SprintBlend();
+  /** A movement key was down at the last play frame. */
+  private moveHeld = false;
   pressed = new Set<string>();
   dripT: number[] = [];
   target: Interactable | null = null;
@@ -362,6 +367,7 @@ export class Game {
   // ---------------------------------------------------------------- session
   /** Start presenting a world (a fresh session by default, or a loaded one). */
   reset(world: World = createWorld(newSeed())) {
+    this.sprintBlend.reset(); this.moveHeld = false;
     this.world = world;
     this.applyLod();
     this.clock.reset(); this.interp.clear(); this.mouseUse = false; this.attackHeld = false;
@@ -405,6 +411,7 @@ export class Game {
 
   /** Present a saved world, resuming straight into play. */
   resume(world: World) {
+    this.sprintBlend.reset(); this.moveHeld = false;
     this.sprintOn = false;
     this.reset(world);
     this.look.dormant = 0;
@@ -889,6 +896,7 @@ export class Game {
       if (this.held("up")) iy -= 1;
       if (this.held("down")) iy += 1;
     }
+    this.moveHeld = !!(ix || iy);
     // E / Enter interact, a left click on the world punches (`punchAt`): separate actions, both usable next to anything.
     // Edge actions wait in the latch for the next tick (core/clock.ts), so a press on a frame that runs no tick still
     // lands; while paused they are dropped. The keys are the player's own (settings: Controls).
@@ -1100,6 +1108,8 @@ export class Game {
   /** Presentation that follows the world each simulated frame. */
   updateWorldFx(dt: number) {
     const pl = this.pl, area = this.area, edt = this.envDt, et = this.envT;
+    if (pl.task || pl.punch || golemDead(pl)) this.sprintBlend.reset();
+    else this.sprintBlend.step(edt, !!pl.sprinting, this.moveHeld && pl.moving);
     // camera
     const VW = this.vw, VH = this.vh;
     const tx = clamp(pl.x - VW / 2, 0, area.w * TS - VW), ty = clamp(pl.y - 12 - VH / 2, 0, area.h * TS - VH);

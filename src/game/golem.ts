@@ -15,8 +15,11 @@ export interface GolemPose {
    * are drawn as a walk that way, under whatever the upper body is doing. Only used while moving; absent: `facing`.
    */
   stride?: Facing;
-  /** Running: a leaning body, pumping arms and a stride with a flight phase (content/sprint.ts). Only used while moving. */
-  sprint?: boolean;
+  /**
+   * How far into the sprint, 0..1: 0 standing or walking (`moving`), 1 a full run with a leaning body, pumping arms
+   * and a stride with a flight phase (content/sprint.ts). Between, the two are blended (view/sprintBlend.ts). Absent: 0.
+   */
+  run?: number;
   phase: number;
   moving: boolean;
   hasArm: boolean;
@@ -372,23 +375,30 @@ function posture(g: GolemPose) {
   const walk = g.moving;
   const slam = g.slam;
   const raise = g.hasArm ? g.raise : 0;
-  const run = walk && !!g.sprint;
+  const run = Math.max(0, Math.min(1, g.run ?? 0));
   const u = g.phase / (2 * Math.PI);
-  const feet = run ? [sprintFoot(u), sprintFoot(u + 0.5)] as const : null;
+  // leg A takes the second half of the sprint's cycle, which puts it forward when the walk has it forward, so the two blend
+  const sprinting = run > 0 ? [sprintFoot(u + 0.5), sprintFoot(u)] as const : null;
+  const mix = (from: number, to: number) => from + (to - from) * run;
+  const feet = sprinting && ([
+    { x: mix(walk ? -c * 2.6 : 0, sprinting[0].x), lift: mix(walk ? Math.max(0, s) * 2 : 0, sprinting[0].lift) },
+    { x: mix(walk ? c * 2.6 : 0, sprinting[1].x), lift: mix(walk ? Math.max(0, -s) * 2 : 0, sprinting[1].lift) },
+  ] as const);
   // running, the body sinks into each footfall and rises through the flight between them
   const half = (((u * 2) % 1) + 1) % 1, air = 2 * SPRINT.stance;
-  let by = !walk ? 0 : !run ? gait(g.phase) : half < air ? (half > air * 0.15 && half < air * 0.75 ? 1 : 0) : -2;
+  const runBy = half < air ? (half > air * 0.15 && half < air * 0.75 ? 1 : 0) : -2;
+  let by = Math.round(mix(walk ? gait(g.phase) : 0, runBy));
   by += Math.round(g.dormant * 4) + (g.dip ?? 0);
   if (slam === undefined) by += raise > 0.6 ? -1 : raise < -0.6 ? 1 : 0;
   // the head follows the body a beat late; it only ever settles into the shoulders, so no gap opens under it
-  const lag = walk && !run ? Math.max(0, Math.min(1, gait(g.phase - 0.6) - gait(g.phase))) : 0;
+  const lag = walk && run < 0.5 ? Math.max(0, Math.min(1, gait(g.phase - 0.6) - gait(g.phase))) : 0;
   // standing idle, the shoulders and head settle with a slow breath of the core
-  const still = !walk && slam === undefined && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach;
+  const still = !walk && !run && slam === undefined && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach;
   const breath = still && Math.sin(g.t * 2.1) < -0.45 ? 1 : 0;
   return {
-    s, c, walk, slam, raise, by, lag, breath, feet,
+    s, c, walk, slam, raise, by, lag, breath, feet, run,
     // how far each side's arm and leg are through their swing, -1..1
-    swing: feet ? (feet[0].x - feet[1].x) / (2 * SPRINT.amp) : 0,
+    swing: sprinting ? (sprinting[0].x - sprinting[1].x) / (2 * SPRINT.amp) : 0,
     liftA: feet ? Math.round(feet[0].lift) : walk ? Math.round(Math.max(0, s) * 2) : 0,
     liftB: feet ? Math.round(feet[1].lift) : walk ? Math.round(Math.max(0, -s) * 2) : 0,
     head: Math.round(g.dormant * 3),
@@ -431,7 +441,7 @@ const legsWay = (g: GolemPose): Facing => (g.moving && g.stride) || g.facing;
 function drawFrontBack(g: GolemPose, m: Posture) {
   const back = g.facing === "up";
   const { by, walk, s, c, slam, breath } = m;
-  const sway = walk && !m.feet ? (s > 0.55 ? 1 : s < -0.55 ? -1 : 0) : 0;
+  const sway = walk && m.run < 0.5 ? (s > 0.55 ? 1 : s < -0.55 ? -1 : 0) : 0;
   const basket = g.back === "basket";
   const upper = (extra = 0) => L.at(sway, by + extra);
   if (basket && !back) { upper(); basketFront(L, 0); }
@@ -452,15 +462,16 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       let bend: Pt = { x: side * 0.4, y: 0 }; // hanging all but straight
       let floor = -2;
       // walking: each arm swings against the leg on its own side
-      if (m.feet) {
-        // running: elbows out, the fists pumping between hip and chest
-        const fwd = (sound ? -1 : 1) * m.swing;
-        hand = { x: rest.x - side * Math.round(Math.max(0, fwd) * 3), y: -7 + by + Math.round(fwd * 4) * (back ? -1 : 1) };
-        bend = { x: side * 2.6, y: 0 };
-      } else if (walk) {
+      if (walk) {
         const fwd = side < 0 ? c : -c;
         hand = { x: rest.x + (fwd < -0.5 ? side : 0), y: rest.y + Math.round(fwd * 1.7) * (back ? -1 : 1) };
         bend = { x: side * (fwd < -0.5 ? 1.4 : 0.4), y: 0 };
+      }
+      if (m.run) {
+        // running: elbows out, the fists pumping between hip and chest
+        const fwd = (sound ? -1 : 1) * m.swing;
+        hand = lerpPt(hand, { x: rest.x - side * Math.round(Math.max(0, fwd) * 3), y: -7 + by + Math.round(fwd * 4) * (back ? -1 : 1) }, m.run);
+        bend = lerpPt(bend, { x: side * 2.6, y: 0 }, m.run);
       }
       if (g.dormant > 0) bend = { x: side * (0.4 + g.dormant), y: 0 };
       const pu = g.punch;
@@ -543,7 +554,7 @@ function drawSide(g: GolemPose, m: Posture) {
   const right = g.facing === "right";
   const { by, walk, c, slam, breath } = m;
   // the upper body leans into a blow and back from a wind-up
-  const lean = m.feet ? 3 : g.punch ? Math.round(g.punch.ext * 2) : slam !== undefined ? Math.round(-slam) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
+  const lean = m.run ? Math.round(3 * m.run) : g.punch ? Math.round(g.punch.ext * 2) : slam !== undefined ? Math.round(-slam) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
   const soundNear = right;
   let nearElbow: Pt = { x: -1, y: -9 };
 
@@ -557,16 +568,17 @@ function drawSide(g: GolemPose, m: Posture) {
     let hand: Pt = rest;
     let bend: Pt = { x: -1, y: 0 };
     let floor = -2;
-    if (m.feet) {
-      // running: the elbow trails and the fist drives up past the chest, against the leg on its side
-      const fwd = (sound ? -1 : 1) * m.swing, reachOut = near ? 7 : 6;
-      hand = { x: sx + Math.round(fwd * reachOut), y: -7 + by - Math.round(Math.max(0, fwd) * 4 + Math.max(0, -fwd) * 2) };
-      bend = { x: -2.5, y: 2 };
-    } else if (walk) {
+    if (walk) {
       const fwd = sound ? c : -c;
       // the far arm swings shorter and higher, so its fist stays clear of the feet
       hand = { x: rest.x + Math.round(fwd * (near ? 4 : 3)), y: rest.y - Math.round(Math.abs(fwd) * (near ? 1.4 : 2.6)) };
       bend = { x: fwd > 0.3 ? -1.5 : -0.5, y: 0 };
+    }
+    if (m.run) {
+      // running: the elbow trails and the fist drives up past the chest, against the leg on its side
+      const fwd = (sound ? -1 : 1) * m.swing, reachOut = near ? 7 : 6;
+      hand = lerpPt(hand, { x: sx + Math.round(fwd * reachOut), y: -7 + by - Math.round(Math.max(0, fwd) * 4 + Math.max(0, -fwd) * 2) }, m.run);
+      bend = lerpPt(bend, { x: -2.5, y: 2 }, m.run);
     }
     if (g.dormant > 0) hand = { x: hand.x + Math.round(g.dormant * 3), y: hand.y };
     // reaching is the near arm's work; with only a stump on this side, the far arm comes through
@@ -618,7 +630,7 @@ function drawSide(g: GolemPose, m: Posture) {
   if (core) { L.g(4, -12, 1, 3, core); L.gp(4, -11, coreCol(g.core, true)!); }
   if (g.back === "basket") strapSide(L, 0);
 
-  const forward = m.feet ? 1 : walk && Math.abs(m.s) > 0.75 ? 1 : 0;
+  const forward = m.run > 0.33 ? 1 : walk && Math.abs(m.s) > 0.75 ? 1 : 0;
   L.at(lean + forward + Math.round(g.dormant), by + m.head + (m.lag || breath));
   L.map(HEAD_SIDE, -3, -22);
   const eye = eyeCol(g.eye);

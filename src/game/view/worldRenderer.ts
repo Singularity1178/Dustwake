@@ -678,12 +678,14 @@ export class WorldRenderer {
     // the punch pose holds (fists back in guard, ext 0) for as long as the chain lives, so the arms never drop between swings
     const pu = !a && pl.punch ? pl.punch : null;
     const punch = pu ? { arm: pu.arm, ext: pu.t < PUNCH.swing ? punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing) : 0, dx: pu.ax, dy: pu.ay, ready: punchGuard(pl) } : undefined;
+    const run = !a && !pu ? this.g.sprintBlend : null;
+    if (run?.dip) dip = (dip ?? 0) + run.dip;
     const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
       eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip, punch,
-      stride: pl.punch && !a ? pl.stride : undefined, sprint: !!pl.sprinting && pl.moving && !a && !pu,
+      stride: pl.punch && !a ? pl.stride : undefined, run: run?.run,
     };
   }
 
