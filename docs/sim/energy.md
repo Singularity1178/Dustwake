@@ -70,8 +70,10 @@ golem has it. It is taken when the work fires, with the materials, and checked a
 ## Sprinting
 
 Holding (or toggling) the sprint key spends `SPRINT.cost` (1) a second while the golem is covering ground. It takes
-`SPRINT.minStart` (0.5) to break into a sprint, which then lasts until the store is empty. Numbers: `content/sprint.ts`;
-the rule: `sim/step.ts: stepPlayer`; tests: `tests/sprint.test.ts`.
+`SPRINT.minStart` (0.5) to break into a sprint, which then lasts until the store is empty. The legs keep their stride
+(`SPRINT.amp`, `SPRINT.stance`) and run at `SPRINT.cadence` (0.55, 45% slower) of the ground-geared cycle, so a
+planted foot slips forward slightly rather than the stride lengthening. Numbers: `content/sprint.ts`; the rule:
+`sim/step.ts: stepPlayer`; tests: `tests/sprint.test.ts`.
 
 ## Saves
 

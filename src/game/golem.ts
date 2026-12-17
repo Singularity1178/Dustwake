@@ -355,7 +355,8 @@ function gait(phase: number) {
 
 /**
  * One foot of the sprint at `u` (0..1 of a cycle, 0 its footfall): `x` ahead of the hip, `lift` off the ground. Planted,
- * it sweeps back at exactly the speed the ground passes; then it kicks up behind and reaches through to the next footfall.
+ * it sweeps back at `SPRINT.cadence` of the speed the ground passes, so it slips forward a little; then it kicks up
+ * behind and reaches through to the next footfall.
  */
 export function sprintFoot(u: number): { x: number; lift: number } {
   u -= Math.floor(u);

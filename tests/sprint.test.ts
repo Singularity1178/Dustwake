@@ -88,18 +88,27 @@ test("it takes a little energy to start, then runs the store to empty and stops"
   assert.ok(!pl.sprinting);
 });
 
-test("a planted foot stays put on the ground", () => {
+test("the sprint runs 45% slower than its ground-geared stride, so a planted foot slips forward a little", () => {
+  const geared = (2 * SPRINT.amp) / SPRINT.stance;
+  assert.equal(SPRINT.cadence, 0.55);
+  assert.ok(Math.abs(SPRINT.cycle - geared / 0.55) < 1e-9, `cycle ${SPRINT.cycle}`);
   const { w, pl } = fresh();
   go(w, 90);
   // where the foot is in the world: the body, plus how far ahead of it the foot is drawn
   let n = 0, prev: { u: number; at: number } | null = null;
   for (let i = 0; i < 240; i++) {
+    const x0 = pl.x;
     go(w, 1);
     const turns = pl.phase / (2 * Math.PI), u = turns - Math.floor(turns), f = sprintFoot(u);
     if (u < SPRINT.stance) {
       assert.equal(f.lift, 0);
       const at = pl.x + f.x;
-      if (prev && prev.u < u) { assert.ok(Math.abs(at - prev.at) < 0.05, `slid ${at - prev.at}`); n++; }
+      if (prev && prev.u < u) {
+        const slip = at - prev.at, dx = pl.x - x0;
+        assert.ok(dx > 1.5, `moved ${dx}`);
+        assert.ok(Math.abs(slip - dx * (1 - SPRINT.cadence)) < 1e-6, `slipped ${slip} over ${dx} of ground`);
+        n++;
+      }
       prev = { u, at };
     } else prev = null;
   }

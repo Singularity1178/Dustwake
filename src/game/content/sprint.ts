@@ -1,6 +1,6 @@
 // The golem's sprint (data). Pure; no DOM, no World. sim/step.ts runs it, golem.ts draws it.
 
-const amp = 6, stance = 0.28;
+const amp = 6, stance = 0.28, cadence = 0.55, geared = (2 * amp) / stance;
 
 export const SPRINT = {
   /**
@@ -21,8 +21,14 @@ export const SPRINT = {
   /** The part of a full cycle each foot spends planted. Under a half: between footfalls both are off the ground. */
   stance,
   /**
-   * Ground covered by one full cycle (two footfalls), px. While a foot is planted it sweeps from +amp to -amp under
-   * the body, so this is the one length at which it stays put on the ground.
+   * How fast the legs run against the ground that passes: 0.55 is 45% slower. The stride keeps its reach and stance
+   * (the golem scurried when the legs were geared 1:1 to the ground); a planted foot now sweeps back at this fraction
+   * of the ground's speed, slipping forward by the rest.
    */
-  cycle: (2 * amp) / stance,
+  cadence,
+  /**
+   * Ground covered by one full cycle (two footfalls), px: the ground-geared length (`2 * amp / stance`, at which a
+   * planted foot would stay put) stretched by `cadence`, so the leg cycle plays 45% slower for the same ground speed.
+   */
+  cycle: geared / cadence,
 };

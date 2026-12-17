@@ -248,7 +248,7 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   }
   if (pl.moving) {
     const before = Math.sin(pl.phase);
-    // a sprint's legs are geared to the ground actually covered, so a planted foot stays planted
+    // a sprint's legs are geared to the ground actually covered, slowed by SPRINT.cadence (content/sprint.ts)
     pl.phase += sprint ? Math.hypot(pl.x - x0, pl.y - y0) * ((2 * Math.PI) / SPRINT.cycle) : dt * (3.2 + sp * 0.09);
     const after = Math.sin(pl.phase);
     if ((before < 0) !== (after < 0)) {
