@@ -103,7 +103,7 @@ export class HiHud {
   private speedBar() {
     const g = this.g, gui = g.gui, L = g.hiLayout(), pauseKeys = g.keysFor("pause").map(keyLabel).join("/");
     // Bottom right corner (the clock sits just above it, game.ts renderClock). Mouse only: W / S / E / Enter / Space never move onto or press these (they are the walk and pick up keys).
-    const y0 = L.lh - 21, pw = 5 * 21 + 5, x0 = L.lw - 3 - pw;
+    const y0 = L.lh - 21 + Math.round((1 - g.hudReveal) * 22), pw = 5 * 21 + 5, x0 = L.lw - 3 - pw;
     gui.panel({ x: x0, y: y0, w: pw, h: 18 });
     GAME_SPEEDS.forEach((s, i) => {
       const hot = i + 1, tip = s === 0 ? `Pause (${hot} or ${pauseKeys})` : `${speedLabel(s)} speed (${hot})`;
@@ -116,7 +116,7 @@ export class HiHud {
     let y = Math.round(L.lh * 0.2);
     for (const n of items) {
       const text = n.count > 1 ? `${n.text} (x${n.count})` : n.text;
-      const w = Math.min(Math.round(L.lw * 0.42), textWidth2(text) + 14), x = L.lw - 4 - w;
+      const w = Math.min(Math.round(L.lw * 0.42), textWidth2(text) + 14), x = L.lw - 4 - w + Math.round((1 - g.hudReveal) * (w + 4));
       const r = { x, y, w, h: 14 }, a = Math.min(1, (n.ttl - n.age) / 1.2, n.age / 0.15);
       const ctx = gui.ctx!;
       ctx.globalAlpha = Math.max(0, a);

@@ -21,7 +21,7 @@ import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
 import { IntroCutscene } from "./screens/intro";
 import { CrossingCutscene } from "./screens/crossing";
-import { MonologueLog, drawMonologue } from "./ui/monologue";
+import { MonologueLog, MONO, drawMonologue } from "./ui/monologue";
 import { renderTitle } from "./screens/cards";
 import { propDef } from "./content/props";
 import { VISION_CATEGORIES } from "./content/vision";
@@ -130,6 +130,10 @@ const emptyLatch = (): Latch => ({ use: false, attack: null, core: false, toggle
 
 const newSeed = () => (Math.random() * 4294967296) >>> 0;
 
+/** Seconds the HUD takes to slide in after a cutscene. */
+const HUD_SLIDE = 0.7;
+/** Where the golem's thoughts start under a cutscene's letterbox (fixed-layer px). */
+const CINEMA_TOP = MONO.y + 12;
 
 export class Game {
   /** Base-size (W x H) UI layer: HUD, overlays, title and chapter cards. */
@@ -253,6 +257,9 @@ export class Game {
   monologue = new MonologueLog();
   /** Cutscene letterbox: current amount 0..1 and where it is easing to. */
   bars = { v: 0, to: 0 };
+  /** How far the HUD has slid into place, 0..1: away under a letterbox, sliding in once control is handed over. */
+  hudIn = 1;
+  get hudReveal() { return this.hudIn * this.hudIn * (3 - 2 * this.hudIn); }
   /** The first crossing to the surface (screens/crossing.ts, script in content/cutscenes.ts). */
   crossingUi!: CrossingCutscene;
   /** Which way a cutscene has the golem drawn facing (null: as the sim says). Presentation only. */
@@ -389,6 +396,7 @@ export class Game {
     this.crossingFx.reset();
     this.monologue.reset();
     this.bars = { v: 0, to: 0 };
+    this.hudIn = 1;
   }
 
   /** Present a saved world, resuming straight into play. */
@@ -780,10 +788,15 @@ export class Game {
 
   /** The health bar and the hour, drawn over the menu in front of the world (their place on the play screen is under the overlay). */
   private renderMenuHud() {
-    if (this.hudPutAway() || !(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.bars.v >= 0.05) return;
-    const e = edge();
-    drawHealthBar(this.ctx, this.healthBar, this.pl, this.t, e.l, e.t);
+    if (this.hudPutAway() || !(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.hudIn <= 0) return;
+    this.drawHealth();
     this.renderClock();
+  }
+
+  /** The health bar, top left; it drops in from above the screen's edge as the HUD arrives. */
+  private drawHealth() {
+    const e = edge();
+    drawHealthBar(this.ctx, this.healthBar, this.pl, this.t, e.l, e.t - Math.round((1 - this.hudReveal) * 26));
   }
 
   /** One frame of world simulation (whole fixed ticks: at 1x unless told, so cutscenes keep their timing) plus its presentation. */
@@ -1042,7 +1055,7 @@ export class Game {
   renderCinema() {
     this.renderBars();
     const bar = this.bars.v * this.bars.v * (3 - 2 * this.bars.v);
-    drawMonologue(this.fctx, this.monologue, this.t, 7 + Math.round(12 * bar));
+    drawMonologue(this.fctx, this.monologue, this.t, MONO.y + Math.round((CINEMA_TOP - MONO.y) * bar));
   }
 
   /** "ESC - SKIP", small in the lower bar of a cutscene that can be skipped (`t`: seconds it has run). */
@@ -1270,17 +1283,18 @@ export class Game {
   say(text: string) { this.note = { text, t: 0 }; }
 
   // ---------------------------------------------------------------- CutsceneHost (screens/intro.ts)
-  letterbox(on: boolean) { this.bars.to = on ? 1 : 0; if (on) this.bars.v = 1; }
+  letterbox(on: boolean) { this.bars.to = on ? 1 : 0; if (on) { this.bars.v = 1; this.hudIn = 0; } }
   startPlay() { this.screens.set(this.S.play); }
   renderScene() { this.renderWorldScene(); }
 
-  /** Type the monologue and ease the letterbox (presentation clock, scenes and animating overlays). */
+  /** Type the monologue, ease the letterbox and slide the HUD in (presentation clock, scenes and animating overlays). */
   stepMonologue(dt: number) {
     const s = this.monologue.update(dt);
     if (s.started) this.sfx.thoughtStart();
     for (let i = 0; i < s.typed; i++) this.sfx.thoughtTick(s.tone === "void");
     const b = this.bars;
     if (b.v !== b.to) b.v = b.to > b.v ? Math.min(b.to, b.v + dt * 4) : Math.max(b.to, b.v - dt * 2.2);
+    if (!b.to) this.hudIn = Math.min(1, this.hudIn + dt / HUD_SLIDE);
   }
 
   /** Cutscene letterbox bars (they slide away when the player gets control). */
@@ -1512,7 +1526,7 @@ export class Game {
     const ctx = this.fctx, ui = this.ctx, e = edge();
     const alive = !golemDead(this.pl);
     // the health bar, top left: on the play screen, under talk, and behind the death prompt (not over a cutscene's letterbox)
-    const showHealth = (this.screens.is("play") || this.screens.is("dialogue") || this.screens.is("death")) && this.bars.v < 0.05;
+    const showHealth = (this.screens.is("play") || this.screens.is("dialogue") || this.screens.is("death")) && this.hudIn > 0;
     // interaction marker (world space: drawn on the world layer)
     if (this.screens.is("play") && this.target && alive) {
       const ctx = this.wctx;
@@ -1528,10 +1542,10 @@ export class Game {
     if (this.arriveFade > 0) { ctx.fillStyle = `rgba(235,240,255,${this.arriveFade * this.flashK})`; ctx.fillRect(0, 0, W, H); }
     if (this.doorFade > 0) { ctx.fillStyle = `rgba(6,5,9,${this.doorFade})`; ctx.fillRect(0, 0, W, H); }
     this.renderBars();
-    // below the letterbox while it is up; it rises with the bars as control is handed over
-    const bar = this.bars.v * this.bars.v * (3 - 2 * this.bars.v);
-    drawMonologue(ctx, this.monologue, this.t, showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : 7 + Math.round(12 * bar));
-    if (showHealth) drawHealthBar(ui, this.healthBar, this.pl, this.t, e.l, e.t);
+    // below the letterbox while it is up; as control is handed over it glides to its resting place with the HUD
+    const rest = showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : MONO.y;
+    drawMonologue(ctx, this.monologue, this.t, Math.round(CINEMA_TOP + (rest - CINEMA_TOP) * this.hudReveal));
+    if (showHealth) this.drawHealth();
     if (this.screens.is("play")) { this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); }
     // debug message
     if (this.debugMsg) {
@@ -1561,7 +1575,7 @@ export class Game {
    */
   renderClock() {
     if (!this.area.base.outdoor && !hasFlag(this.world, FLAGS.tutorialDone)) return;
-    const ctx = this.ctx, hour = worldHour(this.world), ph = phaseAt(hour), e = edge(), x = e.r - 35, y = e.b - 25;
+    const ctx = this.ctx, hour = worldHour(this.world), ph = phaseAt(hour), e = edge(), x = e.r - 35, y = e.b - 25 + Math.round((1 - this.hudReveal) * 30);
     ctx.fillStyle = "rgba(6,5,9,0.6)"; ctx.fillRect(x - 3, y - 2, 36, 11);
     const px = (c: string, cells: number[][]) => { ctx.fillStyle = c; for (const [cx, cy, w = 1, h = 1] of cells) ctx.fillRect(x + cx, y + cy, w, h); };
     if (ph === "day") {

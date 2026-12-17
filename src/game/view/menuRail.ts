@@ -83,7 +83,9 @@ export class MenuRail {
     const thoughts = Math.ceil(((MONO.y + MONO.maxLines * MONO.pitch + 1) * L.lh) / BASE_H);
     const y = Math.min(L.lh - h - RAIL.x, Math.max(thoughts, Math.round((L.lh - h) / 2)));
     const e = this.k * this.k * (3 - 2 * this.k);
-    return { x: RAIL.x, y, w: Math.round(RAIL.w + (RAIL.open - RAIL.w) * e), h };
+    // (after a cutscene it slides in from off the left edge)
+    const away = Math.round((1 - this.g.hudReveal) * (RAIL.x + RAIL.w + 2));
+    return { x: RAIL.x - away, y, w: Math.round(RAIL.w + (RAIL.open - RAIL.w) * e), h };
   }
 
   /** Each menu's button, top to bottom. */
