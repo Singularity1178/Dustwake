@@ -16,6 +16,27 @@ import { advanceDayTo } from "../src/game/sim/daytime";
 import { bodyOf, damageTo, golemHp } from "../src/game/sim/combat";
 import { actorById, createWorld, getArea, player, type Actor, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
+import { drawGuardGolem, guardGolemPose } from "../src/game/golemGuardArt";
+import { Pen } from "../src/game/util";
+
+test("guard golems stand tall, brace overhead and land on the combat hit frame", () => {
+  const fight = fightOf("guard_golem");
+  for (const facing of ["down", "up", "left", "right"] as const) {
+    const pose = (swing: number) => guardGolemPose({ facing, moving: false, phase: 0, t: 0, swing });
+    let top = Infinity, bottom = -Infinity, left = Infinity, right = -Infinity;
+    const ctx = { fillRect(x: number, y: number, width: number, height: number) {
+      top = Math.min(top, y); bottom = Math.max(bottom, y + height);
+      left = Math.min(left, x); right = Math.max(right, x + width);
+    } };
+    drawGuardGolem(new Pen(ctx as unknown as CanvasRenderingContext2D, false), 0, 0, pose(-1));
+    assert.deepEqual([top, bottom], [-27, 0]);
+    if (facing === "down" || facing === "up") assert.equal(right - left, 24);
+    assert.equal(pose(fight.windup - 0.2).lift, 1);
+    assert.ok(pose(fight.windup - 0.01).slam < 1);
+    assert.equal(pose(fight.windup).slam, 1);
+    assert.deepEqual(pose(fight.swing), pose(-1));
+  }
+});
 import { DT } from "./helpers";
 
 const golems = (w: World) => w.actors.filter((a) => isFolk(a) && a.person!.archetype === "guard_golem");

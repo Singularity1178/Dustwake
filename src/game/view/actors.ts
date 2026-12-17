@@ -157,7 +157,7 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
  */
 export function actorShadowMask(a: Actor): ShadowMask | null {
   const d = actorDef(a);
-  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(12, 21) : bodyMask(10, 23)) : null;
+  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(16, 27) : bodyMask(10, 23)) : null;
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
