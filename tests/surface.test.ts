@@ -254,7 +254,9 @@ function slamProp(w: World, p: PropInst) {
   const s = slamSpot(p), pl = player(w);
   pl.x = s.x; pl.y = s.y; pl.vx = 0; pl.vy = 0; pl.facing = "up";
   frame(w, { ix: 0, iy: 0, use: false, attack: true });
-  let g = 0; while (pl.task && g++ < 1000) frame(w);
+  // one click, one blow: wait for it to land (slow at the attack speed), then end the swing so the next call opens afresh
+  let g = 0; while (pl.punch && !pl.punch.fired && g++ < 1000) frame(w);
+  delete pl.punch;
   frames(w, 30);
 }
 /** The nearest standing tree that is the only harvestable the blow reaches, so a slam at it harvests just it. */
