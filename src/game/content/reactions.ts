@@ -204,6 +204,30 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       "attack.chase": ["CUT IT OFF!", "I'M WITH YOU!"],
     },
   },
+  /** Guard golems: the watch's rules, with keener eyes and ears, and a construct's few words. */
+  guard_golem: {
+    sight: { range: 264, fov: 170, near: 40 },
+    hearing: 1.6,
+    authority: true,
+    on: {
+      struck: [o(1, "attack")],
+      assault: [o(1, "attack")],
+      chase: [o(1, "attack")],
+      harvest: [o(1, "warn")],
+      disturbance: [o(1, "warn")],
+      slam: [o(1, "stare")],
+    },
+    lines: {
+      stare: ["OBSERVING."], confront: ["CEASE."],
+      "warn.harvest": ["CEASE. TOWN PROPERTY."], "warn.disturbance": ["CEASE. CITIZENS PRESENT."],
+      attack: ["THREAT CONFIRMED."], "attack.chase": ["ASSISTING."],
+      shout: ["HALT."], join: ["ASSISTING."], rally: ["RESPONDING."], lost: ["TARGET LOST."],
+      spotted: ["TARGET FOUND."], gaveup: ["RESUMING DUTY."], muster: ["RESPONDING."], covered: ["ALREADY RESPONDING."],
+      pursuit: ["PURSUIT DETECTED."], panic: ["DISTRESS DETECTED."],
+      listen: ["SOUND DETECTED."], investigate: ["INVESTIGATING."], search: ["NO THREAT FOUND."], question: ["STATE THE CAUSE OF THE NOISE."],
+      heard: ["ACKNOWLEDGED."], seen: ["ACKNOWLEDGED. WARNING GIVEN."], alarm: ["THREAT. ASSIST."],
+    },
+  },
   /** Behind a counter: they have their say, and stay put (sim/shops.ts). */
   keeper: {
     sight: { range: 150, fov: 150, near: 28 },

@@ -85,6 +85,11 @@ export interface ArchetypeDef {
   topics: ChatIcon[];
   /** What they say when the golem talks to them (one picked per talk). */
   lines: string[];
+  /**
+   * Not a person but a made thing: no traits, no small talk, no sleep, and painted by golemGuardArt.ts instead of from
+   * its garb. Its census row gives its name, and its post or its round.
+   */
+  construct?: true;
 }
 
 export type ChatIcon = "heart" | "note" | "mug" | "coin" | "sword" | "bang" | "ask" | "sun" | "moon" | "bread" | "deer" | "leaf" | "stone" | "laugh" | "skull" | "hammer";
@@ -173,6 +178,9 @@ export const ROUTINES: Record<string, RoutineDef> = {
     { from: 17, to: 18, act: "socialize", at: MEET },
     { from: 18, to: 24, act: "watch" },
   ] },
+  // guard golems: no hours off, ever. One routine stands a post, the other walks a round.
+  golem_post: { id: "golem_post", blocks: [{ from: 0, to: 24, act: "post" }] },
+  golem_patrol: { id: "golem_patrol", blocks: [{ from: 0, to: 24, act: "patrol" }] },
   labourer: { id: "labourer", blocks: [
     { from: 0, to: 5.4, act: "sleep", at: HOME },
     { from: 5.4, to: 6.4, act: "indoors", at: HOME },
@@ -280,6 +288,12 @@ export const ARCHETYPES: Record<string, ArchetypeDef> = {
     topics: ["bang", "sword", "moon", "mug", "ask"],
     lines: ["MOVE ALONG. NOTHING TO SEE.", "THE CHARTER STONE NEVER SLEEPS, AND NEITHER DO WE. MOSTLY.", "YOU'RE ONE OF THE OLD ONES, AREN'T YOU? FROM THE KEEP?", "KEEP TO THE STREETS AFTER DARK. THE WOODS AREN'T OURS."],
   },
+  guard_golem: {
+    reactions: "guard_golem", construct: true,
+    id: "guard_golem", title: "GUARD GOLEM", habitat: "town", garb: "watch", speed: 13, routines: ["golem_post", "golem_patrol"], age: "adult",
+    topics: ["stone"],
+    lines: ["ON DUTY.", "THIS UNIT DOES NOT TIRE.", "PROCEED, CITIZEN.", "NO THREATS TO REPORT."],
+  },
   labourer: {
     reactions: "labourer",
     id: "labourer", title: "LABOURER", habitat: "town", garb: "labourer", speed: 17, routines: ["labourer"], age: "adult",
@@ -344,7 +358,12 @@ export const NAMES = {
  * A person the world is born with. `area` is where they live; in an area made of zones (the overworld) `zone` says
  * which: their home, the places they go and the rounds they walk are all that zone's (world/zones.ts).
  */
-export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string }
+export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string }
+
+/** A guard golem of `zone`: on a `post` (a spot id) or walking a `route` (ROUTES). `home` is only where it is first set down. */
+function guardGolem(zone: string, name: string, home: string, duty: { post: string } | { route: string }): CensusRow {
+  return { id: `folk.golem.${name.toLowerCase()}`, area: OVERWORLD_ID, zone, archetype: "guard_golem", home: `door.${home}`, name, routine: "post" in duty ? "golem_post" : "golem_patrol", ...duty };
+}
 
 function households(zone: string, homes: Record<string, string>): CensusRow[] {
   return Object.entries(homes).map(([home, archetype]) => ({ id: `folk.${zone}.${home}`, area: OVERWORLD_ID, zone, archetype, home: `door.${home}` }));
@@ -391,6 +410,18 @@ export const CENSUS: CensusRow[] = [
   { id: "folk.bracken.waxer", area: "bracken_honey", archetype: "apiarist", home: "door" },
   { id: "folk.dale.weaver", area: "dale_wool", archetype: "wool", home: "door" },
   { id: "folk.marshend.smoker", area: "marshend_eels", archetype: "eeler", home: "door" },
+  // ---- guard golems, bought in by the lot. Westwake has one outside each gate and two on the streets; the villages,
+  // which have no watch at all, have a pair each walking opposite halves of the place (wolves, mostly).
+  guardGolem(ZONE.westwake, "WW-01", "watch", { post: "watch.golem.e" }),
+  guardGolem(ZONE.westwake, "WW-02", "watch", { post: "watch.w.golem" }),
+  guardGolem(ZONE.westwake, "WW-03", "watch", { route: "golem_low" }),
+  guardGolem(ZONE.westwake, "WW-04", "watch", { route: "golem_north" }),
+  guardGolem(ZONE.bracken, "BR-01", "coaler", { route: "golem_a" }),
+  guardGolem(ZONE.bracken, "BR-02", "wax", { route: "golem_b" }),
+  guardGolem(ZONE.dale, "DA-01", "fell", { route: "golem_a" }),
+  guardGolem(ZONE.dale, "DA-02", "byre", { route: "golem_b" }),
+  guardGolem(ZONE.marshend, "ME-01", "reedcut", { route: "golem_a" }),
+  guardGolem(ZONE.marshend, "ME-02", "net", { route: "golem_b" }),
 ];
 
 /** Watch routes: spot ids walked in order, there and back. */
@@ -400,6 +431,20 @@ export const ROUTES: Record<string, Record<string, string[]>> = {
     high: ["patrol.watchhouse", "patrol.gate", "patrol.high.e", "patrol.square.ne", "patrol.square.nw", "patrol.high.w", "patrol.bar"],
     low: ["patrol.watchhouse", "patrol.high.e", "patrol.yard.n", "patrol.low.e", "patrol.low.mid", "patrol.tavern", "patrol.low.w", "patrol.lane.w", "patrol.high.w", "patrol.square.nw", "patrol.square.ne"],
     west: ["patrol.bar", "patrol.high.w", "patrol.lane.n", "patrol.old.w", "patrol.old.e", "patrol.lane.n", "patrol.square.nw", "patrol.square.ne", "patrol.high.e"],
+    golem_low: ["patrol.yard.n", "patrol.low.e", "patrol.low.mid", "patrol.tavern", "patrol.low.w", "patrol.lane.w"],
+    golem_north: ["patrol.high.e", "patrol.square.ne", "patrol.square.nw", "patrol.lane.n", "patrol.old.e", "patrol.old.w", "patrol.high.w"],
+  },
+  [ZONE.bracken]: {
+    golem_a: ["idle.cross.bracken", "wander.coaler", "wander.cordwood", "wander.hollow_oak"],
+    golem_b: ["idle.well.bracken", "wander.bee_house", "wander.wax", "wander.comb", "wander.hazel"],
+  },
+  [ZONE.dale]: {
+    golem_a: ["idle.cross.dale", "wander.fell", "wander.lamb", "wander.woolhall", "wander.bell"],
+    golem_b: ["idle.well.dale", "wander.butcher", "wander.byre", "wander.dyer", "wander.spinner", "wander.croft"],
+  },
+  [ZONE.marshend]: {
+    golem_a: ["idle.cross.marshend", "wander.reedcut", "wander.sedge", "wander.eelhouse"],
+    golem_b: ["idle.well.marshend", "wander.ferryman", "wander.net", "wander.cork"],
   },
 };
 

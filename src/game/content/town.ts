@@ -199,7 +199,7 @@ export const SIGNS: [kind: string, text: string][] = [
  * after the ground cover is scattered, so no prop or pixel moved for them; the layout audit checks each is free and
  * can be walked to. Chore and work ids carry their motion (`chore.chop.*` splits wood, `work.haul.*` carries).
  */
-type FolkSpot = { id: string; kind: "gather" | "bench" | "wander" | "chore" | "patrol" | "work" | "haul"; x: number; y: number; facing: "down" | "up" | "left" | "right" };
+type FolkSpot = { id: string; kind: "gather" | "bench" | "wander" | "chore" | "patrol" | "work" | "haul" | "post"; x: number; y: number; facing: "down" | "up" | "left" | "right" };
 const FS_ = (id: string, kind: FolkSpot["kind"], x: number, y: number, facing: FolkSpot["facing"] = "down"): FolkSpot => ({ id, kind, x, y, facing });
 export const TOWN_FOLK_SPOTS: FolkSpot[] = [
   // the tavern door at dusk: a loose knot of people on Low Street, never in the doorway itself
@@ -228,6 +228,8 @@ export const TOWN_FOLK_SPOTS: FolkSpot[] = [
   FS_("haul.stone.from", "haul", 1076, 848), FS_("haul.stone.to", "haul", 718, 892),
   FS_("haul.timber.from", "haul", 1006, 946), FS_("haul.timber.to", "haul", 724, 948),
   FS_("haul.crate.from", "haul", 1306, 944), FS_("haul.crate.to", "haul", 860, 950),
+  // the guard golems' posts, outside each gate (content/folk.ts: CENSUS)
+  FS_("watch.golem.e", "post", 1482, 521, "right"), FS_("watch.w.golem", "post", 54, 521, "left"),
   // the watch's rounds
   FS_("patrol.watchhouse", "patrol", 1336, 512), FS_("patrol.gate", "patrol", 1384, 508, "right"), FS_("patrol.high.e", "patrol", 1150, 514),
   FS_("patrol.square.ne", "patrol", 940, 470), FS_("patrol.square.nw", "patrol", 582, 470), FS_("patrol.high.w", "patrol", 400, 514), FS_("patrol.bar", "patrol", 150, 510, "left"),

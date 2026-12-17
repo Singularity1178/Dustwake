@@ -174,8 +174,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      1810 tiles in from the west and 1070 down from the north. MIGRATIONS[36] (toWiderLand) moves everything saved by
  *      position and the tiles saved by index. A save that held the whole grid (many edits) keeps only its `tiles` list.
  * v38: deer and wolves (sim/wildlife.ts): actors of kind "wildlife" carrying `animal`.
+ * v39: guard golems (content/folk.ts: `guard_golem`), townsfolk-like actors with census rows. MIGRATIONS[38] only bumps
+ *      the version: deserialize enlists them for an older save that already has their town or village's people.
  */
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -203,7 +205,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 38;
+  version: 39;
   seed: number;
   rng: number;
   time: number;
@@ -494,6 +496,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   36: (s) => toWiderLand(s, 1, V37),
   // v38: deer and wolves are made on load (see deserialize); nothing saved needs rewriting.
   37: (s) => ({ ...s, version: 38 }),
+  // v39: guard golems. Nothing saved changes; deserialize enlists them (recruitWatch).
+  38: (s) => ({ ...s, version: 39 }),
 };
 
 /**
@@ -996,6 +1000,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   // townsfolk for areas visited before there were any (a no-op for a save that has them: the census flag is set)
   for (const id of w.areas.keys()) populateFolk(w, id);
   if (((raw as { version?: number }).version ?? version) < 31) recruitWatch(w);
+  if (((raw as { version?: number }).version ?? version) < 39) recruitWatch(w, "guard_golem");
   // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);

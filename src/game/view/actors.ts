@@ -24,7 +24,8 @@ import { drawSlime, slimePose } from "../slimeArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
-import { GUARD_FIGHT } from "../content/combat";
+import { fightOf } from "../content/combat";
+import { drawGuardGolem, guardGolemPose } from "../golemGuardArt";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
 
@@ -127,10 +128,12 @@ export function folkLantern(w: World, a: Actor): boolean {
 
 /** Which frame of the spear thrust: 0 drawn back, 1 thrust home, 2 on guard. */
 function strikeFrame(L: NonNullable<Actor["life"]>): number {
-  const t = L.fight?.swing ?? -1;
+  const t = L.fight?.swing ?? -1, { windup } = fightOf("watch");
   if (t < 0) return 2;
-  return t < GUARD_FIGHT.windup - 0.06 ? 0 : t < GUARD_FIGHT.windup + 0.18 ? 1 : 2;
+  return t < windup - 0.06 ? 0 : t < windup + 0.18 ? 1 : 2;
 }
+
+const guardPose = (a: Actor, t: number) => guardGolemPose({ facing: a.facing, phase: a.life!.phase, moving: a.moving, t, swing: a.life!.fight?.swing ?? -1 });
 
 /** The pose a townsperson is drawn in this frame: the sim's posture plus presentation timing (step, motion, blink). */
 export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
@@ -154,7 +157,7 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
  */
 export function actorShadowMask(a: Actor): ShadowMask | null {
   const d = actorDef(a);
-  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? bodyMask(10, 23) : null;
+  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(12, 21) : bodyMask(10, 23)) : null;
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
@@ -172,6 +175,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   if (d.art.key === "folk") {
     if (!a.person || !a.life || !folkPresent(a) || a.life.pose === "lie") return null;
     const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
+    if (arch.construct) { const g = guardPose(a, t); return paintedMask((p, x, y) => drawGuardGolem(p, x, y, g)); }
     return spriteMask(folkSprite(arch.garb, arch.age, a.person.look, pose));
   }
   if (d.art.key === "keeper") {
@@ -237,6 +241,12 @@ function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w:
   if (gfx.painted && pose.pose !== "lie") {
     sc.fillStyle = "rgba(0,0,0,0.32)";
     sc.fillRect(x - 5, y - 1, 11, 2); sc.fillRect(x - 3, y - 2, 7, 4);
+  }
+  if (arch.construct) {
+    const g = guardPose(a, t);
+    drawGuardGolem(new Pen(sc, false), x, y, g);
+    drawGuardGolem(new Pen(ec, true), x, y, g);
+    return;
   }
   const s = folkSprite(arch.garb, arch.age, a.person.look, pose);
   // the thrust carries the body a few px forward with it

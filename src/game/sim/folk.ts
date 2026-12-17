@@ -37,7 +37,7 @@ import type { Area, PropInst } from "../world/area";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import type { Facing } from "../golem";
 import { lampDuty, watchOrder } from "./watch";
-import { ATTACKS, GUARD_FIGHT, PURSUIT } from "../content/combat";
+import { PURSUIT, fightOf } from "../content/combat";
 import { damageGolem, golemDead } from "./combat";
 import { sayFor, spreadAlarm, tickReaction } from "./reactions";
 import { callOut, newHunt, trail, watchFor, type Hunt } from "./pursuit";
@@ -65,6 +65,8 @@ export interface Person {
   zone?: string;
   /** Watch route (content/folk.ts: ROUTES). */
   route?: string;
+  /** A construct's standing post (a spot id), if it has one instead of a route. */
+  post?: string;
   look: FolkLook;
 }
 export type FolkPose =
@@ -158,14 +160,14 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
   // two traits from different groups
   const ids = Object.keys(TRAITS).sort();
   const traits: string[] = [];
-  for (let k = 0; traits.length < 2 && k < 40; k++) {
+  for (let k = 0; !arch.construct && traits.length < 2 && k < 40; k++) {
     const t = TRAITS[ids[Math.floor(h(10 + k) * ids.length)]];
     if (!traits.some((x) => TRAITS[x].group === t.group)) traits.push(t.id);
   }
   // a name nobody else in the census has
-  let name = "";
+  let name = row.name ?? "";
   const given: readonly string[] = arch.habitat === "village" ? NAMES.rural : NAMES.given;
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; !row.name && k < 60; k++) {
     const g = given[Math.floor(h(30 + k) * given.length)], f = NAMES.family[Math.floor(h(31 + k * 3) * NAMES.family.length)];
     name = `${g} ${f}`;
     if (!taken.has(g) || k > 40) { taken.add(g); break; }
@@ -181,7 +183,7 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
     cloth: Math.floor(h(57) * 4), trim: Math.floor(h(58) * 4), hat: Math.floor(h(59) * 3), acc: Math.floor(h(60) * 4), fem,
   };
   const routine = row.routine ?? arch.routines[Math.floor(h(70) * arch.routines.length)];
-  return { name, archetype: arch.id, traits, routine, home: row.home, origin: row.area, ...(row.zone ? { zone: row.zone } : {}), route: row.route, look };
+  return { name, archetype: arch.id, traits, routine, home: row.home, origin: row.area, ...(row.zone ? { zone: row.zone } : {}), route: row.route, ...(row.post ? { post: row.post } : {}), look };
 }
 
 export function makeFolk(w: World, row: CensusRow, taken?: Set<string>): Actor {
@@ -219,10 +221,10 @@ export function populateFolk(w: World, area: string) {
   }
 }
 
-/** Enlist the watch a place has gained since a save made its people (world/save.ts): the rows it does not have yet. */
-export function recruitWatch(w: World) {
+/** Enlist the watch (or another guarding trade) a place has gained since a save made its people (world/save.ts): the rows it does not have yet. */
+export function recruitWatch(w: World, archetype = "watch") {
   const taken = new Set(w.actors.filter(isFolk).map((a) => a.person!.name.split(" ")[0]));
-  for (const r of CENSUS) if (r.archetype === "watch" && w.flags.has(censusFlag(censusKey(r))) && !actorById(w, r.id)) w.actors.push(makeFolk(w, r, taken));
+  for (const r of CENSUS) if (r.archetype === archetype && w.flags.has(censusFlag(censusKey(r))) && !actorById(w, r.id)) w.actors.push(makeFolk(w, r, taken));
 }
 
 // ---------------------------------------------------------------- the plan: what the hour says
@@ -254,6 +256,11 @@ export interface Plan { key: string; act: Activity; at?: PlaceQuery; index: numb
 export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
   const L = a.life!;
   if (L.duty && L.duty.until > dayValue) return { key: "duty", act: L.duty.act, index: -1, day: Math.floor(dayValue), startDay: dayValue, endDay: L.duty.until };
+  if (archetypeOf(a).construct) {
+    // round the clock: one plan that never ends
+    const d = Math.floor(dayValue), p = a.person!;
+    return { key: "golem", act: p.post ? "post" : "patrol", index: 0, day: d, startDay: d, endDay: d + 1, post: p.post, route: p.route };
+  }
   const day0 = Math.floor(dayValue), shift = shiftOf(w, a, day0);
   const local = dayValue - shift / 24, day = Math.floor(local), hour = (local - day) * 24;
   const blocks = blocksOf(a);
@@ -337,6 +344,7 @@ function nearestLeg(a: Actor, area: Area, route: string): number {
 function sentryStop(w: World, a: Actor, r: number): { pose: FolkPose; wait: number } {
   const L = a.life!, area = getArea(w, a.area), s = spotById(area, L.post!, zoneFor(a, area)), hour = hourOf(w.day), night = hour < 6 || hour >= 19;
   if (s) a.facing = s.facing;
+  if (archetypeOf(a).construct) return { pose: "stand", wait: 3 + r * 5 };
   const pick = H(w, a.id, 8000 + L.visit);
   if (pick < 0.3) { L.head = naturalHead(a.facing, L.post!.startsWith("watch.w.") ? "left" : "right"); L.glance = 2.5; }
   mutter(w, a, night ? "sentry_night" : "sentry_day", 0.08);
@@ -543,7 +551,7 @@ export function turnHostile(w: World, a: Actor, lead?: Lead) {
   const pl = player(w);
   // (their own word as they turn comes first; the hue and cry follows)
   const hunt = newHunt(lead ?? { x: pl.x, y: pl.y }, !lead);
-  L.fight = { ...hunt, swing: -1, cool: GUARD_FIGHT.react, struck: false, told: [], shout: REACT.shout / 2 };
+  L.fight = { ...hunt, swing: -1, cool: fightOf(a.person!.archetype).react, struck: false, told: [], shout: REACT.shout / 2 };
   stoppedAs.delete(a);
   a.reaction = null;
   // (hostile once, they give no second warning: the next thing they see turns them again at once)
@@ -565,12 +573,12 @@ export function calm(a: Actor) {
  * stepped away). Out of view: go by what they know (sim/pursuit.ts), and in the end give it up.
  */
 function tickFight(w: World, a: Actor, dt: number) {
-  const L = a.life!, F = L.fight!, pl = player(w), area = getArea(w, a.area);
+  const L = a.life!, F = L.fight!, pl = player(w), area = getArea(w, a.area), how = fightOf(a.person!.archetype);
   a.moving = false; a.vx = 0; a.vy = 0; L.head = null;
   if (watchFor(w, a, F, dt) === "again") {
     sayFor(w, a, "spotted"); hush(w, a);
     emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
-    F.cool = Math.max(F.cool, GUARD_FIGHT.react);
+    F.cool = Math.max(F.cool, how.react);
   }
   const seen = F.unseen === 0, dx = pl.x - a.x, dy = pl.y - a.y, d = Math.hypot(dx, dy);
   if (seen) callOut(w, a, F);
@@ -578,15 +586,15 @@ function tickFight(w: World, a: Actor, dt: number) {
   if (F.shout <= 0 && F.unseen <= PURSUIT.hot) { sayFor(w, a, "shout"); hush(w, a); }
   // on the way there, whoever of the watch they pass may be told and come too (not once they are only searching, or
   // one who had just given up would be fetched straight back, over and over)
-  if (F.phase !== "search" && F.swing < 0 && !(seen && d <= GUARD_FIGHT.reach + 8)) spreadAlarm(w, a, F.told);
+  if (F.phase !== "search" && F.swing < 0 && !(seen && d <= how.reach + 8)) spreadAlarm(w, a, F.told);
   if (F.swing >= 0) {
     F.swing += dt;
     L.pose = "strike";
-    if (!F.struck && F.swing >= GUARD_FIGHT.windup) {
+    if (!F.struck && F.swing >= how.windup) {
       F.struck = true;
-      if (d <= GUARD_FIGHT.reach + 4) damageGolem(w, ATTACKS.guardSpear.damage, a, ATTACKS.guardSpear.type);
+      if (d <= how.reach + 4) damageGolem(w, how.attack.damage, a, how.attack.type);
     }
-    if (F.swing >= GUARD_FIGHT.swing) { F.swing = -1; F.cool = GUARD_FIGHT.cooldown; }
+    if (F.swing >= how.swing) { F.swing = -1; F.cool = how.cooldown; }
     return;
   }
   F.cool = Math.max(0, F.cool - dt);
@@ -605,12 +613,12 @@ function tickFight(w: World, a: Actor, dt: number) {
   if (!seen) { run(F.at); return; }
   // a thrust reads best from the side, so that is where they make for; above or below only where there is no room
   const spot = sideSpot(w, a, area, pl);
-  if (!(d <= GUARD_FIGHT.reach && (!spot || Math.abs(dy) <= 5))) {
+  if (!(d <= how.reach && (!spot || Math.abs(dy) <= 5))) {
     const to = spot ?? pl;
     if (!L.goal || Math.hypot(L.goal.x - to.x, L.goal.y - to.y) > 6) { L.goal = { x: to.x, y: to.y, facing: faceTo(dx, dy) }; L.path = []; }
     L.state = "walk"; L.dawdled = true;
     if (walk(w, a, area, dt) === "moving") return;
-    if (Math.hypot(pl.x - a.x, pl.y - a.y) > GUARD_FIGHT.reach) { L.goal = null; L.pose = "stand"; a.facing = faceTo(dx, dy); return; }
+    if (Math.hypot(pl.x - a.x, pl.y - a.y) > how.reach) { L.goal = null; L.pose = "stand"; a.facing = faceTo(dx, dy); return; }
   }
   L.goal = null; L.path = []; L.state = "do"; L.pose = "strike"; a.moving = false;
   a.facing = faceTo(pl.x - a.x, pl.y - a.y);
@@ -628,7 +636,7 @@ function hush(w: World, a: Actor) {
 function sideSpot(w: World, a: Actor, area: Area, pl: Actor): { x: number; y: number } | null {
   const grid = navGrid(area, a), near = a.x <= pl.x ? -1 : 1;
   for (const side of [near, -near]) {
-    const x = pl.x + side * (GUARD_FIGHT.reach - 2), y = pl.y;
+    const x = pl.x + side * (fightOf(a.person!.archetype).reach - 2), y = pl.y;
     const taken = w.actors.some((o) => o !== a && o.area === a.area && o.life?.fight && Math.hypot(o.x - x, o.y - y) < 6);
     if (!taken && grid.free(x, y)) return { x, y };
   }
@@ -847,7 +855,7 @@ export function settle(w: World, a: Actor) {
 function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
   const F = a.life!.fight;
-  if (F) return arch.speed * GUARD_FIGHT.chase * (F.phase === "search" ? PURSUIT.searchPace : 1);
+  if (F) return arch.speed * fightOf(arch.id).chase * (F.phase === "search" ? PURSUIT.searchPace : 1);
   if (a.reaction) return arch.speed * dial(a.person!, "speed") * (a.reaction.stimulus === "noise" && !a.reaction.urgent ? REACT.inquire : REACT.run);
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
   return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
@@ -939,7 +947,7 @@ function tickPerson(w: World, a: Actor, dt: number) {
       fidget(w, a, plan, dt);
       // the post is free: step up to it at once
       if (L.relieving && !sentryAt(w, a, L.relieving)) { L.relieving = null; L.state = "idle"; break; }
-      if (L.post) {
+      if (L.post && !archetypeOf(a).construct) {
         const pl = player(w);
         if (pl.area === a.area && Math.hypot(pl.x - a.x, pl.y - a.y) < 48 && Math.hypot(pl.vx, pl.vy) > 6) mutter(w, a, "sentry_golem", 0.6);
       }
@@ -983,7 +991,7 @@ function arrive(w: World, a: Actor, plan: Plan) {
     if (L.spot?.startsWith("relief:")) L.relieving = plan.post;
     else if (L.post !== plan.post) {
       L.post = plan.post; L.relieving = null;
-      emit(w, { t: "folkSay", folk: a.id, line: fromPool(w, a, MUTTERS.relief_on) });
+      if (!archetypeOf(a).construct) emit(w, { t: "folkSay", folk: a.id, line: fromPool(w, a, MUTTERS.relief_on) });
     }
   }
   const s = stopFor(w, a, plan);
@@ -1176,11 +1184,11 @@ function noticeGolem(w: World, a: Actor, area: Area) {
 // ---------------------------------------------------------------- talking among themselves
 function seekChat(w: World, a: Actor, plan: Plan) {
   const L = a.life!;
-  if (!SOCIAL[plan.act] || L.chatCool > 0 || L.chat || L.pose === "lie" || L.relieving || L.handover) return;
+  if (!SOCIAL[plan.act] || archetypeOf(a).construct || L.chatCool > 0 || L.chat || L.pose === "lie" || L.relieving || L.handover) return;
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || !isFolk(b)) continue;
     const M = b.life!;
-    if (b.reaction || M.fight) continue;
+    if (b.reaction || M.fight || archetypeOf(b).construct) continue;
     if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || M.relieving || M.handover || !SOCIAL[M.act]) continue;
     if (M.state !== "do" && !(M.state === "walk" && (M.act === "wander" || M.act === "errand"))) continue;
     if (inLine(L) || inLine(M)) continue; // nobody holds up the queue at a counter
@@ -1422,7 +1430,7 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   if (L.fight || a.reaction) return; // mid-fight, or busy with what the golem just did: nothing to say
   if (L.chat) endChat(w, a);
   const arch = archetypeOf(a);
-  const pool = [...arch.lines, ...traitsOf(a.person!).flatMap((t) => t.lines ?? []), ...(ACTIVITY_LINES[L.act] ?? [])];
+  const pool = [...arch.lines, ...traitsOf(a.person!).flatMap((t) => t.lines ?? []), ...(arch.construct ? [] : ACTIVITY_LINES[L.act] ?? [])];
   const line = pool[Math.floor(H(w, a.id, 5000 + L.talks++) * pool.length)];
   L.attend = 3.6; L.glance = 0; L.cool = 12;
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });

@@ -308,7 +308,7 @@ test("a settlement nobody is near sleeps: its people cost nothing, and are where
   enableLod(w);
   enterArea(w, pl, OVERWORLD_ID, a.start.x, a.start.y);
   const folk = w.actors.filter((x) => isFolk(x) && x.person!.zone === "westwake");
-  assert.equal(folk.length, 28);
+  assert.equal(folk.length, 32);
   run(w, 3);
   assert.deepEqual([...w.lod!.awake], ["ruins"], "at the rune only the ruins are awake");
   assert.ok(folk.every((x) => lodTier(w, x, pl) === "far"), "Westwake's people are far: abstract");
@@ -397,7 +397,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 38);
+  assert.equal(SAVE_VERSION, 39);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -429,7 +429,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.deepEqual(up, now);
   const back = deserialize(old);
   assert.deepEqual(withoutVillages(back), withoutVillages(w));
-  for (const village of VILLAGES) assert.equal(back.actors.filter((actor) => actor.person?.zone === village.id).length, village.houses.length);
+  for (const village of VILLAGES) assert.equal(back.actors.filter((actor) => actor.person?.zone === village.id && actor.person.archetype !== "guard_golem").length, village.houses.length);
   assert.equal(back.areas.has("town"), false);
   assert.equal(over(back).prop(well.id)!.dmg, 1);
   // and it plays on: the worker finishes the order it was given before the world was rearranged
@@ -438,7 +438,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 38);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 39);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -523,7 +523,7 @@ test("village workshops admit the golem, have staff and a working bench, and lea
     enterArea(world, golem, area.id, portal.x + portal.w / 2, portal.y + 8);
     stepWorld(world, 1 / 60);
     assert.ok(zoneDiscovered(world, area.id, village.id));
-    const outside = world.actors.filter((actor) => actor.person?.zone === village.id);
+    const outside = world.actors.filter((actor) => actor.person?.zone === village.id && actor.person.archetype !== "guard_golem");
     assert.equal(outside.length, village.houses.length);
     for (const person of outside) {
       assert.equal(planAt(world, person).act, "work", person.id);
@@ -540,7 +540,7 @@ test("village workshops admit the golem, have staff and a working bench, and lea
     for (let frame = 0; frame < 60 && visitor.area === shop.id; frame++) stepPlayer(back, 1 / 60, { ix: 0, iy: 1, use: false });
     assert.equal(visitor.area, area.id);
     assert.equal(zoneAt(over(back), visitor.x, visitor.y)?.id, village.id);
-    assert.equal(back.actors.filter((actor) => actor.person?.zone === village.id).length, outside.length);
+    assert.equal(back.actors.filter((actor) => actor.person?.zone === village.id && actor.person.archetype !== "guard_golem").length, outside.length);
     assert.equal(back.actors.filter((actor) => actor.animal?.species === "sheep").length, 10);
   }
 });
@@ -604,7 +604,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 38);
+  assert.equal(SAVE_VERSION, 39);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

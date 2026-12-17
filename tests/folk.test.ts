@@ -127,6 +127,7 @@ test("people are made from the world seed by hash: one seed, one town; another s
   const given = folkOf(w).map((x) => x.person!.name.split(" ")[0]);
   assert.equal(new Set(given).size, given.length, "nobody shares a given name");
   for (const x of folkOf(w)) {
+    if (ARCHETYPES[x.person!.archetype].construct) continue;
     const [t1, t2] = x.person!.traits;
     assert.ok(TRAITS[t1] && TRAITS[t2] && TRAITS[t1].group !== TRAITS[t2].group, `${x.id}: two traits of different groups`);
   }
@@ -156,6 +157,7 @@ test("the census makes an area's people once, keyed by its saved flag; townsfolk
 test("the plan is the routine at the person's own hour (traits and a daily jitter shift it); drinking takes them into the tavern", () => {
   const w = createWorld(7); getArea(w, OVER); getArea(w, "surface");
   for (const a of folkOf(w)) {
+    if (ARCHETYPES[a.person!.archetype].construct) continue; // round the clock, no traits (tests/guardGolem.test.ts)
     const day = Math.floor(w.day) + 1, shift = shiftOf(w, a, day);
     blocksOf(a).forEach((b, i) => {
       const mid = day + ((b.from + b.to) / 2 + shift) / 24;
@@ -271,7 +273,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 38);
+  assert.equal((migrate(v17) as { version: number }).version, 39);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");

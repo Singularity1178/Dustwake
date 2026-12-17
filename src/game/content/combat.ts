@@ -27,6 +27,8 @@ export const ATTACKS = {
   /** The maintainer's slam. It is built for work, not for fighting. */
   golemSlam: { damage: 8, type: "blunt" },
   guardSpear: { damage: 20, type: "piercing" },
+  /** A guard golem's fists. Slow to come, and heavy when they do. */
+  golemGuardFists: { damage: 30, type: "blunt" },
   /** Wolves bite deer (sim/wildlife.ts); nothing else. */
   wolfBite: { damage: 8, type: "piercing" },
 } satisfies Record<string, AttackDef>;
@@ -61,6 +63,7 @@ export const BODIES = {
   maintainer: { hp: [GOLEM_MAX_HP, GOLEM_MAX_HP], affinity: { piercing: "resistant2x" } },
   citizen: { hp: [25, 40] },
   watch: { hp: [89, 120] },
+  guardGolem: { hp: [220, 260], affinity: { piercing: "resistant2x" } },
   workerGolem: { hp: [96, 96], affinity: { piercing: "resistant2x" } },
   labourGolem: { hp: [80, 96], affinity: { piercing: "resistant2x" } },
   // The story needs the Treasury Guardian (its core, the golem's eye), so the slam cannot touch it.
@@ -84,7 +87,7 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   wolf: "wolf",
 };
 /** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
-export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch" };
+export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", guard_golem: "guardGolem" };
 
 export const GUARD_FIGHT = {
   /** px between feet at which a guard stops and thrusts. */
@@ -94,6 +97,13 @@ export const GUARD_FIGHT = {
   /** Walking pace multiplier while closing in. */
   chase: 1.8,
 };
+
+/** How a guard golem fights, in the watch's terms (GUARD_FIGHT): a long wind-up, a heavy blow, a long recovery. */
+export const GOLEM_GUARD_FIGHT: typeof GUARD_FIGHT = { reach: 20, windup: 0.75, swing: 1.25, cooldown: 1.3, react: 0.7, chase: 1.8 };
+/** How each trade that fights does it. Anyone not named fights as the watch does: a spear. */
+export const fightOf = (archetype: string) => archetype === "guard_golem"
+  ? { ...GOLEM_GUARD_FIGHT, attack: ATTACKS.golemGuardFists }
+  : { ...GUARD_FIGHT, attack: ATTACKS.guardSpear };
 
 /** A guard after a golem they cannot see (sim/pursuit.ts). Distances in px, times in seconds. */
 export const PURSUIT = {

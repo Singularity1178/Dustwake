@@ -11,7 +11,7 @@
 // tests/soak.test.ts runs a short 300-actor soak on every `npm test`;
 // scripts/soak.mjs runs long ones from the command line (docs/testing/soak.md).
 import { createWorld, player, getArea, enterArea, type Actor, type World } from "../world/world";
-import { CENSUS, EXCLUSIVE_KINDS, EXCLUSIVE_IDS, type CensusRow } from "../content/folk";
+import { ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, EXCLUSIVE_IDS, type CensusRow } from "../content/folk";
 import { DAY_SECONDS } from "../content/daycycle";
 import { makeFolk, isFolk, censusKey } from "./folk";
 import { zoneById } from "../world/zones";
@@ -65,7 +65,8 @@ export interface SoakReport {
 
 /** Fill a place (a zone of the overworld, or an area) up to `n` townsfolk, cloning its census rows (homes and routines reused, ids and people new). */
 export function populateResidents(w: World, n: number, place = "westwake"): Actor[] {
-  const rows = CENSUS.filter((r) => censusKey(r) === place);
+  // (people only: a construct's post is one body's)
+  const rows = CENSUS.filter((r) => censusKey(r) === place && !ARCHETYPES[r.archetype].construct);
   if (!rows.length) throw new Error(`no census rows for "${place}"`);
   getArea(w, rows[0].area);
   const have = w.actors.filter((a) => isFolk(a) && (a.person?.zone ?? a.person?.origin) === place).length;

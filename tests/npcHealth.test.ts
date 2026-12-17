@@ -39,7 +39,7 @@ test("citizens fall to 4-5 slams and the watch to 12-15, each with their own hea
   const seen = { citizen: new Set<number>(), watch: new Set<number>() };
   for (let seed = 1; seed <= 12; seed++) {
     const w = outside(seed);
-    for (const a of folk(w)) {
+    for (const a of folk(w).filter((x) => x.person!.archetype !== "guard_golem")) {
       const n = slamsToKill(w, a), kind = isWatch(a) ? "watch" : "citizen";
       const [lo, hi] = kind === "watch" ? [12, 15] : [4, 5];
       assert.ok(n >= lo && n <= hi, `${a.id}: ${n} slams`);
@@ -59,7 +59,7 @@ test("a guard's spear does a quarter of its 20 to the golem", () => {
 
 test("slams take health off a townsperson until they die; the dead stay dead through a save", () => {
   const w = outside();
-  const a = folk(w).find((x) => !isWatch(x) && folkPresent(x) && x.area === "surface")!;
+  const a = folk(w).find((x) => !isWatch(x) && x.person!.archetype !== "guard_golem" && folkPresent(x) && x.area === "surface")!;
   const full = maxHp(w, a), n = slamsToKill(w, a);
   for (let i = 1; i <= n; i++) {
     beside(w, a);
