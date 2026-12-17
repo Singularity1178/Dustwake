@@ -34,15 +34,24 @@ export const ATTACKS = {
 } satisfies Record<string, AttackDef>;
 
 /**
- * The golem's punch (sim/punch.ts). Times in seconds, distances in px.
+ * How fast the golem's attack plays, against the original pace (1). Every time below is divided by it, so the fist
+ * still lands on the beat of the animation. Walking and everything else keep their own pace.
+ */
+export const ATTACK_SPEED = 0.4;
+const slow = (s: number) => Math.round((s / ATTACK_SPEED) * 1000) / 1000;
+
+/**
+ * The golem's punch (sim/punch.ts). Times in seconds (at ATTACK_SPEED), distances in px.
  */
 export const PUNCH = {
   /** One arm's share of the chain. With both arms a punch every beat; with one, every second beat. */
-  beat: 0.3,
+  beat: slow(0.3),
   /** How long the arm is out and back, and when in that the fist arrives and the blow is applied. */
-  swing: 0.3, hit: 0.09,
+  swing: slow(0.3), hit: slow(0.09),
   /** After it is ready again, how long the second arm still follows on before the chain starts over. */
-  chain: 0.45,
+  chain: slow(0.45),
+  /** The arms coming up to guard when a punch opens from rest, and coming down again once the chain has run out. */
+  raise: slow(0.09), lower: slow(0.2),
   /** How far along the aim the fist lands (less up and down: the ground is seen at an angle) and the blow's radius there. */
   reachX: 14, reachY: 12, radius: 12,
   /** A person is hit within the radius plus this (their half width). */

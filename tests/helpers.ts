@@ -1,5 +1,6 @@
 // Test helpers: drive the simulation the way the play screen does, without a browser.
-import { createWorld, player, currentArea, type Actor, type World } from "../src/game/world/world";
+import { createWorld, player, currentArea, hasFlag, type Actor, type World } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/game/sim/step";
 import { allInteractables, type Interactable } from "../src/game/sim/interact";
 import { currentSegment, playSegment, scriptOf } from "../src/game/sim/dialogue";
@@ -54,12 +55,25 @@ export function useOn(w: World, it: Interactable) {
   return r;
 }
 
-/** Throw one punch the way the golem faces, optionally after standing at `it`, and let it and its chain play out. */
+/**
+ * The punch's pace before the attack was slowed to ATTACK_SPEED. Tests that stage a scene around a blow (a villager's
+ * look, a guard's warning) are timed to the world carrying on for this long after it, so `punchAt` still waits it out.
+ */
+const OLD_PUNCH = { beat: 0.3, hit: 0.09, chain: 0.45 };
+
+/**
+ * Throw one punch the way the golem faces, optionally after standing at `it`, let the blow land, then let the world run
+ * on for what the whole chain used to take before the attack was slowed (so a test's clock after it is unchanged), and
+ * end the swing there: the next punch opens a fresh chain.
+ */
 export function punchAt(w: World, it?: Interactable) {
   if (it) standAt(w, it);
   const r = frame(w, { ix: 0, iy: 0, use: false, attack: true });
   let guard = 0;
-  while (player(w).punch && guard++ < 1000) frame(w);
+  while (player(w).punch && !player(w).punch!.fired && guard++ < 1000) frame(w);
+  const arm = hasFlag(w, FLAGS.golemArm);
+  frames(w, Math.round((OLD_PUNCH.beat * (arm ? 1 : 2) + OLD_PUNCH.chain - OLD_PUNCH.hit) / DT));
+  delete player(w).punch;
   frames(w, 5);
   return r;
 }

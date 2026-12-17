@@ -14,12 +14,15 @@ import { visionTargets } from "../src/game/sim/analysis";
 import { punchPoint } from "../src/game/sim/punch";
 import { HARVEST } from "../src/game/content/harvest";
 import { SLAM_TASK } from "../src/game/content/interactions";
-import { PUNCH } from "../src/game/content/combat";
+import { PUNCH, ATTACK_SPEED } from "../src/game/content/combat";
+import { punchGuard } from "../src/game/sim/punch";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
 import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt } from "./helpers";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
+/** Frames to wait for a punch's blow to land, and for its arm's beat to run out (both follow the attack speed). */
+const HIT_FRAMES = Math.ceil(PUNCH.hit / DT) + 2, BEAT_FRAMES = Math.ceil(PUNCH.beat / DT) + 2;
 const USE = { ix: 0, iy: 0, use: true };
 /** What the world is (areas, flags, the golem's pack and gear), without clocks and gait. */
 const worldState = (w: World) => {
@@ -90,7 +93,7 @@ test("a click during the recovery is remembered; a chain left alone starts over 
   frame(w, ATTACK);
   assert.equal(pl.punch?.arm, 0);
   assert.ok(pl.punch?.next, "buffered");
-  frames(w, 15);
+  frames(w, BEAT_FRAMES);
   assert.equal(pl.punch?.arm, 1, "thrown without another click");
   frames(w, Math.ceil((PUNCH.beat + PUNCH.chain) / DT) + 5);
   assert.equal(pl.punch, undefined);
@@ -114,7 +117,7 @@ test("the punch goes where it is aimed, whichever way the golem is walking", () 
     const w = newWorld(), pl = player(w);
     events(w);
     frame(w, { ix: -aim.x, iy: -aim.y, use: false, attack: true, aim });
-    frames(w, 8, { ix: -aim.x, iy: -aim.y, use: false });
+    frames(w, HIT_FRAMES, { ix: -aim.x, iy: -aim.y, use: false });
     assert.equal(pl.facing, facing, "faces the aim while walking away from it");
     const e = events(w).find((x) => x.t === "punch");
     assert.ok(e?.t === "punch");
@@ -126,7 +129,7 @@ test("the hitbox is in front of the fist only: a tree behind or beside the aim i
   for (const [name, dx, dy, hit] of [["ahead", 22, 0, true], ["behind", -22, 0, false], ["below", 0, 40, false], ["too far", 40, 0, false]] as const) {
     const w = newWorld(), pl = player(w), tree = currentArea(w).addProp("tree", pl.x + dx, pl.y + dy);
     frame(w, { ...ATTACK, aim: { x: 1, y: 0 } });
-    frames(w, 15);
+    frames(w, HIT_FRAMES);
     assert.equal(tree.dmg > 0, hit, name);
   }
 });
@@ -236,7 +239,7 @@ test("the blow re-checks its target: debris gone by the impact means the punch h
   area.setTile(47, 10, T.FLOOR); area.setTile(47, 11, T.FLOOR);
   const decals = area.decals.length;
   events(w);
-  frames(w, 15);
+  frames(w, HIT_FRAMES);
   const ev = events(w);
   assert.ok(ev.some((e) => e.t === "punch" && !e.hit));
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
@@ -433,4 +436,28 @@ test("a punch turns the body but not the way it walks", () => {
   frame(w, { ix: -1, iy: 0, use: false, attack: true, aim: { x: 1, y: 0 } });
   assert.equal(pl.facing, "right");
   assert.equal(pl.stride, "left");
+});
+
+test("the attack plays at 0.40x speed", () => {
+  assert.equal(ATTACK_SPEED, 0.4);
+  assert.ok(Math.abs(PUNCH.beat - 0.3 / 0.4) < 1e-9 && Math.abs(PUNCH.hit - 0.09 / 0.4) < 1e-9);
+});
+
+test("both arms share one guard: passing the punch between them never drops or lifts either", () => {
+  const w = newWorld(), pl = player(w);
+  setFlag(w, FLAGS.golemArm);
+  assert.equal(punchGuard(pl), 0, "arms hang before the first punch");
+  frame(w, ATTACK);
+  frames(w, 3);
+  const rising = punchGuard(pl);
+  assert.ok(rising > 0 && rising < 1, "they come up with the first punch");
+  frames(w, Math.ceil(PUNCH.raise / DT) + 1);
+  assert.equal(punchGuard(pl), 1);
+  frame(w, ATTACK);
+  frames(w, BEAT_FRAMES); // the second arm is thrown on the buffered click
+  assert.equal(pl.punch?.arm, 1);
+  assert.equal(punchGuard(pl), 1, "the second arm starts from the raised guard, not from rest");
+  frames(w, Math.ceil((PUNCH.beat + PUNCH.chain + PUNCH.lower) / DT) + 5);
+  assert.equal(pl.punch, undefined);
+  assert.equal(punchGuard(pl), 0, "and they come down once the chain has run out");
 });

@@ -25,6 +25,7 @@ import { PUNCH } from "../content/combat";
 import { drawGolemDeath } from "./golemDeath";
 import { drawHit, hitShift } from "./hitFx";
 import { golemDead } from "../sim/combat";
+import { punchGuard } from "../sim/punch";
 import { Light, lightOpts, LAMP_OVERRUN } from "../light";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
@@ -674,8 +675,9 @@ export class WorldRenderer {
       }
       if (a.kind === "slam") ({ lift: slam, dip } = slamPose(k));
     }
-    const pu = !a && pl.punch && pl.punch.t < PUNCH.swing ? pl.punch : null;
-    const punch = pu ? { arm: pu.arm, ext: punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing), dx: pu.ax, dy: pu.ay } : undefined;
+    // the punch pose holds (fists back in guard, ext 0) for as long as the chain lives, so the arms never drop between swings
+    const pu = !a && pl.punch ? pl.punch : null;
+    const punch = pu ? { arm: pu.arm, ext: pu.t < PUNCH.swing ? punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing) : 0, dx: pu.ax, dy: pu.ay, ready: punchGuard(pl) } : undefined;
     const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,

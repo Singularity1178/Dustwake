@@ -16,6 +16,8 @@ export interface Punch {
   ax: number; ay: number;
   /** The fist has arrived and the blow has been applied. */
   fired: boolean;
+  /** How far the arms were up in guard (0 hanging .. 1 raised) when this punch began, so they come up from there. Absent: fully up. */
+  from?: number;
   /** A click taken while this punch was still recovering: the aim of the punch that follows it. */
   next?: { ax: number; ay: number };
 }
@@ -36,6 +38,23 @@ const facingOf = (ax: number, ay: number): Facing => (Math.abs(ax) > Math.abs(ay
 /** Seconds from the start of one punch to the start of the next: a beat per arm, and a missing arm's beat is waited out. */
 export const punchCooldown = (a: Actor) => PUNCH.beat * (actorHasFlag(a, FLAGS.golemArm) ? 1 : 2);
 
+const smooth = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); };
+
+/**
+ * How far the arms are up in guard now, 0 hanging .. 1 raised, for the art. Both arms rest in the same guard between and
+ * after swings (the fist at its drawn-back start), so passing the punch from one arm to the other, or waiting out a
+ * missing arm's beat, never moves either of them; they only come up when a punch opens from rest and go down when the
+ * chain runs out.
+ */
+export function punchGuard(a: Actor): number {
+  const p = a.punch;
+  if (!p) return 0;
+  const from = p.from ?? 1;
+  const up = from + (1 - from) * smooth(p.t / PUNCH.raise);
+  const down = smooth((punchCooldown(a) + PUNCH.chain - p.t) / PUNCH.lower);
+  return Math.min(up, down);
+}
+
 /** Where the fist of a punch aimed (ax, ay) lands, on the ground plane. */
 export const punchPoint = (a: Actor, ax: number, ay: number) => ({ x: a.x + ax * PUNCH.reachX, y: a.y - 3 + ay * PUNCH.reachY });
 
@@ -43,7 +62,7 @@ function begin(w: World, a: Actor, dir: { ax: number; ay: number }) {
   const p = a.punch;
   // the second arm follows a first punch that is still fresh; anything else opens the chain again
   const arm: 0 | 1 = actorHasFlag(a, FLAGS.golemArm) && p?.arm === 0 && p.t < punchCooldown(a) + PUNCH.chain ? 1 : 0;
-  a.punch = { t: 0, arm, ...dir, fired: false };
+  a.punch = { t: 0, arm, ...dir, fired: false, from: punchGuard(a) };
   a.facing = facingOf(dir.ax, dir.ay);
   emit(w, { t: "punchSwing", actor: a.id, arm });
 }

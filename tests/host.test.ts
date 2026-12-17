@@ -2,6 +2,7 @@
 // screen a left click punches and E / Enter interact, independently, even facing the
 // same interactable; overlays keep their own keys (Space still confirms in the
 // pack, and nothing attacks behind it). No browser: update() only, no render.
+import { PUNCH } from "../src/game/content/combat";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
@@ -38,7 +39,7 @@ test("play screen: a left click punches and E / Enter interact, independently, f
   assert.ok(player(w).punch, "a left click punches");
   g.pointerUp(0, 200, 90); g.update(1 / 60); g.render();
   assert.ok(!currentArea(w).looseItem("coin")!.taken, "the click doesn't interact");
-  tick(g, 90);
+  tick(g, Math.ceil((2 * PUNCH.beat + PUNCH.chain) * 60) + 5);
   assert.equal(player(w).punch, undefined, "the punch finished, and one click was one punch");
   standAt(w, find(w, (i) => i.looseId === "coin"));
   tick(g);

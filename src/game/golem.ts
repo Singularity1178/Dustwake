@@ -44,9 +44,11 @@ export interface GolemPose {
   dip?: number;
   /**
    * A punch (the attack): `arm` 0 the sound stone arm, 1 the iron arm; `ext` how far out the fist is (negative drawn
-   * back, 1 fully extended: punchExt); (dx, dy) the aim, a unit vector in screen space. The other arm guards.
+   * back, 1 fully extended: punchExt); (dx, dy) the aim, a unit vector in screen space. The other arm guards, in
+   * the very pose a fist rests in at ext 0, so the punch passes from arm to arm without either one moving. `ready` is how
+   * far the arms are up in that guard (0 hanging at rest .. 1 raised; absent: raised), eased in and out by sim/punch.ts.
    */
-  punch?: { arm: 0 | 1; ext: number; dx: number; dy: number };
+  punch?: { arm: 0 | 1; ext: number; dx: number; dy: number; ready?: number };
 }
 
 // ---- gear on the back (GolemPose.back). The foraging basket, strapped on. Facing
@@ -435,16 +437,20 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       if (g.dormant > 0) bend = { x: side * (0.4 + g.dormant), y: 0 };
       const pu = g.punch;
       if (pu) {
+        // the guard, which is also where a fist starts from and comes back to: one pose for both arms
+        const rd = pu.ready ?? 1;
+        const base = lerpPt(hand, { x: mx(8) + sway, y: -8 + by }, rd);
+        const baseBend = lerpPt(bend, { x: side * 2.9, y: 0 }, rd);
         if (sound === (pu.arm === 0)) {
           const e = pu.ext, out = Math.max(0, e);
           // straight out along the aim; toward the camera the fist drops past the knees, away from it it clears the head
           const to = { x: shoulder.x + pu.dx * 15, y: -12 + by + pu.dy * (pu.dy > 0 ? 15 : 14) };
-          hand = e < 0 ? { x: rest.x + (side * 2 - pu.dx * 3) * -e * 3, y: rest.y + e * 12 } : lerpPt({ x: rest.x, y: -8 + by }, to, out);
-          bend = { x: side * (0.4 + 2.5 * (1 - out)), y: 0 };
+          hand = e < 0 ? { x: base.x + (side * 2 - pu.dx * 3) * -e * 3, y: base.y + e * 8 } : lerpPt(base, to, out);
+          bend = { x: baseBend.x - side * 2.5 * out, y: baseBend.y };
           floor = 3;
         } else {
-          hand = { x: mx(7) + sway, y: -7 + by };
-          bend = { x: side * 2, y: 1 };
+          hand = base;
+          bend = baseBend;
         }
       } else if (slam !== undefined) {
         const down = back ? { x: mx(7), y: -4 } : { x: mx(3), y: -2 };
@@ -534,15 +540,19 @@ function drawSide(g: GolemPose, m: Posture) {
     const reaches = near ? sound || g.hasArm : sound && !g.hasArm;
     const pu = g.punch;
     if (pu) {
+      // the guard, which is also where a fist starts from and comes back to: one pose for both arms
+      const rd = pu.ready ?? 1;
+      const base = lerpPt(hand, { x: sx + 1, y: -8 + by }, rd);
+      const baseBend = lerpPt(bend, { x: -2, y: 2.5 }, rd);
       if (sound === (pu.arm === 0)) {
         const e = pu.ext, out = Math.max(0, e), fx = Math.abs(pu.dx);
         const to = { x: sx + fx * 17, y: -12 + by + pu.dy * 15 };
-        hand = e < 0 ? { x: sx + 1 + e * 16, y: -8 + by } : lerpPt({ x: sx + 1, y: -8 + by }, to, out);
-        bend = { x: -2 * (1 - out), y: 2.5 * (1 - out) };
+        hand = e < 0 ? { x: base.x + e * 16, y: base.y } : lerpPt(base, to, out);
+        bend = { x: baseBend.x * (1 - out), y: baseBend.y * (1 - out) };
         floor = 3;
       } else {
-        hand = { x: sx + 4, y: -9 + by };
-        bend = { x: -1, y: 3 };
+        hand = base;
+        bend = baseBend;
       }
     } else if (slam !== undefined) {
       // overhead the fists pass behind the face, so the eye stays in sight
