@@ -19,6 +19,15 @@ import { serialize, deserialize } from "../src/game/world/save";
 import { drawGuardGolem, guardGolemPose } from "../src/game/golemGuardArt";
 import { Pen } from "../src/game/util";
 
+test("the advancing punch keeps its stride, draws back and extends one fist on impact", () => {
+  const attack = fightOf("guard_golem").advance;
+  const pose = (swing: number) => guardGolemPose({ facing: "right", moving: true, phase: 1, t: 0, swing, punching: true });
+  const drawn = pose(attack.windup - 0.16), hit = pose(attack.windup);
+  assert.ok(drawn.draw === 1 && drawn.punch === 0);
+  assert.ok(hit.stride !== 0 && hit.punch === 1 && hit.slam === 0 && hit.lift === 0);
+  assert.equal(pose(attack.swing).punch, 0);
+});
+
 test("guard golems stand tall, brace overhead and land on the combat hit frame", () => {
   const fight = fightOf("guard_golem");
   for (const facing of ["down", "up", "left", "right"] as const) {

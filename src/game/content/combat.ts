@@ -27,8 +27,10 @@ export const ATTACKS = {
   /** The maintainer's slam. It is built for work, not for fighting. */
   golemSlam: { damage: 8, type: "blunt" },
   guardSpear: { damage: 20, type: "piercing" },
+  guardRunningThrust: { damage: 32, type: "piercing" },
   /** A guard golem's fists. Slow to come, and heavy when they do. */
   golemGuardFists: { damage: 30, type: "blunt" },
+  golemGuardPunch: { damage: 18, type: "blunt" },
   /** Wolves bite deer (sim/wildlife.ts); nothing else. */
   wolfBite: { damage: 8, type: "piercing" },
 } satisfies Record<string, AttackDef>;
@@ -103,16 +105,18 @@ export const GUARD_FIGHT = {
   reach: 18,
   /** Seconds: from the start of a thrust to the blow, the whole thrust, the wait before the next, and the first wait. */
   windup: 0.4, swing: 0.75, cooldown: 0.8, react: 0.5,
-  /** Walking pace multiplier while closing in. */
-  chase: 1.8,
+  chase: 68, attack: ATTACKS.guardSpear,
+  advance: { speed: 68, reach: 23, width: 8, windup: 0.25, swing: 0.55, cooldown: 0.9, attack: ATTACKS.guardRunningThrust },
 };
 
 /** How a guard golem fights, in the watch's terms (GUARD_FIGHT): a long wind-up, a heavy blow, a long recovery. */
-export const GOLEM_GUARD_FIGHT: typeof GUARD_FIGHT = { reach: 20, windup: 0.75, swing: 1.25, cooldown: 1.3, react: 0.7, chase: 1.8 };
+export const GOLEM_GUARD_FIGHT = {
+  reach: 20, windup: 0.75, swing: 1.25, cooldown: 1.3, react: 0.7,
+  chase: 24, attack: ATTACKS.golemGuardFists,
+  advance: { speed: 46, reach: 21, width: 10, windup: 0.4, swing: 0.8, cooldown: 1.1, attack: ATTACKS.golemGuardPunch },
+};
 /** How each trade that fights does it. Anyone not named fights as the watch does: a spear. */
-export const fightOf = (archetype: string) => archetype === "guard_golem"
-  ? { ...GOLEM_GUARD_FIGHT, attack: ATTACKS.golemGuardFists }
-  : { ...GUARD_FIGHT, attack: ATTACKS.guardSpear };
+export const fightOf = (archetype: string) => archetype === "guard_golem" ? GOLEM_GUARD_FIGHT : GUARD_FIGHT;
 
 /** A guard after a golem they cannot see (sim/pursuit.ts). Distances in px, times in seconds. */
 export const PURSUIT = {
@@ -134,6 +138,4 @@ export const PURSUIT = {
   share: 160, lean: 48,
   /** Spots laid per guard searching (within these limits), this far apart, on at most this many rings. */
   spotsEach: 4, spotsMin: 7, spotsMax: 40, spacing: 80, rings: 6,
-  /** Pace while searching, as a share of the chase. */
-  searchPace: 0.65,
 };

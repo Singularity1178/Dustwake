@@ -64,9 +64,10 @@ test("a slam near a guard aggroes them; they thrust until the golem falls, then 
   assert.equal(player(w).task, null);
 });
 
-test("a guard above the golem steps round to one side of it to thrust", () => {
+test("a lone guard above the golem steps round to one side of it to thrust", () => {
   const w = newWorld();
   const guard = besideGuard(w);
+  w.actors = w.actors.filter((actor) => actor === guard || !isFolk(actor));
   slam(w);
   const pl = player(w);
   pl.x = guard.x - 40; frames(w, 90);

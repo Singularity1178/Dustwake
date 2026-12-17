@@ -7,17 +7,21 @@ const light = "#97aabc", edge = "#cfdbdb", blue = "#426bc1", navy = "#253e79", b
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
-export function guardGolemPose(motion: { facing: Facing; phase: number; moving: boolean; t: number; swing: number }) {
-  const { facing, phase, moving, swing } = motion;
-  const walking = moving && swing < 0;
+export function guardGolemPose(motion: { facing: Facing; phase: number; moving: boolean; t: number; swing: number; punching?: boolean }) {
+  const { facing, phase, moving, swing, punching } = motion;
+  const walking = moving && (swing < 0 || punching);
   const stride = walking ? Math.sin(phase) : 0;
   const step = walking ? Math.cos(phase) : 0;
-  const haul = smooth(clamp(swing / (fight.windup - 0.24)));
-  const fall = clamp(1 + (swing - fight.windup) / 0.15) ** 2;
+  const haul = punching ? 0 : smooth(clamp(swing / (fight.windup - 0.24)));
+  const fall = punching ? 0 : clamp(1 + (swing - fight.windup) / 0.15) ** 2;
   const recover = smooth(clamp((swing - fight.windup - 0.17) / (fight.swing - fight.windup - 0.17)));
   const lift = haul * (1 - fall), slam = fall * (1 - recover);
-  const dip = Math.round(3 * slam - lift) + (Math.abs(stride) > 0.82 ? 1 : 0);
-  return { facing, stride, step, stance: walking ? Math.round(stride * 4) : 2, lift, slam, dip, arc: 4 * fall * (1 - fall) };
+  const { windup, swing: duration } = fight.advance;
+  const drive = punching ? smooth(clamp(1 + (swing - windup) / 0.14)) : 0;
+  const draw = punching ? smooth(clamp(swing / (windup - 0.18))) * (1 - drive) : 0;
+  const punch = drive * (1 - smooth(clamp((swing - windup - 0.1) / (duration - windup - 0.1))));
+  const dip = Math.round(3 * slam - lift + 2 * punch - draw) + (Math.abs(stride) > 0.82 ? 1 : 0);
+  return { facing, stride, step, stance: walking ? Math.round(stride * 4) : 2, lift, slam, dip, draw, punch, arc: 4 * fall * (1 - fall) };
 }
 
 function plate(pen: Pen, left: number, top: number, width: number, height: number) {
@@ -30,10 +34,10 @@ function plate(pen: Pen, left: number, top: number, width: number, height: numbe
 }
 
 export function drawGuardGolem(pen: Pen, x: number, y: number, pose: ReturnType<typeof guardGolemPose>) {
-  const { facing, stride, step, lift, slam, dip, arc } = pose;
+  const { facing, stride, step, lift, slam, dip, arc, draw, punch } = pose;
   const side = facing === "left" || facing === "right", back = facing === "up";
   pen.ox = Math.round(x); pen.oy = Math.round(y); pen.flip = facing === "left";
-  const center = side ? Math.round(3 * slam - lift) : Math.round(stride);
+  const center = side ? Math.round(3 * slam - lift + 3 * punch - draw) : Math.round(stride);
   const top = -17 + dip;
 
   for (const sign of [-1, 1]) {
@@ -49,9 +53,12 @@ export function drawGuardGolem(pen: Pen, x: number, y: number, pose: ReturnType<
   function arm(sign: number) {
     const far = side && sign < 0;
     const shoulder = center + (side ? (far ? 2 : -2) : sign * 8);
-    const hand = side ? shoulder + Math.round(2 - sign * stride * 3 + 3 * lift + 10 * slam + 5 * arc)
-      : center + sign * Math.round(9 - 3 * lift + (back ? 1 : -5) * slam);
-    const wrist = Math.round(-8 - 16 * lift + (back ? -10 : 5) * slam - sign * stride);
+    const striking = sign === (back ? -1 : 1);
+    const swing = sign * stride * (1 - draw - punch);
+    const hand = side ? shoulder + Math.round(2 - swing * 3 + 3 * lift + 10 * slam + 5 * arc + (striking ? 14 * punch - 6 * draw : 3 * draw - 6 * punch))
+      : center + sign * Math.round(9 - 3 * lift + (back ? 1 : -5) * slam + (striking ? 2 * draw - 2 * punch : 0));
+    const jab = side ? -6 * draw - 5 * punch : (back ? -19 : 11) * punch - 5 * draw;
+    const wrist = Math.round(-8 - 16 * lift + (back ? -10 : 5) * slam - swing + (striking ? jab : -3 * draw));
     const distance = Math.max(Math.abs(hand - shoulder), Math.abs(wrist - top - 2));
     for (let index = 0; index < distance; index += 2) {
       const ratio = index / distance;
@@ -64,14 +71,16 @@ export function drawGuardGolem(pen: Pen, x: number, y: number, pose: ReturnType<
     pen.r(shoulder - 3, top + 2, 6, 2, navy);
     pen.r(shoulder - 3, top + 2, 5, 1, blue);
     pen.p(shoulder - 1, top + 2, brass);
-    plate(pen, hand - 3, wrist - 4, 6, 8);
+    const knuckle = !side && striking ? Math.round(2 * punch) : 0;
+    plate(pen, hand - 3 - knuckle, wrist - 4, 6 + 2 * knuckle, 8);
+    if (knuckle) pen.r(hand - 2 - knuckle, wrist + 2, 4 + 2 * knuckle, 1, blue);
     pen.r(hand - 2, wrist - 2, 4, 1, far ? joint : light);
     pen.r(hand - 2, wrist, 4, 2, far ? joint : shade);
     pen.r(hand - 1, wrist, 1, 2, ink);
     pen.p(hand + 1, wrist, ink);
   }
 
-  const behind = back && slam > 0;
+  const behind = back && (slam > 0 || punch > 0);
   if (side || behind) arm(-1);
   if (behind) arm(1);
   const half = side ? 5 : 7;

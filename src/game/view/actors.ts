@@ -24,7 +24,7 @@ import { drawSlime, slimePose } from "../slimeArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
-import { fightOf } from "../content/combat";
+import { GUARD_FIGHT } from "../content/combat";
 import { drawGuardGolem, guardGolemPose } from "../golemGuardArt";
 
 const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down: ["right", "left"], left: ["down", "up"], right: ["up", "down"] };
@@ -128,25 +128,30 @@ export function folkLantern(w: World, a: Actor): boolean {
 
 /** Which frame of the spear thrust: 0 drawn back, 1 thrust home, 2 on guard. */
 function strikeFrame(L: NonNullable<Actor["life"]>): number {
-  const t = L.fight?.swing ?? -1, { windup } = fightOf("watch");
+  const t = L.fight?.swing ?? -1, { windup } = L.fight?.advance ? GUARD_FIGHT.advance : GUARD_FIGHT;
   if (t < 0) return 2;
+  if (L.fight?.advance) return t < windup - 0.08 ? 0 : t < windup - 0.03 ? 2 : t < windup + 0.12 ? 1 : 2;
   return t < windup - 0.06 ? 0 : t < windup + 0.18 ? 1 : 2;
 }
 
-const guardPose = (a: Actor, t: number) => guardGolemPose({ facing: a.facing, phase: a.life!.phase, moving: a.moving, t, swing: a.life!.fight?.swing ?? -1 });
+const guardPose = (a: Actor, t: number) => guardGolemPose({
+  facing: a.facing, phase: a.life!.phase, moving: a.moving, t, swing: a.life!.fight?.swing ?? -1, punching: !!a.life!.fight?.advance,
+});
 
 /** The pose a townsperson is drawn in this frame: the sim's posture plus presentation timing (step, motion, blink). */
 export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   const L = a.life!, off = hash01(a.id, 3) * 10;
+  const sprint = a.moving && L.fight?.unseen === 0 && !archetypeOf(a).construct;
   const rate = POSE_RATE[L.pose] ?? 0;
   // `rate` counts the ends of a motion a second; a smooth one passes through a middle frame on the way
   const n = SMOOTH.has(L.pose) ? 2 : 1;
   let frame = L.pose === "walk" ? Math.floor(L.phase * 2) % WALK_FRAMES : rate ? Math.floor((t * rate + off) * n) % (2 * n) : 0;
-  if (L.pose === "strike") frame = strikeFrame(L);
+  if (L.pose === "strike" || sprint) frame = strikeFrame(L);
   if (L.pose === "drink") frame = (t + off) % 5 < 1.3 ? 1 : 0;
   return {
     // a shake of the head is the head turning a quarter turn each way in turn
-    facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: L.pose, frame, carry: L.carry,
+    facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: sprint ? "strike" : L.pose, frame, carry: L.carry,
+    runFrame: sprint ? Math.floor(L.phase * 1.3) % WALK_FRAMES : undefined,
     lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
   };
 }
@@ -250,7 +255,7 @@ function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w:
   }
   const s = folkSprite(arch.garb, arch.age, a.person.look, pose);
   // the thrust carries the body a few px forward with it
-  const lunge = pose.pose === "strike" && pose.frame === 1 ? 3 : 0;
+  const lunge = pose.pose === "strike" && pose.frame === 1 && !a.life.fight?.advance ? 3 : 0;
   x += a.facing === "left" ? -lunge : a.facing === "right" ? lunge : 0;
   y += a.facing === "up" ? -lunge : a.facing === "down" ? lunge : 0;
   sc.drawImage(s.a, x - s.ax, y - s.ay);

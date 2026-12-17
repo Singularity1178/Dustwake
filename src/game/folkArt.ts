@@ -53,7 +53,7 @@ function colours(garb: Outfit, l: FolkLook): Garbs {
 
 /** The pixel grid one person is sculpted into, coordinates relative to the feet (x 0 is the middle column, y -1 the ground row). */
 export class FolkGrid extends Sculpt {
-  constructor() { super(BW, BH, OX, OY); }
+  constructor(strike = false) { super(strike ? 46 : BW, strike ? 60 : BH, strike ? 23 : OX, OY); }
 }
 
 export interface FolkArtPose {
@@ -63,6 +63,7 @@ export interface FolkArtPose {
   pose: FolkPose;
   /** Walk frame (0..7), or the motion's frame (0..3 for a SMOOTH pose, else 0..1; strike 0..2). */
   frame: number;
+  runFrame?: number;
   carry: boolean;
   /** A lit lantern in the off hand (the watch by night). */
   lantern: boolean;
@@ -98,12 +99,13 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const broad = l.build === 2 || garb === "smith" || garb === "innkeeper" || garb === "armourer";
   const legH = young ? 4 : 5 + (l.tall && !old ? 1 : 0);
   const torsoH = young ? 6 : 7;
-  const walking = pose === "walk";
+  const running = p.runFrame !== undefined, gait = p.runFrame ?? p.frame;
+  const walking = pose === "walk" || running;
   const f = p.frame & 1;
   // how far through a two-ended motion this frame is (0 .. 1)
   const k = SMOOTH.has(pose) ? [0, 0.5, 1, 0.5][p.frame & 3] : f;
   const mix = (a: number, b: number) => Math.round(a + (b - a) * k);
-  const bob = walking && p.frame % 4 === 1 ? -1 : 0;
+  const bob = running ? [0, 1, 0, -1][gait % 4] : walking && gait % 4 === 1 ? -1 : 0;
   const breath = (pose === "stand" || pose === "sit" || pose === "lean") && f ? 1 : 0;
   const sitting = pose === "sit", crouching = pose === "crouch";
   const lower = sitting ? 3 : crouching ? 3 : 0;
@@ -194,7 +196,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     }
   } else if (side) {
     for (const [off, far] of [[0.5, true], [0, false]] as const) {
-      const [ahead, lift] = walking ? stepAt(p.frame / 8 + off, 7) : [far ? -1 : 1, 0];
+      const [ahead, rise] = walking ? stepAt(gait / 8 + off, running ? 10 : 7) : [far ? -1 : 1, 0];
+      const lift = running ? rise * 1.6 : rise;
       const fx = -Math.round(ahead) + (far ? 1 : 0), fy = -1 - Math.round(lift);
       const kx = fx * 0.5 - (lift > 0.5 ? 1.5 : 0), ky = (tb + fy) / 2;
       gd.limb(far ? 0.5 : -0.5, tb, kx, ky, 1.15, 0.9, legs, { bias: far ? -1 : 0, group: far ? 11 : 12 });
@@ -203,7 +206,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     }
   } else {
     for (const [m, off] of [[-1, 0], [1, 0.5]] as const) {
-      const lift = walking ? Math.round(stepAt(p.frame / 8 + off, 2)[1]) : 0;
+      const lift = walking ? Math.round(stepAt(gait / 8 + off, 2)[1] * (running ? 1.6 : 1)) : 0;
       const x0 = m < 0 ? -3 : 1;
       gd.block(x0, tb + 1, 3, Math.max(1, -2 - tb - lift), legs, { bias: m > 0 ? -1 : 0 });
       boot(x0 - (m < 0 ? 1 : 0), 4, -1 - lift, false);
@@ -441,9 +444,10 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "thrust": {
         if (side) {
           // levelled at the golem (painted facing left)
-          const tip = m.x - (p.frame === 1 ? 11 : 9), butt = m.x + (p.frame === 1 ? 8 : 9);
+          const tip = m.x - 11, butt = m.x + 10;
           gd.line(butt, m.y, tip, m.y, WOOD, true);
           gd.px(tip - 1, m.y, STEEL); gd.px(tip - 2, m.y, STEEL); gd.px(tip - 3, m.y, IRON); gd.px(tip - 1, m.y - 1, IRON); gd.px(tip - 1, m.y + 1, IRON_D);
+          gd.px(tip + 1, m.y, "#c84a3a"); gd.px(tip + 2, m.y + 1, "#a03830");
         } else {
           const d = back ? -1 : 1, len = p.frame === 1 ? 11 : p.frame === 0 ? 5 : 8, x = m.x + 1, tip = m.y + d * len;
           gd.line(x, m.y - d * (18 - len), x, tip, WOOD, true);
@@ -538,10 +542,11 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const hside = hf === "left" || hf === "right", hback = hf === "up";
   // in the space the body is painted in (facing right is painted facing left), which way the head's profile points
   const headRight = hside && (p.facing === "right" ? hf === "left" : hf === "right");
-  const M = (x: number) => (headRight ? -x : x);
+  const lean = running && side ? 2 : 0;
+  const M = (x: number) => (headRight ? -x : x) - lean;
   const HP = (x: number, y: number, c: string, line = true) => gd.px(M(x), y, c, line);
   const HL = (y: number, rows: [number, number][], m: Ramp, o: { group?: number; bias?: number } = { group: 50 }) =>
-    gd.loft(y, rows.map(([a, b]) => (headRight ? [-b, -a] : [a, b]) as [number, number]), m, o);
+    gd.loft(y, rows.map(([a, b]) => (headRight ? [M(b), M(a)] : [M(a), M(b)]) as [number, number]), m, o);
   // (a nod dips the head, taking a note bows it, reading a board lifts it now and then)
   const dip = (pose === "browse" || pose === "crouch" || pose === "note" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
   const hb = tt - 1 + stoop + dip; // the chin's row
@@ -723,14 +728,14 @@ const lookKey = (l: FolkLook) => `${l.skin}${l.hair}${l.style}${l.beard}${l.buil
 
 export function folkSprite(garb: Outfit, age: "young" | "adult" | "old", l: FolkLook, p: FolkArtPose): Sprite {
   p = { ...p, head: naturalHead(p.facing, p.head) }; // one sprite (and cache entry) for every head that draws the same
-  const key = `${garb}|${age}|${lookKey(l)}|${p.facing}|${p.head ?? "-"}|${p.pose}|${p.frame}|${+p.carry}${+p.lantern}${+p.pole}${+p.blink}`;
+  const key = `${garb}|${age}|${lookKey(l)}|${p.facing}|${p.head ?? "-"}|${p.pose}|${p.frame}|${p.runFrame ?? "-"}|${+p.carry}${+p.lantern}${+p.pole}${+p.blink}`;
   let s = cache.get(key);
   if (s) return s;
   if (cache.size > 6000) cache.clear();
-  const gd = new FolkGrid();
+  const gd = new FolkGrid(p.pose === "strike");
   paintFolk(gd, garb, l, age, p);
   const runs = gd.runs();
-  s = makeSprite(BW, BH, OX, OY, 0, (pen) => { pen.ox = OX; pen.oy = OY; drawRuns(pen, runs); });
+  s = makeSprite(gd.w, gd.h, gd.ox, gd.oy, 0, (pen) => { pen.ox = gd.ox; pen.oy = gd.oy; drawRuns(pen, runs); });
   cache.set(key, s);
   return s;
 }

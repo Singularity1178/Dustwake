@@ -132,7 +132,10 @@ export interface Life {
   fight?: Fight | null;
 }
 
-interface Fight extends Hunt { swing: number; cool: number; struck: boolean; told: string[]; shout: number }
+interface Fight extends Hunt {
+  swing: number; cool: number; struck: boolean; told: string[]; shout: number;
+  advance: { x: number; y: number } | null;
+}
 
 export const FOLK_KIND = "folk";
 export const FOLK_DEF = "townsfolk";
@@ -551,7 +554,7 @@ export function turnHostile(w: World, a: Actor, lead?: Lead) {
   const pl = player(w);
   // (their own word as they turn comes first; the hue and cry follows)
   const hunt = newHunt(lead ?? { x: pl.x, y: pl.y }, !lead);
-  L.fight = { ...hunt, swing: -1, cool: fightOf(a.person!.archetype).react, struck: false, told: [], shout: REACT.shout / 2 };
+  L.fight = { ...hunt, swing: -1, advance: null, cool: fightOf(a.person!.archetype).react, struck: false, told: [], shout: REACT.shout / 2 };
   stoppedAs.delete(a);
   a.reaction = null;
   // (hostile once, they give no second warning: the next thing they see turns them again at once)
@@ -568,10 +571,50 @@ export function calm(a: Actor) {
   a.moving = false; a.vx = 0; a.vy = 0;
 }
 
-/**
- * One aggroed guard, one step. With the golem in view: close in, thrust, wait, thrust again (the blow misses if it has
- * stepped away). Out of view: go by what they know (sim/pursuit.ts), and in the end give it up.
- */
+const CONTACT_GAP = 14;
+
+function clearAdvance(w: World, a: Actor, aim: { x: number; y: number }, distance: number) {
+  const end = { x: a.x + aim.x * distance, y: a.y + aim.y * distance };
+  if (!sweptFree(a, end, navGrid(getArea(w, a.area), a).free)) return false;
+  return !actorsIn(w, a.area).some((other) => {
+    if (other === a || !other.life?.fight) return false;
+    const dx = other.x - a.x, dy = other.y - a.y, along = dx * aim.x + dy * aim.y;
+    return along > 0 && along < distance + 6 && Math.abs(dx * aim.y - dy * aim.x) < 7;
+  });
+}
+
+function startSwing(w: World, a: Actor, advance: Fight["advance"]) {
+  const life = a.life!, fight = life.fight!;
+  life.goal = null; life.path = []; life.state = "do"; life.pose = "strike";
+  fight.swing = 0; fight.struck = false; fight.advance = advance;
+  emit(w, { t: "guardSwing", folk: a.id });
+}
+
+function tickSwing(w: World, a: Actor, dt: number) {
+  const life = a.life!, fight = life.fight!, aim = fight.advance, target = player(w);
+  const style = fightOf(a.person!.archetype), blow = aim ? style.advance : style;
+  life.pose = "strike";
+  if (aim && fight.swing < blow.windup + 0.08) {
+    const ahead = (target.x - a.x) * aim.x + (target.y - a.y) * aim.y;
+    const distance = Math.min((ahead - CONTACT_GAP) * dt / Math.max(dt, blow.windup - fight.swing), style.advance.speed * dt);
+    const next = { x: a.x + distance * aim.x, y: a.y + distance * aim.y };
+    if (distance > 0 && sweptFree(a, next, navGrid(getArea(w, a.area), a).free)) {
+      a.vx = (next.x - a.x) / dt; a.vy = (next.y - a.y) / dt;
+      a.x = next.x; a.y = next.y; a.moving = true; life.phase += distance * 0.26;
+    }
+  }
+  fight.swing += dt;
+  if (!fight.struck && fight.swing + 1e-9 >= blow.windup) {
+    fight.struck = true;
+    const dx = target.x - a.x, dy = target.y - a.y;
+    const aligned = !aim || (dx * aim.x + dy * aim.y > 0 && Math.abs(dx * aim.y - dy * aim.x) <= style.advance.width);
+    if (!fight.unseen && aligned && Math.hypot(dx, dy) <= blow.reach + (aim ? 0 : 4)) {
+      damageGolem(w, blow.attack.damage, a, blow.attack.type);
+    }
+  }
+  if (fight.swing >= blow.swing) { fight.swing = -1; fight.advance = null; fight.cool = blow.cooldown; }
+}
+
 function tickFight(w: World, a: Actor, dt: number) {
   const L = a.life!, F = L.fight!, pl = player(w), area = getArea(w, a.area), how = fightOf(a.person!.archetype);
   a.moving = false; a.vx = 0; a.vy = 0; L.head = null;
@@ -587,16 +630,10 @@ function tickFight(w: World, a: Actor, dt: number) {
   // on the way there, whoever of the watch they pass may be told and come too (not once they are only searching, or
   // one who had just given up would be fetched straight back, over and over)
   if (F.phase !== "search" && F.swing < 0 && !(seen && d <= how.reach + 8)) spreadAlarm(w, a, F.told);
-  if (F.swing >= 0) {
-    F.swing += dt;
-    L.pose = "strike";
-    if (!F.struck && F.swing >= how.windup) {
-      F.struck = true;
-      if (d <= how.reach + 4) damageGolem(w, how.attack.damage, a, how.attack.type);
-    }
-    if (F.swing >= how.swing) { F.swing = -1; F.cool = how.cooldown; }
-    return;
+  if (F.advance && !seen) {
+    F.swing = -1; F.advance = null; F.cool = how.advance.cooldown; L.pose = "stand";
   }
+  if (F.swing >= 0) return tickSwing(w, a, dt);
   F.cool = Math.max(0, F.cool - dt);
   const run = (to: { x: number; y: number }) => folkReactor.run(w, a, to, dt);
   if (F.unseen > PURSUIT.grip) {
@@ -611,6 +648,16 @@ function tickFight(w: World, a: Actor, dt: number) {
   }
   // only just out of sight: on to where it was
   if (!seen) { run(F.at); return; }
+  if (F.cool <= 0 && d > how.reach) {
+    const aim = { x: dx / d, y: dy / d }, rush = how.advance;
+    const retreat = Math.max(0, pl.vx * aim.x + pl.vy * aim.y);
+    const launch = rush.reach - 2 + (rush.speed - retreat) * rush.windup;
+    if (d <= launch && clearAdvance(w, a, aim, d - CONTACT_GAP)) {
+      a.facing = faceTo(dx, dy);
+      startSwing(w, a, aim);
+      return tickSwing(w, a, dt);
+    }
+  }
   // a thrust reads best from the side, so that is where they make for; above or below only where there is no room
   const spot = sideSpot(w, a, area, pl);
   if (!(d <= how.reach && (!spot || Math.abs(dy) <= 5))) {
@@ -622,7 +669,7 @@ function tickFight(w: World, a: Actor, dt: number) {
   }
   L.goal = null; L.path = []; L.state = "do"; L.pose = "strike"; a.moving = false;
   a.facing = faceTo(pl.x - a.x, pl.y - a.y);
-  if (F.cool <= 0) { F.swing = 0; F.struck = false; emit(w, { t: "guardSwing", folk: a.id }); }
+  if (F.cool <= 0) startSwing(w, a, null);
 }
 
 /** One voice for the lot of them: having shouted, this one and those chasing beside them hold theirs for a while. */
@@ -855,7 +902,7 @@ export function settle(w: World, a: Actor) {
 function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
   const F = a.life!.fight;
-  if (F) return arch.speed * fightOf(arch.id).chase * (F.phase === "search" ? PURSUIT.searchPace : 1);
+  if (F) return F.unseen === 0 ? fightOf(arch.id).chase : arch.speed;
   if (a.reaction) return arch.speed * dial(a.person!, "speed") * (a.reaction.stimulus === "noise" && !a.reaction.urgent ? REACT.inquire : REACT.run);
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
   return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);

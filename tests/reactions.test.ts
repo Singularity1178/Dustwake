@@ -1,6 +1,6 @@
 // NPC reactivity (content/reactions.ts, sim/senses.ts, sim/reactions.ts, and townsfolk's part in sim/folk.ts):
 // line of sight, what is made of a slam and of harvesting, reporting to the watch, and the watch passing it on.
-import { PURSUIT } from "../src/game/content/combat";
+import { fightOf, GOLEM_MAX_HP, PURSUIT } from "../src/game/content/combat";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, getArea, player, type Actor, type World } from "../src/game/world/world";
@@ -16,7 +16,7 @@ import { COMMON_LINES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI, type
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
 import { golemHp } from "../src/game/sim/combat";
-import { GOLEM_MAX_HP } from "../src/game/content/combat";
+import { folkArtPose } from "../src/game/view/actors";
 import { T } from "../src/game/content/tiles";
 import type { Area } from "../src/game/world/area";
 import type { Facing } from "../src/game/golem";
@@ -612,6 +612,68 @@ function nearest(t: Stage, g: Actor, at: { x: number; y: number }, seconds: numb
   until(t, seconds, () => { near = Math.min(near, dist(g, at)); return done(); });
   return near;
 }
+
+for (const [kind, damage, planted] of [["watch", 8, 5], ["guard_golem", 18, 30]] as const) {
+  test(`${kind} advances through contact, hits once and switches to the planted attack up close`, () => {
+    const scene = stage(), guard = scene.add(kind, -90, 0, "right"), { w, pl } = scene;
+    turnHostile(w, guard);
+    assert.ok(until(scene, 4, () => !!guard.life!.fight?.advance));
+    const start = guard.x, phase = guard.life!.phase;
+    assert.ok(guard.moving && golemHp(pl) === GOLEM_MAX_HP);
+    assert.ok(until(scene, 1, () => golemHp(pl) < GOLEM_MAX_HP));
+    assert.ok(guard.moving && guard.x > start + 10 && guard.life!.phase > phase);
+    if (kind === "watch") {
+      const pose = folkArtPose(w, guard, w.time);
+      assert.ok(pose.runFrame !== undefined && pose.frame === 1);
+    }
+    assert.ok(until(scene, 1, () => !guard.life!.fight?.advance));
+    assert.ok(guard.life!.fight!.cool > 0);
+    assert.deepEqual(events(w).filter(event => event.t === "golemHurt").map(event => event.amount), [damage]);
+    assert.ok(until(scene, 3, () => w.events.some(event => event.t === "golemHurt")));
+    assert.equal(guard.moving, false);
+    assert.equal(w.events.find(event => event.t === "golemHurt")?.amount, planted);
+  });
+
+  test(`${kind} commits to its line and misses a sidestep`, () => {
+    const scene = stage(), guard = scene.add(kind, -90, 0, "right");
+    turnHostile(scene.w, guard);
+    assert.ok(until(scene, 4, () => !!guard.life!.fight?.advance));
+    const rush = fightOf(kind).advance;
+    scene.put(AT.x - 6, AT.y + rush.width + 1);
+    assert.ok(until(scene, 1, () => guard.life!.fight!.struck));
+    assert.ok(dist(guard, scene.pl) <= rush.reach);
+    assert.equal(guard.y, AT.y);
+    assert.equal(golemHp(scene.pl), GOLEM_MAX_HP);
+  });
+}
+
+test("the watch runs down a retreating player without stopping to thrust", () => {
+  const scene = stage(), guard = chaser(scene, 56);
+  for (let tick = 0; tick < 180 && golemHp(scene.pl) === GOLEM_MAX_HP; tick++) {
+    frames(scene.w, 1, { ix: -1, iy: 0, use: false });
+  }
+  assert.ok(scene.pl.moving && guard.moving && guard.life!.fight?.advance);
+  assert.equal(scene.w.events.find(event => event.t === "golemHurt")?.amount, 8);
+});
+
+test("losing sight breaks the sprint and thrust; leads and searches use walking pace until sight returns", () => {
+  const scene = stage(), guard = chaser(scene, 100);
+  const speed = () => Math.hypot(guard.vx, guard.vy);
+  const running = () => folkArtPose(scene.w, guard, scene.w.time).runFrame !== undefined;
+  frames(scene.w, 2);
+  assert.ok(speed() > 60 && running());
+  assert.ok(until(scene, 2, () => !!guard.life!.fight?.advance));
+  vanish(scene);
+  frames(scene.w, 1);
+  assert.ok(!guard.life!.fight!.advance && !running());
+  assert.ok(Math.abs(speed() - ARCHETYPES.watch.speed) < 0.01);
+  assert.ok(until(scene, 10, () => guard.life!.fight?.phase === "search" && guard.moving));
+  assert.ok(speed() <= ARCHETYPES.watch.speed + 0.01 && !running());
+  assert.equal(golemHp(scene.pl), GOLEM_MAX_HP);
+  scene.put(guard.x - 90, guard.y); guard.facing = "left";
+  frames(scene.w, 2);
+  assert.ok(speed() > 60 && running());
+});
 
 test("a guard that loses sight makes for where it was last seen, not where it went, searches, and gives up", () => {
   const t = stage();
