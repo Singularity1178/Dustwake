@@ -683,7 +683,7 @@ export class WorldRenderer {
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
       eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip, punch,
-      stride: pl.punch && !a ? pl.stride : undefined,
+      stride: pl.punch && !a ? pl.stride : undefined, sprint: !!pl.sprinting && pl.moving && !a && !pu,
     };
   }
 

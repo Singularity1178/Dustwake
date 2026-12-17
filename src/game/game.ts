@@ -29,6 +29,7 @@ import { FLAGS } from "./content/flags";
 import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
 import { golemStyle } from "./golemStyle";
+import { SPRINT } from "./content/sprint";
 import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
@@ -199,6 +200,9 @@ export class Game {
   look: GolemLook = { eye: 0, core: 0, dormant: 1, sparkT: 2, sputter: 0, z: 0 };
   glight!: Light;
   keys = new Set<string>();
+  /** Sprint in Toggle mode (settings: Sprint): switched on, and whether it was the press still held that flipped it. */
+  sprintOn = false;
+  private sprintFlip = false;
   pressed = new Set<string>();
   dripT: number[] = [];
   target: Interactable | null = null;
@@ -401,6 +405,7 @@ export class Game {
 
   /** Present a saved world, resuming straight into play. */
   resume(world: World) {
+    this.sprintOn = false;
     this.reset(world);
     this.look.dormant = 0;
     this.screens.set(this.S.play);
@@ -868,6 +873,15 @@ export class Game {
       // After slotting a core in or out from the management screen, the worker's screen comes back once the reach is done.
       if (this.manageUi.pending) { this.manageUi.resume(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
     }
+    const toggleSprint = this.settings.str("sprintMode") === "toggle";
+    if (!toggleSprint) this.sprintOn = this.sprintFlip = false;
+    else {
+      if (!typing && this.act("sprint")) { this.sprintOn = !this.sprintOn; this.sprintFlip = true; }
+      // Shift is also the modifier for Shift-click and Shift-drag: a press that turns out to be one of those is not a toggle
+      if (this.sprintFlip && (this.mouse.pressed || this.mouse.rpressed)) { this.sprintOn = !this.sprintOn; this.sprintFlip = false; }
+      if (!this.held("sprint")) this.sprintFlip = false;
+    }
+    const sprint = !typing && (toggleSprint ? this.sprintOn : this.held("sprint"));
     let ix = 0, iy = 0;
     if (!typing) {
       if (this.held("left")) ix -= 1;
@@ -885,8 +899,11 @@ export class Game {
     const res = this.simulate(dt, this.speed, () => {
       const l = this.latch;
       this.latch = emptyLatch();
-      return { ix, iy, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
+      return { ix, iy, sprint, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
     }, true);
+    // out of energy: a toggled sprint switches itself off rather than start again on its own later
+    if (this.sprintOn && !pl.sprinting && manaOf(pl) < SPRINT.minStart) { this.sprintOn = false; this.say("NOT ENOUGH ENERGY TO SPRINT"); }
+    else if (!toggleSprint && sprint && (ix || iy) && this.act("sprint") && !pl.sprinting && manaOf(pl) < SPRINT.minStart) this.say("NOT ENOUGH ENERGY TO SPRINT");
     // golem damage sparks
     lk.sparkT -= dt;
     if (lk.sparkT <= 0) {
@@ -916,7 +933,7 @@ export class Game {
 
   /** The golem's health ran out (view/reactions.ts): close whatever the HUD had open and start the fall. */
   onGolemDied() {
-    this.deathT = 0; this.target = null; this.hits.delete(this.pl.id);
+    this.deathT = 0; this.target = null; this.sprintOn = false; this.hits.delete(this.pl.id);
     this.speed = 1; this.latch = emptyLatch();
     this.autosave.soon = -1;
     this.hud.reset();
@@ -1049,7 +1066,7 @@ export class Game {
   clearParticles() { this.particles = []; }
   anyKey() { return this.pressed.size > 0; }
   /** Wake again: a fresh world and the whole opening (R at the crossing's chapter card). */
-  wakeAgain() { this.reset(); this.introUi.start(); }
+  wakeAgain() { this.sprintOn = false; this.reset(); this.introUi.start(); }
 
   /** The cinema dressing alone (letterbox, the golem's thoughts), over a picture a cutscene drew itself. */
   renderCinema() {

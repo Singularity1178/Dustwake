@@ -50,6 +50,8 @@ export interface Actor {
   stride?: Facing;
   /** Locomotion: gait phase drives the limp, `steps` counts footfalls. */
   phase: number; moving: boolean; steps: number;
+  /** The golem is sprinting (sim/step.ts). Absent or false: walking. */
+  sprinting?: boolean;
   task: Task | null;
   /** The golem's punch in progress or just thrown (sim/punch.ts). Absent: none. Saved with the actor. */
   punch?: Punch;

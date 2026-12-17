@@ -9,7 +9,7 @@ One registry: `registerSetting({ id, label, category, kind: "slider" | "toggle" 
 | Audio | master, effects, ambience volume (the synth now mixes through separate effect and ambience buses) |
 | Display | UI scale (compact / normal / large), smooth motion (interpolation), time speed effects (the look of each game speed, on by default: see [view/rendering.md](../view/rendering.md)), performance readout |
 | Accessibility | screen shake on / off and strength, bright flashes (off: white flashes dim to a soft fade), overlay colours: default, deuteranopia, protanopia, tritanopia (Okabe-Ito based) and high contrast; they recolour the vision overlay's categories and the UI's alert, warning, info and selection colours |
-| Game | autosave interval, pause on alert, simulation LOD |
+| Game | autosave interval, pause on alert, pause on menu, sprint (hold / toggle), simulation LOD |
 
 ## Key remapping
 The play screen's actions (move, interact, attack, core, vision, pack, build, quick re-place, schematic, quick save, continue, pause) are read through `Game.act` / `Game.held`, which look up `Settings.keys(action)`. CONTROLS lists them; click a row (or Enter) and press a key. A key bound to one action is taken off every other, so no key does two things in play. Menus keep their own keys, as before.

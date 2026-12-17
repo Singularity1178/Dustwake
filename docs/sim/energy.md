@@ -67,6 +67,12 @@ Settings > Display > Graphics > Particles thins the streams.
 A recipe with `energy` shows it in the plan ("25 Energy, have 12") and is refused with NOT ENOUGH ENERGY until the
 golem has it. It is taken when the work fires, with the materials, and checked again then.
 
+## Sprinting
+
+Holding (or toggling) the sprint key spends `SPRINT.cost` (0.10) a second while the golem is covering ground. It takes
+`SPRINT.minStart` (0.5) to break into a sprint, which then lasts until the store is empty. Numbers: `content/sprint.ts`;
+the rule: `sim/step.ts: stepPlayer`; tests: `tests/sprint.test.ts`.
+
 ## Saves
 
 `Actor.energy = { mana, feed, burn }` (absent: none). v35 only adds the field; `MIGRATIONS[34]` bumps the version.

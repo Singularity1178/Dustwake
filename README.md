@@ -9,6 +9,7 @@
 | Key | Action |
 | --- | --- |
 | `W` `A` `S` `D` / arrow keys | Move |
+| `Shift` | Sprint, a little faster than the town watch can run, for 0.10 energy a second (it takes 0.5 energy to start). Held by default; Settings > Game > Sprint makes it a toggle |
 | Hold a movement key (any menu) | Keeps the cursor going: pack, storage, transfer, management, crafting, smithing, the build menu and its placement ghost, the debug menu (items, flags, travel places), book pages, and the system menu. After a short pause it repeats steadily and quickens the longer it is held; it stops at the ends of a list (a fresh press wraps). `Q` / `R` tab switching, `PgUp` / `PgDn` and the debug menu's `A` / `D` quantity repeat too. Actions never do: holding `E`, `Q`, `G`, `X` or `F` crafts, drops, summons or travels once |
 | `E` / `Enter` | Interact / use |
 | Left click (hold to keep attacking) | Attack: a punch toward the cursor, thrown while moving; the legs keep walking the way you are going. Holding the button repeats the punch at the cursor until you let go. With one arm, one punch every 0.6 s; with the iron arm on, the arms chain (first, then second), one punch every 0.3 s. A click during the recovery is remembered. Works even right next to something you could interact with (that stays on `E`) |

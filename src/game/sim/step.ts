@@ -14,7 +14,9 @@ import { RULES } from "../content/interactions";
 import { findTarget, findScanTarget, interact, npcInteractables, type Interactable, type InteractUi } from "./interact";
 import { actorDef } from "../content/actors";
 import { holdPunch, requestPunch, tickPunch, type Aim } from "./punch";
-import { actorSpeed } from "./actorStats";
+import { actorSpeed, sprintSpeed } from "./actorStats";
+import { SPRINT } from "../content/sprint";
+import { manaOf } from "./energy";
 import { cancelJob, tickJob } from "./jobs";
 import { toggleScan } from "./analysis";
 import { reactToEvents } from "./monologue";
@@ -47,6 +49,8 @@ export interface PlayerInput {
   toggleScan?: boolean;
   /** Movement speed multiplier (debug/testing). Defaults to 1. */
   speed?: number;
+  /** Sprinting is asked for (Shift held, or toggled on). It happens only while moving with energy to spend. */
+  sprint?: boolean;
   /** Walk through walls and props (debug/testing; the area's edge still holds). */
   noclip?: boolean;
 }
@@ -57,16 +61,24 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   const pl = player(w);
   const area = areaOf(w, pl);
   // a fallen golem does nothing (the host shows its fall and asks for a save)
-  if (golemDead(pl)) return { target: null, ui: null };
+  if (golemDead(pl)) { pl.sprinting = false; return { target: null, ui: null }; }
   if (input.toggleScan) toggleScan(pl);
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || input.core)) cancelJob(w, pl);
   tickTask(w, pl, dt);
   if (pl.job && pl.job.status !== "done" && (pl.job.status !== "paused" || pl.job.reason === "power")) {
+    pl.sprinting = false;
     tickJob(w, pl, dt);
     reactToEvents(w);
     return { target: null, ui: null };
   }
-  move(w, area, pl, dt, pl.task ? 0 : input.ix, pl.task ? 0 : input.iy, actorSpeed(w, pl) * (input.speed ?? 1), input.noclip);
+  // Sprinting: asked for, going somewhere, hands free, and enough energy (more to start than to keep going).
+  const sprint = !!input.sprint && !!(input.ix || input.iy) && !pl.task && !pl.punch && !input.attack && !input.hold
+    && manaOf(pl) >= (pl.sprinting ? 1e-9 : SPRINT.minStart);
+  const x0 = pl.x, y0 = pl.y;
+  move(w, area, pl, dt, pl.task ? 0 : input.ix, pl.task ? 0 : input.iy, (sprint ? sprintSpeed(w, pl) : actorSpeed(w, pl)) * (input.speed ?? 1), input.noclip, sprint);
+  // only ground actually covered counts: running at a wall is free, and is not drawn as a run
+  pl.sprinting = sprint && pl.moving && Math.hypot(pl.x - x0, pl.y - y0) > 0.05;
+  if (pl.sprinting && pl.energy) { pl.energy.mana -= SPRINT.cost * dt; if (pl.energy.mana < 1e-9) pl.energy.mana = 0; }
   // Roads and doorways (sim/portals.ts): pushing on through one walks into the area beyond.
   if (!pl.task && (input.ix || input.iy)) {
     const way = portalAt(area, pl.x, pl.y, input.ix, input.iy, (p) => portalOpen(w, p));
@@ -200,10 +212,11 @@ function orderedActors(w: World): Actor[] {
 
 // ---------------------------------------------------------------- locomotion
 /** Limping golem locomotion with wall sliding and corner nudging. */
-export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy: number, base: number, noclip = false) {
+export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy: number, base: number, noclip = false, sprint = false) {
+  const x0 = pl.x, y0 = pl.y;
   const mag = Math.hypot(ix, iy);
   if (mag > 0) { ix /= mag; iy /= mag; pl.facing = pl.stride = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? "right" : "left") : iy > 0 ? "down" : "up"; }
-  const limp = 0.55 + 0.6 * Math.abs(Math.sin(pl.phase));
+  const limp = sprint ? 1 : 0.55 + 0.6 * Math.abs(Math.sin(pl.phase));
   const tx = ix * base * limp, ty = iy * base * limp;
   const acc = mag > 0 ? 7 : 10;
   pl.vx += (tx - pl.vx) * Math.min(1, acc * dt);
@@ -235,7 +248,8 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   }
   if (pl.moving) {
     const before = Math.sin(pl.phase);
-    pl.phase += dt * (3.2 + sp * 0.09);
+    // a sprint's legs are geared to the ground actually covered, so a planted foot stays planted
+    pl.phase += sprint ? Math.hypot(pl.x - x0, pl.y - y0) * ((2 * Math.PI) / SPRINT.cycle) : dt * (3.2 + sp * 0.09);
     const after = Math.sin(pl.phase);
     if ((before < 0) !== (after < 0)) {
       pl.steps++;

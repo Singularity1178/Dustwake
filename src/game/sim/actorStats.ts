@@ -3,6 +3,7 @@ import { POWER_CORES } from "../content/power";
 import type { Actor, World } from "../world/world";
 import { meets } from "./requirements";
 import { speedMultiplier } from "./gear";
+import { SPRINT } from "../content/sprint";
 
 export function powered(a: Actor): boolean {
   const req = actorDef(a).power;
@@ -18,6 +19,10 @@ export function actorSpeed(w: World, a: Actor): number {
   let speed = d.speed;
   for (const t of d.speedTiers ?? []) if (meets(w, a, t.requires)) speed = Math.max(speed, t.speed);
   return powered(a) ? speed * speedMultiplier(w, a) * Math.max(0, 1 + (powerEffects(a)?.speed ?? 0)) : 0;
+}
+/** Sprinting speed: SPRINT.speed, under the same runes and power effects as walking. */
+export function sprintSpeed(w: World, a: Actor): number {
+  return powered(a) ? SPRINT.speed * speedMultiplier(w, a) * Math.max(0, 1 + (powerEffects(a)?.speed ?? 0)) : 0;
 }
 export const harvestPower = (a: Actor) => powered(a) ? Math.max(0, actorDef(a).harvestPower * (1 + (powerEffects(a)?.harvest ?? 0))) : 0;
 

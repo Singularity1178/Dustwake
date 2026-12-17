@@ -122,15 +122,16 @@ const DEFS: SettingDef[] = [
   { id: "autosave", label: "Autosave", category: "game", kind: "choice", def: "5", options: [{ value: "0", label: "Off" }, { value: "2", label: "2 min" }, { value: "5", label: "5 min" }, { value: "10", label: "10 min" }], help: "Also saves on entering another area. Three older autosaves are kept." },
   { id: "pauseOnAlert", label: "Pause on alert", category: "game", kind: "toggle", def: false, help: "An alert in the feed (a worker blocked) pauses the game." },
   { id: "pauseOnMenu", label: "Pause on menu", category: "game", kind: "toggle", def: false, help: "Opening the pack, a crafting station or the Esc menu pauses the world behind it. Off: the world keeps running while one is open, and the HUD stays in view (but out of reach)." },
+  { id: "sprintMode", label: "Sprint", category: "game", kind: "choice", def: "hold", options: [{ value: "hold", label: "Hold" }, { value: "toggle", label: "Toggle" }], help: "Hold: the golem sprints while the sprint key (Shift) is held. Toggle: press it once to sprint and again to walk. Sprinting spends energy." },
   { id: "lod", label: "Simulation LOD", category: "game", kind: "toggle", def: true, help: "Step off-screen actors at a lower rate (needed for large populations)." },
 ];
 DEFS.forEach(registerSetting);
 
 /** The play screen's remappable actions. */
-export type Action = "up" | "down" | "left" | "right" | "interact" | "core" | "scan" | "pack" | "build" | "quickPlace" | "schematic" | "save" | "load" | "pause";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "interact" | "core" | "scan" | "pack" | "build" | "quickPlace" | "schematic" | "save" | "load" | "pause";
 
 export const ACTIONS: { id: Action; label: string }[] = [
-  { id: "up", label: "Move up" }, { id: "down", label: "Move down" }, { id: "left", label: "Move left" }, { id: "right", label: "Move right" },
+  { id: "up", label: "Move up" }, { id: "down", label: "Move down" }, { id: "left", label: "Move left" }, { id: "right", label: "Move right" }, { id: "sprint", label: "Sprint" },
   { id: "interact", label: "Interact / use" }, { id: "core", label: "Slot / remove core" }, { id: "scan", label: "Vision mode" },
   { id: "pack", label: "Pack" }, { id: "build", label: "Build menu" }, { id: "quickPlace", label: "Quick re-place" }, { id: "schematic", label: "Schematic" },
   { id: "save", label: "Quick save" }, { id: "load", label: "Continue (load latest)" }, { id: "pause", label: "Pause / resume" },
@@ -138,7 +139,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
 
 /** The keys every action had before remapping existed (KeyboardEvent.key, lowercased). */
 export const DEFAULT_KEYS: Record<Action, string[]> = {
-  up: ["w", "arrowup"], down: ["s", "arrowdown"], left: ["a", "arrowleft"], right: ["d", "arrowright"],
+  up: ["w", "arrowup"], down: ["s", "arrowdown"], left: ["a", "arrowleft"], right: ["d", "arrowright"], sprint: ["shift"],
   interact: ["e", "enter"], core: ["c"], scan: ["z"], pack: ["i", "tab"], build: ["b"], quickPlace: ["v"], schematic: ["m"],
   save: ["k"], load: ["l"], pause: ["p"],
 };
