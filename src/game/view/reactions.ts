@@ -168,11 +168,11 @@ export class EventReactions {
         break;
       }
       case "slimeHit": {
-        // a wet slap and green droplets; many more when it bursts
+        // a wet slap and droplets of its ooze (with grit from a rock slime); many more when it bursts
         this.struck(e.slime, e, e.actor);
         this.g.sfx.noise(0.12, 0.12, "lowpass", 900, 4, 0, 250);
         this.g.sfx.tone(e.dead ? 260 : 340, e.dead ? 0.22 : 0.1, "sine", 0.12, e.dead ? 70 : 180);
-        const cols = ["#8fdc6a", "#58b348", "#37823a"];
+        const cols = e.rock ? ["#b5b0a4", "#8b877e", "#66625c", "#8fe6d8"] : ["#8fdc6a", "#58b348", "#37823a"];
         for (let i = 0; i < (e.dead ? 18 : 6); i++)
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 8, y: e.y, z: 2 + Math.random() * 5, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 14 + Math.random() * 28, life: 0.5 + Math.random() * 0.4, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
         break;

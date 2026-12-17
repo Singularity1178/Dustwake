@@ -85,4 +85,4 @@ Presentation only: speed and cost change with the flag, and nothing is saved.
 
 ## Not done yet
 
-Slimes do not respawn, so gel is finite (12 in the woods). The Core menu is a placeholder.
+Slimes do not respawn, so gel is finite (12 in the woods, 6 in the dungeon). The Core menu is a placeholder.

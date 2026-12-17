@@ -93,6 +93,7 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   worker_golem: "workerGolem",
   labour_golem: "labourGolem",
   slime: "slime",
+  rock_slime: "slime",
   deer: "deer",
   sheep: "sheep",
   wolf: "wolf",

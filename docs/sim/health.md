@@ -25,7 +25,7 @@
 | `workerGolem` | 96 | 12 | piercing `resistant2x` |
 | `labourGolem` | 80-96 | 10-12 | piercing `resistant2x` |
 | `guardian` | 300 | never | blunt `immune`, piercing `resistant2x` |
-| `slime` | 16 | 2 | |
+| `slime` (plant and rock) | 16 | 2 | |
 | `maintainer` (the player) | 100 | | piercing `resistant2x`: 5 from a standing thrust, 8 from a running thrust |
 
 - **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow only raises its dust, since the body is gone at once.

@@ -82,7 +82,7 @@ test("a deer runs from the golem and sets off its herd", () => {
 });
 
 test("a slime close by only makes a deer step away, and the slime takes no notice", () => {
-  const { w } = surface(), slime = w.actors.find((a) => a.slime)!, d = of(w, "deer.1")[0];
+  const { w } = surface(), slime = w.actors.find((a) => a.definition === "slime")!, d = of(w, "deer.1")[0];
   stage(w, [d, slime]);
   d.animal!.dur = 1e9;
   slime.slime!.state = "rest"; slime.slime!.dur = 1e9;
@@ -154,7 +154,7 @@ test("a save from before wildlife gains it, and a chase survives a save", () => 
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 37;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "wildlife");
-  assert.equal((migrate(old) as { version: number }).version, 39);
+  assert.equal((migrate(old) as { version: number }).version, 40);
   assert.equal(animals(deserialize(old)).length, animals(w).length);
   const a = of(w, "wolf.1")[0];
   a.animal!.state = "chase"; a.animal!.prey = "deer.1.1";

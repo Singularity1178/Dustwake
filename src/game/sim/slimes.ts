@@ -1,10 +1,10 @@
-// Forest slimes (sim), made from content/slimes.ts. No DOM, no Math.random.
+// Plant and rock slimes (sim), made from content/slimes.ts. No DOM, no Math.random.
 //
 // A slime is an Actor of kind "slime" carrying `slime` (saved, so a load resumes mid-hop). It sits, then hops to
 // somewhere free near its home. It is neutral: nothing here ever harms the golem. Soft like townsfolk
 // (sim/collision.ts: actorBox gives none), so it blocks nobody. A slain one is removed and a world flag keeps it
 // from being made again. Only the player's area is stepped.
-import { SLIME, SLIMES } from "../content/slimes";
+import { ROCK_SLIMES, SLIME, SLIMES } from "../content/slimes";
 import { hash01 } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
 import { TS } from "../content/tiles";
@@ -31,7 +31,9 @@ export interface Slime {
 }
 
 export const SLIME_KIND = "slime";
+/** The plant slime. The id predates the other kinds and is in saves, so it keeps its name. */
 export const SLIME_DEF = "slime";
+export const ROCK_SLIME_DEF = "rock_slime";
 export { slainFlag };
 
 const roll = (w: World, a: Actor, k: number) => hash01(`${w.seed}:${a.id}:${a.slime!.n}`, k);
@@ -40,20 +42,26 @@ const BODY: [number, number] = [10, 5];
 
 /** Make the slimes when their area is first instantiated (or for a save from before them). Idempotent. */
 export function populateSlimes(w: World, areaId: string) {
-  if (areaId !== OVERWORLD_ID) return;
-  const area = w.areas.get(areaId)!;
-  for (const row of SLIMES) {
-    if (w.flags.has(slainFlag(row.id)) || w.actors.some((a) => a.id === row.id)) continue;
-    const o = SITE_AT[row.site];
-    const x = (o.x + row.tx) * TS + 8, y = (o.y + row.ty) * TS + 11;
-    // (an older save may have something built on the spot)
-    const at = nearestFree(area, x, y, [], BODY) ?? { x, y };
-    const a = makeActor(row.id, SLIME_DEF, areaId, at.x, at.y);
-    a.kind = SLIME_KIND;
-    a.slime = { home: { ...at }, state: "rest", t: 0, dur: 0, from: { ...at }, to: { ...at }, n: 0, hurt: 0 };
-    a.slime.dur = between(SLIME.rest, roll(w, a, 0));
-    w.actors.push(a);
+  if (areaId === OVERWORLD_ID) {
+    for (const row of SLIMES) {
+      const o = SITE_AT[row.site];
+      make(w, areaId, row.id, SLIME_DEF, o.x + row.tx, o.y + row.ty);
+    }
+  } else if (areaId === "dungeon") {
+    for (const row of ROCK_SLIMES) make(w, areaId, row.id, ROCK_SLIME_DEF, row.tx, row.ty);
   }
+}
+
+function make(w: World, areaId: string, id: string, def: string, tx: number, ty: number) {
+  if (w.flags.has(slainFlag(id)) || w.actors.some((a) => a.id === id)) return;
+  const x = tx * TS + 8, y = ty * TS + 11;
+  // (an older save may have something built on the spot)
+  const at = nearestFree(w.areas.get(areaId)!, x, y, [], BODY) ?? { x, y };
+  const a = makeActor(id, def, areaId, at.x, at.y);
+  a.kind = SLIME_KIND;
+  a.slime = { home: { ...at }, state: "rest", t: 0, dur: 0, from: { ...at }, to: { ...at }, n: 0, hurt: 0 };
+  a.slime.dur = between(SLIME.rest, roll(w, a, 0));
+  w.actors.push(a);
 }
 
 /** Somewhere to hop to: a free spot near home, with free ground on the way. Null: stay put this time. */
@@ -113,7 +121,7 @@ export const slimeReach = (w: World, area: string, x: number, y: number, radius:
 export function strikeSlime(w: World, by: Actor, a: Actor) {
   const area = getArea(w, a.area);
   const { dead } = damageNpc(w, a, ATTACKS.golemSlam);
-  emit(w, { t: "slimeHit", actor: by.id, slime: a.id, x: a.x, y: a.y, dead });
+  emit(w, { t: "slimeHit", actor: by.id, slime: a.id, x: a.x, y: a.y, dead, rock: a.definition === ROCK_SLIME_DEF });
   if (!dead) { a.slime!.hurt = SLIME.hurtS; return; }
   spawnLoose(area, SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y));
 }

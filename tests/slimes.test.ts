@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SLIME, SLIMES } from "../src/game/content/slimes";
+import { ROCK_SLIMES, SLIME, SLIMES } from "../src/game/content/slimes";
 import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { FS, TS } from "../src/game/content/tiles";
@@ -12,7 +12,8 @@ import { boxFree } from "../src/game/sim/collision";
 import { golemHp } from "../src/game/sim/combat";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 
-const slimes = (w: World) => w.actors.filter((a) => a.slime);
+const slimes = (w: World) => w.actors.filter((a) => a.slime && a.definition === "slime");
+const rocks = (w: World) => w.actors.filter((a) => a.definition === "rock_slime");
 const run = (w: World, s: number, attack = false) => {
   for (let t = 0; t < s * 60; t++) { stepPlayer(w, 1 / 60, { ix: 0, iy: 0, use: false, attack: attack && t === 0 }); stepWorld(w, 1 / 60); }
 };
@@ -87,6 +88,46 @@ test("a save from before slimes gains them", () => {
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 32;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "slime");
-  assert.equal((migrate(old) as { version: number }).version, 39);
+  assert.equal((migrate(old) as { version: number }).version, 40);
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
+});
+
+test("rock slimes start on free dungeon floor, and only there", () => {
+  const w = createWorld(7), area = getArea(w, "dungeon");
+  assert.equal(rocks(w).length, ROCK_SLIMES.length);
+  for (const row of ROCK_SLIMES) {
+    const a = rocks(w).find((x) => x.id === row.id)!;
+    assert.equal(a.area, "dungeon");
+    assert.ok(Math.hypot(a.x - (row.tx * TS + 8), a.y - (row.ty * TS + 11)) < TS, `${row.id} is at its authored spot`);
+    assert.ok(boxFree(area, a.x, a.y), row.id);
+  }
+  getArea(w, OVERWORLD_ID);
+  assert.ok(rocks(w).every((a) => a.area === "dungeon"));
+});
+
+test("a rock slime hops about near home and never hurts the golem", () => {
+  const w = createWorld(7), area = getArea(w, "dungeon"), a = rocks(w)[0], pl = player(w);
+  enterArea(w, pl, "dungeon", a.x - 14, a.y);
+  const home = { ...a.slime!.home };
+  let hops = 0, was = a.slime!.state;
+  for (let t = 0; t < 60 * 60; t++) {
+    stepWorld(w, 1 / 60);
+    if (a.slime!.state === "hop" && was === "rest") hops++;
+    was = a.slime!.state;
+    assert.ok(boxFree(area, a.x, a.y), "free ground");
+    assert.ok(Math.hypot(a.x - home.x, a.y - home.y) <= SLIME.range + 0.01, "near home");
+  }
+  assert.ok(hops > 10, `hopped ${hops} times`);
+  assert.equal(golemHp(pl), GOLEM_MAX_HP);
+});
+
+test("a slain rock slime stays dead, and a save from before them gains them", () => {
+  const w = createWorld(7);
+  const old = JSON.parse(JSON.stringify(serialize(w)));
+  old.version = 39;
+  old.actors = old.actors.filter((a: { definition: string }) => a.definition !== "rock_slime");
+  assert.equal(rocks(deserialize(old)).length, ROCK_SLIMES.length);
+  w.flags.add(slainFlag(ROCK_SLIMES[0].id));
+  w.actors = w.actors.filter((a) => a.id !== ROCK_SLIMES[0].id);
+  assert.equal(rocks(deserialize(JSON.parse(JSON.stringify(serialize(w))))).length, ROCK_SLIMES.length - 1);
 });

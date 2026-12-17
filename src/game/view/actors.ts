@@ -52,7 +52,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   }
   if (a.slime) {
     if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 7, y - 1, 14, 2); sc.fillRect(x - 5, y - 2, 10, 4); }
-    const pose = slimePose(a.slime, a.facing, t);
+    const pose = slimePose(a.slime, a.facing, t, a.definition === "rock_slime");
     drawSlime(new Pen(sc, false), x, y, pose);
     drawSlime(new Pen(ec, true), x, y, pose);
     return;
@@ -194,7 +194,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     return paintedMask((p, x, y) => drawAnimal(p, x, y, pose));
   }
   if (a.slime) {
-    const pose = slimePose(a.slime, a.facing, t);
+    const pose = slimePose(a.slime, a.facing, t, a.definition === "rock_slime");
     return paintedMask((p, x, y) => drawSlime(p, x, y, pose));
   }
   if (a.hauler) {

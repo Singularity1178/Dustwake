@@ -115,7 +115,7 @@ export type SimEvent =
   /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
-  | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean }
+  | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean; rock: boolean }
   /** `actor` (the golem or a wolf) struck the animal `animal` at (x, y); `dead`: that killed it. */
   | { t: "animalHit"; actor: string; animal: string; x: number; y: number; dead: boolean }
   /** An animal made itself heard (sim/wildlife.ts). */
@@ -292,7 +292,7 @@ export function getArea(w: World, id: string): Area {
     populateKeepers(w, id);
     // and Westwake's labour golems (sim/haulers.ts)
     populateHaulers(w, id);
-    // and the forest's slimes (sim/slimes.ts)
+    // and the slimes of the woods or the dungeon (sim/slimes.ts)
     populateSlimes(w, id);
     // and the deer and wolves (sim/wildlife.ts)
     populateWildlife(w, id);

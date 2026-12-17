@@ -152,7 +152,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   // What digging earth yields (content/digging.ts).
   dirt: { name: "DIRT", tags: ["material"], stack: 20, desc: ["LOOSE EARTH. NO USE FOR IT", "YET."] },
   // Faintly magical: the golem can absorb it for a small boost of energy (the pack's CORE tab).
-  slime_gel: { name: "SLIME GEL", tags: ["material", "magic"], stack: 20, mana: SLIME_GEL_MANA, desc: ["A WOBBLING LUMP OF GREEN GEL.", "FAINTLY MAGICAL: A GOLEM CAN", "ABSORB IT FOR ENERGY."] },
+  slime_gel: { name: "SLIME GEL", tags: ["material", "magic"], stack: 20, mana: SLIME_GEL_MANA, desc: ["A WOBBLING LUMP OF SLIME GEL.", "FAINTLY MAGICAL: A GOLEM CAN", "ABSORB IT FOR ENERGY."] },
   ...toolRows(),
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.

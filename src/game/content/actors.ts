@@ -66,9 +66,14 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "SHOPKEEPER", body: { box: [10, 4], height: 22, reach: 18 }, art: { key: "keeper" },
     speed: 15, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["talk"],
   },
-  // Forest slimes (sim/slimes.ts): small neutral creatures. Soft like townsfolk; the art key "slime" is slimeArt.ts.
+  // Slimes (sim/slimes.ts): small neutral creatures. Soft like townsfolk; the art key "slime" is slimeArt.ts.
+  // `slime` is the plant slime (the id is in saves).
   slime: {
-    name: "SLIME", body: { box: [10, 5], height: 9, reach: 12 }, art: { key: "slime" },
+    name: "PLANT SLIME", body: { box: [10, 5], height: 9, reach: 12 }, art: { key: "slime" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
+  rock_slime: {
+    name: "ROCK SLIME", body: { box: [10, 5], height: 9, reach: 12 }, art: { key: "slime" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
   // Deer and wolves (sim/wildlife.ts). Soft like the slimes; wildlifeArt.ts draws them.

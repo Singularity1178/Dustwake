@@ -176,8 +176,10 @@ import { rleEncode, rleDecode } from "./rle";
  * v38: deer and wolves (sim/wildlife.ts): actors of kind "wildlife" carrying `animal`.
  * v39: guard golems (content/folk.ts: `guard_golem`), townsfolk-like actors with census rows. MIGRATIONS[38] only bumps
  *      the version: deserialize enlists them for an older save that already has their town or village's people.
+ * v40: rock slimes (sim/slimes.ts): actors of kind "slime" and definition "rock_slime" in the dungeon. MIGRATIONS[39]
+ *      only bumps the version: deserialize makes them.
  */
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 40;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -205,7 +207,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 39;
+  version: 40;
   seed: number;
   rng: number;
   time: number;
@@ -498,6 +500,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   37: (s) => ({ ...s, version: 38 }),
   // v39: guard golems. Nothing saved changes; deserialize enlists them (recruitWatch).
   38: (s) => ({ ...s, version: 39 }),
+  // v40: rock slimes are made on load (see deserialize); nothing saved needs rewriting.
+  39: (s) => ({ ...s, version: 40 }),
 };
 
 /**
