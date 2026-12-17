@@ -1,15 +1,16 @@
 // The golem's sprint (data). Pure; no DOM, no World. sim/step.ts runs it, golem.ts draws it.
 
-const amp = 6, stance = 0.35;
+const amp = 6, stance = 0.28;
 
 export const SPRINT = {
   /**
-   * Ground speed, px/s, before runes and power effects. The town watch chases at 68 (content/combat.ts:
-   * GUARD_FIGHT.chase): the golem is ever so slightly faster. The same with or without the iron arm, and with no limp.
+   * Ground speed, px/s, before runes and power effects. Noticeably faster than walking (~45-56 px/s) and the town
+   * watch's chase (68 px/s, content/combat.ts: GUARD_FIGHT.chase), so it can break away from guards. Same with or
+   * without the iron arm, and with no limp.
    */
-  speed: 70,
+  speed: 110,
   /** Energy spent per second of sprinting. */
-  cost: 0.1,
+  cost: 1,
   /**
    * Energy needed to break into a sprint. Once running it lasts until the store is empty; without this margin the
    * passive trickle would start and stop it every few ticks.

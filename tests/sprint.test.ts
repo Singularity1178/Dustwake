@@ -34,11 +34,11 @@ function pace(w: World, pl: Actor, input: PlayerInput) {
   return (pl.x - x0) / 3;
 }
 
-for (const arm of [false, true]) test(`sprinting is ever so slightly faster than a chasing guard (${arm ? "iron arm" : "one arm"})`, () => {
+for (const arm of [false, true]) test(`sprinting is noticeably faster than walking and a chasing guard (${arm ? "iron arm" : "one arm"})`, () => {
   const { w, pl } = fresh(arm);
   const run = pace(w, pl, RUN), walk = pace(w, pl, WALK);
-  assert.ok(run > GUARD_FIGHT.chase && run < GUARD_FIGHT.chase * 1.05, `${run}`);
-  assert.ok(walk < run);
+  assert.ok(run > GUARD_FIGHT.chase * 1.4, `${run}`);
+  assert.ok(run > walk * 1.5, `run ${run}, walk ${walk}`);
 });
 
 test("a real guard in pursuit covers less ground a second than the sprinting golem", () => {
@@ -63,10 +63,10 @@ test("a real guard in pursuit covers less ground a second than the sprinting gol
   assert.ok(top < SPRINT.speed, `guard ${top}, golem ${SPRINT.speed}`);
 });
 
-test("it costs 0.10 energy a second, and only while ground is being covered", () => {
+test("it costs 1 energy a second, and only while ground is being covered", () => {
   const { w, pl } = fresh();
   go(w, 600);
-  assert.ok(Math.abs(100 - manaOf(pl) - 1) < 0.01, `${manaOf(pl)}`);
+  assert.ok(Math.abs(100 - manaOf(pl) - 10) < 0.05, `${manaOf(pl)}`);
   const left = manaOf(pl);
   go(w, 120, WALK);
   go(w, 120, { ...RUN, ix: 0 });
@@ -80,10 +80,10 @@ test("it takes a little energy to start, then runs the store to empty and stops"
   go(w, 30);
   assert.ok(!pl.sprinting);
   giveEnergy(pl, SPRINT.minStart);
-  go(w, 30);
+  go(w, 15);
   assert.ok(pl.sprinting, "under way, and still going below the starting amount");
   assert.ok(manaOf(pl) < SPRINT.minStart);
-  go(w, 400);
+  go(w, 60);
   assert.equal(manaOf(pl), 0);
   assert.ok(!pl.sprinting);
 });

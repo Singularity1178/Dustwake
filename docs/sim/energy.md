@@ -69,7 +69,7 @@ golem has it. It is taken when the work fires, with the materials, and checked a
 
 ## Sprinting
 
-Holding (or toggling) the sprint key spends `SPRINT.cost` (0.10) a second while the golem is covering ground. It takes
+Holding (or toggling) the sprint key spends `SPRINT.cost` (1) a second while the golem is covering ground. It takes
 `SPRINT.minStart` (0.5) to break into a sprint, which then lasts until the store is empty. Numbers: `content/sprint.ts`;
 the rule: `sim/step.ts: stepPlayer`; tests: `tests/sprint.test.ts`.
 
