@@ -88,7 +88,7 @@ test("a save from before slimes gains them", () => {
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 32;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "slime");
-  assert.equal((migrate(old) as { version: number }).version, 40);
+  assert.equal((migrate(old) as { version: number }).version, 41);
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
 });
 
@@ -107,6 +107,8 @@ test("rock slimes start on free dungeon floor, and only there", () => {
 
 test("a rock slime hops about near home and never hurts the golem", () => {
   const w = createWorld(7), area = getArea(w, "dungeon"), a = rocks(w)[0], pl = player(w);
+  // (the dungeon's skeletons would hurt the golem: this is about the slime alone)
+  w.actors = w.actors.filter((x) => !x.skeleton);
   enterArea(w, pl, "dungeon", a.x - 14, a.y);
   const home = { ...a.slime!.home };
   let hops = 0, was = a.slime!.state;

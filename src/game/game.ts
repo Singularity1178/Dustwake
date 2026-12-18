@@ -1427,6 +1427,7 @@ export class Game {
       if (a.area !== area.id || a.id === this.world.playerId) continue;
       if (a.kind === "folk") { this.updateFolkLook(a); continue; }
       if (a.kind === "keeper") continue; // a keeper's look is all in keeperArt.ts
+      if (a.kind === "skeleton") continue; // a skeleton's posture is the sim's (skeletonArt.ts)
       if (a.kind === "slime") continue; // a slime's shape is the sim's too (slimeArt.ts)
       if (a.kind === "wildlife") continue; // an animal's posture is the sim's (wildlifeArt.ts)
       if (a.kind === "hauler") continue; // a labour golem's posture is the sim's (haulerArt.ts)

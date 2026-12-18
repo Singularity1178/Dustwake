@@ -177,6 +177,17 @@ export class EventReactions {
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 8, y: e.y, z: 2 + Math.random() * 5, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 14 + Math.random() * 28, life: 0.5 + Math.random() * 0.4, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
         break;
       }
+      case "skeletonHit": {
+        // a dry crack of bone and chips of it flying; a broken one comes apart in a clatter
+        this.struck(e.skeleton, e, e.actor);
+        this.g.sfx.clink();
+        this.g.sfx.noise(e.dead ? 0.22 : 0.1, 0.1, "bandpass", e.dead ? 1400 : 2200, 3, 0, 300);
+        if (e.dead) this.g.shake(0.2, 1.4);
+        const cols = ["#ece6cf", "#d8d1b6", "#b3ab90", "#8c8470"];
+        for (let i = 0; i < (e.dead ? 20 : 6); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 8, y: e.y, z: 4 + Math.random() * 12, vx: (Math.random() - 0.5) * 56, vy: (Math.random() - 0.5) * 20, vz: 12 + Math.random() * 30, life: 0.5 + Math.random() * 0.5, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
+        break;
+      }
       case "animalHit": {
         // a thud and a tuft of hair; the golem's blows flash the body as they do anyone's
         this.struck(e.animal, e, e.actor);

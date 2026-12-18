@@ -2,7 +2,7 @@
 
 > Follows [Trees and stumps, redrawn](trees-and-stumps.md). Index: [docs/index.md](../index.md).
 
-Art only: townsfolk, shopkeepers, slimes, deer and wolves. The golems (the player, the worker and hauler golems, the Treasury Guardian) are unchanged. Nothing here is simulated or saved, so there is no schema change and no migration.
+Art only: townsfolk, shopkeepers, slimes, skeletons, deer and wolves. The golems (the player, the worker and hauler golems, the Treasury Guardian) are unchanged. Nothing here is simulated or saved, so there is no schema change and no migration.
 
 ## One painter (`art/sculpt.ts`)
 
@@ -18,6 +18,7 @@ A sprite is built from solid forms (`ball`, `limb`, `loft`) on a small pixel gri
 - **Townsfolk** (`folkArt.ts`): about a golem's height, with faces, hair, jointed arms and legs, and a dress per garb. Walks are eight frames; the work swings in `SMOOTH` are four; standing and sitting breathe.
 - **Shopkeepers** (`keeperArt.ts`): dressed for the trade (`KEEPER_ART`), face and build from the keeper's name, each with a habit at the counter.
 - **Deer and wolves** (`wildlifeArt.ts`): legs follow a gait (`WALK`, `CREEP`, `BOUND`), eight frames each; side, front and back views; a pack leader is darker and a lead deer has antlers.
+- **Skeletons** (`skeletonArt.ts`): bare ivory bone with a glint in each socket; side, front and back views, an eight-frame walk, and a swing that plays over it ([skeletons.md](../sim/skeletons.md))
 - **Slimes** (`slimeArt.ts`): plant slimes are translucent jelly with a sprig, rock slimes grey ooze with stone plates; both have an eight-frame wobble, squat, stretch and splash.
 
 Look at changes with `node scripts/folkPreview.mjs` and in the game (`?debug`).

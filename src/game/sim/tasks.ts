@@ -2,6 +2,7 @@
 // task advances; at its fire point its Effect is applied to the world. This is
 // the single path by which interactions change the world, for any actor.
 import { slimeReach, strikeSlime } from "./slimes";
+import { skeletonReach, strikeSkeleton } from "./skeletons";
 import { wildReach, strikeAnimal } from "./wildlife";
 import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
@@ -367,12 +368,14 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const rubble = rubbleReach(area, p.x, p.y, radius);
   const slimes = slimeReach(w, area.id, p.x, p.y, radius);
   const animals = wildReach(w, area.id, p.x, p.y, radius);
+  const skeletons = skeletonReach(w, area.id, p.x, p.y, radius);
   const struck = radius + PUNCH.body;
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed } = strikeNpcs(w, a, area, p, struck);
-  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || animals.length > 0 || people > 0);
+  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || animals.length > 0 || skeletons.length > 0 || people > 0);
   for (const s of slimes) strikeSlime(w, a, s);
   for (const b of animals) strikeAnimal(w, a, b);
+  for (const k of skeletons) strikeSkeleton(w, a, k);
   if (rubble) strikeRubble(w, a, area, rubble);
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
   const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));

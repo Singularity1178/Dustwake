@@ -76,6 +76,11 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "ROCK SLIME", body: { box: [10, 5], height: 9, reach: 12 }, art: { key: "slime" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
+  // Skeletons (sim/skeletons.ts): hostile undead of the dungeon. Soft like the slimes; the art key "skeleton" is skeletonArt.ts.
+  skeleton: {
+    name: "SKELETON", body: { box: [10, 5], height: 22, reach: 15 }, art: { key: "skeleton" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
   // Deer and wolves (sim/wildlife.ts). Soft like the slimes; wildlifeArt.ts draws them.
   deer: {
     name: "DEER", body: { box: [10, 5], height: 18, reach: 12 }, art: { key: "deer" },

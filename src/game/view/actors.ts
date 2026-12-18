@@ -21,6 +21,7 @@ import type { Facing } from "../golem";
 import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerRow } from "../sim/haulers";
 import { drawSlime, slimePose } from "../slimeArt";
+import { drawSkeleton, skeletonPose } from "../skeletonArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
@@ -48,6 +49,13 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 9, y - 1, 18, 2); sc.fillRect(x - 6, y - 2, 12, 4); }
     drawAnimal(new Pen(sc, false), x, y, pose);
     drawAnimal(new Pen(ec, true), x, y, pose);
+    return;
+  }
+  if (a.skeleton) {
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.36)"; sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4); }
+    const pose = skeletonPose(a, t);
+    drawSkeleton(new Pen(sc, false), x, y, pose);
+    drawSkeleton(new Pen(ec, true), x, y, pose);
     return;
   }
   if (a.slime) {
@@ -166,6 +174,7 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
+  if (a.skeleton) return bodyMask(10, 22);
   const w = Math.max(8, Math.round(d.body.box[0]) + 2);
   return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
 }
@@ -192,6 +201,10 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     if (a.animal.state === "gone" || a.animal.state === "dead") return null;
     const pose = animalPose(a, t);
     return paintedMask((p, x, y) => drawAnimal(p, x, y, pose));
+  }
+  if (a.skeleton) {
+    const pose = skeletonPose(a, t);
+    return paintedMask((p, x, y) => drawSkeleton(p, x, y, pose));
   }
   if (a.slime) {
     const pose = slimePose(a.slime, a.facing, t, a.definition === "rock_slime");

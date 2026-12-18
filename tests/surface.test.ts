@@ -180,7 +180,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 40); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 41); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -415,5 +415,6 @@ test("save-size report: mass tile edits on the surface", () => {
   for (let ty = 4; ty < s.h - 4 && n < 3000; ty++) for (let tx = 4; tx < s.w - 4 && n < 3000; tx++) { s.setTile(tx, ty, s.tile(tx, ty) === T.FLOOR ? T.RUBBLE : T.FLOOR); n++; }
   const size = JSON.stringify(serialize(w)).length;
   console.log(`# SAVE baseline ${base} B; after ${n} surface tile edits ${size} B (${((size - base) / n).toFixed(1)} B/tile)`);
-  assert.ok(size < 100000);
+  // (the whole save, every actor in it: each creature the world gains raises the baseline, not the cost of an edit, which stays at about 2.3 B a tile)
+  assert.ok(size < 110000);
 });

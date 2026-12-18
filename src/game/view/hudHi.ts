@@ -170,6 +170,7 @@ export class HiHud {
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
+    if (a.skeleton) return a.skeleton.state === "hunt" ? "hunting" : a.skeleton.state === "wander" ? "shambling" : "standing";
     if (a.animal) return ANIMAL_DOING[a.animal.state];
     if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;

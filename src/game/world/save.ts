@@ -15,6 +15,7 @@ import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedu
 import { populateFolk, recruitWatch, calm } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
 import { populateSlimes } from "../sim/slimes";
+import { populateSkeletons } from "../sim/skeletons";
 import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
@@ -178,8 +179,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      the version: deserialize enlists them for an older save that already has their town or village's people.
  * v40: rock slimes (sim/slimes.ts): actors of kind "slime" and definition "rock_slime" in the dungeon. MIGRATIONS[39]
  *      only bumps the version: deserialize makes them.
+ * v41: skeletons (sim/skeletons.ts): actors of kind "skeleton" carrying `skeleton`, in the dungeon; a slain one is the flag
+ *      `<id>.slain`. MIGRATIONS[40] only bumps the version: deserialize makes them.
  */
-export const SAVE_VERSION = 40;
+export const SAVE_VERSION = 41;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -207,7 +210,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 40;
+  version: 41;
   seed: number;
   rng: number;
   time: number;
@@ -502,6 +505,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   38: (s) => ({ ...s, version: 39 }),
   // v40: rock slimes are made on load (see deserialize); nothing saved needs rewriting.
   39: (s) => ({ ...s, version: 40 }),
+  // v41: skeletons are made on load (see deserialize); nothing saved needs rewriting.
+  40: (s) => ({ ...s, version: 41 }),
 };
 
 /**
@@ -1009,6 +1014,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
   for (const id of w.areas.keys()) populateSlimes(w, id);
+  for (const id of w.areas.keys()) populateSkeletons(w, id);
   for (const id of w.areas.keys()) populateWildlife(w, id);
   // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
   for (const a of w.actors) {
