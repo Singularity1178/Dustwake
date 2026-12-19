@@ -193,8 +193,8 @@ test("lists and Auto-Work are saved; a v25 save gains Standard", () => {
 
   const old: any = serialize(newWorld());
   delete old.work; old.version = 25;
-  assert.equal(SAVE_VERSION, 40);
-  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 40);
+  assert.equal(SAVE_VERSION, 41);
+  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 41);
   assert.deepEqual(deserialize(old).work, newWorkLists());
 });
 

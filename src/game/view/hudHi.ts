@@ -30,11 +30,14 @@ type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind
 import { titled } from "../ui/text";
 import { actorDef } from "../content/actors";
 import { animalGone, type AnimalState } from "../sim/wildlife";
+import type { SkeletonState } from "../sim/skeletons";
 
 const ANIMAL_DOING: Record<AnimalState, string> = {
   idle: "standing", walk: "wandering", graze: "grazing", alert: "watching", rest: "lying down", shy: "moving off", flee: "fleeing",
   stalk: "stalking", chase: "hunting", bite: "attacking", eat: "feeding", sniff: "sniffing", howl: "howling", dead: "dead", gone: "",
 };
+
+const SKELETON_DOING: Record<SkeletonState, string> = { rest: "standing", wander: "wandering", chase: "attacking", search: "searching", look: "looking about" };
 
 // "MARTA - LABOURER" -> "Marta - Labourer": the casing is shared with every base-grid screen (ui/text.ts).
 export { titled };
@@ -170,6 +173,7 @@ export class HiHud {
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
+    if (a.skeleton) return SKELETON_DOING[a.skeleton.state];
     if (a.animal) return ANIMAL_DOING[a.animal.state];
     if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;

@@ -89,6 +89,13 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "WOLF", body: { box: [10, 5], height: 13, reach: 12 }, art: { key: "wolf" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
+  // Skeletons (sim/skeletons.ts): the dungeon's hostile undead. Soft like the slimes (they overlap what they fight, so
+  // nothing can be pinned inside one); the art key "skeleton" is skeletonArt.ts. They carry nothing and wear nothing.
+  // `speed` is unused: their paces are content/skeletons.ts (a walk, never faster than the golem's).
+  skeleton: {
+    name: "SKELETON", body: { box: [10, 5], height: 24, reach: 18 }, art: { key: "skeleton" },
+    speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  },
   // Westwake's labour golems (sim/haulers.ts): hired hauling bodies on a fixed run. Soft like townsfolk, with no
   // power socket, pack or orders. The art key "hauler" is the worker's body in the golem's own colour (haulerArt.ts).
   labour_golem: {

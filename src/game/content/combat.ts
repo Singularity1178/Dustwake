@@ -33,6 +33,8 @@ export const ATTACKS = {
   golemGuardPunch: { damage: 18, type: "blunt" },
   /** Wolves bite deer (sim/wildlife.ts); nothing else. */
   wolfBite: { damage: 8, type: "piercing" },
+  /** A skeleton's bare bony fist (sim/skeletons.ts). It carries no weapon. */
+  skeletonStrike: { damage: 10, type: "blunt" },
 } satisfies Record<string, AttackDef>;
 
 /**
@@ -83,6 +85,8 @@ export const BODIES = {
   deer: { hp: [20, 24] },
   sheep: { hp: [18, 20] },
   wolf: { hp: [32, 32] },
+  // Dry bone shatters under a hammering blow (the slam takes two or three) and slips past a point.
+  skeleton: { hp: [24, 40], affinity: { blunt: "effective", piercing: "resistant" } },
 } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;
 
@@ -97,6 +101,7 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   deer: "deer",
   sheep: "sheep",
   wolf: "wolf",
+  skeleton: "skeleton",
 };
 /** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
 export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", guard_golem: "guardGolem" };

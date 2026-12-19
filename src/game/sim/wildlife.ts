@@ -154,9 +154,9 @@ const groupOf = (all: readonly Actor[], group: string) =>
 
 const centre = (list: Actor[]): Point => ({ x: list.reduce((s, b) => s + b.x, 0) / list.length, y: list.reduce((s, b) => s + b.y, 0) / list.length });
 
-/** The golem and anyone else about on two legs (never another animal or a slime) within `r` of `a`. */
+/** The golem and anyone else about on two legs (never another animal, a slime or a skeleton) within `r` of `a`. */
 function peopleNear(all: readonly Actor[], a: Actor, r: number): Actor[] {
-  return all.filter((b) => !b.animal && !b.slime && b.area === a.area && dist(a, b) <= r && folkPresent(b) && keeperPresent(b) && !golemDead(b));
+  return all.filter((b) => !b.animal && !b.slime && !b.skeleton && b.area === a.area && dist(a, b) <= r && folkPresent(b) && keeperPresent(b) && !golemDead(b));
 }
 
 const nearest = (a: Point, list: Actor[]): Actor | undefined =>
