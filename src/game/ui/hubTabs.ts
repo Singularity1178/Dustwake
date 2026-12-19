@@ -57,13 +57,16 @@ export function drawTabBar(ctx: CanvasRenderingContext2D, spots: HotSpots, x: nu
 export function drawVitals(ctx: CanvasRenderingContext2D, right: number, y: number, hp: number, low: boolean, mana: number | null): number {
   let x = right;
   if (mana !== null) {
-    label(ctx, String(mana), x, y + 1, ENERGY_UI.text, "right");
-    x -= Math.ceil(labelW(String(mana))) + 7;
+    const manaText = String(Math.floor(mana)); // same rounding as manaShown (sim/energy.ts)
+    label(ctx, manaText, x, y + 1, ENERGY_UI.text, "right");
+    x -= Math.ceil(labelW(manaText)) + 7;
     drawBolt(ctx, x, y, ENERGY_UI.fill);
     x -= 5;
   }
-  label(ctx, String(hp), x, y + 1, low ? UI.bad : UI.text, "right");
-  x -= Math.ceil(labelW(String(hp))) + 9;
+  // whole numbers only, rounded up like the HUD's health bar (view/healthBar.ts): a living golem never reads 0
+  const hpText = String(Math.ceil(hp));
+  label(ctx, hpText, x, y + 1, low ? UI.bad : UI.text, "right");
+  x -= Math.ceil(labelW(hpText)) + 9;
   // the health bar's own emblem: the core, a small amber diamond
   const c = low ? "#c03a2a" : "#ff9a30";
   ctx.fillStyle = c;
