@@ -2,6 +2,7 @@
 // task advances; at its fire point its Effect is applied to the world. This is
 // the single path by which interactions change the world, for any actor.
 import { slimeReach, strikeSlime } from "./slimes";
+import { skeletonReach, strikeSkeleton } from "./skeletons";
 import { wildReach, strikeAnimal } from "./wildlife";
 import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
@@ -355,7 +356,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
 
 /**
  * A blow of the attack landing at `p`: everything within `radius` of the fist (not of the actor) takes it. Targets
- * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, animals, people, and
+ * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, skeletons, animals, people, and
  * every harvestable (tree, rock, log, stump) in reach, one blow of work each. Harvest reach is looked up before any
  * tree is felled, so the blow that fells one leaves its stump standing. `announce` emits the blow's own event.
  */
@@ -366,12 +367,14 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const harvestables = harvestReach(area, p.x, p.y, radius);
   const rubble = rubbleReach(area, p.x, p.y, radius);
   const slimes = slimeReach(w, area.id, p.x, p.y, radius);
+  const skeletons = skeletonReach(w, area.id, p.x, p.y, radius);
   const animals = wildReach(w, area.id, p.x, p.y, radius);
   const struck = radius + PUNCH.body;
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed } = strikeNpcs(w, a, area, p, struck);
-  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || animals.length > 0 || people > 0);
+  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0);
   for (const s of slimes) strikeSlime(w, a, s);
+  for (const s of skeletons) strikeSkeleton(w, a, s);
   for (const b of animals) strikeAnimal(w, a, b);
   if (rubble) strikeRubble(w, a, area, rubble);
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);

@@ -19,6 +19,7 @@ import { populateFolk, type Person, type Life } from "../sim/folk";
 import type { ReactionState, Recall } from "../sim/reactions";
 import { populateHaulers, type Hauler } from "../sim/haulers";
 import { populateSlimes, type Slime } from "../sim/slimes";
+import { populateSkeletons, type Skeleton } from "../sim/skeletons";
 import { populateWildlife, type Animal } from "../sim/wildlife";
 import type { EnergyState } from "../sim/energy";
 import { populateKeepers, type KeeperState } from "../sim/shops";
@@ -75,6 +76,8 @@ export interface Actor {
   hauler?: Hauler;
   /** A forest slime's health and hop (sim/slimes.ts). Saved (v33). */
   slime?: Slime;
+  /** A dungeon skeleton's behaviour: wander, chase, swing (sim/skeletons.ts). Saved (v41). */
+  skeleton?: Skeleton;
   /** A deer or wolf's behaviour (sim/wildlife.ts). Saved (v38). */
   animal?: Animal;
   /** A shopkeeper's record (sim/shops.ts): which shop, their name, what they are doing. Saved. */
@@ -116,6 +119,8 @@ export type SimEvent =
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
   | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean; rock: boolean }
+  /** `actor`'s blow landed on the skeleton `skeleton` at (x, y); `dead`: that broke it. */
+  | { t: "skeletonHit"; actor: string; skeleton: string; x: number; y: number; dead: boolean }
   /** `actor` (the golem or a wolf) struck the animal `animal` at (x, y); `dead`: that killed it. */
   | { t: "animalHit"; actor: string; animal: string; x: number; y: number; dead: boolean }
   /** An animal made itself heard (sim/wildlife.ts). */
@@ -294,6 +299,8 @@ export function getArea(w: World, id: string): Area {
     populateHaulers(w, id);
     // and the slimes of the woods or the dungeon (sim/slimes.ts)
     populateSlimes(w, id);
+    // and the skeletons of the dungeon (sim/skeletons.ts)
+    populateSkeletons(w, id);
     // and the deer and wolves (sim/wildlife.ts)
     populateWildlife(w, id);
   }

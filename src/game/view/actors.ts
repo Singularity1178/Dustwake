@@ -21,6 +21,7 @@ import type { Facing } from "../golem";
 import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerRow } from "../sim/haulers";
 import { drawSlime, slimePose } from "../slimeArt";
+import { drawSkeleton, skeletonPose } from "../skeletonArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
@@ -55,6 +56,13 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     const pose = slimePose(a.slime, a.facing, t, a.definition === "rock_slime");
     drawSlime(new Pen(sc, false), x, y, pose);
     drawSlime(new Pen(ec, true), x, y, pose);
+    return;
+  }
+  if (a.skeleton) {
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.4)"; sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4); }
+    const pose = skeletonPose(a.skeleton, a.facing, a.phase, a.moving, t);
+    drawSkeleton(new Pen(sc, false), x, y, pose);
+    drawSkeleton(new Pen(ec, true), x, y, pose);
     return;
   }
   // (its shadow is the shadow pass's: actorShadowMask; the painted blob only with Graphics > Painted ground shadows)
@@ -166,6 +174,7 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
+  if (a.skeleton) return bodyMask(9, 25);
   const w = Math.max(8, Math.round(d.body.box[0]) + 2);
   return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
 }
@@ -196,6 +205,10 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   if (a.slime) {
     const pose = slimePose(a.slime, a.facing, t, a.definition === "rock_slime");
     return paintedMask((p, x, y) => drawSlime(p, x, y, pose));
+  }
+  if (a.skeleton) {
+    const pose = skeletonPose(a.skeleton, a.facing, a.phase, a.moving, t);
+    return paintedMask((p, x, y) => drawSkeleton(p, x, y, pose));
   }
   if (a.hauler) {
     const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
