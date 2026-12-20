@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { SKELETON, SKELETONS } from "../src/game/content/skeletons";
 import { ACTORS } from "../src/game/content/actors";
+import { ARCHETYPES } from "../src/game/content/folk";
 import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { SPRINT } from "../src/game/content/sprint";
 import { TS } from "../src/game/content/tiles";
@@ -107,38 +108,59 @@ test("it does not see what is behind it, or beyond its sight, or round a wall", 
   assert.equal(a.skeleton!.state, "rest", "not beyond its range");
 });
 
-test("a skeleton's pace is a walk: slower than the golem's walk, and no sprint", () => {
-  assert.ok(SKELETON.chase < ACTORS.golem.speed, "slower than the golem walking");
-  assert.ok(SKELETON.chase < SPRINT.speed);
-  assert.ok(SKELETON.wander < SKELETON.chase);
-  const { w } = dungeon(), a = byId(w, 1), pl = meet(w, a, 90);
-  let top = 0, chased = 0;
-  for (let t = 0; t < 60 * 5; t++) {
-    pl.moving = true;
-    const x = a.x, y = a.y;
-    stepWorld(w, DT);
-    top = Math.max(top, Math.hypot(a.x - x, a.y - y) / DT);
-    if (a.skeleton!.state === "chase") chased++;
+test("a skeleton has one pace, a shamble: slower than anyone walks, and the same wandering, searching and giving chase", () => {
+  assert.ok(SKELETON.speed < ACTORS.golem.speed / 3, "far slower than the golem walking");
+  assert.ok(SKELETON.speed < SPRINT.speed);
+  for (const arch of Object.values(ARCHETYPES)) if (arch.age === "adult" && !arch.construct) assert.ok(SKELETON.speed < arch.speed, `slower than a ${arch.id} walks`);
+  // (there is no second pace to speed up to)
+  assert.deepEqual(Object.keys(SKELETON).filter((k) => /wander|chase|run|sprint/i.test(k)), []);
+  const { w } = dungeon(), a = byId(w, 1), pl = player(w);
+  const paces = new Map<string, { lo: number; hi: number; ticks: number }>();
+  const watch = (ticks: number, each: () => void = () => {}) => {
+    for (let t = 0; t < ticks; t++) {
+      each();
+      const x = a.x, y = a.y;
+      stepWorld(w, DT);
+      const v = Math.hypot(a.x - x, a.y - y) / DT;
+      assert.equal(a.moving, v > 0, "it is moving exactly when it has moved");
+      if (!a.moving) continue;
+      const p = paces.get(a.skeleton!.state) ?? { lo: Infinity, hi: 0, ticks: 0 };
+      paces.set(a.skeleton!.state, { lo: Math.min(p.lo, v), hi: Math.max(p.hi, v), ticks: p.ticks + 1 });
+    }
+  };
+  // alone it wanders; then the golem walks into view and it gives chase; then the golem is gone, and it goes to look
+  watch(60 * 60);
+  a.x = a.skeleton!.home.x; a.y = a.skeleton!.home.y;
+  a.skeleton!.state = "rest"; a.skeleton!.t = 0; a.skeleton!.dur = 1e9;
+  meet(w, a, 90);
+  watch(60 * 4, () => { pl.moving = true; });
+  assert.equal(a.skeleton!.state, "chase");
+  enterArea(w, pl, "dungeon", a.x + 300, a.y);
+  watch(60 * 4, () => { pl.moving = false; });
+  for (const state of ["wander", "chase", "search"]) {
+    const p = paces.get(state);
+    assert.ok(p && p.ticks > 30, `it was seen ${state === "chase" ? "giving chase" : `to ${state}`}`);
+    assert.ok(Math.abs(p.lo - SKELETON.speed) < 1e-6 && Math.abs(p.hi - SKELETON.speed) < 1e-6, `${state}: ${p.lo.toFixed(2)} to ${p.hi.toFixed(2)} px/s, not ${SKELETON.speed}`);
   }
-  assert.ok(chased > 60, "it gave chase");
-  assert.ok(top <= SKELETON.chase + 0.01, `fastest ${top.toFixed(1)} px/s`);
 });
 
-test("it strikes while on the move, and a blow that lands does its damage", () => {
+test("an attack does not change its pace either: it strikes while on the move, and a blow that lands does its damage", () => {
   const { w } = dungeon(), a = byId(w, 1), pl = meet(w, a, 40);
-  let swings = 0, struckMoving = 0;
+  let swings = 0, struckMoving = 0, top = 0;
   const hp0 = golemHp(pl);
-  // the golem walks away slower than it is followed, so it is caught up with and struck from behind
-  for (let t = 0; t < 60 * 6; t++) {
+  // the golem backs away slower than it is followed, so it is caught up with and struck
+  for (let t = 0; t < 60 * 10; t++) {
     pl.moving = true;
-    const before = a.skeleton!.struck, was = a.skeleton!.swing >= 0;
-    pl.x += 20 * DT;
+    const before = a.skeleton!.struck, was = a.skeleton!.swing >= 0, x = a.x, y = a.y;
+    pl.x += (SKELETON.speed / 2) * DT;
     stepWorld(w, DT);
+    if (a.skeleton!.swing >= 0) top = Math.max(top, Math.hypot(a.x - x, a.y - y) / DT);
     if (a.skeleton!.swing >= 0 && !was) swings++;
     if (a.skeleton!.struck && !before && a.moving) struckMoving++;
   }
-  assert.ok(swings >= 1, "it swung");
-  assert.ok(struckMoving >= 1, "a blow came down while it was walking");
+  assert.ok(swings >= 1, "it attacked");
+  assert.ok(struckMoving >= 1, "a blow came down while it was shambling");
+  assert.ok(top <= SKELETON.speed + 1e-6, `no lunge over the ground: ${top.toFixed(2)} px/s at most`);
   assert.ok(golemHp(pl) < hp0, "and landed");
 });
 

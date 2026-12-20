@@ -91,9 +91,10 @@ export const ACTORS: Record<string, ActorDef> = {
   },
   // Skeletons (sim/skeletons.ts): the dungeon's hostile undead. Soft like the slimes (they overlap what they fight, so
   // nothing can be pinned inside one); the art key "skeleton" is skeletonArt.ts. They carry nothing and wear nothing.
-  // `speed` is unused: their paces are content/skeletons.ts (a walk, never faster than the golem's).
+  // They stand as tall as the people they were (the townsfolk's height). `speed` is unused: their one pace is
+  // content/skeletons.ts (a shamble, slower than anyone walks).
   skeleton: {
-    name: "SKELETON", body: { box: [10, 5], height: 24, reach: 18 }, art: { key: "skeleton" },
+    name: "SKELETON", body: { box: [10, 5], height: 22, reach: 18 }, art: { key: "skeleton" },
     speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
   },
   // Westwake's labour golems (sim/haulers.ts): hired hauling bodies on a fixed run. Soft like townsfolk, with no

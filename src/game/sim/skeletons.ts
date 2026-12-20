@@ -8,13 +8,16 @@
 //   rest / wander  scattered about the halls, standing a while and drifting off with no aim, never far from where it
 //                  was found. A skeleton does not look for anything: it only sees what moves.
 //   chase          what is not undead and is seen moving (the golem, townsfolk, workers, animals: never a skeleton,
-//                  never a slime) is run at, at a walk. They cannot sprint, so the golem outruns them. Once something
-//                  is in their sights they keep it there however still it stands.
+//                  never a slime) is gone for. Once something is in their sights they keep it there however still
+//                  it stands.
 //   search / look  out of sight for a second, it goes to where the quarry was last seen, looks about, then gives up.
 //
-// A swing is one blow of a bare fist (content/combat.ts: ATTACKS.skeletonStrike). It does not stop the walking: a
-// skeleton swings as it goes, and the blow lands only if the quarry is still in reach when it comes down, so a
-// sidestep dodges it. Soft like the slimes (sim/collision.ts: actorBox gives none), so it blocks nobody and nobody
+// They have ONE PACE (SKELETON.speed), a shamble, in every state: wandering, searching and giving chase are the same
+// speed, and nothing they do makes them faster or slower. So the golem, or anyone who keeps walking, gets away.
+//
+// An attack is one lunge with both bare hands (content/combat.ts: ATTACKS.skeletonStrike). It does not stop the
+// shambling: a skeleton attacks as it comes, and the blow lands only if the quarry is still in reach when it comes
+// down, so a sidestep dodges it. Soft like the slimes (sim/collision.ts: actorBox gives none), so it blocks nobody and nobody
 // can be pinned inside one. A broken one is removed and a world flag keeps it from being made again; it leaves
 // nothing behind, for it carried nothing. Only the player's area is stepped.
 import { SKELETON, SKELETONS } from "../content/skeletons";
@@ -59,7 +62,7 @@ export interface Skeleton {
   hurt: number;
   /** Which way round an obstacle it is going: kept, so it does not dither. */
   turn: 1 | -1;
-  /** Seconds into a swing, or -1 when not swinging; `struck`: the blow has come down. */
+  /** Seconds into an attack, or -1 when not attacking; `struck`: the blow has come down. */
   swing: number;
   struck: boolean;
   /** Seconds before it may swing again. */
@@ -117,17 +120,21 @@ function face(a: Actor, p: Point) {
   a.facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
 }
 
-/** One step towards (dx, dy) at `speed`, swerving round what is in the way. False: hemmed in. */
-function step(w: World, a: Actor, dx: number, dy: number, speed: number, dt: number): boolean {
+/** The ground it covers in `dt` seconds: its one pace, whatever it is doing. */
+const pace = (dt: number) => SKELETON.speed * dt;
+
+/** One shambling step of `len` px towards (dx, dy), swerving round what is in the way. False: hemmed in. */
+function step(w: World, a: Actor, dx: number, dy: number, len: number): boolean {
   const d = Math.hypot(dx, dy);
   if (d < 1e-6) return false;
-  const area = getArea(w, a.area), S = a.skeleton!, base = Math.atan2(dy, dx), len = speed * dt;
+  const area = getArea(w, a.area), S = a.skeleton!, base = Math.atan2(dy, dx);
   for (const off of SWERVE) {
     const angle = base + off * S.turn, ux = Math.cos(angle), uy = Math.sin(angle);
     const x = a.x + ux * len, y = a.y + uy * len;
     // (looks a little ahead too, so it starts round a pillar before it is against it)
     if (!boxFree(area, x, y, [], BODY) || !boxFree(area, a.x + ux * (len + 5), a.y + uy * (len + 5), [], BODY)) continue;
-    a.x = x; a.y = y; a.moving = true; a.phase += len * 0.2;
+    // (`phase` counts strides, so the drawn feet keep to the ground: skeletonArt.ts)
+    a.x = x; a.y = y; a.moving = true; a.phase += len / SKELETON.stride;
     face(a, { x: x + ux * 8, y: y + uy * 8 });
     if (off < 0) S.turn = S.turn === 1 ? -1 : 1;
     return true;
@@ -137,12 +144,15 @@ function step(w: World, a: Actor, dx: number, dy: number, speed: number, dt: num
   return false;
 }
 
-/** Walk at `goal`; true once there (or as near as it can get). */
-function go(w: World, a: Actor, goal: Point, speed: number, dt: number, short = 3): boolean {
+/** Shamble at `goal`; true once there (or as near as it can get). */
+function go(w: World, a: Actor, goal: Point, dt: number, short = 3): boolean {
   const d = dist(a, goal);
   if (d <= short) return true;
-  return !step(w, a, goal.x - a.x, goal.y - a.y, Math.min(speed, d / dt), dt);
+  return !step(w, a, goal.x - a.x, goal.y - a.y, Math.min(pace(dt), d));
 }
+
+/** Seconds that are plenty to shamble from where it is to `to`: after them it gives the walk up. */
+const timeTo = (a: Actor, to: Point) => dist(a, to) / SKELETON.speed + 3;
 
 /** Is `b` something a skeleton goes for? Anything alive and about that is not undead, and not a slime. */
 function foeOf(w: World, a: Actor, b: Actor): boolean {
@@ -174,7 +184,7 @@ function think(w: World, a: Actor) {
     }
     // lost, or gone: to where it was last seen, if it was
     S.target = null;
-    if (S.seen) set(a, "search", 8, { ...S.seen }); else set(a, "rest", SKELETON.rest[0]);
+    if (S.seen) set(a, "search", timeTo(a, S.seen), { ...S.seen }); else set(a, "rest", SKELETON.rest[0]);
     return;
   }
   // nothing in its sights: it sees only what moves
@@ -198,7 +208,7 @@ function idle(w: World, a: Actor) {
   if (away <= SKELETON.range && r < 0.4) { set(a, "rest", between(SKELETON.rest, roll(w, a, 1))); return; }
   const angle = away > SKELETON.range ? Math.atan2(S.home.y - a.y, S.home.x - a.x) + (roll(w, a, 2) - 0.5) : roll(w, a, 2) * Math.PI * 2;
   const to = spotNear(w, a, angle, between(SKELETON.walk, roll(w, a, 3)));
-  if (to) set(a, "wander", 8, to); else set(a, "rest", SKELETON.rest[0]);
+  if (to) set(a, "wander", timeTo(a, to), to); else set(a, "rest", SKELETON.rest[0]);
 }
 
 /** Where it is, and what it does about it: on the move or standing. */
@@ -209,17 +219,17 @@ function act(w: World, a: Actor, dt: number) {
       if (S.t >= S.dur) idle(w, a);
       return;
     case "wander":
-      if (!S.to || go(w, a, S.to, SKELETON.wander, dt) || S.t >= S.dur) set(a, "rest", between(SKELETON.rest, roll(w, a, 1)));
+      if (!S.to || go(w, a, S.to, dt) || S.t >= S.dur) set(a, "rest", between(SKELETON.rest, roll(w, a, 1)));
       return;
     case "chase": {
       const foe = actorsIn(w, a.area).find((b) => b.id === S.target);
       if (!foe) return; // (think lets it go on its next look)
-      // this is the whole of its pace: a walk. It closes to the gap and no nearer, whatever else it is doing.
-      if (dist(a, foe) > SKELETON.gap) step(w, a, foe.x - a.x, foe.y - a.y, SKELETON.chase, dt); else face(a, foe);
+      // no faster for having something in its sights: the same shamble. It closes to the gap and no nearer, whatever else it is doing.
+      if (dist(a, foe) > SKELETON.gap) step(w, a, foe.x - a.x, foe.y - a.y, pace(dt)); else face(a, foe);
       return;
     }
     case "search":
-      if (!S.to || go(w, a, S.to, SKELETON.wander * 1.5, dt, 6) || S.t >= S.dur) set(a, "look", SKELETON.searchS);
+      if (!S.to || go(w, a, S.to, dt, 6) || S.t >= S.dur) set(a, "look", SKELETON.searchS);
       return;
     case "look":
       a.facing = TURNS[(TURNS.indexOf(a.facing) + (Math.floor(S.t / GLANCE) > Math.floor((S.t - dt) / GLANCE) ? 1 : 0)) % 4];
@@ -228,7 +238,7 @@ function act(w: World, a: Actor, dt: number) {
   }
 }
 
-/** Hurt `foe` with a skeleton's fist. */
+/** Hurt `foe` with a skeleton's bare hands. */
 function wound(w: World, a: Actor, foe: Actor) {
   const atk = ATTACKS.skeletonStrike;
   if (foe.id === w.playerId) { damageGolem(w, atk.damage, a, atk.type); return; }
@@ -241,7 +251,7 @@ function wound(w: World, a: Actor, foe: Actor) {
   emit(w, { t: "npcHit", actor: a.id, npc: foe.id, x: foe.x, y: foe.y, immune: taken === 0, dead });
 }
 
-/** A swing: begun when the quarry is near enough, landing part way through, and never slowing the walk. */
+/** An attack: begun when the quarry is near enough, landing part way through, and never slowing the shamble. */
 function swing(w: World, a: Actor, dt: number) {
   const S = a.skeleton!;
   S.cool = Math.max(0, S.cool - dt);

@@ -33,7 +33,7 @@ export const ATTACKS = {
   golemGuardPunch: { damage: 18, type: "blunt" },
   /** Wolves bite deer (sim/wildlife.ts); nothing else. */
   wolfBite: { damage: 8, type: "piercing" },
-  /** A skeleton's bare bony fist (sim/skeletons.ts). It carries no weapon. */
+  /** A skeleton's bare bony hands, thrown at its quarry with its whole weight (sim/skeletons.ts). It carries no weapon. */
   skeletonStrike: { damage: 10, type: "blunt" },
 } satisfies Record<string, AttackDef>;
 
