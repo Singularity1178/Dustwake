@@ -449,7 +449,9 @@ function drawFrontBack(g: GolemPose, m: Posture) {
   const legs = () => drawLegs(g, m, sway);
   if (by < 3) legs();
 
-  const arms = () => {
+  // facing up, anything driven forward is on the far side of the body
+  const armsBehind = back && !g.punch && (slam ?? m.raise) < 0;
+  const arms = (behindLayer: boolean) => {
     L.at(0, 0);
     for (const sound of [true, false]) {
       const side = (sound ? -1 : 1) * (back ? -1 : 1); // -1 screen-left, 1 screen-right
@@ -461,6 +463,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       let hand: Pt = rest;
       let bend: Pt = { x: side * 0.4, y: 0 }; // hanging all but straight
       let floor = -2;
+      let runFwd = 0;
       // walking: each arm swings against the leg on its own side
       if (walk) {
         const fwd = side < 0 ? c : -c;
@@ -470,6 +473,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       if (m.run) {
         // running: elbows out, the fists pumping between hip and chest
         const fwd = (sound ? -1 : 1) * m.swing;
+        runFwd = fwd;
         hand = lerpPt(hand, { x: rest.x - side * Math.round(Math.max(0, fwd) * 3), y: -7 + by + Math.round(fwd * 4) * (back ? -1 : 1) }, m.run);
         bend = lerpPt(bend, { x: side * 2.6, y: 0 }, m.run);
       }
@@ -506,12 +510,14 @@ function drawFrontBack(g: GolemPose, m: Posture) {
         if (m.raise > 0) hand = { x: hand.x + side * Math.sin(Math.PI * m.raise) * 4, y: hand.y };
         bend = { x: side * (0.4 + Math.abs(m.raise) * 1.6), y: m.raise > 0 ? Math.sin(Math.PI * m.raise) * 3 : 0 };
       }
-      arm(kind, shoulder, hand, bend, true, floor);
+      // facing up, a fist pumping forward crosses the far side of the body and vanishes behind the back;
+      // the one swinging back stays on the near side and is drawn over it
+      const behind = armsBehind
+        || (back && m.run > 0 && !g.punch && slam === undefined && !(sound && g.reach > 0) && !(!sound && m.raise) && runFwd > 0);
+      if (behind === behindLayer) arm(kind, shoulder, hand, bend, true, floor);
     }
   };
-  // facing up, anything driven forward is on the far side of the body
-  const armsBehind = back && !g.punch && (slam ?? m.raise) < 0;
-  if (armsBehind) arms();
+  arms(true);
 
   upper();
   L.map(back ? TORSO_BACK : TORSO_FRONT, -7, -16);
@@ -522,7 +528,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
     if (g.core > 0.4) { L.p(-1, -8, "#b07c52"); L.p(0, -8, "#b07c52"); }
   }
   if (by >= 3) legs();
-  if (!armsBehind) arms();
+  arms(false);
 
   L.at(sway, by + breath);
   for (const sound of [true, false]) {

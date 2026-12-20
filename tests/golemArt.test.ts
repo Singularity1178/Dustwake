@@ -127,6 +127,33 @@ test("without the iron arm, an attack grows nothing at the broken shoulder", () 
   }
 });
 
+test("sprinting away, a forward-swinging arm passes behind the back, not over it", () => {
+  // The back view of the torso, below the pauldrons: the iron arm swings there out of sight (behind the body),
+  // so its presence must not change any pixel of the back; when it swings back it still shows beside the body.
+  const colors = (pose: Partial<GolemPose>) => {
+    const at = new Map<string, string>();
+    const ctx = { fillStyle: "", fillRect(x: number, y: number, w: number, h: number) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) at.set(`${x + i},${y + j}`, ctx.fillStyle); } };
+    drawGolem(new Pen(ctx as unknown as CanvasRenderingContext2D, false), 0, 0, { ...BASE, ...pose });
+    return at;
+  };
+  let seenBeside = false;
+  for (let i = 0; i < 32; i++) {
+    const pose = { facing: "up" as const, phase: (i / 32) * Math.PI * 2, moving: true, run: 1 };
+    const withArm = colors({ ...pose, hasArm: true }), stub = colors({ ...pose, hasArm: false });
+    for (const key of new Set([...withArm.keys(), ...stub.keys()])) {
+      const [x, y] = key.split(",").map(Number);
+      if (x >= -6 && x <= 5 && y >= -10 && y <= -6)
+        assert.equal(withArm.get(key), stub.get(key), `phase ${i}: arm drawn over the back at ${key}`);
+      if (x <= -8 && y >= -10 && withArm.get(key) !== stub.get(key)) seenBeside = true;
+    }
+  }
+  assert.ok(seenBeside, "the arm is still drawn beside the body as it swings back");
+  // Facing the camera, the forward-swinging arm is on the near side and crosses the chest.
+  const front = { facing: "down" as const, phase: (4 / 12) * Math.PI * 2, moving: true, run: 1 };
+  const frontArm = colors({ ...front, hasArm: true }), frontStub = colors({ ...front, hasArm: false });
+  assert.ok([...frontArm].some(([key, c]) => { const [x, y] = key.split(",").map(Number); return x >= -6 && x <= 5 && y >= -11 && y <= -6 && c !== frontStub.get(key); }));
+});
+
 test("the legs can walk a different way from the body", () => {
   for (const facing of FACINGS) for (const stride of FACINGS) for (const phase of [0.4, 1.3, 3.6, 5.0]) {
     const walk: GolemPose = { ...BASE, facing, phase, moving: true };
