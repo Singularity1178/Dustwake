@@ -18,6 +18,7 @@ import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Area } from "../world/area";
+import { pursuitStep, sweptFree, type Detour } from "./navigation";
 import { boxFree, nearestFree } from "./collision";
 import { damageTo, golemDead, hpOf } from "./combat";
 import { folkPresent } from "./folk";
@@ -36,6 +37,7 @@ export interface Animal {
   species: Species;
   /** The herd or pack it belongs to (content/wildlife.ts). */
   group: string;
+  detour?: Detour;
   home: Point;
   state: AnimalState;
   /** Seconds into the state, and how long it is meant to last. */
@@ -105,6 +107,7 @@ export function populateWildlife(w: World, areaId: string) {
 
 function set(a: Actor, state: AnimalState, dur = 0, to: Point | null = null) {
   const A = a.animal!;
+  if (A.state !== state) A.detour = undefined;
   A.state = state; A.t = 0; A.dur = dur; A.to = to;
 }
 
@@ -118,13 +121,20 @@ function face(a: Actor, p: Point) {
 /** One step towards (dx, dy) at `speed`, swerving round what is in the way. False: hemmed in. */
 function step(w: World, a: Actor, dx: number, dy: number, speed: number, dt: number): boolean {
   const d = Math.hypot(dx, dy);
-  if (d < 1e-6) return false;
+  if (d < 1e-6 || speed * dt <= 0) return false;
   const area = getArea(w, a.area), A = a.animal!, base = Math.atan2(dy, dx), len = speed * dt;
+  const next = A.state === "flee" ? null : pursuitStep(w, a, { x: a.x + dx, y: a.y + dy }, len);
+  if (next) {
+    face(a, { x: a.x + (next.x - a.x) * 8 / len, y: a.y + (next.y - a.y) * 8 / len });
+    a.phase += dist(a, next) * 0.22;
+    a.x = next.x; a.y = next.y; a.moving = true;
+    return true;
+  }
   for (const off of SWERVE) {
     const angle = base + off * A.turn, ux = Math.cos(angle), uy = Math.sin(angle);
     const x = a.x + ux * len, y = a.y + uy * len;
     // (looks a little ahead too, so it starts round a tree before it is against it)
-    if (!boxFree(area, x, y, [], BODY) || !boxFree(area, a.x + ux * (len + 6), a.y + uy * (len + 6), [], BODY)) continue;
+    if (!sweptFree(a, { x, y }, (px, py) => boxFree(area, px, py, [], BODY)) || !boxFree(area, a.x + ux * (len + 6), a.y + uy * (len + 6), [], BODY)) continue;
     a.x = x; a.y = y; a.moving = true; a.phase += len * 0.22;
     face(a, { x: x + ux * 8, y: y + uy * 8 });
     if (off < 0) A.turn = A.turn === 1 ? -1 : 1;

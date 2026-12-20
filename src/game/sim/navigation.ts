@@ -352,6 +352,87 @@ function clearCut(from: Point, to: Point, free: (x: number, y: number) => boolea
   return true;
 }
 
+/** String pulling: from each point, jump to the farthest later point in a straight free line (looks ahead 8). */
+export function smooth(from: Point, pts: Point[], free: (x: number, y: number) => boolean) {
+  const out: Point[] = [];
+  let cur = from, i = 0;
+  while (i < pts.length) {
+    let j = Math.min(pts.length - 1, i + 8);
+    while (j > i && !clearCut(cur, pts[j], free)) j--;
+    out.push(pts[j]); cur = pts[j]; i = j + 1;
+  }
+  return out;
+}
+
+/** Short, off-grid approaches: a walkable aisle need not contain a tile centre.
+ * Search from the actual feet in four-pixel steps. Bound both work and distance;
+ * the sector planner still handles long trips. */
+export function localPath(from: Point, goal: Point, free: NavGrid["free"]): Point[] | null {
+  if (!free(from.x, from.y) || !free(goal.x, goal.y) || Math.hypot(goal.x - from.x, goal.y - from.y) > 160) return null;
+  const stride = 4, radius = 50, width = radius * 2 + 1, origin = radius * (width + 1);
+  const point = (k: number) => ({ x: from.x + (k % width - radius) * stride, y: from.y + (Math.floor(k / width) - radius) * stride });
+  const open = new Heap(), parent = new Map<number, number>(), cost = new Map([[origin, 0]]), closed = new Set<number>();
+  open.push(origin, 0);
+  while (open.size && closed.size < 768) {
+    const k = open.pop();
+    if (closed.has(k)) continue;
+    closed.add(k);
+    const p = point(k);
+    if (Math.hypot(goal.x - p.x, goal.y - p.y) <= 12 && clearCut(p, goal, free)) {
+      const path = [{ x: goal.x, y: goal.y }];
+      for (let t = k; t !== origin; t = parent.get(t)!) path.push(point(t));
+      return path.reverse();
+    }
+    const base = cost.get(k)! + stride;
+    for (const n of [k - 1, k + 1, k - width, k + width]) {
+      if (closed.has(n) || (cost.get(n) ?? Infinity) <= base) continue;
+      const q = point(n);
+      if (Math.abs(q.x - from.x) >= radius * stride || Math.abs(q.y - from.y) >= radius * stride || !sweptFree(p, q, free)) continue;
+      // Prefer a little clearance without ruling out a tight passage.
+      const g = base + (free(q.x - 1, q.y) && free(q.x + 1, q.y) && free(q.x, q.y - 1) && free(q.x, q.y + 1) ? 0 : 1);
+      if ((cost.get(n) ?? Infinity) <= g) continue;
+      cost.set(n, g); parent.set(n, k);
+      open.push(n, g + Math.abs(goal.x - q.x) + Math.abs(goal.y - q.y));
+    }
+  }
+  return null;
+}
+
+/** Kept on the creature so a saved chase resumes on the same side of a prop. */
+export interface Detour extends Point { path: Point[]; retry: number; revision: number }
+
+/** Soft-bodied creatures can pass each other, but must route around scenery.
+ * Return a safe step, or null to let the caller try its usual local steering. */
+export function pursuitStep(w: World, a: Actor, goal: Point, len: number): Point | null {
+  const state = a.skeleton ?? a.animal!;
+  const grid = navGrid(areaOf(w, a), a), free = grid.free;
+  let route = state.detour;
+  if (route && (route.revision !== grid.revision || Math.hypot(route.x - goal.x, route.y - goal.y) > 10)) route = state.detour = undefined;
+  if (route && !route.path.length && w.time < route.retry) return null;
+  if (!route?.path.length) {
+    if (sweptFree(a, goal, free)) return toward(goal);
+    const raw = localPath(a, goal, free) ?? planPath(w, a, { ...goal, range: 2 }, false)?.path ?? [];
+    const path = smooth(a, raw, free);
+    route = state.detour = { x: goal.x, y: goal.y, path, revision: grid.revision, retry: w.time + 0.25 };
+    if (!path.length) return null;
+  }
+  const path = route.path;
+  // Round a bend only when the next segment is clear for the entire body.
+  while (path.length > 1 && clearCut(a, path[1], free)) path.shift();
+  const next = toward(path[0]);
+  if (next && Math.hypot(path[0].x - next.x, path[0].y - next.y) < 0.001) path.shift();
+  if (!next || !path.length) state.detour = undefined;
+  return next;
+
+  function toward(p: Point) {
+    const dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
+    if (d < 0.001) return null;
+    const scale = Math.min(1, len / d);
+    const next = { x: a.x + dx * scale, y: a.y + dy * scale };
+    return sweptFree(a, next, free) ? next : null;
+  }
+}
+
 /**
  * A fresh path starts at the centre of the cell nearest the body, which can be behind it. Walking back there first
  * and then on again is what made a follower turn back and forth every time it planned again, so that waypoint is
@@ -546,7 +627,11 @@ export function walkTo(w: World, a: Actor, goal: Destination, dt: number): WalkR
     const p = nav.path[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (dist < 0.01) { nav.path.shift(); continue; }
     const step = abstract ? Math.min(dist, budget) : Math.min(dist, budget, 2), next = { x: a.x + dx / dist * step, y: a.y + dy / dist * step };
-    if (!abstract && !sweptFree(a, next, free)) break;
+    if (!sweptFree(a, next, free)) {
+      // Replan changed scenery immediately; keep the yield timer for traffic.
+      if (!nav.yielding && !grid.free(next.x, next.y)) nav.path = [];
+      break;
+    }
     a.x = next.x; a.y = next.y; budget -= step;
     heading(a, dx, dy);
     if (step >= dist - 0.01) nav.path.shift();
@@ -557,7 +642,7 @@ export function walkTo(w: World, a: Actor, goal: Destination, dt: number): WalkR
     a.phase += moved * 0.2; nav.blockedFor = 0;
   } else nav.blockedFor += dt;
   if (nav.yielding && !nav.path.length) { nav.yielding = false; nav.replanIn = 0.8; nav.blockedFor = 0; }
-  if (nav.blockedFor >= 0.65) {
+  if (nav.blockedFor >= 0.35) {
     nav.blockedFor = 0; nav.recoveries++;
     if (nav.recoveries >= 6) return "stuck";
     const yielding = abstract ? null : yieldPath(w, a);

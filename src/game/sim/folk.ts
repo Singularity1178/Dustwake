@@ -43,7 +43,7 @@ import { sayFor, spreadAlarm, tickReaction } from "./reactions";
 import { callOut, newHunt, trail, watchFor, type Hunt } from "./pursuit";
 import { registerReactor, type Lead, type Reactor } from "./reactors";
 import { REACT } from "../content/reactions";
-import { findPath, navGrid, planPath, sweptFree } from "./navigation";
+import { findPath, localPath, navGrid, planPath, smooth, sweptFree } from "./navigation";
 import { nearestFree } from "./collision";
 import { portalArrival } from "./portals";
 import { BOARD, TRIP } from "../content/shops";
@@ -1073,7 +1073,12 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   if (Math.hypot(g.x - a.x, g.y - a.y) < 1.5) { a.x = g.x; a.y = g.y; return "arrived"; }
   const grid = navGrid(area, a);
   if (!L.path.length) {
-    const planned = planPath(w, a, { x: g.x, y: g.y, range: 2 }, false);
+    // A stale waypoint or an off-centre aisle can defeat the tile route.
+    const nearby = () => {
+      const path = localPath(a, g, grid.free);
+      return path && { path, partial: false };
+    };
+    const planned = (L.stall ? nearby() : null) ?? planPath(w, a, { x: g.x, y: g.y, range: 2 }, false) ?? (L.stall ? null : nearby());
     if (!planned) return "stuck";
     let raw = planned.path;
     if (!planned.partial && (L.act === "shop" || L.act === "tavern")) raw = roundTheCounter(w, a, area, g, raw) ?? raw;
@@ -1095,14 +1100,19 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   const avoid = obstacles(w, a);
   while (L.path.length && budget > 0.01) {
     const p = L.path[0], dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
-    if (d < 0.5) { L.path.shift(); continue; }
+    if (d < 0.001) { L.path.shift(); continue; }
     let ux = dx / d, uy = dy / d;
     // steer: something in the way ahead (the golem, a worker, another person) -> veer to the side it is not on
     for (const o of avoid) {
       const ox = o.x - a.x, oy = o.y - a.y, ahead = ox * ux + oy * uy, side = ox * -uy + oy * ux;
-      if (ahead > 0 && ahead < o.r + 10 && Math.abs(side) < o.r) {
+      if (d > 4 && ahead > 0 && ahead < o.r + 10 && Math.abs(side) < o.r) {
         const k = side > 0 ? -1 : 1, nx = ux + -uy * k * 0.9, ny = uy + ux * k * 0.9, n = Math.hypot(nx, ny);
-        if (grid.free(a.x + nx / n * 3, a.y + ny / n * 3)) { ux = nx / n; uy = ny / n; }
+        // Only veer once, and keep the next corner reachable after the sidestep.
+        const offset = Math.min(2, budget);
+        const sideStep = { x: a.x + nx / n * offset, y: a.y + ny / n * offset };
+        if (grid.free(sideStep.x, sideStep.y) && sweptFree(sideStep, p, grid.free)) {
+          ux = nx / n; uy = ny / n; break;
+        }
       }
     }
     const step = Math.min(d, budget, 2), nx = a.x + ux * step, ny = a.y + uy * step;
@@ -1111,19 +1121,17 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
       // the veer would clip something: take the plain step instead (or, standing inside a seat's box, just go)
       const sx = a.x + dx / d * step, sy = a.y + dy / d * step;
       if (grid.free(sx, sy) || !grid.free(a.x, a.y)) { a.x = sx; a.y = sy; }
-      // slide along whatever is in the way (a stall's corner, a wall's end) rather than stand against it
-      else if (Math.abs(dx) > 0.2 && grid.free(a.x + Math.sign(dx) * step, a.y)) a.x += Math.sign(dx) * step;
-      else if (Math.abs(dy) > 0.2 && grid.free(a.x, a.y + Math.sign(dy) * step)) a.y += Math.sign(dy) * step;
+      // Replan from here instead of oscillating along the face of a prop.
       else { L.path = []; break; }
     }
     budget -= step;
-    if (Math.hypot(p.x - a.x, p.y - a.y) < 1) L.path.shift();
+    if (Math.hypot(p.x - a.x, p.y - a.y) < 0.001) L.path.shift();
     a.facing = faceTo(dx, dy);
   }
   const moved = Math.hypot(a.x - start.x, a.y - start.y);
   if (moved > 0.001) { a.moving = true; a.vx = (a.x - start.x) / dt; a.vy = (a.y - start.y) / dt; L.phase += moved * 0.26; L.pose = "walk"; L.stall = 0; }
   // treading on the spot (every way on clips something): give up on this leg after a moment, and the caller thinks again
-  else if ((L.stall = (L.stall ?? 0) + dt) > 2) { L.stall = 0; L.path = []; return "stuck"; }
+  else if ((L.stall = (L.stall ?? 0) + dt) > 0.45) { L.stall = 0; L.path = []; return "stuck"; }
   if (!L.path.length) {
     if (Math.hypot(g.x - a.x, g.y - a.y) < 3) { a.x = g.x; a.y = g.y; return "arrived"; }
     return "moving"; // replan next step
@@ -1150,18 +1158,6 @@ function roundTheCounter(w: World, a: Actor, area: Area, g: { x: number; y: numb
 }
 
 function resumeAfter(L: Life) { L.spot = L.spot; /* the pause keeps the goal; "do" ends -> idle -> same goal is chosen again */ L.visit--; }
-
-/** String pulling: from each point, jump to the farthest later point in a straight free line (looks ahead 8). */
-export function smooth(from: { x: number; y: number }, pts: { x: number; y: number }[], free: (x: number, y: number) => boolean) {
-  const out: { x: number; y: number }[] = [];
-  let cur = from, i = 0;
-  while (i < pts.length) {
-    let j = Math.min(pts.length - 1, i + 8);
-    while (j > i && !sweptFree(cur, pts[j], free)) j--;
-    out.push(pts[j]); cur = pts[j]; i = j + 1;
-  }
-  return out;
-}
 
 function obstacles(w: World, a: Actor) {
   const out: { x: number; y: number; r: number }[] = [];

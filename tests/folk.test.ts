@@ -20,7 +20,7 @@ import {
   planAt, populateFolk, shiftOf, spotById, type FolkPose,
 } from "../src/game/sim/folk";
 import { RULES } from "../src/game/content/interactions";
-import { actorBox } from "../src/game/sim/collision";
+import { actorBox, boxFree } from "../src/game/sim/collision";
 import { npcInteractables } from "../src/game/sim/interact";
 import { visionTargets } from "../src/game/sim/analysis";
 import { folkArtPose } from "../src/game/view/actors";
@@ -442,4 +442,25 @@ slow("a whole day in Westwake (saved and loaded at noon), an evening in the tave
   const c = at(0, "surface");
   run(c, 24 * 30, check("camp"));
   for (const k of ["work", "chore", "gather", "bench", "seat", "bed", "camp", "hunt", "forage"]) assert.ok(used.has(k), `a ${k} place was used`);
+});
+
+test("a townsperson replans a walk when a table blocks the next waypoint", () => {
+  const w = at(10); run(w, DT);
+  const town = getArea(w, OVER), a = actorById(w, "folk.res.2")!;
+  const { x, y } = spotById(town, "wander.sq.1")!;
+  pin(w, a, x, y - 28, "down", "stand");
+  const goal = { x, y: y + 28, facing: "down" as const };
+  assignDuty(a, { act: "post", area: OVER, ...goal, until: w.day + 1 });
+  Object.assign(a.life!, { state: "walk", goal, path: [goal], dawdled: true });
+  run(w, DT);
+  const table = town.addProp("table", x, y + 5);
+  let idle = 0;
+  for (let i = 0; i < 10 / DT && a.y !== goal.y; i++) {
+    const before = { x: a.x, y: a.y };
+    run(w, DT);
+    assert.ok(boxFree(town, a.x, a.y, [], [8, 4]), `on free ground near ${table.id}`);
+    idle = Math.hypot(before.x - a.x, before.y - a.y) < 0.001 ? idle + DT : 0;
+    assert.ok(idle < 0.5, "did not wait at the table");
+  }
+  assert.deepEqual([a.x, a.y], [goal.x, goal.y]);
 });

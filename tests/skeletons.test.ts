@@ -263,3 +263,21 @@ test("a save from before skeletons gains them", () => {
   assert.equal((migrate(old) as { version: number }).version, 41);
   assert.equal(skeletons(deserialize(old)).length, SKELETONS.length);
 });
+
+test("a skeleton rounds a long table between it and a stationary quarry", () => {
+  const { w, area } = dungeon(), a = byId(w, 1), pl = player(w);
+  const { x, y } = a;
+  area.addProp("longtable", x, y + 30);
+  enterArea(w, pl, "dungeon", x, y + 52);
+  a.facing = "down"; pl.moving = true;
+  let wide = 0;
+  for (let i = 0; i < 8 * 60; i++) {
+    tickSkeletons(w, DT);
+    if (a.skeleton!.state === "chase") pl.moving = false;
+    assert.ok(boxFree(area, a.x, a.y), "never clips the table");
+    wide = Math.max(wide, Math.abs(a.x - x));
+    if (Math.hypot(a.x - pl.x, a.y - pl.y) <= SKELETON.gap) break;
+  }
+  assert.ok(wide >= 30, `cleared one end of the table (${wide})`);
+  assert.ok(Math.hypot(a.x - pl.x, a.y - pl.y) <= SKELETON.gap, "closed to the normal chase gap");
+});

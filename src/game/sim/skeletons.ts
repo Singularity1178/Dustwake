@@ -27,6 +27,7 @@ import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Facing } from "../golem";
+import { pursuitStep, sweptFree, type Detour } from "./navigation";
 import { boxFree, nearestFree } from "./collision";
 import { damageGolem, damageNpc, golemDead, slainFlag } from "./combat";
 import { folkPresent } from "./folk";
@@ -40,6 +41,7 @@ export interface Point { x: number; y: number }
 export type SkeletonState = "rest" | "wander" | "chase" | "search" | "look";
 
 export interface Skeleton {
+  detour?: Detour;
   /** Where it was found: its wandering keeps near it. */
   home: Point;
   state: SkeletonState;
@@ -116,6 +118,7 @@ function set(a: Actor, state: SkeletonState, dur = 0, to: Point | null = null) {
   // done reaching: the arms come back down by the way they went up (a new chase cuts that short)
   if (S.state === "chase" && state !== "chase") S.lower = SKELETON.raise;
   else if (state === "chase") S.lower = 0;
+  if (S.state !== state) S.detour = undefined;
   S.state = state; S.t = 0; S.dur = dur; S.to = to;
 }
 
@@ -131,13 +134,20 @@ const pace = (dt: number) => SKELETON.speed * dt;
 /** One shambling step of `len` px towards (dx, dy), swerving round what is in the way. False: hemmed in. */
 function step(w: World, a: Actor, dx: number, dy: number, len: number): boolean {
   const d = Math.hypot(dx, dy);
-  if (d < 1e-6) return false;
+  if (d < 1e-6 || len <= 0) return false;
   const area = getArea(w, a.area), S = a.skeleton!, base = Math.atan2(dy, dx);
+  const next = pursuitStep(w, a, { x: a.x + dx, y: a.y + dy }, len);
+  if (next) {
+    face(a, { x: a.x + (next.x - a.x) * 8 / len, y: a.y + (next.y - a.y) * 8 / len });
+    a.phase += dist(a, next) / SKELETON.stride;
+    a.x = next.x; a.y = next.y; a.moving = true;
+    return true;
+  }
   for (const off of SWERVE) {
     const angle = base + off * S.turn, ux = Math.cos(angle), uy = Math.sin(angle);
     const x = a.x + ux * len, y = a.y + uy * len;
     // (looks a little ahead too, so it starts round a pillar before it is against it)
-    if (!boxFree(area, x, y, [], BODY) || !boxFree(area, a.x + ux * (len + 5), a.y + uy * (len + 5), [], BODY)) continue;
+    if (!sweptFree(a, { x, y }, (px, py) => boxFree(area, px, py, [], BODY)) || !boxFree(area, a.x + ux * (len + 5), a.y + uy * (len + 5), [], BODY)) continue;
     // (`phase` counts strides, so the drawn feet keep to the ground: skeletonArt.ts)
     a.x = x; a.y = y; a.moving = true; a.phase += len / SKELETON.stride;
     face(a, { x: x + ux * 8, y: y + uy * 8 });

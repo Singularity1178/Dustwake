@@ -13,9 +13,9 @@ import { OVERWORLD_ID, ZONE } from "../content/places";
 import { actorById, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { spotIn } from "../world/zones";
 import { actorsIn } from "../world/presence";
-import { navGrid, planPath } from "./navigation";
+import { navGrid, planPath, smooth, sweptFree } from "./navigation";
 import { lodDue, lodTier, stepIn } from "./lod";
-import { faceTo, smooth, STALE } from "./folk";
+import { faceTo, STALE } from "./folk";
 import { slainFlag } from "./combat";
 
 export interface Hauler {
@@ -115,26 +115,28 @@ function tickHauler(w: World, a: Actor, dt: number) {
 }
 
 function walk(w: World, a: Actor, goal: { x: number; y: number }, dt: number) {
-  const H = a.hauler!;
+  const H = a.hauler!, grid = navGrid(getArea(w, a.area), a);
   // the end of the shift (or a new day) can change where it is going while a path is in hand
   const end = H.path[H.path.length - 1] as { x: number; y: number; gx?: number; gy?: number } | undefined;
   if (end && (end.gx !== goal.x || end.gy !== goal.y)) H.path = [];
   if (!H.path.length) {
     const planned = planPath(w, a, { x: goal.x, y: goal.y, range: 2 }, false);
     if (!planned) return;
-    const pts = smooth({ x: a.x, y: a.y }, planned.partial ? planned.path : [...planned.path, { x: goal.x, y: goal.y }], navGrid(getArea(w, a.area), a).free);
+    const pts = smooth({ x: a.x, y: a.y }, planned.partial ? planned.path : [...planned.path, { x: goal.x, y: goal.y }], grid.free);
     H.path = pts.map((p) => ({ x: p.x, y: p.y, gx: goal.x, gy: goal.y }));
   }
   const pl = player(w), start = { x: a.x, y: a.y };
   let budget = HAUL_SPEED * dt;
   while (H.path.length && budget > 0.001) {
     const p = H.path[0], dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
-    if (d < 0.5) { H.path.shift(); continue; }
+    if (d < 0.001) { H.path.shift(); continue; }
     // the maintainer is in the way: stand and wait
     const ox = pl.x - a.x, oy = pl.y - a.y;
     if (pl.area === a.area && Math.hypot(ox, oy) < 14 && ox * dx + oy * dy > 0) break;
     const step = Math.min(d, budget);
-    a.x += dx / d * step; a.y += dy / d * step;
+    const next = { x: a.x + dx / d * step, y: a.y + dy / d * step };
+    if (!sweptFree(a, next, grid.free)) { H.path = []; break; }
+    a.x = next.x; a.y = next.y;
     budget -= step;
     a.facing = faceTo(dx, dy);
   }
