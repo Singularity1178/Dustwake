@@ -15,9 +15,9 @@ import { Pen } from "../../src/game/util";
 import type { ItemId } from "../../src/game/content/items";
 
 const FACINGS: Facing[] = ["down", "left", "up", "right"];
-type Cell = (p: Pen, x: number, y: number) => void;
+export type Cell = (p: Pen, x: number, y: number) => void;
 
-function sheet(rows: Cell[][], cw: number, ch: number, ax: number, ay: number) {
+export function sheet(rows: Cell[][], cw: number, ch: number, ax: number, ay: number) {
   const W = cw * Math.max(...rows.map((r) => r.length)), H = ch * rows.length;
   const a = new RCanvas(W, H), e = new RCanvas(W, H);
   const actx = a.getContext() as unknown as CanvasRenderingContext2D, ectx = e.getContext() as unknown as CanvasRenderingContext2D;
@@ -50,7 +50,7 @@ export function run(dir = "snapshots", scale = 6) {
   ];
   writeFileSync(`${dir}/worker.png`, png(sheet(rows, 28, 30, 14, 26), scale));
   const cmp = sheet([[
-    (p, x, y) => drawGuardian(p, x + 4, y, { facing: "down", awake: 0, eye: 0, reach: 0, t: 0 }),
+    (p, x, y) => drawGuardian(p, x - 3, y, { facing: "down", awake: 0, eye: 0, reach: 0, t: 0 }),
     (p, x, y) => drawGolem(p, x, y, { facing: "down", phase: 0, moving: false, hasArm: true, dormant: 0, eye: 1, core: 1, raise: 0, reach: 0, t: 0.3, eyeFixed: true }),
     (p, x, y) => drawWorker(p, x, y, workerPose("idle", { facing: "down", phase: 0, moving: false, t: 0.3, hasCore: true })),
     (p, x, y) => drawWorker(p, x, y, workerPose("work", { facing: "right", phase: 0, moving: false, t: 0.3, hasCore: true })),

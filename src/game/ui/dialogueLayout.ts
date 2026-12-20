@@ -29,6 +29,7 @@ export const DIALOGUE_LINES = Math.floor((DIALOGUE_BOX.footerY - 2 - (GLYPH_H + 
 export interface DialogueScreenPage {
   lines: string[];
   speaker?: string;
+  gesture?: DialoguePage["gesture"];
   /** Only on the first screen of an authored page: fires when it shows. */
   beat?: BeatId;
   /** Only on the last screen of an authored page: fires when it is dismissed. */
@@ -45,6 +46,7 @@ export function layoutDialogue(pages: readonly DialoguePage[], cols = DIALOGUE_C
     chunks.forEach((lines, i) => {
       const s: DialogueScreenPage = { lines, source };
       if (p.speaker) s.speaker = p.speaker;
+      if (p.gesture) s.gesture = p.gesture;
       if (i === 0 && p.beat) s.beat = p.beat;
       if (i === chunks.length - 1 && p.then) s.then = p.then;
       out.push(s);

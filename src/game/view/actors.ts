@@ -5,10 +5,11 @@
 // retraces actors each frame into its scratch canvas (view/vision.ts).
 import { actorDef } from "../content/actors";
 import { drawGolem, type GolemPose } from "../golemStyle";
-import { NPC_ART, type NpcPose } from "../npcArt";
+import { NPC_ART } from "../npcArt";
+import { npcPose, type NpcFrame } from "../npcAnim";
 import { BODY_ART } from "../workerArt";
 import { animPose, initWorkerAnim, taskMotion, type WorkerAnim } from "../workerAnim";
-import { Pen, clamp } from "../util";
+import { Pen } from "../util";
 import { powered } from "../sim/actorStats";
 import { runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
@@ -34,7 +35,7 @@ const QUARTER: Record<Facing, [Facing, Facing]> = { up: ["left", "right"], down:
  * What the host eases per actor (game.ts: NpcLook). `worker` is a worker body's animation sequencer (workerAnim.ts,
  * stepped by the host; made at rest on first draw when absent).
  */
-interface Look { awake: number; eye: number; flare: number; reach: number; worker?: WorkerAnim }
+interface Look extends NpcFrame { worker?: WorkerAnim }
 
 /** Working: powered, with a task in hand or an order running. Powered with neither is idle, and looks dormant. */
 export const actorActive = (a: Actor) => powered(a) && (!!a.task || a.job?.status === "running");
@@ -80,8 +81,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   }
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {
-    const v = clamp(look.awake, 0, 1);
-    const pose: NpcPose = { facing: a.facing, awake: v * v * (3 - 2 * v), eye: look.eye + look.flare, reach: clamp(look.reach, 0, 1), t };
+    const pose = npcPose(a.facing, t, look);
     npcArt(new Pen(sc, false), x, y, pose);
     npcArt(new Pen(ec, true), x, y, pose);
     return;
@@ -216,8 +216,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   }
   const npcArt = NPC_ART[d.art.key];
   if (npcArt) {
-    const v = clamp(look.awake, 0, 1);
-    const pose: NpcPose = { facing: a.facing, awake: v * v * (3 - 2 * v), eye: look.eye + look.flare, reach: clamp(look.reach, 0, 1), t };
+    const pose = npcPose(a.facing, t, look);
     return paintedMask((p, x, y) => npcArt(p, x, y, pose));
   }
   const bodyArt = BODY_ART[d.art.key];

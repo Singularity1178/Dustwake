@@ -2,7 +2,7 @@
 
 > Follows [Trees and stumps, redrawn](trees-and-stumps.md). Index: [docs/index.md](../index.md).
 
-Art only: townsfolk, shopkeepers, skeletons, slimes, deer and wolves. The golems (the player, the worker and hauler golems, the Treasury Guardian) are unchanged. Nothing here is simulated or saved, so there is no schema change and no migration.
+Art only: townsfolk, shopkeepers, skeletons, slimes, deer and wolves. The Treasury Guardian has a separate hand-pixelled pass below. Nothing here is simulated or saved, so there is no schema change and no migration.
 
 ## One painter (`art/sculpt.ts`)
 
@@ -22,3 +22,11 @@ A sprite is built from solid forms (`ball`, `limb`, `loft`) on a small pixel gri
 - **Slimes** (`slimeArt.ts`): plant slimes are translucent jelly with a sprig, rock slimes grey ooze with stone plates; both have an eight-frame wobble, squat, stretch and splash.
 
 Look at changes with `node scripts/folkPreview.mjs` and in the game (`?debug`).
+
+## The Treasury Guardian
+
+The Guardian remembers Westwake as a village. Its armour belongs to the sunken keep, not the blue watch on the Throne Road. The comb echoes the stone knights in the hall. The crimson, gilt and eye in the triangle come from the house banners and floor seal. The blow that took the right arm runs through that seal. The small ember behind the split is separate from the blue aether core the Guardian gives away.
+
+`npcArt.ts` uses pixel maps like the maintainer's, with the halls' material ramps. Both boots stay planted. The torn leads move with the broken shoulder; the surviving hand braces, mends the maintainer's eye, cups the gift, then rests over the seal on "I held the door". Unlike the silent maintainer, the Guardian has a voice grille that lights with its speech.
+
+`node scripts/preview.mjs guardian` shows wake, speech, repair, gift and farewell in `.preview/guardian.png`, first in plain colour and then in the dark. In play, `Ctrl+0` > `TELEPORT` > `TREASURY GUARDIAN` puts the maintainer in front of it. Tests: `node scripts/test.mjs guardianArt guardian zoom`.

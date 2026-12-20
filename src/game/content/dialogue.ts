@@ -24,12 +24,15 @@ import type { Effect } from "./tasks";
 import { FLAGS, NPC_AWAKE, npcFlag } from "./flags";
 
 export type BeatId = string;
+/** Held for the whole page, including its pauses. Unlike a beat this has no effect on the world. */
+export type DialogueGesture = "bow" | "listen" | "mend" | "offer" | "salute";
 
 export interface DialoguePage {
   /** The page's text as one paragraph (wrapped and paginated at render time). */
   text: string;
   /** Speaker tag; defaults to the NPC's name. */
   speaker?: string;
+  gesture?: DialogueGesture;
   /** Fired when the page is shown (before its text types out). */
   beat?: BeatId;
   /** Fired when the page is dismissed. */
@@ -92,9 +95,9 @@ export const DIALOGUE: Record<string, DialogueScript> = {
           { text: "MY ORDERS WERE TO HOLD THIS ROOM. SO I HELD IT. I DID NOT GO OUT TO SEE." },
           { text: "I REMEMBER NOTHING AFTER. I WENT DARK FOR A TIME I CANNOT NAME." },
           { text: "WHEN I WOKE I WAS BROKEN. THE CHESTS STOOD EMPTY. CROWNS, COIN, ALL GONE." },
-          { text: "I HAD FAILED MY DUTY. A GUARDIAN WITH NOTHING TO GUARD IS ONLY A STATUE. SO I SLEPT AGAIN." },
+          { gesture: "bow", text: "I HAD FAILED MY DUTY. A GUARDIAN WITH NOTHING TO GUARD IS ONLY A STATUE. SO I SLEPT AGAIN." },
           { text: "NO ONE HAS COME FOR ME SINCE. WHO ARE YOU? TELL ME WHAT YOU ARE." },
-          { beat: "pause", text: "...YOU DO NOT ANSWER. YOU CANNOT. YOU WERE NEVER BUILT TO SPEAK. AH. A MAINTAINER." },
+          { beat: "pause", gesture: "listen", text: "...YOU DO NOT ANSWER. YOU CANNOT. YOU WERE NEVER BUILT TO SPEAK. AH. A MAINTAINER." },
           { text: "THEN I SUSPECT NO MASTER REMAINS TO GIVE YOU ORDERS. BUT I OUTRANK YOU, AND SO I SAY IT:" },
           { text: "YOU ARE FREE. DO AS YOU PLEASE." },
         ],
@@ -102,7 +105,7 @@ export const DIALOGUE: Record<string, DialogueScript> = {
       {
         id: "repair", when: { flags: [GUARDIAN_FLAGS.met] }, done: FLAGS.golemEye,
         pages: [
-          { text: "THAT EYE OF YOURS GUTTERS LIKE A DYING CANDLE. COME CLOSER. HOLD STILL." },
+          { gesture: "mend", text: "THAT EYE OF YOURS GUTTERS LIKE A DYING CANDLE. COME CLOSER. HOLD STILL." },
           { beat: "repairEye", text: "THERE. NOW YOU SEE AS FAR AS YOU WERE MEANT TO.\n(SCROLL TO ZOOM)" },
           { when: { flags: [FLAGS.golemArm] }, text: "THAT ARM CAME FROM THE ARMORY, I WOULD GUESS. SO SOMETHING THERE SURVIVED." },
         ],
@@ -110,7 +113,7 @@ export const DIALOGUE: Record<string, DialogueScript> = {
       {
         id: "core", when: { flags: [GUARDIAN_FLAGS.met] }, done: GUARDIAN_FLAGS.coreGiven,
         pages: [
-          { text: "TAKE THIS. IT IS ALL THE TREASURY HAS LEFT." },
+          { gesture: "offer", text: "TAKE THIS. IT IS ALL THE TREASURY HAS LEFT." },
           { beat: "giveCore", text: "AN AETHER CORE. SET IN A TELEPORTATION RUNE, IT WILL CARRY YOU OUT OF HERE." },
           { text: "I CANNOT SEE BEYOND THIS ROOM. I ONLY GUESS. BUT I HEAR WATER WHERE THERE WAS NONE." },
           { text: "THE AIR HAS GONE COLD. THE LAMPS DIED LONG AGO. AND NOW AND THEN, FROM FAR OFF, STONE SETTLES." },
@@ -122,9 +125,9 @@ export const DIALOGUE: Record<string, DialogueScript> = {
       {
         id: "farewell", when: { flags: [GUARDIAN_FLAGS.coreGiven] }, done: GUARDIAN_FLAGS.farewell,
         pages: [
-          { text: "I CANNOT FOLLOW. MY DAMAGE IS TOO GREAT." },
+          { gesture: "bow", text: "I CANNOT FOLLOW. MY DAMAGE IS TOO GREAT." },
           { text: "GO WELL, MAINTAINER." },
-          { then: "goDormant", text: "IF YOU MEND THIS PLACE, TELL IT I HELD THE DOOR." },
+          { gesture: "salute", then: "goDormant", text: "IF YOU MEND THIS PLACE, TELL IT I HELD THE DOOR." },
         ],
       },
     ],

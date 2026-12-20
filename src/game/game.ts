@@ -53,6 +53,7 @@ import { AreaView } from "./view/areaView";
 import { ScreenStack, FRAMED_SCREENS, type Screen } from "./ui/screens";
 import { BASE_W, BASE_H, ZOOM_STEPS, ZOOM_DEFAULT, viewSize, nextZoomStep } from "./view/zoom";
 import { npcDef } from "./content/npcs";
+import { initNpcAnim, stepNpcAnim, type NpcAnim } from "./npcAnim";
 import { actorDef } from "./content/actors";
 import { actorActive } from "./view/actors";
 import { powered } from "./sim/actorStats";
@@ -117,8 +118,7 @@ const SIM_BUDGET_MS = 12;
 const perfNow = () => (globalThis.performance?.now?.() ?? Date.now());
 
 /** Presentation state of one NPC (eased pose, eye, flare). Not saved: derived from flags on load. */
-interface NpcLook {
-  awake: number; eye: number; wakeT: number; sleepT: number; reach: number; flare: number;
+interface NpcLook extends NpcAnim {
   /** A worker body's animation sequencer (workerAnim.ts) and when it was last stepped. */
   worker?: WorkerAnim; seen: number;
 }
@@ -1413,8 +1413,7 @@ export class Game {
   npcLook(a: Actor): NpcLook {
     let L = this.npcLooks.get(a.id);
     if (!L) {
-      const on = isAwake(this.world, a.id) ? 1 : 0;
-      L = { awake: on, eye: on, wakeT: 99, sleepT: 99, reach: 0, flare: 0, seen: -99 };
+      L = { ...initNpcAnim(isAwake(this.world, a.id)), seen: -99 };
       this.npcLooks.set(a.id, L);
     }
     return L;
@@ -1435,21 +1434,16 @@ export class Game {
       if (!npcDef(a.npc)) { this.updateWorkerLook(a, dt); continue; }
       if (a.kind !== "npc") continue;
       const def = actorDef(a);
-      const L = this.npcLook(a), on = isAwake(this.world, a.id);
-      L.wakeT += dt; L.sleepT += dt;
-      // awake: the eye sputters on first, then it straightens; dormant: the eye dims, then it slumps
-      const target = on ? (L.wakeT > 0.6 ? 1 : 0) : (L.sleepT > 0.7 ? 0 : 1);
-      L.awake += clamp(target - L.awake, -dt / 1.1, dt / 1.1);
-      if (on) L.eye = L.wakeT < 0.9 ? (Math.random() < 0.45 + L.wakeT * 0.5 ? 1 : 0.12) : 1;
-      else L.eye = Math.max(0, Math.min(L.eye, 1 - L.sleepT / 1.2));
-      if (on && L.wakeT < 0.05) L.flare = 0.8;
-      L.flare = Math.max(0, L.flare - dt * 1.5);
-      L.reach = Math.max(0, L.reach - dt * 0.7);
+      const L = this.npcLook(a), d = this.dialogueUi.dlg;
+      stepNpcAnim(L, dt, isAwake(this.world, a.id), d?.npc === a.id ? {
+        gesture: d.pages[d.page]?.gesture, voice: d.voice,
+        dx: this.pl.x - a.x, top: this.pl.y - actorDef(this.pl).body.height - a.y,
+      } : undefined);
       const el = def.eyeLight;
       if (el) {
         const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x + el.dx, a.y + el.dy, el.rad, el.col, 0, 0.05, "npc:" + a.id));
         lt.src = a.id; lt.gy = a.y;
-        lt.int = L.eye * 0.42 + L.flare * 0.5 + (L.reach > 0.8 ? 0.25 : 0);
+        lt.int = L.eye * 0.5 + L.flare * 0.5 + Math.max(0, L.reach - 0.6) * 0.5 + L.offer * 0.1;
       }
     }
   }

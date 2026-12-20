@@ -32,6 +32,7 @@ import { rubbleSprite, doorSprite } from "../art/tiles";
 import { T } from "../content/tiles";
 import { ITEMS } from "../content/items";
 import { drawActor } from "./actors";
+import type { NpcFrame } from "../npcAnim";
 import { labelS, labelW } from "../ui/text";
 import { makeCanvas, hex, clamp, Pen } from "../util";
 import { drawGolem, type GolemPose } from "../golemStyle";
@@ -77,7 +78,7 @@ interface StampSet { list: Stamp[]; dynamic: boolean; sway?: { o: number; cut: n
 /** What the host knows that the art lookup needs. */
 export interface VisionArt {
   t: number;
-  npcLook: (a: Actor) => { awake: number; eye: number; flare: number; reach: number };
+  npcLook: (a: Actor) => NpcFrame;
   /** Rune circles have no sprite: their carved lines (CircleArt.glow/glowGap, CR px from the centre). */
   circle: { lines: Canvas[]; r: number };
   /** The player golem as last drawn (world px of its feet), outlined so it stays findable under highlights. */

@@ -503,7 +503,7 @@ export class EventReactions {
         for (let i = 0; i < 24; i++)
           this.g.spawn({ x: pl.x + (Math.random() - 0.5) * 4, y: pl.y, z: 18, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 24, vz: 10 + Math.random() * 40, life: 0.4 + Math.random() * 0.5, kind: "spark", col: Math.random() < 0.5 ? "#bff4ff" : "#7fe8ff", emit: true, g: 110 });
         const by = e.by ? npcActor(this.g.world, e.by) : undefined;
-        if (by) this.g.npcLook(by).reach = 1.8; // the guardian's hand holds still, then lowers
+        if (by) this.g.npcLook(by).mendT = 0;
         // the camera pulls out as the eye clears; the wheel takes over from here
         this.g.later(0.5, () => this.g.zoomTo(ZOOM_DEFAULT, 1.1));
         this.g.dialogueUi.zoomHint = true;

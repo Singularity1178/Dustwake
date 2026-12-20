@@ -23,7 +23,7 @@ export const GROUPS = {
   ],
   // sprites, lighting and effects
   gfx: [
-    "art", "artRegistry", "chunkView", "daycycle", "epicGraphics", "fireflies", "gearArt", "golemArt", "gpuLighting",
+    "art", "artRegistry", "chunkView", "daycycle", "epicGraphics", "fireflies", "gearArt", "golemArt", "gpuLighting", "guardianArt",
     "hitFx", "lampShadows", "rockArt", "rubyArt", "shadowContinuity", "timeFx", "treeArt", "vision", "vitalsFx", "workerAnim",
   ],
   // the tick, event audiences, the soak and the content linter
