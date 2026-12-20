@@ -47,8 +47,8 @@ export interface SkeletonPose {
  * and of the whole attack; and the steps the arms come up in.
  */
 export const WALK_FRAMES = 14, STAND_FRAMES = 8, WIND_FRAMES = 5, SWING_FRAMES = 10, REACH = 2;
-/** Standing frames a second, and the seconds the arms take to come up when something is first seen. */
-const STAND_RATE = 2.2, RAISE = 0.14;
+/** Standing frames a second. (The arms come up in SKELETON.raise seconds, and come down again in as long.) */
+const STAND_RATE = 2.2, RAISE = SKELETON.raise;
 
 /** Which frame of the shamble: `phase` counts strides (sim/skeletons.ts adds the ground covered over SKELETON.stride). */
 export function walkFrame(phase: number): number {
@@ -71,7 +71,8 @@ export function skeletonPose(s: Skeleton, facing: Facing, phase: number, moving:
     moving,
     // (each stands to its own time, so a hall of them does not sway as one)
     frame: moving ? walkFrame(phase) : Math.floor((t + s.home.x * 0.07) * STAND_RATE) % STAND_FRAMES,
-    reach: s.state === "chase" ? (s.t < RAISE ? 1 : REACH) : 0,
+    // up: half way, then right out. Done reaching: the same steps backwards, right out, half way, then hanging dead.
+    reach: s.state === "chase" ? (s.t < RAISE ? 1 : REACH) : s.lower > 0 ? 1 : 0,
     strike: strikeFrame(s.swing),
     hurt: s.hurt > 0,
   };

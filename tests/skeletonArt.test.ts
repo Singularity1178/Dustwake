@@ -133,6 +133,12 @@ test("the pose follows the sim: arms out only after a quarry, each standing to i
   assert.ok(skeletonPose(S, "down", 0, true, 0).reach > 0 && skeletonPose(S, "down", 0, true, 0).reach < REACH, "the arms are coming up");
   S.t = 1;
   assert.equal(skeletonPose(S, "down", 0, true, 0).reach, REACH);
+  // done reaching: the arms come down the way they went up (right out, half way, hanging), and a new chase cuts it short
+  S.state = "search"; S.t = 0; S.lower = SKELETON.raise;
+  assert.equal(skeletonPose(S, "down", 0, true, 0).reach, 1, "the arms are coming down");
+  S.lower = 0;
+  assert.equal(skeletonPose(S, "down", 0, true, 0).reach, 0, "and hang again");
+  S.state = "chase"; S.t = 1;
   assert.deepEqual([skeletonPose(S, "left", 0, false, 0).view, skeletonPose(S, "left", 0, false, 0).flip], ["side", true]);
   assert.equal(skeletonPose(S, "up", 0, false, 0).view, "back");
   for (let t = 0; t < 20; t += 0.05) { const f = skeletonPose(S, "down", 0, false, t).frame; assert.ok(f >= 0 && f < STAND_FRAMES); }

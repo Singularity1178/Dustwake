@@ -67,6 +67,8 @@ export interface Skeleton {
   struck: boolean;
   /** Seconds before it may swing again. */
   cool: number;
+  /** Seconds left of its arms coming back down once a chase is over (the reach played backwards: skeletonArt.ts). */
+  lower: number;
 }
 
 export const SKELETON_KIND = "skeleton";
@@ -103,7 +105,7 @@ function make(w: World, areaId: string, id: string, tx: number, ty: number) {
   a.skeleton = {
     home: { ...at }, state: "rest", t: 0, dur: 0, to: null, target: null, seen: null, lost: 0, n: 0,
     look: hash01(`${w.seed}:${id}`, 8) * SKELETON.look, hurt: 0, turn: hash01(`${w.seed}:${id}`, 7) < 0.5 ? 1 : -1,
-    swing: -1, struck: false, cool: 0,
+    swing: -1, struck: false, cool: 0, lower: 0,
   };
   a.skeleton.dur = between(SKELETON.rest, roll(w, a, 0));
   w.actors.push(a);
@@ -111,6 +113,9 @@ function make(w: World, areaId: string, id: string, tx: number, ty: number) {
 
 function set(a: Actor, state: SkeletonState, dur = 0, to: Point | null = null) {
   const S = a.skeleton!;
+  // done reaching: the arms come back down by the way they went up (a new chase cuts that short)
+  if (S.state === "chase" && state !== "chase") S.lower = SKELETON.raise;
+  else if (state === "chase") S.lower = 0;
   S.state = state; S.t = 0; S.dur = dur; S.to = to;
 }
 
@@ -275,6 +280,7 @@ function tickSkeleton(w: World, a: Actor, dt: number) {
   const S = a.skeleton!;
   S.t += dt;
   S.hurt = Math.max(0, S.hurt - dt);
+  S.lower = S.lower > 0 ? Math.max(0, S.lower - dt) : 0; // (an older save has none)
   a.moving = false;
   S.look -= dt;
   if (S.look <= 0) { S.look = SKELETON.look; think(w, a); }

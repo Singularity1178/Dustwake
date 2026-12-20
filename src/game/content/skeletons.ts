@@ -70,6 +70,8 @@ export const SKELETON = {
   start: 21, reach: 18, windup: 0.4, swing: 0.8,
   /** Seconds before the next attack. */
   cooldown: 0.9,
+  /** Seconds the arms take to come up when something is first seen, and (played backwards) to come down once the chase is over. */
+  raise: 0.14,
   /** Seconds it flashes after a blow that did not break it. */
   hurtS: 0.3,
   /** Added to a blow's radius: the half width of the body. */
