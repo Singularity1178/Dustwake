@@ -72,7 +72,10 @@ export function transferSlot(w: World, from: InventoryRef, to: InventoryRef, slo
 
 export function nearbyStorage(area: Area, station: PropInst, radius = 2): PropInst[] {
   const tx = Math.floor(station.x / TS), ty = Math.floor((station.y - 1) / TS);
-  return area.props.filter((p) => p.inventory && Math.max(Math.abs(Math.floor(p.x / TS) - tx), Math.abs(Math.floor((p.y - 1) / TS) - ty)) <= radius)
+  const r = Math.floor(radius);
+  const x1 = (tx + r + 1) * TS, y1 = (ty + r + 1) * TS + 1;
+  return area.propsIn((tx - r) * TS, (ty - r) * TS + 1, x1, y1)
+    .filter((p) => p.inventory && p.x < x1 && p.y < y1)
     .sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 

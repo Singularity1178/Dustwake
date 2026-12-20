@@ -66,14 +66,14 @@ function deriveInteractables(area: Area): Interactable[] {
     else if (p.item && !p.container && !p.taken) I.push({ kind: "propItem", x: p.x, y: p.y + 2, r, propId: p.id, itemZ: p.itemZ, hasItem: true });
   }
   for (const l of area.loose) if (!l.taken) I.push({ kind: "item", x: l.x, y: l.y, r: 16, looseId: l.id, hasItem: true });
-  for (let ty = 0; ty < area.h; ty++)
-    for (let tx = 0; tx < area.w; tx++) {
-      const t = area.grid[ty * area.w + tx];
-      const def = TILE_INTERACT[t];
-      if (!def) continue;
-      if (def.anchorTopOfRun && area.tile(tx, ty - 1) === t) continue;
-      I.push({ kind: def.kind, x: tx * TS + def.dx, y: ty * TS + def.dy, r: def.r, tx, ty });
-    }
+  for (const i of area.interactiveTiles()) {
+    const tx = i % area.w, ty = Math.floor(i / area.w);
+    const t = area.grid[i];
+    const def = TILE_INTERACT[t];
+    if (!def) continue;
+    if (def.anchorTopOfRun && area.tile(tx, ty - 1) === t) continue;
+    I.push({ kind: def.kind, x: tx * TS + def.dx, y: ty * TS + def.dy, r: def.r, tx, ty });
+  }
   const r = area.ritual;
   if (r) {
     const c = area.ritualPos;
@@ -96,12 +96,17 @@ const scanCache = new WeakMap<Area, { rev: number; list: Interactable[] }>();
 export function scanTargets(area: Area): Interactable[] {
   const c = scanCache.get(area);
   if (c && c.rev === area.interactionRevision) return c.list;
+  const list = buildableTargets(area.props);
+  scanCache.set(area, { rev: area.interactionRevision, list });
+  return list;
+}
+
+function buildableTargets(props: Area["props"]) {
   const list: Interactable[] = [];
-  for (const p of area.props) {
+  for (const p of props) {
     if (!buildRows(p.kind).length) continue;
     list.push({ kind: "buildable", x: p.x, y: p.y + 2, r: propReach(p.kind) + 2, propId: p.id });
   }
-  scanCache.set(area, { rev: area.interactionRevision, list });
   return list;
 }
 
@@ -129,21 +134,28 @@ export const allInteractables = (w: World, area: Area) => [...interactables(area
 
 /** Closest interactable in front of the actor, within its reach radius (`extra`: NPC interactables). */
 export function findTarget(area: Area, a: Actor, extra: readonly Interactable[] = []): Interactable | null {
-  return findTargetIn([...interactables(area), ...extra], a);
+  return findTargetIn(interactables(area), a, undefined, extra);
 }
 
 /** The buildable prop in front of the actor, used only while scan mode is on. */
-export const findScanTarget = (area: Area, a: Actor) => findTargetIn(scanTargets(area), a);
+export function findScanTarget(area: Area, a: Actor) {
+  // propReach is capped at 30; allow the +2 reach, facing offset (6) and vertical offsets (3 + 2).
+  const r = 30 + 2 + 6 + 3 + 2;
+  return findTargetIn(buildableTargets(area.propsIn(a.x - r, a.y - r, a.x + r, a.y + r)), a);
+}
 
 /** findTarget's geometry over any list (scan targets use their own list). */
-export function findTargetIn(list: readonly Interactable[], a: Actor, accept: (it: Interactable) => boolean = () => true): Interactable | null {
+export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (it: Interactable) => boolean, extra: readonly Interactable[] = []): Interactable | null {
   const fx = a.facing === "left" ? -1 : a.facing === "right" ? 1 : 0;
   const fy = a.facing === "up" ? -1 : a.facing === "down" ? 1 : 0;
   const px = a.x + fx * 6, py = a.y - 3 + fy * 6;
   let best: Interactable | null = null, bd = 1;
-  for (const it of list) {
-    if (!accept(it)) continue;
-    const d = Math.hypot(it.x - px, it.y - py) / it.r;
+  for (let i = 0; i < list.length + extra.length; i++) {
+    const it = i < list.length ? list[i] : extra[i - list.length];
+    if (accept && !accept(it)) continue;
+    const dx = it.x - px, dy = it.y - py;
+    if (Math.abs(dx) >= it.r || Math.abs(dy) >= it.r) continue;
+    const d = Math.hypot(dx, dy) / it.r;
     if (d < bd) { bd = d; best = it; }
   }
   return best;

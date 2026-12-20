@@ -6,7 +6,7 @@
 // Tile/decal changes also publish a dirty tile rectangle
 // so views can re-bake background and re-trace light visibility locally.
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
-import { TS, T } from "../content/tiles";
+import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { propDef } from "../content/props";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
@@ -92,6 +92,19 @@ export class Area {
   /** Per sector: how many layout changes have touched it. Only ever grows. */
   readonly sectorRev: Uint32Array;
   private listeners: Listener[] = [];
+  private interactiveCells?: number[];
+  /** Row-major, shared by interaction and vision. Prop and inventory edits leave the grid alone. */
+  interactiveTiles(): readonly number[] {
+    if (!this.interactiveCells) {
+      const cells: number[] = [];
+      for (let i = 0; i < this.grid.length; i++) if (TILE_INTERACT[this.grid[i]]) cells.push(i);
+      this.interactiveCells = cells;
+    }
+    return this.interactiveCells;
+  }
+  private boxMargin = 0;
+  /** Upper bound on the distance a prop footprint extends from its anchor along either axis. */
+  get propMargin() { return this.boxMargin; }
   private propIndex = new Map<string, PropInst>();
   /** Props with a collision box, by the buckets their box reaches. */
   private buckets = new Map<number, PropInst[]>();
@@ -134,6 +147,7 @@ export class Area {
       inst.inventory = Array.from({ length: storage.slots }, (_, i) => p.inventory?.[i] ? { ...p.inventory[i]! } : null);
     }
     if (dyn) inst.dyn = true;
+    if (bx) this.boxMargin = Math.max(this.boxMargin, bx[0] / 2, bx[1]);
     this.propIndex.set(p.id, inst);
     this.bucket(inst, true);
     this.index(inst, true);
@@ -159,16 +173,26 @@ export class Area {
    * the order `props` holds them. Looks at the cells the rect touches, not at every prop of the area: what a view
    * draws each frame, what a click picks, costs the neighbourhood, however much land there is. (A prop never moves.)
    */
-  propsIn(x0: number, y0: number, x1: number, y1: number): PropInst[] {
+  propsIn(x0: number, y0: number, x1: number, y1: number, retain?: Iterable<string>): PropInst[] {
     const out: PropInst[] = [];
     const cx0 = Math.max(-1, Math.floor(x0 / NEAR)), cx1 = Math.min(this.nw - 2, Math.floor(x1 / NEAR));
     const cy0 = Math.floor(y0 / NEAR), cy1 = Math.floor(y1 / NEAR);
+    // For whole-map or unbounded requests, a linear pass is cheaper than walking and sorting all cells.
+    if (cy1 - cy0 > this.h || (cy1 - cy0 + 1) * (cx1 - cx0 + 1) > this.props.length + 32) {
+      const ids = retain && new Set(retain);
+      return this.props.filter(p => (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) || ids?.has(p.id));
+    }
     let cells = 0;
     for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
       const cell = this.near.get((cy + 1) * this.nw + cx + 1);
       if (!cell) continue;
       cells++;
       for (const p of cell) if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) out.push(p);
+    }
+    // Include tracked objects outside the query (e.g. fading outlines), in the same stable order.
+    if (retain) for (const id of retain) {
+      const p = this.propIndex.get(id);
+      if (p && (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1)) { out.push(p); cells = 2; }
     }
     if (cells > 1) { const o = this.order; out.sort((a, b) => o.get(a)! - o.get(b)!); }
     return out;
@@ -237,6 +261,7 @@ export class Area {
   // ---- mutations
   setTile(tx: number, ty: number, t: number) {
     if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return;
+    this.interactiveCells = undefined;
     this.grid[ty * this.w + tx] = t;
     this.tileDmg.delete(ty * this.w + tx);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD);

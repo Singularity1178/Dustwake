@@ -144,10 +144,7 @@ function tileFree(area: Area, tx: number, ty: number, bodies: readonly Box[]) {
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return false;
   if (isSolidT(area.grid[ty * area.w + tx])) return false;
   const cx = tx * TS + 8, cy = ty * TS + 11;
-  for (const p of area.props) {
-    const b = p.box;
-    if (b && !p.taken && !(propDef(p.kind).openBox && !p.open) && cx > b[0] - 3 && cx < b[2] + 3 && cy > b[1] - 3 && cy < b[3] + 3) return false;
-  }
+  if (area.blockedBy(cx - 3, cy - 3, cx + 3, cy + 3, (p) => !p.taken && !(propDef(p.kind).openBox && !p.open))) return false;
   for (const b of bodies) if (cx > b[0] - 3 && cx < b[2] + 3 && cy > b[1] - 3 && cy < b[3] + 3) return false;
   return true;
 }

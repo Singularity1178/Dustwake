@@ -141,7 +141,8 @@ export class BuildUi {
     this.holdPointer();
     // Start on the nearest thing that can be taken apart, else in front of the golem.
     let best: PropInst | null = null, bd = Infinity;
-    for (const p of g.area.props) {
+    const x = t.tx * TS, y = t.ty * TS, reach = BUILD_REACH * TS;
+    for (const p of g.area.propsIn(x - reach, y - reach, x + TS + reach, y + TS + reach + 1)) {
       if (!isDeconstructable(p)) continue;
       const pt = propTile(p), d = Math.max(Math.abs(pt.tx - t.tx), Math.abs(pt.ty - t.ty));
       if (d <= BUILD_REACH && Math.hypot(p.x - g.pl.x, p.y - g.pl.y) < bd) { bd = Math.hypot(p.x - g.pl.x, p.y - g.pl.y); best = p; }
@@ -538,8 +539,8 @@ export class BuildUi {
     const chk = deconstructCheck(g.world, g.pl, g.area, target?.id);
     // Corner brackets on everything in view that can be taken apart.
     const blink = 0.55 + 0.35 * Math.sin(g.t * 5);
-    for (const p of g.area.props) {
-      if (!isDeconstructable(p) || p.x < camX - 32 || p.x > camX + g.vw + 32 || p.y < camY - 16 || p.y > camY + g.vh + 48) continue;
+    for (const p of g.area.propsIn(camX - 32, camY - 16, camX + g.vw + 32, camY + g.vh + 48)) {
+      if (!isDeconstructable(p)) continue;
       const b = spriteBounds(p);
       ctx.globalAlpha = p === target ? 1 : blink * 0.7;
       brackets(ctx, b.x - camX - 1, b.y - camY - 1, b.w + 2, b.h + 2, p === target && chk.ok ? "#ffd070" : "#f0a040");

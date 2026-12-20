@@ -146,6 +146,9 @@ const canvasIds = new WeakMap<object, number>();
 let nextCanvasId = 1;
 const idOf = (c: object) => { let n = canvasIds.get(c); if (!n) { n = nextCanvasId++; canvasIds.set(c, n); } return n; };
 const holoCache = new Map<string, Holo>();
+// Builds are synchronous. Only the finished canvases escape, so traces can share scratch storage.
+let traceMask = new Uint8Array(0), traceLum = new Float32Array(0);
+let actorImages: { glow: ImageData; line: ImageData; solid: ImageData } | undefined;
 let traceCanvas: ReturnType<typeof makeCanvas> | null = null;
 
 function holoKey(set: StampSet, cat: Highlight, state: "live" | "done") {
@@ -169,7 +172,9 @@ function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?
   tc.clearRect(0, 0, w, h);
   for (const s of set.list) tc.drawImage(s.src, s.x - x0 + PAD, s.y - y0 + PAD);
   const src = tc.getImageData(0, 0, w, h).data;
-  const n = w * h, mask = new Uint8Array(n), lum = new Float32Array(n);
+  const n = w * h;
+  if (traceMask.length < n) { traceMask = new Uint8Array(n); traceLum = new Float32Array(n); }
+  const mask = traceMask.fill(0, 0, n), lum = traceLum;
   let lo = 1, hi = 0, left = w, top = h, right = -1, bottom = -1;
   for (let i = 0; i < n; i++) {
     if (src[i * 4 + 3] < 150) continue; // drop soft shadows
@@ -182,7 +187,7 @@ function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?
   if (right < 0) return null;
   const span = Math.max(0.08, hi - lo);
   for (let i = 0; i < n; i++) if (mask[i]) lum[i] = (lum[i] - lo) / span;
-  const ins = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+
 
   const effect = VISION_CATEGORIES[cat].effect, P = PALETTES[cat];
   const frames = state === "done" ? 1 : FRAMES[effect];
@@ -192,18 +197,25 @@ function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?
     return makeCanvas(cw, h);
   };
   const glowC = mk(w * frames, reuse?.glow), lineC = mk(w * frames, reuse?.line), solidC = mk(w, reuse?.solid);
-  const gImg = glowC.ctx.createImageData(w * frames, h), lImg = lineC.ctx.createImageData(w * frames, h), sImg = solidC.ctx.createImageData(w, h);
+  let images = reuse ? actorImages : undefined;
+  if (!images || images.glow.width !== w * frames || images.solid.width !== w || images.solid.height !== h) {
+    images = { glow: glowC.ctx.createImageData(w * frames, h), line: lineC.ctx.createImageData(w * frames, h), solid: solidC.ctx.createImageData(w, h) };
+    if (reuse) actorImages = images;
+  } else {
+    images.glow.data.fill(0); images.line.data.fill(0); images.solid.data.fill(0);
+  }
+  const { glow: gImg, line: lImg, solid: sImg } = images;
   const G = gImg.data, L = lImg.data, S = sImg.data, rw = w * frames;
   const put = (D: Uint8ClampedArray, x: number, y: number, c: RGB, a = 1) => {
     const o = (y * rw + x) * 4; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255 * a;
   };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  // PAD leaves a transparent border even around the one-pixel halo.
+  for (let y = top - 1; y <= bottom + 1; y++) for (let x = left - 1; x <= right + 1; x++) {
     const i = y * w + x, inside = mask[i] === 1;
-    const n4 = ins(x - 1, y) || ins(x + 1, y) || ins(x, y - 1) || ins(x, y + 1);
-    const halo = !inside && n4;
-    const edge = inside && !(ins(x - 1, y) && ins(x + 1, y) && ins(x, y - 1) && ins(x, y + 1));
-    // internal texture edges: where the sprite's own shading changes sharply
-    const detail = inside && !edge && ((ins(x + 1, y) && Math.abs(lum[i] - lum[i + 1]) > 0.22) || (ins(x, y + 1) && Math.abs(lum[i] - lum[i + w]) > 0.22));
+    const neighbors = mask[i - 1] + mask[i + 1] + mask[i - w] + mask[i + w];
+    const halo = !inside && neighbors > 0;
+    const edge = inside && neighbors !== 4;
+    const detail = inside && !edge && (Math.abs(lum[i] - lum[i + 1]) > 0.22 || Math.abs(lum[i] - lum[i + w]) > 0.22);
     if (inside) { const o = (y * w + x) * 4; S[o] = P.light[0]; S[o + 1] = P.light[1]; S[o + 2] = P.light[2]; S[o + 3] = 255; }
     if (!inside && !halo) continue;
     for (let f = 0; f < frames; f++) {
@@ -250,7 +262,7 @@ function holoFor(set: StampSet, cat: Highlight, state: "live" | "done", slot: ()
   const key = holoKey(set, cat, state);
   let h = holoCache.get(key);
   if (h === undefined) {
-    if (holoCache.size > 600) holoCache.clear(); // bounded: every entry rebuilds on demand
+    if (holoCache.size >= 600) holoCache.delete(holoCache.keys().next().value!);
     h = buildHolo(set, cat, state) ?? undefined;
     if (h) holoCache.set(key, h);
   }
@@ -325,7 +337,7 @@ export class VisionView {
   counts = { pending: 0, done: 0 };
   private pings = 0;
   private art: VisionArt | null = null;
-  private selfTrace: { src: ReturnType<typeof makeCanvas>; out: ReturnType<typeof makeCanvas> } | null = null;
+  private selfTrace: { image: ImageData; src: ReturnType<typeof makeCanvas>; out: ReturnType<typeof makeCanvas> } | null = null;
 
   /** Snap to a mode without transitions or cues (a freshly loaded world). */
   reset(on: boolean) {
@@ -349,14 +361,15 @@ export class VisionView {
     this.ringR = on ? this.R * easeOut(Math.min(1, this.sinceOn / SWEEP)) : this.R * smooth(this.k);
     if (focusId !== this.focusId) { this.focusId = focusId; this.focusT = 0; } else this.focusT += dt;
     this.counts.pending = 0; this.counts.done = 0;
+    if (this.k <= 0 && !on) { this.tracks.clear(); return cues; }
     // The readout counts kinds of thing, not copies: five wall torches in sight are one kind.
     const pendingKinds = new Set<string>(), doneKinds = new Set<string>();
-    if (this.k <= 0 && !on) { this.tracks.clear(); return cues; }
 
     const area = areaOf(w, pl);
     for (const tr of this.tracks.values()) tr.visited = false;
     const sweeping = this.sinceOn < SWEEP + 0.05;
-    for (const t of visionTargets(w, area)) {
+    // Range is measured at (target.x, target.y - 4), not the feet.
+    for (const t of visionTargets(w, area, { x: this.cx, y: this.cy + 4, radius: this.R, tracked: this.tracks })) {
       const dx = t.x - this.cx, dy = t.y - 4 - this.cy, d = Math.hypot(dx, dy);
       const tp = t.source === "prop" ? area.prop(t.id) : undefined, wall = !!tp && !!propDef(tp.kind).wallMounted;
       const inSight = d <= this.R && inLineOfSight(light, t.x, t.y, wall);
@@ -542,11 +555,14 @@ export class VisionView {
   /** A thin scanner-coloured outline round the golem itself, re-traced from this frame's pose. */
   private drawSelf(ctx: CanvasRenderingContext2D, self: { pose: GolemPose; x: number; y: number }, camX: number, camY: number, e: number) {
     const S = 48, FX = 24, FY = 42;
-    this.selfTrace ??= { src: makeCanvas(S, S), out: makeCanvas(S, S) };
-    const { src, out } = this.selfTrace;
+    if (!this.selfTrace) {
+      const out = makeCanvas(S, S);
+      this.selfTrace = { src: makeCanvas(S, S), out, image: out.ctx.createImageData(S, S) };
+    }
+    const { src, out, image: img } = this.selfTrace;
     src.ctx.clearRect(0, 0, S, S);
     drawGolem(new Pen(src.ctx, false), FX, FY, self.pose);
-    const d = src.ctx.getImageData(0, 0, S, S).data, img = out.ctx.createImageData(S, S), o = img.data, c = hex(SCANNER);
+    const d = src.ctx.getImageData(0, 0, S, S).data, o = img.data.fill(0), c = hex(SCANNER);
     const ins = (x: number, y: number) => x >= 0 && y >= 0 && x < S && y < S && d[(y * S + x) * 4 + 3] >= 150;
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
       if (ins(x, y) || !(ins(x - 1, y) || ins(x + 1, y) || ins(x, y - 1) || ins(x, y + 1))) continue;

@@ -14,7 +14,8 @@ import { toolBonus } from "./tools";
  */
 export function harvestReach(area: Area, x: number, y: number, radius: number): PropInst[] {
   const found: { p: PropInst; d2: number }[] = [];
-  for (const p of area.props) {
+  const reach = Math.abs(radius) + area.propMargin;
+  for (const p of area.propsIn(x - reach, y - reach, x + reach, y + reach)) {
     if (!harvestDefOf(p)) continue;
     const b = p.box ?? [p.x, p.y, p.x, p.y];
     const dx = Math.max(b[0] - x, 0, x - b[2]), dy = Math.max(b[1] - y, 0, y - b[3]);

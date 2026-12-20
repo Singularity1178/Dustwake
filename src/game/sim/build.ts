@@ -85,7 +85,8 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
     for (let x = Math.floor(fp[0] / TS); x <= Math.floor((fp[2] - 0.01) / TS); x++)
       if (isSolidT(area.tile(x, y))) return { ok: false, reason: "solid" };
   const [x0, y0, x1, y1] = fp;
-  for (const p of area.props) {
+  const margin = Math.max(40, area.propMargin); // rune clearance and overlapping footprints
+  for (const p of area.propsIn(x0 - margin, y0 - margin, x1 + margin, y1 + margin)) {
     // Rune circles keep a clear ring; any prop anchored in the footprint or a blocking box overlapping it occupies it.
     if (propDef(p.kind).rune && Math.hypot(p.x - (tx * TS + 8), p.y - (ty * TS + 8)) < 40) return { ok: false, reason: "occupied" };
     if (propDef(p.kind).wallMounted) continue;
@@ -115,7 +116,7 @@ function wallSite(area: Area, tx: number, ty: number): Placement {
   if (area.tile(tx, ty) !== T.WALL) return { ok: false, reason: "noWall" };
   if (isSolidT(area.tile(tx, ty + 1))) return { ok: false, reason: "wallFace" };
   const ax = tx * TS + 8, ay = ty * TS + 16;
-  for (const p of area.props) {
+  for (const p of area.propsIn(ax - 12, ay - 8, ax + 12, ay + 8)) {
     if (propDef(p.kind).wallMounted && Math.abs(p.x - ax) < 12 && Math.abs(p.y - ay) < 8) return { ok: false, reason: "occupied" };
   }
   return { ok: true };
@@ -186,19 +187,23 @@ export const deconMessage = (chk: Extract<Deconstruct, { ok: false }>) =>
  * only if its kind has a row in AUTHORED_SALVAGE (every kind a recipe builds is
  * one): the full cost of the recipe that makes it, crafted materials included.
  */
-export function salvageOf(p: PropInst): Cost[] | null {
+function salvageSource(p: PropInst): readonly Cost[] | null {
   if (p.dyn) {
-    if (p.refund) return p.refund.map((c) => ({ ...c }));
+    if (p.refund) return p.refund;
     const id = p.recipe && RECIPES[p.recipe] ? p.recipe : recipeForProp(p.kind);
-    return id ? RECIPES[id].cost.map((c) => ({ ...c })) : null;
+    return id ? RECIPES[id].cost : null;
   }
   const s = AUTHORED_SALVAGE[p.kind];
   if (!s) return null;
-  if ("refund" in s) return s.refund.map((c) => ({ ...c }));
+  if ("refund" in s) return s.refund;
   const r = RECIPES[s.recipe];
-  return r ? r.cost.map((c) => ({ ...c })) : null;
+  return r ? r.cost : null;
 }
-export const isDeconstructable = (p: PropInst) => salvageOf(p) !== null;
+// Copy only when a caller needs the refund, not when testing cursor highlights.
+export function salvageOf(p: PropInst): Cost[] | null {
+  return salvageSource(p)?.map((c) => ({ ...c })) ?? null;
+}
+export const isDeconstructable = (p: PropInst) => salvageSource(p) !== null;
 
 /** Tile a prop is anchored in (wall props: their wall tile). */
 export const propTile = (p: PropInst) => ({ tx: Math.floor(p.x / TS), ty: Math.floor((p.y - 1) / TS) });
@@ -209,7 +214,8 @@ export const propTile = (p: PropInst) => ({ tx: Math.floor(p.x / TS), ty: Math.f
  * it. Rune circles are never targets.
  */
 export function deconTargetAt(area: Area, tx: number, ty: number): PropInst | null {
-  const cands = area.props.filter((p) => !propDef(p.kind).rune && p.kind !== "pedestal");
+  const x = tx * TS, y = ty * TS, m = Math.max(1, area.propMargin);
+  const cands = area.propsIn(x - m, y - m, x + TS + m, y + TS + m).filter((p) => !propDef(p.kind).rune && p.kind !== "pedestal");
   const anchored = cands.filter((p) => { const t = propTile(p); return t.tx === tx && t.ty === ty; });
   const pick = anchored.find(isDeconstructable) ?? anchored[0];
   if (pick) return pick;

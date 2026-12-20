@@ -13,6 +13,7 @@ import { visionTargets, analysisState } from "../src/game/sim/analysis";
 import { analysisFlag, VISION_CATEGORIES } from "../src/game/content/vision";
 import { T } from "../src/game/content/tiles";
 import { newWorld } from "./helpers";
+import { findScanTarget, findTargetIn, scanTargets } from "../src/game/sim/interact";
 import { beginTask } from "../src/game/sim/tasks";
 import type { VisionCue } from "../src/game/view/vision";
 
@@ -122,4 +123,40 @@ test("vision turns itself off when a rune jump or a conversation begins", () => 
   pl.mode = "scan"; pl.task = null;
   beginTask(pl, { kind: "scan", dur: 0.9, effect: { op: "analyze" } });
   assert.equal(pl.mode, "scan", "scanning itself keeps vision on");
+});
+
+
+test("bounded vision preserves full projection order, fading targets and live mutations", () => {
+  const w = newWorld(), area = currentArea(w);
+  const far = "brazier@33,39", near = "brazier@33,23";
+  const tracked = new Map([[far, true], [near, true]]);
+  const anchor = area.prop(near)!;
+  const sight = { x: anchor.x + 64, y: anchor.y, radius: 64, tracked };
+  const compare = () => {
+    const expected = visionTargets(w, area).filter(t => tracked.has(t.id) ||
+      (Math.abs(t.x - sight.x) <= sight.radius && Math.abs(t.y - sight.y) <= sight.radius));
+    assert.deepEqual(visionTargets(w, area, sight), expected);
+  };
+  compare();
+  tracked.delete(near);
+  area.removeProp(far);
+  area.addProp("brazier", sight.x, sight.y + sight.radius);
+  w.flags.add(analysisFlag("brazier"));
+  compare();
+  sight.x += 200;
+  compare();
+});
+
+test("local scan selection matches exhaustive targeting around every buildable", () => {
+  const w = newWorld(), area = currentArea(w), pl = player(w);
+  const targets = scanTargets(area);
+  assert.ok(targets.length);
+  for (const t of targets) for (const facing of ["up", "down", "left", "right"] as const) {
+    pl.facing = facing;
+    for (const d of [0, t.r - 0.1, t.r, t.r + 0.1]) {
+      pl.x = t.x + (facing === "left" ? d + 6 : facing === "right" ? -d - 6 : 0);
+      pl.y = t.y + 3 + (facing === "up" ? d + 6 : facing === "down" ? -d - 6 : 0);
+      assert.deepEqual(findScanTarget(area, pl), findTargetIn(targets, pl));
+    }
+  }
 });

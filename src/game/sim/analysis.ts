@@ -6,7 +6,7 @@ import { HIGHLIGHT_RULES, SCAN_DURATION, analysisFlag, type Highlight } from "..
 import { ITEMS, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { actorDef, capable } from "../content/actors";
-import { TILE_INTERACT, TS } from "../content/tiles";
+import { TS } from "../content/tiles";
 import type { Target } from "../content/tasks";
 import type { Area, PropInst } from "../world/area";
 import { emit, hasFlag, setFlag, type Actor, type World } from "../world/world";
@@ -15,7 +15,16 @@ import { meets } from "./requirements";
 import { lineOfSight } from "./navigation";
 
 /** The plans a prop of this kind teaches: the recipes that build it, and those that learn from it (`Recipe.learnFrom`). */
-export const buildRows = (kind: string) => Object.entries(RECIPES).filter(([, r]) => r.prop === kind || !!r.learnFrom?.some((l) => l.kind === kind));
+const plansByKind = new Map<string, readonly [string, Recipe][]>();
+export function buildRows(kind: string): readonly [string, Recipe][] {
+  let rows = plansByKind.get(kind);
+  if (!rows) {
+    // Only the catalog is static. Knowledge and analysis flags must still be read live.
+    rows = Object.entries(RECIPES).filter(([, r]) => r.prop === kind || !!r.learnFrom?.some((l) => l.kind === kind));
+    plansByKind.set(kind, rows);
+  }
+  return rows;
+}
 
 /**
  * Why a recipe is unknown to an actor: `knowledge` (its `requires`, e.g. the
@@ -101,22 +110,31 @@ export interface VisionTarget {
 }
 
 /** Interactive tiles only move when the layout does: scanning the whole grid every frame would cost O(w*h). */
-const tileTargetCache = new WeakMap<Area, { rev: number; list: VisionTarget[] }>();
+const tileTargetCache = new WeakMap<readonly number[], VisionTarget[]>();
 function tileTargets(area: Area): VisionTarget[] {
-  const c = tileTargetCache.get(area);
-  if (c && c.rev === area.revision) return c.list;
+  const cells = area.interactiveTiles();
+  const c = tileTargetCache.get(cells);
+  if (c) return c;
   const list: VisionTarget[] = [];
-  for (let y = 0; y < area.h; y++) for (let x = 0; x < area.w; x++) if (TILE_INTERACT[area.tile(x, y)]) {
+  for (const i of cells) {
+    const x = i % area.w, y = Math.floor(i / area.w);
     list.push({ id: `tile:${x},${y}`, kind: `tile:${area.tile(x, y)}`, x: x * TS + 8, y: y * TS + 16, height: 16, category: "interactable", source: "tile" });
   }
-  tileTargetCache.set(area, { rev: area.revision, list });
+  tileTargetCache.set(cells, list);
   return list;
 }
 
 /** Presentation consumes this read-only projection, never decides interaction semantics. */
-export function visionTargets(w: World, area: Area): VisionTarget[] {
+export function visionTargets(w: World, area: Area, sight?: {
+  x: number; y: number; radius: number; tracked: ReadonlyMap<string, unknown>;
+}): VisionTarget[] {
+  // Broad phase only: the overlay still tests exact range, occlusion and the sweep front.
+  const x = sight?.x ?? 0, y = sight?.y ?? 0, r = sight?.radius ?? 0;
+  const props = sight ? area.propsIn(x - r, y - r, x + r, y + r, sight.tracked.keys()) : area.props;
+  const relevant = (t: { x: number; y: number; id: string }) => !sight ||
+    (Math.abs(t.x - x) <= r && Math.abs(t.y - y) <= r) || sight.tracked.has(t.id);
   const out: VisionTarget[] = [];
-  for (const p of area.props) {
+  for (const p of props) {
     const d = propDef(p.kind);
     const category = classifyHighlight({
       item: !p.taken && !p.open ? p.item : undefined, rune: d.rune, buildable: buildRows(p.kind).length > 0,
@@ -124,8 +142,8 @@ export function visionTargets(w: World, area: Area): VisionTarget[] {
     });
     if (category) out.push({ id: p.id, kind: `prop:${p.kind}`, x: p.x, y: p.y, height: p.itemZ ?? 14, category, analysis: analysisState(w, p), source: "prop" });
   }
-  for (const l of area.loose) if (!l.taken) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, category: classifyHighlight({ item: l.item, interactable: true })!, source: "loose" });
-  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && folkPresent(a) && keeperPresent(a) && !animalGone(a)) out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, category: "npc", source: "actor" });
-  for (const t of tileTargets(area)) out.push(t);
+  for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, category: classifyHighlight({ item: l.item, interactable: true })!, source: "loose" });
+  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a)) out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, category: "npc", source: "actor" });
+  for (const t of tileTargets(area)) if (relevant(t)) out.push(t);
   return out;
 }
