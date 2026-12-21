@@ -11,7 +11,7 @@
 //
 // A dead one lies as a carcass, then is "gone" (kept, never drawn) until another takes its place out of sight.
 import { DEER, WILD, WILDLIFE, WOLF, type Species } from "../content/wildlife";
-import { ATTACKS, type AttackDef } from "../content/combat";
+import { ATTACKS, golemBlow, type AttackDef } from "../content/combat";
 import { hash01, hourOf } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
 import { TS } from "../content/tiles";
@@ -457,7 +457,7 @@ export const wildReach = (w: World, area: string, x: number, y: number, radius: 
 /** A slam from `by`. A struck deer bolts with its herd; a struck wolf runs, and its pack breaks off with it. */
 export function strikeAnimal(w: World, by: Actor, a: Actor) {
   const A = a.animal!;
-  const dead = hurtAnimal(w, a, ATTACKS.golemSlam);
+  const dead = hurtAnimal(w, a, golemBlow(by));
   emit(w, { t: "animalHit", actor: by.id, animal: a.id, x: a.x, y: a.y, dead });
   const all = actorsIn(w, a.area), from = { x: by.x, y: by.y };
   if (A.species === "sheep") {

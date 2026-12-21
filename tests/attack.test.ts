@@ -14,11 +14,11 @@ import { visionTargets } from "../src/game/sim/analysis";
 import { punchPoint } from "../src/game/sim/punch";
 import { HARVEST } from "../src/game/content/harvest";
 import { SLAM_TASK } from "../src/game/content/interactions";
-import { PUNCH, ATTACK_SPEED } from "../src/game/content/combat";
+import { PUNCH, ATTACK_SPEED, ATTACKS, golemBlow } from "../src/game/content/combat";
 import { punchGuard } from "../src/game/sim/punch";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
-import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt } from "./helpers";
+import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch } from "./helpers";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
 /** Frames to wait for a punch's blow to land, and for its arm's beat to run out (both follow the attack speed). */
@@ -165,13 +165,13 @@ test("next to something interactable, E interacts and a punch leaves it alone", 
   assert.ok(hasItem(pl, "coin"), "E picks it up");
 });
 
-test("with the iron arm a punch breaks cracked debris, the moment the fist arrives", () => {
+test("a punch thrown by the iron arm breaks cracked debris, the moment the fist arrives", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   const decals0 = area.decals.length;
   events(w);
-  frame(w, ATTACK);
+  startIronPunch(w);
   let at = -1;
   while (pl.punch && at < 0) {
     const t = pl.punch.t;
@@ -190,11 +190,11 @@ test("with the iron arm a punch breaks cracked debris, the moment the fist arriv
 });
 
 /** Put the golem at (x, y) facing `facing`, punch, and report what the blow did. */
-const punchFrom = (w: World, x: number, y: number, facing: "left" | "right" | "up" | "down") => {
+const punchFrom = (w: World, x: number, y: number, facing: "left" | "right" | "up" | "down", iron = false) => {
   const pl = player(w);
   pl.x = x; pl.y = y; pl.vx = 0; pl.vy = 0; pl.facing = facing;
   events(w);
-  punchAt(w);
+  if (iron) ironPunchAt(w); else punchAt(w);
   return events(w);
 };
 
@@ -204,7 +204,7 @@ test("the iron arm clears one block per punch from either side, leaving the othe
     setFlag(w, FLAGS.golemArm);
     for (let n = 0; n < 3; n++) {
       const x = east ? 48 - n : 46 + n;
-      const ev = punchFrom(w, (east ? x + 1 : x) * TS + (east ? 6 : -6), row * TS + 12, east ? "left" : "right");
+      const ev = punchFrom(w, (east ? x + 1 : x) * TS + (east ? 6 : -6), row * TS + 12, east ? "left" : "right", true);
       assert.equal(ev.filter((e) => e.t === "wallBroken").length, 1);
       assert.equal(area.tile(x, row), T.FLOOR);
       assert.equal(area.tile(x, 21 - row), T.CRACKED);
@@ -222,15 +222,41 @@ test("without the arm the debris takes the hit and holds: nothing changes, and i
   assert.ok(ev.some((e) => e.t === "punch" && e.hit), "the punch struck it");
   const held = ev.find((e) => e.t === "withstood");
   assert.ok(held?.t === "withstood" && held.tx === 46 && held.ty === 10, "it held (the shudder's tile)");
-  assert.ok(ev.some((e) => e.t === "message" && /HOLDS/.test(e.text)));
+  assert.ok(ev.some((e) => e.t === "message" && e.text === "IT NEEDS SOMETHING STRONGER TO BREAK."));
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
   assert.equal(area.tile(46, 10), T.CRACKED);
   assert.equal(worldState(w), before, "no world change at all");
   punchAt(w, crack(w));
   assert.equal(area.tile(46, 10), T.CRACKED, "again: still holds");
   setFlag(w, FLAGS.golemArm);
-  punchAt(w, crack(w));
-  assert.equal(area.tile(46, 10), T.FLOOR, "with the arm it breaks");
+  ironPunchAt(w, crack(w));
+  assert.equal(area.tile(46, 10), T.FLOOR, "the iron arm's punch breaks it");
+});
+
+test("with the iron arm fitted the stone arm's punch holds the debris without a word", () => {
+  const w = newWorld(), area = currentArea(w);
+  setFlag(w, FLAGS.golemArm);
+  standAt(w, crack(w));
+  events(w);
+  punchAt(w);
+  const ev = events(w);
+  assert.ok(ev.some((e) => e.t === "punch" && e.hit), "the punch struck it");
+  assert.ok(ev.some((e) => e.t === "withstood"), "it held");
+  assert.ok(!ev.some((e) => e.t === "message"), "and says nothing");
+  assert.ok(!ev.some((e) => e.t === "wallBroken"));
+  assert.equal(area.tile(46, 10), T.CRACKED);
+});
+
+test("an iron arm punch does 12 damage, the stone arm's 8", () => {
+  assert.equal(ATTACKS.golemIronPunch.damage, 12);
+  assert.equal(ATTACKS.golemSlam.damage, 8);
+  const w = newWorld(), pl = player(w);
+  setFlag(w, FLAGS.golemArm);
+  assert.equal(golemBlow(pl), ATTACKS.golemSlam, "no punch: the stone arm's blow");
+  pl.punch = { t: 0, arm: 0, ax: 1, ay: 0, fired: false };
+  assert.equal(golemBlow(pl), ATTACKS.golemSlam);
+  pl.punch = { t: 0, arm: 1, ax: 1, ay: 0, fired: false };
+  assert.equal(golemBlow(pl), ATTACKS.golemIronPunch);
 });
 
 test("E on the cracked wall never breaks it: it shudders and hints at left click, with or without the arm", () => {
@@ -265,7 +291,7 @@ test("a punch in progress is plain actor data: saved mid-swing, it lands after l
   const w = newWorld();
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
-  frame(w, ATTACK);
+  startIronPunch(w);
   frames(w, 2);
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
   assert.equal(player(w2).punch?.fired, false);
@@ -273,13 +299,13 @@ test("a punch in progress is plain actor data: saved mid-swing, it lands after l
   assert.equal(currentArea(w2).tile(46, 10), T.FLOOR);
 });
 
-test("a slam saved mid-swing by an older build still lands", () => {
+test("a slam saved mid-swing by an older build still lands, but is no iron punch: the wall holds", () => {
   const w = newWorld(), pl = player(w);
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   pl.task = { ...SLAM_TASK, effect: { op: "slam" }, t: 0.2, fired: false, area: pl.area };
   frames(w, 70);
-  assert.equal(currentArea(w).tile(46, 10), T.FLOOR);
+  assert.equal(currentArea(w).tile(46, 10), T.CRACKED);
 });
 
 // ---------------------------------------------------------------- harvesting

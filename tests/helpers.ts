@@ -1,4 +1,6 @@
 // Test helpers: drive the simulation the way the play screen does, without a browser.
+import assert from "node:assert/strict";
+import { punchCooldown } from "../src/game/sim/punch";
 import { createWorld, player, currentArea, hasFlag, type Actor, type World } from "../src/game/world/world";
 import { FLAGS } from "../src/game/content/flags";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/game/sim/step";
@@ -73,6 +75,27 @@ export function punchAt(w: World, it?: Interactable) {
   while (player(w).punch && !player(w).punch!.fired && guard++ < 1000) frame(w);
   const arm = hasFlag(w, FLAGS.golemArm);
   frames(w, Math.round((OLD_PUNCH.beat * (arm ? 1 : 2) + OLD_PUNCH.chain - OLD_PUNCH.hit) / DT));
+  delete player(w).punch;
+  frames(w, 5);
+  return r;
+}
+
+/** Start a punch thrown by the iron arm: the golem is mid-chain after a stone-arm punch, so the click opens the second arm's. */
+export function startIronPunch(w: World) {
+  const pl = player(w);
+  pl.punch = { t: punchCooldown(pl), arm: 0, ax: 0, ay: 0, fired: true };
+  const r = frame(w, { ix: 0, iy: 0, use: false, attack: true });
+  assert.equal(pl.punch?.arm, 1, "the iron arm's punch");
+  return r;
+}
+
+/** `punchAt`, but thrown by the iron arm (the second punch of the chain). */
+export function ironPunchAt(w: World, it?: Interactable) {
+  if (it) standAt(w, it);
+  const r = startIronPunch(w);
+  let guard = 0;
+  while (player(w).punch && !player(w).punch!.fired && guard++ < 1000) frame(w);
+  frames(w, Math.round((OLD_PUNCH.beat + OLD_PUNCH.chain - OLD_PUNCH.hit) / DT));
   delete player(w).punch;
   frames(w, 5);
   return r;

@@ -9,7 +9,7 @@ import { T, TS } from "../src/game/content/tiles";
 import { FLAGS } from "../src/game/content/flags";
 import { interactables, findTarget } from "../src/game/sim/interact";
 import { placeGlyph } from "../src/game/sim/ritual";
-import { events, find, frame, frames, newWorld, propItem, standAt, useOn, punchAt, guardianIt, talkThrough } from "./helpers";
+import { events, find, frame, frames, newWorld, propItem, standAt, useOn, punchAt, ironPunchAt, guardianIt, talkThrough } from "./helpers";
 import { countItem } from "../src/game/sim/inventory";
 
 test("start state matches the authored dungeon", () => {
@@ -73,11 +73,11 @@ test("full tutorial playthrough", () => {
   assert.ok(ev.some((e) => e.t === "itemGained" && e.item === "arm" && !e.stored));
   assert.ok(ev.some((e) => e.t === "equipped"));
 
-  // E still doesn't break it; the slam does: one block opens and leaves debris.
+  // E still does not break it; a punch from the iron arm does: one block opens and leaves debris.
   useOn(w, find(w, (i) => i.kind === "cracked"));
   assert.equal(area.tile(46, 10), T.CRACKED);
   const decals0 = area.decals.length, rev0 = area.revision;
-  punchAt(w, find(w, (i) => i.kind === "cracked"));
+  ironPunchAt(w, find(w, (i) => i.kind === "cracked"));
   assert.equal(area.tile(46, 10), T.FLOOR);
   assert.equal(area.tile(46, 11), T.CRACKED);
   assert.equal(area.decals.length, decals0 + 5);

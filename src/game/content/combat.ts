@@ -26,6 +26,8 @@ export interface AttackDef { damage: number; type: DamageType }
 export const ATTACKS = {
   /** The maintainer's slam. It is built for work, not for fighting. */
   golemSlam: { damage: 8, type: "blunt" },
+  /** The punch thrown by the iron arm: heavier than the stone arm's golemSlam. */
+  golemIronPunch: { damage: 12, type: "blunt" },
   guardSpear: { damage: 20, type: "piercing" },
   guardRunningThrust: { damage: 32, type: "piercing" },
   /** A guard golem's fists. Slow to come, and heavy when they do. */
@@ -36,6 +38,9 @@ export const ATTACKS = {
   /** A skeleton's bare bony hands, thrown at its quarry with its whole weight (sim/skeletons.ts). It carries no weapon. */
   skeletonStrike: { damage: 10, type: "blunt" },
 } satisfies Record<string, AttackDef>;
+
+/** The blow a golem's current punch lands: the iron arm (arm 1) hits harder than the stone arm (arm 0, and the old slam). */
+export const golemBlow = (a: { punch?: { arm: 0 | 1 } }): AttackDef => (a.punch?.arm === 1 ? ATTACKS.golemIronPunch : ATTACKS.golemSlam);
 
 /**
  * How fast the golem's attack plays, against the original pace (1). Every time below is divided by it, so the fist

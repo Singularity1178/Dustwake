@@ -21,7 +21,7 @@
 // can be pinned inside one. A broken one is removed and a world flag keeps it from being made again; it leaves
 // nothing behind, for it carried nothing. Only the player's area is stepped.
 import { SKELETON, SKELETONS } from "../content/skeletons";
-import { ATTACKS } from "../content/combat";
+import { ATTACKS, golemBlow } from "../content/combat";
 import { hash01 } from "../content/daycycle";
 import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
@@ -318,7 +318,7 @@ export const skeletonReach = (w: World, area: string, x: number, y: number, radi
 
 /** A slam from `by` (health and damage: content/combat.ts). A broken one is gone where it stood, leaving nothing. A struck one that lives turns on whoever struck it. */
 export function strikeSkeleton(w: World, by: Actor, a: Actor) {
-  const { dead } = damageNpc(w, a, ATTACKS.golemSlam);
+  const { dead } = damageNpc(w, a, golemBlow(by));
   emit(w, { t: "skeletonHit", actor: by.id, skeleton: a.id, x: a.x, y: a.y, dead });
   if (dead) return;
   a.skeleton!.hurt = SKELETON.hurtS;

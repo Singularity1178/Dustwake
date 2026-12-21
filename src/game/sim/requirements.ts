@@ -12,6 +12,7 @@ export function meets(w: World, a: Actor, req?: Requirement): boolean {
   if (req.actorFlags && !req.actorFlags.every((f) => a.upgrades.includes(f))) return false;
   if (req.worn && !req.worn.every((i) => Object.values(a.gear ?? {}).includes(i))) return false;
   if (req.tools && !req.tools.every((t) => toolBonus(a, t) > 0)) return false;
+  if (req.punchArm !== undefined && (a.punch?.arm ?? 0) !== req.punchArm) return false;
   if (req.any && !req.any.some((r) => meets(w, a, r))) return false;
   return true;
 }

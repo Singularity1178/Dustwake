@@ -44,7 +44,7 @@ import { reachable, nearReached, type Box } from "../src/game/sim/reach";
 import { actorActive } from "../src/game/view/actors";
 import { workerState, BODY_ART } from "../src/game/workerArt";
 import { Game } from "../src/game/game";
-import { events, find, frame, frames, newWorld, propItem, punchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN } from "./helpers";
+import { events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
 const GATED = ["anvil", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "wall_banner", "wall_torch"];
@@ -199,7 +199,7 @@ test("the tutorial's critical path needs no building, crafting or analysis, and 
   const seen: SimEvent[] = [];
   const step = (f: () => void) => { f(); seen.push(...events(w)); };
   step(() => useOn(w, propItem(w, "limbrack@65.5,3")));
-  step(() => punchAt(w, find(w, (i) => i.kind === "cracked")));
+  step(() => ironPunchAt(w, find(w, (i) => i.kind === "cracked")));
   step(() => useOn(w, propItem(w, "skeleton@66,32")));
   step(() => useOn(w, find(w, (i) => i.kind === "door")));
   step(() => talkThrough(w, guardianIt(w)));
@@ -394,7 +394,7 @@ test("a fresh game reaches it all with no debug tools: Primer, scans, a storage 
   useOn(w, propItem(w, "limbrack@65.5,3"));
   for (const x of [48, 47, 46]) {
     pl.x = (x + 1) * TS + 6; pl.y = 10 * TS + 12; pl.facing = "left";
-    punchAt(w);
+    ironPunchAt(w);
     if (x > 46) assert.ok(!canReach(crown.x, crown.y), "the next layer still seals the hall");
   }
   pl.x = start.x; pl.y = start.y;

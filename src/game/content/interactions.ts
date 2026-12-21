@@ -18,6 +18,8 @@ export interface Requirement {
   worn?: ItemId[];
   /** Tool types the actor must have working (sim/tools.ts): a head fitted to an arm, of any grade. */
   tools?: ToolType[];
+  /** Which arm threw the punch being resolved (sim/punch.ts: 0 the stone arm, 1 the iron arm). Only meaningful for SLAM_RULES. */
+  punchArm?: 0 | 1;
   /** Alternatives: at least one of these must be met as well. */
   any?: Requirement[];
 }
@@ -103,8 +105,11 @@ export const SLAM_TASK: TaskSpec = { kind: "slam", dur: 1.1 };
  */
 export const SLAM_RULES: Record<string, { when?: Requirement; then: Effect }[]> = {
   cracked: [
-    { when: { actorFlags: [FLAGS.golemArm] }, then: { op: "breakTile" } },
-    // The broken stub puts no weight behind the blow: the debris takes the hit and holds.
-    { then: { op: "withstand", text: "IT HOLDS. ONE GOOD ARM IS NOT ENOUGH" } },
+    // Only a punch thrown by the iron arm breaks it.
+    { when: { actorFlags: [FLAGS.golemArm], punchArm: 1 }, then: { op: "breakTile" } },
+    // The stone arm's punch (with the iron arm fitted) is held without comment: the line would only nag on every hit.
+    { when: { actorFlags: [FLAGS.golemArm] }, then: { op: "withstand" } },
+    // No iron arm yet: the debris takes the hit and holds, and says why.
+    { then: { op: "withstand", text: "IT NEEDS SOMETHING STRONGER TO BREAK." } },
   ],
 };

@@ -14,7 +14,7 @@ import { boxFree, nearestFree } from "./collision";
 import { spawnLoose } from "./inventory";
 import { lodDue, lodTier, stepIn } from "./lod";
 import { damageNpc, slainFlag } from "./combat";
-import { ATTACKS } from "../content/combat";
+import { golemBlow } from "../content/combat";
 
 export interface Slime {
   home: { x: number; y: number };
@@ -120,7 +120,7 @@ export const slimeReach = (w: World, area: string, x: number, y: number, radius:
 /** A slam from `by` (health and damage: content/combat.ts). A slain one leaves its gel where it was. */
 export function strikeSlime(w: World, by: Actor, a: Actor) {
   const area = getArea(w, a.area);
-  const { dead } = damageNpc(w, a, ATTACKS.golemSlam);
+  const { dead } = damageNpc(w, a, golemBlow(by));
   emit(w, { t: "slimeHit", actor: by.id, slime: a.id, x: a.x, y: a.y, dead, rock: a.definition === ROCK_SLIME_DEF });
   if (!dead) { a.slime!.hurt = SLIME.hurtS; return; }
   spawnLoose(area, SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y));
