@@ -107,7 +107,7 @@ export interface TileInteractDef {
 export const TILE_INTERACT: Partial<Record<number, TileInteractDef>> = {
   [T.LOCKED]: { kind: "door", dx: -2, dy: 10, r: 18, openDecal: { kind: "door_open", dx: 11, dy: -12 } },
   [T.CRACKED]: {
-    kind: "cracked", dx: 8, dy: 16, r: 22, anchorTopOfRun: true,
-    breakDebris: { count: 26, dxTiles: -2, dyTiles: -0.4, w: 64, h: 40 },
+    kind: "cracked", dx: 8, dy: 8, r: 22,
+    breakDebris: { count: 5, dxTiles: 0, dyTiles: 0, w: 13, h: 13 },
   },
 };

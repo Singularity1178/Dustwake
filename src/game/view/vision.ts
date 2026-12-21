@@ -28,7 +28,7 @@ import type { Area } from "../world/area";
 import type { Light } from "../light";
 import { propSprite } from "../art/props";
 import { looseIcon, propItemIcon } from "../art/items";
-import { rubbleSprite, doorSprite } from "../art/tiles";
+import { crackedSprite, doorSprite } from "../art/tiles";
 import { T } from "../content/tiles";
 import { ITEMS } from "../content/items";
 import { drawActor } from "./actors";
@@ -118,7 +118,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   }
   if (t.source === "tile") {
     const tx = Math.floor(t.x / TS), ty = Math.floor((t.y - 1) / TS), k = area.tile(tx, ty);
-    const s = k === T.LOCKED ? doorSprite() : k === T.CRACKED ? rubbleSprite(0, true) : null;
+    const s = k === T.LOCKED ? doorSprite() : k === T.CRACKED ? crackedSprite(tx, ty) : null;
     return s ? { list: [{ src: s.a, x: Math.round(t.x - s.ax), y: Math.round(t.y - s.ay) }], dynamic: false } : null;
   }
   const a = w.actors.find((x) => x.id === t.id);

@@ -356,7 +356,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const wall = t === T.WALL || t === T.CRACKED;
       const face = wall && !isWall(m, tx, ty + 1);
       const st = m.style[ty * MW + tx];
-      const hw = wall ? hallWall(st) : 0;
+      // Match the masonry directly above/below the breach without changing the floor it reveals.
+      const flank = t === T.CRACKED ? (m.grid[index - MW] === T.WALL ? index - MW : index + MW) : index;
+      const hw = wall ? hallWall(m.style[flank]) || hallWall(st) : 0;
       // (the edge of the map casts no shadow: where ground runs to it, the tiles simply end)
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
       const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
@@ -501,43 +503,55 @@ function bakeHouseShade(ctx: CanvasRenderingContext2D, m: BakeSource, X0: number
 }
 
 // ---------------- Tile sprites ----------------
+/** Six interlocking pieces of the throne passage fracture, in reading order. */
+export function crackedSprite(tx: number, ty: number): Sprite {
+  return rubbleSprite((ty % 2) * 3 + (tx + 2) % 3, true);
+}
+
 export function rubbleSprite(v: number, cracked: boolean): Sprite {
   return cached(`rub${v}${cracked}`, () =>
     makeSprite(22, 26, 11, 24, 100 + v * 17 + (cracked ? 5 : 0), (p, r) => {
       if (cracked) {
-        // A stretch of the wall itself, as thick as the wall around it and drawn the way the bake draws a
-        // wall seen from above (wallTopPix: the dark top, a rim down each open side), so it sits flush with
-        // the masonry above and below. What marks it as breakable is the damage: capstones jolted out of
-        // line, bites out of the rim, a fissure from end to end with the light of the hall behind it, and
-        // fallen stone along its foot on both sides. The tile fills x 3..18, y 8..23 of the sprite; the
-        // fissure enters and leaves at the same column, so a run of cracked tiles carries one unbroken crack.
-        // Warm-grey dressed coping matching hallTopPix (art/halls/walls.ts) split by a luminous blue-white fissure.
-        const TOP = "#131016", CP_H = "#8c8276", CP_M = "#6e655b", CP_D = "#48413a", CP_J = "#241f22";
-        p.r(3, 8, 16, 16, TOP);
-        // 4px dressed coping along west and east open faces, fractured & gapped
-        for (let y = 8; y < 24; y++) {
-          const jL = y === 13 || y === 19, jR = y === 11 || y === 18;
-          p.p(3, y, jL ? CP_J : CP_H); p.p(4, y, jL ? CP_J : CP_M); p.p(5, y, jL ? CP_J : CP_D); p.p(6, y, CP_J);
-          p.p(18, y, jR ? CP_J : CP_M); p.p(17, y, jR ? CP_J : CP_D); p.p(16, y, jR ? CP_J : "#332e2a"); p.p(15, y, CP_J);
+        // Transparent overlay: the real wall bake supplies the coping, joints, moss and exposed faces.
+        // Two staggered faults cross the six stones. Endpoints meet across tile seams; no emissive ink.
+        const faults = [
+          [9,9,10,10,11,10,9,8,8,7,6,6,7,7,8,8],
+          [8,7,7,6,5,5,6,7,7,8,9,9,10,10,9,9],
+          [9,9,8,7,7,6,6,5,6,7,7,8,8,7,6,6],
+          [6,6,7,8,8,9,10,10,9,8,8,7,6,5,5,5],
+          [5,5,6,7,7,8,7,7,8,9,10,11,11,10,10,9],
+          [9,8,8,7,6,6,7,8,9,10,10,11,11,10,9,9],
+        ];
+        const fault = faults[v], split = [7, 10, 5, 8, 9, 6][v];
+        const voidInk = "#08070b", shade = "#362f30", stone = "#73685b", fresh = "#a39680";
+        // Broken lower lip catches the same warm light as a coping bevel. Leave gaps in the highlight.
+        for (let i = 0; i < 16; i++) {
+          const x = i + 3, y = fault[i] + 8;
+          p.p(x, y - 1, shade);
+          p.p(x, y, voidInk);
+          p.p(x, y + 1, r() < 0.3 ? shade : stone);
+          if (i && fault[i] > fault[i - 1]) p.p(x, y + 2, shade);
+          if (r() < 0.2) p.p(x, y + 1, fresh);
         }
-        // bites where weathered coping stones fell away into the passage
-        p.r(16, 9, 3, 3, TOP); p.r(3, 14, 3, 3, TOP); p.r(16, 20, 3, 3, TOP);
-        // heaved capstones pushed out of true across the fissure shoulders
-        for (const [x, y, w, h] of [[2, 9, 5, 4], [14, 14, 6, 4], [3, 19, 5, 4]]) {
-          p.r(x, y, w, h, S.o); p.r(x, y, w - 1, h - 1, CP_M); p.r(x, y, w - 1, 1, CP_H); p.p(x, y, "#aca294");
+        // A wedge has come away at each fork. Stagger the branches rather than repeating a stamp.
+        const x = split + 3, y = fault[split] + 8, dir = v % 2 ? -1 : 1;
+        p.r(x - 1, y, 3, 2, voidInk);
+        p.r(x, y + 2, 2, 1, stone); p.p(x, y + 2, fresh);
+        for (let i = 1; i <= 5; i++) {
+          const bx = x + dir * (i >> 1), by = y - i;
+          p.p(bx, by, voidInk); p.p(bx + dir, by, i < 3 ? stone : shade);
         }
-        // loose stone chips & moss flecks in the fractured mortar
-        p.r(13, 9, 3, 2, CP_D); p.p(13, 9, CP_H); p.r(6, 16, 2, 2, CP_D); p.p(6, 16, CP_M);
-        p.p(4, 12, "#465c2c"); p.p(17, 17, "#3a4e26");
-        // luminous vertical fissure leaking light through the breach (enters & exits at x=11 for seamless tiling)
-        const crack = [[11, 8], [11, 9], [10, 10], [10, 11], [9, 12], [10, 13], [11, 14], [11, 15], [12, 16], [12, 17], [11, 18], [10, 19], [10, 20], [9, 21], [10, 22], [11, 23]];
-        for (const [cx, cy] of crack) p.r(cx - 1, cy, 3, 1, S.o);
-        for (const [cx, cy] of [[8, 11], [7, 11], [6, 12], [12, 14], [13, 14], [14, 15], [13, 17], [8, 20], [7, 20], [12, 22]]) p.g(cx, cy, 1, 1, "#384c74");
-        for (const [cx, cy] of crack) p.g(cx, cy, 1, 1, cy % 3 === 0 ? "#8cb0e6" : "#6482b8");
-        // angular fallen rubble chunks along both sides of the base
-        for (const [rx, ry, rw, rh] of [[0, 8, 4, 3], [18, 10, 4, 4], [0, 17, 4, 4], [19, 15, 3, 3], [0, 22, 5, 4], [17, 21, 5, 4]]) {
-          p.r(rx, ry, rw, rh, S.o); p.r(rx + 1, ry + 1, rw - 2, rh - 2, CP_M);
-          p.r(rx + 1, ry, Math.max(1, rw - 2), 1, CP_H); p.p(rx + 1, ry + 1, "#a69c8e");
+        for (let i = 0; i < 4; i++) {
+          const bx = x - dir * (i + 1), by = y + 2 + (i >> 1);
+          p.p(bx, by, voidInk); p.p(bx, by + 1, i < 2 ? stone : shade);
+        }
+        // Small angular spalls where the fault cuts the dressed outside rim.
+        if (v % 3 !== 1) {
+          const left = v % 3 === 0, edge = left ? 3 : 18, step = left ? 1 : -1;
+          const cy = 8 + fault[left ? 0 : 15];
+          p.r(edge, cy - 2, 1, 4, voidInk); p.p(edge + step, cy - 1, voidInk);
+          p.p(edge + step, cy + 1, fresh); p.p(edge + step * 2, cy + 2, stone);
+          p.p(edge + step, cy - 3, shade); p.p(edge + step * 2, cy - 3, stone);
         }
         return;
       }

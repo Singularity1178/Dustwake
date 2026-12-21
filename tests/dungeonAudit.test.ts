@@ -48,11 +48,10 @@ test("no pillar stands on the capital of the one in front of it", () => {
 test("the cracked wall is part of the wall it stands in until it is broken", () => {
   assert.ok(isWallMassT(T.CRACKED) && isSolidT(T.CRACKED) && isOpaqueT(T.CRACKED));
   assert.ok(!isWallMassT(T.FLOOR) && !isWallMassT(T.RUBBLE), "broken, it is floor: the wall above shows its face again");
-  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
-    if (tile(x, y) !== T.CRACKED) continue;
-    // flush with wall (or more cracked wall) above and below, open floor to either side
+  for (const y of [10, 11]) for (const x of [46, 47, 48]) {
+    assert.equal(tile(x, y), T.CRACKED);
     for (const dy of [-1, 1]) assert.ok(tile(x, y + dy) === T.WALL || tile(x, y + dy) === T.CRACKED, `cracked wall at ${x},${y} is not built into the wall`);
-    for (const dx of [-1, 1]) assert.equal(tile(x + dx, y), T.FLOOR);
+    for (const dx of [-1, 1]) assert.equal(tile(x + dx, y), x + dx < 46 || x + dx > 48 ? T.FLOOR : T.CRACKED);
   }
 });
 

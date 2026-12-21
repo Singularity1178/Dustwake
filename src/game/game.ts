@@ -194,7 +194,6 @@ export class Game {
   cam = new Camera();
   rumbleT = 50;
   eyeBoost = 0;
-  crackFlash = 0;
   /** Cracked debris that took a slam and held shudders for a moment (presentation only). */
   shudder: { tx: number; ty: number; t: number } | null = null;
   fizzT = 0;
@@ -1115,7 +1114,6 @@ export class Game {
     const tx = clamp(pl.x - VW / 2, 0, area.w * TS - VW), ty = clamp(pl.y - 12 - VH / 2, 0, area.h * TS - VH);
     if (this.crossingFx.stage) this.crossingFx.frame(); else this.cam.follow(tx, ty, dt);
     this.cam.decay(dt);
-    this.crackFlash = Math.max(0, this.crackFlash - dt);
     if (this.shudder && (this.shudder.t -= dt) <= 0) this.shudder = null;
     // golem light
     const gl = this.glight;

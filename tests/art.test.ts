@@ -78,7 +78,7 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // was redrawn to match art/halls/* and pillarSprite, and shared decals (puddle, weapon, books, bars_broken, door_open)
 // plus prop/decal placements in map.ts (throne seated on dais, library puddles clear of holes, etc.) were updated.
 // Pickable items and pillarSprite are untouched (props was "5a4f230d", bake was "4211ae3c").
-const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "5a307603" };
+const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "a1cf683f" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

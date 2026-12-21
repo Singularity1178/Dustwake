@@ -74,7 +74,7 @@ import type { ItemId } from "../src/game/content/items";
 // The Westwake retexture (docs/art/westwake.md): props (was "647b849b"): compared sprite by sprite with the tree as it was
 // (pixel hash per kind, six variants, both states, albedo and emissive), 54 of 159 kinds differ, all redrawn on purpose and
 // none resized; of the kinds in this list only `torch_post` is among them. items, tiles, glyphs and surface: unmoved.
-const GOLDEN = { props: "c4fddf1", items: "daacd00", tiles: "ab63e4ee", glyphs: "25b715f1", surface: "78d887b0" };
+const GOLDEN = { props: "c4fddf1", items: "daacd00", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
@@ -102,6 +102,7 @@ test("every ITEM_ART icon is pixel-identical", () => {
 test("tile sprites (rubble, cracked wall, pillars, door, bars) are pixel-identical", () => {
   resetTrace();
   for (let v = 0; v < 3; v++) for (const cracked of [false, true]) rubbleSprite(v, cracked);
+  for (let v = 3; v < 6; v++) rubbleSprite(v, true);
   pillarSprite(false); pillarSprite(true); doorSprite(); barsSprite();
   assert.equal(traceHash(), GOLDEN.tiles);
 });

@@ -316,8 +316,8 @@ export function buildMap(seed: number): MapData {
   // from above clears them)
   rect(GATE_PASSAGE.x, GATE_PASSAGE.y, GATE_PASSAGE.w, GATE_PASSAGE.h, R);
   for (const [x, y] of HALL_FALLS) set(x, y, R);
-  set(47, 10, T.CRACKED);
-  set(47, 11, T.CRACKED);
+  // Seed the fracture first; extend it after the seeded litter pass so the rest of the halls stay identical.
+  rect(47, 10, 1, 2, T.CRACKED);
 
   // ---- Props ----
   const props: PropDef[] = [];
@@ -387,7 +387,6 @@ export function buildMap(seed: number): MapData {
   loose.push({ id: "crown", item: "crown", x: 33 * TS + 2, y: 6 * TS + 4 });
   // the sky through the broken roof: moonlight as authored, a sunbeam by day (`sky`)
   lights.push({ x: 31 * TS, y: 10 * TS, rad: 84, col: [0.55, 0.68, 1], int: 1.0, flick: 0.02, id: "moon", sky: true });
-  lights.push({ x: 46 * TS + 8, y: 10 * TS + 16, rad: 30, col: [0.55, 0.68, 1], int: 0.35, flick: 0.02, sky: true });
 
   // Great hall. The way in to the throne: a grey inlay marks the nave between the columns, hangings flank the north
   // door, and the fight for it is still on the floor.
@@ -727,6 +726,15 @@ export function buildMap(seed: number): MapData {
       const wallN = G(x - 1, y) === T.WALL || G(x + 1, y) === T.WALL || G(x, y - 1) === T.WALL;
       if (wallN && rng() < 0.07) D("moss", bx + 3 + rng() * 6, by + 3 + rng() * 6, (rng() * 3) | 0);
     }
+
+  // Fill the entire thickness between throne hall and passage. Keep the passage floor style for each breach.
+  rect(46, 10, 3, 2, T.CRACKED);
+  // The grit formerly flanking the seam now lies at the two exposed edges.
+  for (const d of decals) {
+    if (d.kind !== "debris" || d.y < 10 * TS || d.y >= 12 * TS) continue;
+    const x = Math.floor(d.x / TS);
+    if (x === 46 || x === 48) d.x += (x - 47) * TS;
+  }
 
   // ---- Ritual pedestals (one per socket; appended last so draw order is unchanged) ----
   socketPositions(ritual).forEach((s, i) => {

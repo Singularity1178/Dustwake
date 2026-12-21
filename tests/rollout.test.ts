@@ -392,7 +392,11 @@ test("a fresh game reaches it all with no debug tools: Primer, scans, a storage 
   assert.ok(w.flags.has(FLAGS.knowBuild));
   useOn(w, propItem(w, "workbench@13.5,37"));
   useOn(w, propItem(w, "limbrack@65.5,3"));
-  punchAt(w, find(w, (i) => i.kind === "cracked"));
+  for (const x of [48, 47, 46]) {
+    pl.x = (x + 1) * TS + 6; pl.y = 10 * TS + 12; pl.facing = "left";
+    punchAt(w);
+    if (x > 46) assert.ok(!canReach(crown.x, crown.y), "the next layer still seals the hall");
+  }
   pl.x = start.x; pl.y = start.y;
   assert.ok(canReach(crown.x, crown.y), "walkable from the start once the wall is down");
   useOn(w, find(w, (i) => i.looseId === "crown"));

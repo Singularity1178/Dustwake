@@ -19,15 +19,15 @@ test("start state matches the authored dungeon", () => {
   assert.equal(a.w, 72); assert.equal(a.h, 56);
   assert.deepEqual([pl.x, pl.y], [9 * TS + 8, 38 * TS + 14]);
   assert.equal(a.tile(51, 5), T.LOCKED);
-  assert.equal(a.tile(47, 10), T.CRACKED);
+  assert.equal(a.tile(46, 10), T.CRACKED);
   const kinds = interactables(a).map((i) => i.kind);
   assert.equal(kinds.filter((k) => k === "door").length, 1);
-  assert.equal(kinds.filter((k) => k === "cracked").length, 1, "two-tile crack anchors once");
+  assert.equal(kinds.filter((k) => k === "cracked").length, 6, "each cracked block is independent");
   assert.equal(kinds.filter((k) => k === "socket").length, 4);
   const door = find(w, (i) => i.kind === "door");
   assert.deepEqual([door.x, door.y, door.r], [51 * TS - 2, 5 * TS + 10, 18]);
   const crack = find(w, (i) => i.kind === "cracked");
-  assert.deepEqual([crack.x, crack.y, crack.r], [47 * TS + 8, 11 * TS, 22]);
+  assert.deepEqual([crack.x, crack.y, crack.r], [46 * TS + 8, 10 * TS + 8, 22]);
 });
 
 test("the solution is a seeded permutation", () => {
@@ -58,12 +58,12 @@ test("full tutorial playthrough", () => {
   // Without the arm the slam (Space) lands but the cracked wall holds; E only shudders it, with a hint.
   punchAt(w, find(w, (i) => i.kind === "cracked"));
   assert.ok(events(w).some((e) => e.t === "withstood"));
-  assert.equal(area.tile(47, 10), T.CRACKED);
+  assert.equal(area.tile(46, 10), T.CRACKED);
   useOn(w, find(w, (i) => i.kind === "cracked"));
   const pushed = events(w);
   assert.ok(pushed.some((e) => e.t === "cue" && e.cue === "push"));
   assert.ok(pushed.some((e) => e.t === "message" && /LEFT CLICK/.test(e.text)));
-  assert.equal(area.tile(47, 10), T.CRACKED);
+  assert.equal(area.tile(46, 10), T.CRACKED);
 
   // Arm: taken from the rack and attached, not stored.
   useOn(w, propItem(w, "limbrack@65.5,3"));
@@ -73,16 +73,16 @@ test("full tutorial playthrough", () => {
   assert.ok(ev.some((e) => e.t === "itemGained" && e.item === "arm" && !e.stored));
   assert.ok(ev.some((e) => e.t === "equipped"));
 
-  // E still doesn't break it; the slam does: both tiles open, debris decals appear, interactable disappears.
+  // E still doesn't break it; the slam does: one block opens and leaves debris.
   useOn(w, find(w, (i) => i.kind === "cracked"));
-  assert.equal(area.tile(47, 10), T.CRACKED);
+  assert.equal(area.tile(46, 10), T.CRACKED);
   const decals0 = area.decals.length, rev0 = area.revision;
   punchAt(w, find(w, (i) => i.kind === "cracked"));
-  assert.equal(area.tile(47, 10), T.FLOOR);
-  assert.equal(area.tile(47, 11), T.FLOOR);
-  assert.equal(area.decals.length, decals0 + 26);
+  assert.equal(area.tile(46, 10), T.FLOOR);
+  assert.equal(area.tile(46, 11), T.CRACKED);
+  assert.equal(area.decals.length, decals0 + 5);
   assert.ok(area.revision > rev0);
-  assert.ok(!interactables(area).some((i) => i.kind === "cracked"));
+  assert.equal(interactables(area).filter((i) => i.kind === "cracked").length, 5);
 
   // Door needs the key; the key is in a skeleton (container -> delayed grant).
   useOn(w, find(w, (i) => i.kind === "door"));

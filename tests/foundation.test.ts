@@ -55,7 +55,8 @@ test("save/load round-trips world changes, pending schedule and in-progress work
   assert.deepEqual(serialize(w2), serialize(w));
   const a2 = currentArea(w2);
   assert.equal(a2.tile(51, 5), T.FLOOR);
-  assert.equal(a2.tile(47, 10), T.FLOOR);
+  assert.equal(a2.tile(46, 10), T.FLOOR);
+  assert.equal(a2.tile(47, 10), T.CRACKED);
   assert.ok(hasFlag(w2, FLAGS.golemArm));
   assert.ok(player(w2).task, "task in progress survives");
   assert.equal(w2.scheduled.length, 1);

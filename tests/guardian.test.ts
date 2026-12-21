@@ -175,7 +175,7 @@ test("the treasury chest is looted: open, empty, not a container", () => {
 test("the treasury and the guardian are reachable; the guardian blocks nothing", () => {
   const w = newWorld(), a = getArea(w, "dungeon");
   a.setTile(51, 5, T.FLOOR); // the door, once unlocked
-  a.setTile(47, 10, T.FLOOR); a.setTile(47, 11, T.FLOOR); // the cracked wall, once broken
+  for (const x of [46, 47, 48]) a.setTile(x, 10, T.FLOOR); // the cracked wall, once broken
   const withG = reachable(a, boxesOf(w), a.base.start);
   const without = reachable(a, boxesOf(w, false), a.base.start);
   const g = actorById(w, G)!, gb = actorBox(g)!;

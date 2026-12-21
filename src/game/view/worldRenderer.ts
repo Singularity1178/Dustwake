@@ -15,7 +15,7 @@ import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
 import { eelRipple, hiveFlight } from "../art/propsVillage";
-import { rubbleSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
+import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
@@ -348,10 +348,10 @@ export class WorldRenderer {
           list.push({ y, f: () => spr(s, x + jx, y) }); cast(spriteMask(s), x, y, 10, { under: 0.5, bw: 18 });
         }
         else if (t === T.CRACKED) {
-          const s = rubbleSprite(0, true);
+          const s = crackedSprite(tx, ty);
           // a slam that didn't break it: the debris jolts side to side as the shudder dies away
-          const sh = this.g.shudder, jx = sh && sh.tx === tx && ty >= sh.ty && ty <= sh.ty + 2 ? Math.round(Math.sin(this.g.t * 80) * 2 * Math.min(1, sh.t / 0.3)) : 0;
-          list.push({ y, f: () => { spr(s, x + jx, y); if (this.g.crackFlash > 0) { ec.globalAlpha = this.g.crackFlash; ec.drawImage(s.e, Math.round(x + jx - s.ax - camX), Math.round(y - s.ay - camY)); ec.globalAlpha = 1; } } });
+          const sh = this.g.shudder, jx = sh && sh.tx === tx && ty === sh.ty ? Math.round(Math.sin(this.g.t * 80) * 2 * Math.min(1, sh.t / 0.3)) : 0;
+          list.push({ y, f: () => spr(s, x + jx, y) });
         }
         else if (t === T.PILLAR) { const broken = area.tvar[ty * AW + tx] === 1, s = pillarSprite(broken); list.push({ y, f: () => spr(s, x, y) }); cast(spriteMask(s), x, y, 7, { under: broken ? 0.52 : 0.6, bw: 16 }); }
         else if (t === T.LOCKED) { const s = doorSprite(); list.push({ y, f: () => spr(s, x, y) }); }

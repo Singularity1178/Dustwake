@@ -68,7 +68,7 @@ export class EventReactions {
         this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: 6 + Math.random() * 8, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 14, vz: 10 + Math.random() * 20, life: 0.8, kind: "debris", col: e.kind === "rock" ? "#6a6372" : "#6a5034", g: 120 });
     } else if (e.t === "cue") {
       // Cues are local sound/particles for the worker that made them: no screen
-      // shake, fizz timer or crack flash, because those belong to the player.
+      // shake or fizz timer, because those belong to the player.
       if (e.cue === "clank") this.g.sfx.clank();
       else if (e.cue === "scrape") this.g.sfx.scrape();
       else if (e.cue === "dud" || e.cue === "runeDud") this.g.sfx.fizzle();
@@ -320,7 +320,6 @@ export class EventReactions {
           this.g.sfx.thud();
           this.g.shake(0.2, 1);
           for (let i = 0; i < 6; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 2, z: 20 + Math.random() * 10, vx: (Math.random() - 0.5) * 10, life: 1.5, kind: "debris", col: "#6a6372", g: 80 });
-          this.g.crackFlash = 1;
         }
         break;
       case "equipped":
@@ -410,10 +409,9 @@ export class EventReactions {
       }
       case "withstood": {
         // The debris takes the blow and holds: a heavy impact, a smaller shake than a break, chips and
-        // dust off its face, and the debris itself jolts and flashes. Nothing in the world changes.
+        // dust off its face, and the debris itself jolts. Nothing in the world changes.
         this.g.sfx.impact();
         this.g.shake(0.3, 2);
-        this.g.crackFlash = 1;
         if (e.tx !== undefined && e.ty !== undefined) this.g.shudder = { tx: e.tx, ty: e.ty, t: 0.45 };
         for (let i = 0; i < 14; i++)
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 2, z: 4 + Math.random() * 20, vx: (Math.random() - 0.5) * 60, vy: Math.random() * 24, vz: 10 + Math.random() * 30, life: 0.9 + Math.random() * 0.6, kind: "debris", col: ["#8a8392", "#6a6372", "#4b4552"][(Math.random() * 3) | 0], g: 140 });

@@ -86,7 +86,7 @@ export function strikePoint(a: Actor) {
  * The slammable tiles a blow at (x, y) reaches: any tile with SLAM_RULES that
  * has some part of it within `radius` of the blow (so a wall the fists land in,
  * or just beside, is hit, but the golem's own position is irrelevant). Runs of
- * tiles that act as one thing (anchorTopOfRun, like the cracked wall) count
+ * tiles that act as one thing (anchorTopOfRun) count
  * once, as the same anchored target an interaction would carry. Nearest first.
  */
 export function slamReach(area: Area, x: number, y: number, radius: number): Target[] {
@@ -215,7 +215,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       break;
     }
     case "breakTile":
-      if (target?.tx !== undefined && target.ty !== undefined) breakTileRun(w, area, target);
+      if (target?.tx !== undefined && target.ty !== undefined) breakTile(w, area, target);
       break;
     case "placeCore": {
       const r = area.ritual;
@@ -362,6 +362,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
  */
 export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number }, radius: number, announce: (hit: boolean) => void) {
   const hits = slamReach(area, p.x, p.y, radius)
+    // A fist can overlap several blocks at a seam. Only the closest cracked stone takes the blow.
+    .filter((t, i, all) => t.kind !== "cracked" || i === all.findIndex((other) => other.kind === "cracked"))
     .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
     .filter((h) => h.rule);
   const harvestables = harvestReach(area, p.x, p.y, radius);
@@ -413,12 +415,12 @@ function harvestProp(w: World, a: Actor, area: Area, p: PropInst): boolean {
   return true;
 }
 
-/** Clear a vertical run of breakable tiles starting at the anchor and scatter debris. */
-function breakTileRun(w: World, area: Area, target: Target) {
+/** Clear only the struck tile and scatter debris inside the breach. */
+function breakTile(w: World, area: Area, target: Target) {
   const tx = target.tx!, ty = target.ty!;
   const t0 = area.tile(tx, ty);
   const def = TILE_INTERACT[t0];
-  for (let y = ty; area.tile(tx, y) === t0; y++) area.setTile(tx, y, T.FLOOR);
+  area.setTile(tx, ty, T.FLOOR);
   const d = def?.breakDebris;
   if (d) {
     for (let i = 0; i < d.count; i++)
