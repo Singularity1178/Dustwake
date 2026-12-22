@@ -95,7 +95,7 @@ function awning({ p }: Front, x: number, y: number, w: number, a: string, b2: st
 }
 /** The let-down shelf under a shop window, with a few of the day's goods on it. */
 function board({ p, r, y0 }: Front, cx: number, wares: "bread" | "jars" | "cloth" | "honey" | "meat") {
-  const y = y0 + 24;
+  const y = y0 + 26; // (the tallest jar stops under the panes: they light at night)
   for (let i = 0; i < 4; i++) {
     const x = cx - 7 + i * 4;
     if (wares === "bread") { p.r(x - 1, y - 3, 5, 4, OUT); p.r(x, y - 2, 3, 2, "#c08a4a"); p.r(x, y - 2, 2, 1, "#ecc488"); p.p(x + 1, y - 1, "#8a5a2a"); }
@@ -181,7 +181,7 @@ const TRADES: Record<string, (f: Front) => void> = {
   cordwood: (f) => { billets(f, 3, f.H - 21, 12, 16); billets(f, 34, f.H - 21, 26, 16); billets(f, 100, f.H - 21, 11, 16); billets(f, 130, f.H - 21, 11, 16); },
   bee_house: (f) => { plate(f, 56, f.y0 - 13, "comb"); beeBole(f, 2, f.H - 8); beeBole(f, 99, f.H - 8); board(f, 24, "honey"); board(f, 88, "honey"); },
   hollow_oak: (f) => { antlers(f, 56, f.y0 + 5); ivy(f.p, f.r, 106, f.H - 6, 32, 9, -0.5); bunch(f, 4, f.hang, "#8a5a3a"); bunch(f, 10, f.hang, "#5e7a3a"); },
-  comb: (f) => { pole(f, 17, f.hang, 13); for (const x of [18, 23]) tapers(f, x, f.hang + 1, "#e8c878"); ivy(f.p, f.r, 4, f.H - 6, 18, 6, 0.4); },
+  comb: (f) => { pole(f, 17, f.hang, 13); for (const x of [18, 23]) tapers(f, x, f.hang + 1, "#e8c878"); ivy(f.p, f.r, 1, f.H - 6, 18, 3, -0.3); },
   hazel: (f) => { sheaf(f, 50, 6, 17, "#8a6a44"); sheaf(f, 57, 6, 14, "#a07c50"); lean(f, 25, 16, -1, "scythe"); },
   wax: (f) => { pole(f, 50, f.hang, 27); for (const x of [52, 58, 64, 70]) tapers(f, x, f.hang + 1, x & 2 ? "#e8d8a4" : "#dcb860"); },
   // ---- Dale: wool and mutton

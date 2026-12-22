@@ -146,7 +146,8 @@ function marshend(kit: VillageKit) {
     const inlet = Math.abs(row - 25 - Math.sin(col / 4)) < 2.3 && col > 2 && col < 49;
     const basin = Math.hypot((col - 22) / 9, (row - 30) / 7) < 1 || Math.hypot((col - 44) / 5, (row - 26) / 10) < 1;
     const pool = Math.hypot((col - 8) / 5, (row - 19) / 4) < 1;
-    if (inlet || basin || pool) kit.set(col, row, T.WATER, FS.MUD);
+    // (the water laps round a house, it does not run under it)
+    if ((inlet || basin || pool) && kit.tvar[row * 52 + col] !== TV.HOUSE) kit.set(col, row, T.WATER, FS.MUD);
   }
   path(11, [7, 13], [17, 12], [26, 13], [34, 12], [44, 13], [46, 16]);
   path(9, [13, 12], [13, 19], [17, 21], [26, 19], [31, 21], [38, 22]);

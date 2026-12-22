@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { SITE_BUILDERS } from "./support/places";
 import { newWorld } from "./helpers";
 import { ALL_BUILDINGS, VILLAGES } from "../src/game/content/villages";
-import { DOOR, FRONT_H, ROOM_HANG, UPWIN, WIN, doorPx, roofH, type Building } from "../src/game/content/town";
+import { DOOR, ROOM_HANG, UPWIN, WIN, doorPx, roofH, type Building } from "../src/game/content/town";
 import { T, TS, TV } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { paintHouse, PAD } from "../src/game/art/houses";
@@ -18,11 +18,13 @@ import { Area } from "../src/game/world/area";
 import { getArea, player } from "../src/game/world/world";
 import { computeVis, makeLight } from "../src/game/light";
 import { recipeAnchor, siteFor } from "../src/game/sim/build";
+import { deserialize, serialize } from "../src/game/world/save";
 
 /** A painted pixel at a point of the house's own footprint: [r, g, b, a]. */
 const px = (p: Raster, x: number, y: number) => { const i = ((y + PAD.t) * p.w + x + PAD.l) * 4; return [...p.d.subarray(i, i + 4)]; };
 const luma = ([r, g, b]: number[]) => r * 0.3 + g * 0.59 + b * 0.11;
-const upper = (b: Building) => (b.low || !b.door ? [] : [...Array(b.w).keys()].filter((c) => b.win?.includes(c) || c === b.door!.col));
+/** The bays with a small window under the eave. (A hauler door stands as tall as both storeys: none over it.) */
+const upper = (b: Building) => (b.low || !b.door ? [] : [...Array(b.w).keys()].filter((c) => b.win?.includes(c) || (c === b.door!.col && b.door!.kind !== "hauler")));
 
 test("a raster pen paints what a canvas pen would: solid over, translucent mixed, nothing outside itself", () => {
   const p = new Raster(4, 4, 1, 1);
@@ -57,10 +59,8 @@ test("the panes the builder lights lie on painted glass, and a door is where its
     const p = paintHouse(b), top = roofH(b);
     for (const c of b.win ?? []) for (const [i, j] of [[-3, 3], [2, 3], [-3, 6], [2, 6]]) // (one pane in each quarter of the cross: winglow, 8 x 7)
       assert.ok(luma(px(p, c * TS + 8 + i, top + WIN.top + j)) < 90, `${b.id}: dark glass in the window of bay ${c}`);
-    for (const c of upper(b)) {
-      const cx = c * TS + 8 + (c === b.door!.col && b.door!.kind === "hauler" ? 8 : 0);
-      assert.ok(luma(px(p, cx, top + UPWIN.top + 5)) < 90, `${b.id}: and in the small one over it`);
-    }
+    for (const c of upper(b)) for (const [i, j] of [[-2, 4], [1, 1], [-2, 5], [1, 5]]) // (and of the small one's, 4 x 5)
+      assert.ok(luma(px(p, c * TS + 8 + i, top + UPWIN.top + j)) < 90, `${b.id}: and in the small one over it, bay ${c}`);
     if (!b.door) continue;
     // the leaf, outlined on both sides at the height of the latch
     const d = doorPx(b), half = DOOR[d.kind].w / 2, x = d.x - b.x * TS, y = b.h * TS - 8;
@@ -135,4 +135,23 @@ test("only scenery moves on its own: a heron keeps the way it faces, everything 
   for (let t = 0; t < 400; t += 3) { const v = livelyLook("heron", 2, 740, 480, t)!; assert.equal(v & 2, 2); seen.add(v); }
   assert.deepEqual([...seen].sort(), [2, 3], "it stands, and now and then it stoops");
   for (const kind of Object.keys(VILLAGE_ART)) if (kind !== "heron") assert.equal(livelyLook(kind, 1, 5, 5, 9), null);
+});
+
+test("a save from before v42: what was built stays, nobody is left inside new scenery, wall fittings go up", () => {
+  const w = newWorld(), surface = getArea(w, "surface"), room = getArea(w, "town_tavern");
+  const at = (kind: string) => surface.props.find((p) => !p.dyn && p.id.startsWith(`bracken/${kind}@`))!;
+  const hut = at("collierhut"), stack = at("cordwood");
+  const chest = surface.addProp("storage_chest", hut.x, hut.y);
+  const pl = player(w); pl.area = "surface"; pl.x = stack.x; pl.y = stack.y - 2;
+  const drop = surface.addLoose("wood", 1, stack.x, stack.y - 2);
+  const torch = room.addProp("torch", (room.rooms[0].x + 12) * TS + 8, room.rooms[0].y * TS, { recipe: "wall_torch", lit: true });
+  const old = { ...serialize(w), version: 41 };
+  const n = deserialize(old), s = getArea(n, "surface");
+  assert.ok(s.prop(chest.id) && !s.prop(hut.id), "the chest stays and the hut gives way");
+  const inside = (o: { x: number; y: number }) => o.x > stack.x - 17 && o.x < stack.x + 17 && o.y > stack.y - 8 && o.y - 5 < stack.y;
+  assert.ok(s.prop(stack.id) && !inside(player(n)), "a body steps out of the wood pile");
+  assert.ok(!inside(s.looseItem(drop.id)!), "and a dropped stack is set beside it");
+  assert.equal(getArea(n, "town_tavern").prop(torch.id)!.y, torch.y - ROOM_HANG);
+  // loading what that wrote changes nothing more
+  assert.deepEqual(serialize(deserialize(serialize(n))), serialize(n));
 });

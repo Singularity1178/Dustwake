@@ -181,8 +181,13 @@ import { rleEncode, rleDecode } from "./rle";
  *      only bumps the version: deserialize makes them.
  * v41: skeletons (sim/skeletons.ts): actors of kind "skeleton" carrying `skeleton` in the dungeon; a broken one is the
  *      world flag `<id>.slain`. MIGRATIONS[40] only bumps the version: deserialize makes them.
+ * v42: the villages rebuilt and the rooms' walls two tiles high (docs/art/villages.md). No field changed shape, but new
+ *      solid scenery and furniture stands where there was none, and fittings hang higher. MIGRATIONS[41] raises the wall
+ *      torches and banners built in a room to that height; deserialize then makes room round the rest (toRebuiltVillages):
+ *      what the player built stays and the authored thing in its way goes, and a body or a dropped stack left inside
+ *      something solid is set down beside it.
  */
-export const SAVE_VERSION = 41;
+export const SAVE_VERSION = 42;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
 
@@ -210,7 +215,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 41;
+  version: 42;
   seed: number;
   rng: number;
   time: number;
@@ -507,7 +512,20 @@ export const MIGRATIONS: Record<number, Migration> = {
   39: (s) => ({ ...s, version: 40 }),
   // v41: skeletons are made on load (see deserialize); nothing saved needs rewriting.
   40: (s) => ({ ...s, version: 41 }),
+  // v42: what was built on a room's wall goes up with the wall's own fittings (and see toRebuiltVillages).
+  41: (s) => ({
+    ...s, version: 42,
+    areas: Object.fromEntries(Object.entries(s.areas ?? {}).map(([id, d]: [string, any]) => [id, !V42_ROOMS.includes(id) ? d : {
+      ...d, propsAdded: (d.propsAdded ?? []).map((p: any) => (V42_HUNG.includes(p.kind) ? { ...p, y: p.y - V42_HANG } : p)),
+    }])),
+  }),
 };
+
+/** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
+const V42_ROOMS = ["town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_tavern", "town_guild", "bracken_honey", "dale_wool", "marshend_eels"];
+const V42_VILLAGES = ["bracken", "dale", "marshend"];
+const V42_HUNG = ["torch", "banner"];
+const V42_HANG = 10;
 
 /**
  * v22: what a save from before discovery counts as already discovered.
@@ -1016,6 +1034,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateSlimes(w, id);
   for (const id of w.areas.keys()) populateSkeletons(w, id);
   for (const id of w.areas.keys()) populateWildlife(w, id);
+  if (((raw as { version?: number }).version ?? version) < 42) toRebuiltVillages(w);
   // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
   for (const a of w.actors) {
     if (a.life && (a.life.fight || a.reaction)) calm(a);
@@ -1136,10 +1155,7 @@ export function loadFromStorage(storage: SaveStorage): World | null {
 export function settle(w: World): World {
   const pl = w.actors.find((a) => a.id === w.playerId), at = pl && w.areas.get(pl.area);
   if (pl && at && !standable(at, pl.x, pl.y)) {
-    let spot: { x: number; y: number } | null = null;
-    for (let r = 1; r <= 16 && !spot; r++) for (let i = -r; i <= r && !spot; i++)
-      for (const [dx, dy] of [[i, r], [i, -r], [r, i], [-r, i]]) if (!spot && standable(at, pl.x + dx * 8, pl.y + dy * 8)) spot = { x: pl.x + dx * 8, y: pl.y + dy * 8 };
-    spot ??= at.base.start;
+    const spot = standableNear(at, pl.x, pl.y) ?? at.base.start;
     pl.x = spot.x; pl.y = spot.y;
   }
   return w;
@@ -1157,4 +1173,46 @@ function inMasonry(a: Area, x: number, y: number): boolean {
 function standable(a: Area, x: number, y: number): boolean {
   const x0 = x - 5, x1 = x + 5, y0 = y - 5, y1 = y;
   return !inMasonry(a, x, y) && !a.props.some((p) => p.box && !p.taken && !(propDef(p.kind).openBox && !p.open) && x1 > p.box[0] && x0 < p.box[2] && y1 > p.box[1] && y0 < p.box[3]);
+}
+
+/** The nearest place to (x, y) a golem-sized body can stand, searched in rings 8 px apart. */
+function standableNear(a: Area, x: number, y: number): { x: number; y: number } | null {
+  for (let r = 1; r <= 16; r++) for (let i = -r; i <= r; i++)
+    for (const [dx, dy] of [[i, r], [i, -r], [r, i], [-r, i]]) if (standable(a, x + dx * 8, y + dy * 8)) return { x: x + dx * 8, y: y + dy * 8 };
+  return null;
+}
+
+/**
+ * v42, on loading an older save: the villages and rooms now have things in them that the save never saw. This reads the
+ * areas as they stand rather than a frozen list of footprints (a migration cannot: there are some two hundred, and it
+ * has to know what the player built), so it runs after they are restored and only for a save from before v42.
+ */
+function toRebuiltVillages(w: World) {
+  for (const [id, area] of w.areas) {
+    const room = V42_ROOMS.includes(id), zones = area.base.zones?.filter((z) => V42_VILLAGES.includes(z.id)) ?? [];
+    if (!room && !zones.length) continue;
+    const here = (o: { x: number; y: number }) => room || zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
+    // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes
+    for (const b of area.props.filter((p) => p.dyn && here(p))) {
+      const hung = !!propDef(b.kind).wallMounted;
+      const inWay = area.props.filter((q) => !q.dyn && (hung
+        ? propDef(q.kind).wallMounted && Math.abs(q.x - b.x) < 12 && Math.abs(q.y - b.y) < 8
+        : q.box && b.box && q.box[2] > b.box[0] && q.box[0] < b.box[2] && q.box[3] > b.box[1] && q.box[1] < b.box[3]));
+      for (const q of inWay) area.removeProp(q.id);
+    }
+    for (const a of w.actors) {
+      if (a.area !== id || !here(a) || standable(area, a.x, a.y)) continue;
+      const spot = standableNear(area, a.x, a.y);
+      if (!spot) continue;
+      a.x = spot.x; a.y = spot.y; a.vx = 0; a.vy = 0;
+      // (the way it was walking started from where it was: plan again)
+      if (a.job) a.job.nav = null;
+      if (a.life) a.life.path = [];
+    }
+    for (const l of area.loose) {
+      if (!l.dyn || !here(l) || standable(area, l.x, l.y)) continue;
+      const spot = standableNear(area, l.x, l.y);
+      if (spot) { l.x = spot.x; l.y = spot.y; }
+    }
+  }
 }

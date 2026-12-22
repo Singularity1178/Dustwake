@@ -24,6 +24,8 @@ A building was a rectangle of repeated roof over a strip of front. Now it is pai
 - **Bare ground behind a house.** Its tiles carry `TV.HOUSE` and keep the style of the ground they were built on, which shows wherever the roof does not reach.
 - **Adding a house** is still one row. `low` makes it one storey; `stilts` stands it on piles. For goods of its own, add a row to `TRADES`; otherwise it gets what a household keeps by its door.
 
+- **Small windows.** Painted after the door, so the one over it is never buried by the door's head. A hauler door is as tall as both storeys and has none.
+
 ## How each place builds
 
 | | Walls | Roofs | Told apart by |
@@ -36,7 +38,7 @@ A building was a rectangle of repeated roof over a strip of front. Now it is pai
 ## Out of doors
 
 - Village ground is blended as Westwake's is (`TV.VILLAGE_GROUND`), with the worn lanes laid over it.
-- **Water** (`art/water.ts`): the shore is a smooth line that wanders through the tiles, with an earth bank under a north shore, drowned mud in the shallows and duckweed where it is still. What can be walked on is still the tile. The brook uses it too.
+- **Water** (`art/water.ts`): the shore is a smooth line that wanders through the tiles, with an earth bank under a north shore, drowned mud in the shallows and duckweed where it is still. What can be walked on is still the tile. The brook uses it too. It laps round a house, never under it.
 - Decks stand on piles where their edge is over water (`piles`, a decal), and lilies lie clear of them (`lilies`).
 - Every village sprite was redrawn (`art/villages/`). New: the colliers' hut, cord wood, saw-horse, charcoal sacks and undergrowth; drystone walls, tenter frames, dye vats and the shepherd's hut; net racks, willows, herons, the fog bell, an eel tank, laden punts; a well in Bracken and in Dale.
 - **The flock was already alive** (`content/wildlife.ts`), so nothing was added to it but curls in the fleece and the blue daub of a Dale sheep (`wildlifeArt.ts`).
@@ -48,9 +50,16 @@ A building was a rectangle of repeated roof over a strip of front. Now it is pai
 - New wall styles: `LOGS`, `RUBBLE`, `TARRED`. New floors: `SLAB`, `PAVER`, `FENBOARD`; no shop uses the halls' flagstones any more. Boards, glazed tile and rugs were redrawn.
 - Windows (`roomwindow`) are `daylit`: their glass is as bright as the sun is up. The glass is dark in the sprite for the reason the lamps' is ([market square](market-square.md)).
 
+## Old saves (v42)
+
+No field changed shape, but there is solid scenery and furniture where there was none. Scenery and fittings that moved have new ids (ids are positions), so what a save held of the old ones is ignored: a felled tree that the builder now plants elsewhere stands again.
+
+- `MIGRATIONS[41]` raises the wall torches and banners built in a room to `ROOM_HANG`.
+- `toRebuiltVillages` (`world/save.ts`), for a save from before v42 only, once its areas are restored: an authored prop standing in (or hung over) something the player built is removed; an actor or dropped stack left inside something solid is set down on the nearest free ground. It reads the live areas, not a frozen list of footprints, so a later change that moves village scenery needs its own version step.
+
 ## Left alone
 
-The remastered props of the square, the yards and the shops; the halls; the wild. No area, portal, spot or person was added, moved or removed, so there is no schema change and no migration.
+The remastered props of the square, the yards and the shops; the halls; the wild. No area, portal or person was added or removed.
 
 ## Goldens
 

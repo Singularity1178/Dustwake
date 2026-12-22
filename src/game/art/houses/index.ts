@@ -139,9 +139,11 @@ export function paintHouse(b: Building): Raster {
     for (let y = top; y < H; y++) for (let x = 0; x < W; x++) { const c = wall.at(x, y); p.dot(x, y, c[0], c[1], c[2]); }
     dressWall(p, r, b, W, top, y0, H, wall.tone, seed);
     if (gabled) attic(p, b, W, y0, top);
-    for (const cx of brows) upperWindow(p, b, cx, y0 + UPWIN.top);
     for (const c of b.win ?? []) windowAt(p, r, b, c * 16 + 8, y0 + WIN.top, [!!b.win?.includes(c - 1), !!b.win?.includes(c + 1)]);
     if (b.door) doorAt(p, b, dx, H);
+    // Over the door too, painted last: a stone door's head reaches up to the eave and would bury the pane the builder
+    // lights. A hauler door is as tall as both storeys, so it has no window over it.
+    for (const cx of brows) if (!(hauler && cx === dx)) upperWindow(p, b, cx, y0 + UPWIN.top);
     hangGoods(p, r, b, W, y0, H);
     // the corners: lit on the west, turning away on the east
     p.tone(W - 3, y0, 3, FRONT_H, 0.8); p.tone(W - 6, y0, 3, FRONT_H, 0.92);

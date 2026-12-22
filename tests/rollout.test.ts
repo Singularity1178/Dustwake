@@ -465,11 +465,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 41);
+  assert.equal(SAVE_VERSION, 42);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 41);
+    assert.equal((migrate(raw) as { version: number }).version, 42);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");

@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v42** (the villages rebuilt): no field changed shape. `MIGRATIONS[41]` raises wall pieces built in a room, and `deserialize` makes room round the new scenery for older saves ([villages.md](../art/villages.md#old-saves-v42)).
+
 **v27** (breakable falls): an area may save `tileDmg` (`[tile index, work]` for rubble a pick has started on; absent while none). The dungeon's falls also moved ([fallen-stone.md](fallen-stone.md)), so `MIGRATIONS[26]` (`toHallFalls`, with its own frozen list of the newly covered tiles) leaves a tile open wherever a save already has a body, a built prop or a dropped stack there.
 
 **v28** (the halls redressed, [halls.md](../art/halls.md)): no field changed. Some furniture moved or is new, so `MIGRATIONS[27]` sets a body down beside any of the new solid footprints (frozen in `V28_SOLID`), inside its room. Saved state for props that no longer exist is ignored.

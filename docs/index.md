@@ -76,6 +76,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [People and creatures, redrawn](art/creatures.md)
 - [The market square, retextured](art/market-square.md)
 - [The rest of Westwake, retextured](art/westwake.md)
+- [Houses, rooms and the three villages, rebuilt (v42)](art/villages.md)
 - [The stair below (v15, v16)](art/stair-depth.md)
 - [Content as data](content/data.md)
 - [Inner monologue and the opening](content/monologue.md)
