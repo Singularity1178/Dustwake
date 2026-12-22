@@ -46,6 +46,11 @@ export function areaKit(w: number, h: number) {
   const rect = (x: number, y: number, rw: number, rh: number, t: number, s?: number) => {
     for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) set(i, j, t, s);
   };
+  /** A house's footprint: solid, its bottom row the street-level storey. The ground it was built on keeps its style (TV.HOUSE). */
+  const house = (x: number, y: number, hw: number, hh: number) => {
+    rect(x, y, hw, hh, T.WALL); rect(x, y + hh - 1, hw, 1, T.FRONT);
+    for (let j = y; j < y + hh; j++) for (let i = x; i < x + hw; i++) if (inb(i, j)) tvar[j * w + i] = TV.HOUSE;
+  };
   /** A prop at a pixel position (x its centre, y its foot). Registers the light its kind gives off. */
   const P = (kind: string, px: number, py: number, o: Partial<PropDef> = {}) => {
     const tx = Math.floor(px / TS), ty = Math.floor((py - 1) / TS);
@@ -62,7 +67,7 @@ export function areaKit(w: number, h: number) {
   const Pt = (kind: string, tx: number, ty: number, o: Partial<PropDef> = {}) => P(kind, tx * TS + 8, ty * TS + 16, o);
   const D = (kind: string, x: number, y: number, v = 0, dw?: number, dh?: number) => { decals.push({ kind, x: Math.round(x), y: Math.round(y), v, w: dw, h: dh }); };
   const spot = (id: string, kind: Spot["kind"], x: number, y: number, facing: Spot["facing"]) => { spots.push({ id, kind, x: Math.round(x), y: Math.round(y), facing }); };
-  return { n, grid, style, tvar, props, lights, decals, loose, portals, spots, inb, set, rect, P, Pt, D, spot };
+  return { n, grid, style, tvar, props, lights, decals, loose, portals, spots, inb, set, rect, house, P, Pt, D, spot };
 }
 
 export type AreaKit = ReturnType<typeof areaKit>;
@@ -127,8 +132,7 @@ export function buildTown(): AreaData {
   // ---- buildings: footprint, painting, and everything on the front that glows or hangs
   const signV = (kind: string) => Math.max(0, SIGNS.findIndex(([s]) => s === kind));
   const stamp = (b: Building, i: number) => {
-    k.rect(b.x, b.y, b.w, b.h, T.WALL, 0);
-    k.rect(b.x, b.y + b.h - 1, b.w, 1, T.FRONT, 0);
+    k.house(b.x, b.y, b.w, b.h);
     D("building", b.x * TS, b.y * TS, i, b.w * TS, b.h * TS);
     const foot = (b.y + b.h) * TS, top = foot - FRONT_H, rune = b.light === "rune";
     const ch = chimneyPx(b);

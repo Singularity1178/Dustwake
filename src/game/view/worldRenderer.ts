@@ -14,7 +14,7 @@ import { propDef } from "../content/props";
 import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
-import { eelRipple, hiveFlight } from "../art/propsVillage";
+import { eelRipple, hiveFlight, livelyLook } from "../art/propsVillage";
 import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
@@ -65,12 +65,12 @@ const CANOPY_PROPS = new Set([
   "table", "longtable", "maptable", "runetable", "workbench", "gembench", "roundtable", "roundtable_lit",
   "stall", "wagon", "cart", "bench", "pew", "chair", "stool", "bed", "cradle", "brazier",
   "weaponrack", "limbrack", "staffrack", "shoprack", "clothrack", "kegrack", "yokerack", "peltrack",
-  "leanto", "scaffold", "crane", "loom", "tree", "towntree",
+  "leanto", "scaffold", "crane", "loom", "tree", "towntree", "willow", "netrack", "tenter", "smokehouse", "sawbuck", "waxpress", "woolscale",
 ]);
 /** Rich contact shadows: lights held up on their own post or bowl; lit, their base shades the floor right under it. */
 const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire"]);
 /** Rich contact shadows: low soft growth, a light pool only. */
-const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling"]);
+const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling", "undergrowth", "bulrush"]);
 /** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
  * pixels take less of them than the plain contact shadow gives (the crease at the foot does the grounding). */
 const RICH_AO_BY = new Float32Array([1, 0.2, 0.6, 0]);
@@ -267,9 +267,9 @@ export class WorldRenderer {
       const def = propDef(p.kind);
       // Where people keep the lights, a lamp is as lit as the hour says (content/daycycle.ts): a doused torch shows
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
-      const lvl = def.habit ? this.g.tendedLevel(p, hour) : 1;
+      const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
       const alt = def.alt === "lit" ? !!p.lit && lvl > 0.05 : def.alt === "taken" ? p.taken : p.open;
-      const art = propSprite(p.kind, propLook(p), alt);
+      const art = propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? propLook(p), alt);
       if (!art) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
       // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)

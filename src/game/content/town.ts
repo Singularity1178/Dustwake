@@ -24,7 +24,7 @@
 // the houses of the people who own them); flickering orange means everyone
 // else. The line between the two runs along the square's south side.
 //
-// This file is the one place the builder (town.ts), the painter (art/town.ts)
+// This file is the one place the builder (town.ts), the painter (art/houses)
 // and the interiors (townInteriors.ts) agree on what stands where.
 
 export const TOWN_ID = "town";
@@ -40,8 +40,13 @@ export const UPWIN = { w: 6, h: 7, top: 3 } as const;
 /** Door leaf sizes by kind (px). A hauler door is cut for something much wider than a man. */
 export const DOOR = { plain: { w: 12, h: 19 }, double: { w: 20, h: 21 }, hauler: { w: 28, h: 24 } } as const;
 
-export type WallKind = "timber" | "stone" | "brick" | "plank" | "daub" | "frame" | "tower" | "bays";
-export type RoofKind = "slate" | "tile" | "thatch" | "shingle" | "flat";
+/** How far above the foot of a room's two-tile wall its fittings hang (px): over the wainscot, at eye level. */
+export const ROOM_HANG = 10;
+
+/** The last three are the villages' own: fieldstone (Dale), whole logs (Bracken), tarred weatherboard (Marsh End). */
+export type WallKind = "timber" | "stone" | "brick" | "plank" | "daub" | "frame" | "tower" | "bays" | "rubble" | "log" | "lapped";
+/** `reed` is Marsh End's thatch (longer, greyer, heavier); `turf` is what Bracken's burners cut for theirs. */
+export type RoofKind = "slate" | "tile" | "thatch" | "shingle" | "flat" | "reed" | "turf";
 export type DoorKind = keyof typeof DOOR;
 /** How a house is lit after dark: light runes (money), fire (everyone else), or not at all. */
 export type LightTier = "rune" | "torch" | "none";
@@ -65,6 +70,10 @@ export interface Building {
   dormers?: number[];
   /** Chimney column (smokes). */
   chimney?: number;
+  /** One storey: the eave comes down to the heads of the windows, and there is no upper row. */
+  low?: boolean;
+  /** Stands on short piles over wet ground, with boards up to the door. */
+  stilts?: boolean;
   /** Prop kind of the hanging sign beside the door. */
   sign?: string;
   /** Area behind the door, for the six that can be entered. */

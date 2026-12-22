@@ -524,7 +524,7 @@ export class BuildUi {
       this.box(Math.round(fp[0] - camX), Math.round(fp[1] - camY), Math.round(fp[2] - fp[0]), Math.round(fp[3] - fp[1]), fill, edge);
     }
     const s = recipeSprite(r);
-    if (s) { const a = recipeAnchor(id, c.tx, c.ty); ctx.globalAlpha = ok.ok ? 0.65 : 0.4; ctx.drawImage(s.a, Math.round(a.x - s.ax - camX), Math.round(a.y - s.ay - camY)); ctx.globalAlpha = 1; }
+    if (s) { const a = recipeAnchor(id, c.tx, c.ty, g.area); ctx.globalAlpha = ok.ok ? 0.65 : 0.4; ctx.drawImage(s.a, Math.round(a.x - s.ax - camX), Math.round(a.y - s.ay - camY)); ctx.globalAlpha = 1; }
     const cost = r.cost.map((k) => `${k.n} ${ITEM_NAMES[k.item]} (${countOf(g, k.item)})`).join("  ");
     this.bar(`BUILD ${r.name}: ${cost}`, ok.ok ? (placeRule(r) === "wall" ? "READY - HANGS ON THIS WALL FACE" : "READY") : BLOCK_TEXT[ok.reason], ok.ok ? UI.ok : UI.bad,
       this.toolHints("PLACE", "REMOVE"));

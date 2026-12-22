@@ -1,11 +1,21 @@
 // Per-pixel tile styles of the market town: its pavings and floors (FS.SETT and
-// up) and what its walls are built of (WS.*). art/tiles.ts calls in here for
-// styles it does not know, so the dungeon's and the wild's pixels never move.
+// up, indoors and out) and the wall round it (WS.RAMPART). art/tiles.ts calls in
+// here for styles it does not know, so the dungeon's and the wild's pixels never
+// move. The walls of its rooms are art/rooms.ts's.
 // Presentation only.
-import { TS, FS, WS } from "../content/tiles";
+import { TS, FS } from "../content/tiles";
 import { hash2 } from "../util";
 
 type C3 = [number, number, number];
+const clampTo = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** Smooth value noise in [0, 1], a lattice point every (kx, ky) px. */
+function soft(x: number, y: number, kx: number, ky: number, s: number): number {
+  const fx = x / kx, fy = y / ky, x0 = Math.floor(fx), y0 = Math.floor(fy);
+  let u = fx - x0, v = fy - y0;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  const a = hash2(x0, y0, s), b = hash2(x0 + 1, y0, s), c = hash2(x0, y0 + 1, s), d = hash2(x0 + 1, y0 + 1, s);
+  return (a + (b - a) * u) * (1 - v) + (c + (d - c) * u) * v;
+}
 
 /** Town pavings and floors. Null for a style that is not one of them. `n` is the bake's per-pixel grain. */
 export function townFloorPix(style: number, tx: number, ty: number, lx: number, ly: number, n: number): C3 | null {
@@ -31,93 +41,84 @@ export function townFloorPix(style: number, tx: number, ty: number, lx: number, 
       return [118 + t + n + k, 78 + t * 0.7 + n + k, 60 + t * 0.5 + n + k];
     }
     case FS.BOARD: {
-      // broad waxed boards laid east-west; butt joints staggered board to board, a nail either side
-      const row = Math.floor(wy / 6);
-      if (wy % 6 === 5) return [44, 29, 18];
-      const q = (wx + Math.floor(hash2(row, 1, 66) * 40)) % 40;
-      const seg = Math.floor((wx + Math.floor(hash2(row, 1, 66) * 40)) / 40);
-      if (q === 0) return [48, 32, 20];
-      const g = Math.sin(wx * 0.45 + hash2(seg, row, 67) * 30 + Math.sin(wy * 0.9) * 0.6) * 5;
-      const t = (hash2(seg, row, 68) - 0.5) * 20;
-      const k = ((q === 2 || q === 38) && wy % 6 === 2 ? -30 : 0) + (wy % 6 === 0 ? 7 : 0);
-      return [116 + g + t + n * 0.6 + k, 82 + g * 0.7 + t * 0.75 + n * 0.5 + k, 50 + g * 0.5 + t * 0.5 + n * 0.4 + k * 0.6];
+      // broad waxed boards laid east-west: butt joints staggered, long grain with a knot in it, a worn sheen down the middle
+      const row = Math.floor(wy / 7), v = wy - row * 7, q0 = wx + Math.floor(hash2(row, 1, 66) * 46), seg = Math.floor(q0 / 46), q = q0 - seg * 46, id = seg * 17 + row * 5;
+      if (v === 6) return [40, 26, 17];
+      if (q === 0) return [46, 30, 19];
+      const kx = 8 + Math.floor(hash2(id, 3, 70) * 30), knot = hash2(id, 2, 70) < 0.4 ? Math.hypot((q - kx) * 0.5, v - 3) : 9;
+      const grain = soft(wx, wy * 3 + id * 40 + (knot < 4 ? (4 - knot) * 3 : 0), 17, 4, 67), t = (hash2(id, 1, 68) - 0.5) * 0.24;
+      let f = 0.96 + t + (grain - 0.5) * 0.34 + (soft(wx, wy, 37, 29, 71) - 0.5) * 0.12;
+      if (v === 0) f *= 1.14; else if (v === 5) f *= 0.86;
+      if (knot < 0.8) f *= 0.5; else if (knot < 1.6) f *= 0.78;
+      if ((q === 2 || q === 44) && (v === 1 || v === 4)) return [52, 40, 32];
+      if (hash2(wx >> 2, wy, 69) < 0.05) f *= 0.88;
+      return [122 * f + n * 0.4, 86 * f + n * 0.3, 53 * f + n * 0.3];
     }
     case FS.TILE: {
-      // pale glazed tiles laid square, a small dark inset where four corners meet
-      const u = wx & 7, v = wy & 7;
-      if ((u === 7 || u === 0) && (v === 7 || v === 0)) return [50, 40, 62];
-      if (u === 7 || v === 7) return [104, 98, 92];
-      const t = (hash2(wx >> 3, wy >> 3, 69) - 0.5) * 12;
-      const k = (Math.abs(((wx + wy) % 23) - 11) < 1 ? 6 : 0) + (u === 0 || v === 0 ? 6 : 0);
-      return [150 + t + n * 0.5 + k, 144 + t + n * 0.5 + k, 132 + t + n * 0.5 + k];
+      // pale glazed octagons with a small blue stone set where four of them meet; the glaze throws back a broken streak of light
+      const S = 12, u = ((wx % S) + S) % S, v = ((wy % S) + S) % S, du = Math.min(u, S - u), dv = Math.min(v, S - v), ix = Math.floor(wx / S), iy = Math.floor(wy / S);
+      if (du + dv <= 3) return du + dv === 3 ? [58, 52, 60] : u + v < 3 || (u > 9 && v > 9) || dv === 0 ? [72, 96, 150] : [46, 64, 112];
+      if (u === 0 || v === 0) return [98, 90, 84];
+      const t = (hash2(ix, iy, 69) - 0.5) * 14, vein = Math.abs(Math.sin(wx * 0.23 + wy * 0.31 + Math.sin(wy * 0.4 + ix * 2) * 1.6)) < 0.08 ? -11 : 0;
+      const k = t + vein + n * 0.4 + (u === 1 || v === 1 ? 12 : u === S - 1 || v === S - 1 ? -13 : 0) + (Math.abs(((wx + wy * 2) % 41) - 20) < 1.5 && hash2(wx >> 2, wy >> 1, 72) < 0.6 ? 11 : 0);
+      return [160 + k, 152 + k, 138 + k];
+    }
+    case FS.SLAB: {
+      // big flags in courses, no two the same length, their edges rubbed round and their faces dished by feet
+      const row = Math.floor(wy / 15), v = wy - row * 15, off = Math.floor(hash2(row, 1, 73) * 24), edge = (k: number) => k * 24 + off + Math.floor(hash2(k, row, 74) * 13) - 6;
+      let k = Math.floor((wx - off) / 24); if (wx < edge(k)) k--; else if (wx >= edge(k + 1)) k++;
+      const u = wx - edge(k), w = edge(k + 1) - edge(k), id = k * 37 + row * 11, corner = Math.min(u, w - 2 - u) + Math.min(v, 13 - v) < 1;
+      if (v === 14 || u === w - 1 || corner) return hash2(wx, wy, 75) < 0.12 ? [70, 72, 52] : [47, 43, 40];
+      let f = 0.93 + hash2(id, 1, 76) * 0.16 + (soft(wx, wy, 15, 11, 77) - 0.5) * 0.14;
+      if (v === 0 || u === 0) f *= 1.12; else if (v === 13 || u === w - 2) f *= 0.85;
+      const dish = Math.hypot((u - w / 2) / (w / 2), (v - 7) / 7); if (dish < 0.55) f *= 1.04;
+      const split = hash2(id, 2, 78); // one in a dozen is cracked, each its own way
+      if (split < 0.08) { const lean = (split / 0.08 - 0.5) * 1.6, at = 7 + Math.round((u - w / 2) * lean + Math.sin(u * 0.9 + id) * 1.1); if (v === at) f *= 0.66; else if (v === at + 1) f *= 1.07; }
+      const warm = hash2(id, 3, 79) - 0.5;
+      return [(106 + warm * 9) * f + n * 0.6, (99 + warm * 4) * f + n * 0.6, (89 - warm * 6) * f + n * 0.5];
+    }
+    case FS.PAVER: {
+      // engineering brick, laid in stretcher bond and trodden black; drifts of grey ash, a clinker here and there
+      const row = Math.floor(wy / 6), v = wy - row * 6, sh = wx + (row & 1 ? 6 : 0), k = Math.floor(sh / 12), u = sh - k * 12, q = hash2(k, row, 80);
+      const drift = clampTo((soft(wx, wy, 19, 13, 81) - 0.62) * 1.5, 0, 0.34), ash = v === 5 || u === 11 ? drift : hash2(wx, wy, 90) < drift * 1.3 ? 0.5 : 0;
+      const mixIn = (c: C3): C3 => [c[0] + (108 - c[0]) * ash, c[1] + (103 - c[1]) * ash, c[2] + (98 - c[2]) * ash];
+      if (v === 5 || u === 11) return mixIn([30, 25, 24]);
+      let f = 0.84 + q * 0.32; if (v === 0) f *= 1.2; else if (v === 4) f *= 0.82; if (u === 0) f *= 1.08; else if (u === 10) f *= 0.88;
+      if (hash2(wx, wy, 82) < 0.05) f *= 0.7;
+      const c: C3 = q > 0.86 ? [104, 70, 58] : q < 0.2 ? [62, 55, 56] : [80, 63, 57];
+      return mixIn([c[0] * f + n * 0.5, c[1] * f + n * 0.5, c[2] * f + n * 0.5]);
+    }
+    case FS.FENBOARD: {
+      // wide dark planks, silver where they are dry; in the gaps between, now and then, the water underneath
+      const row = Math.floor(wy / 9), v = wy - row * 9, q0 = wx + Math.floor(hash2(row, 1, 83) * 60), seg = Math.floor(q0 / 60), q = q0 - seg * 60, id = seg * 19 + row * 7;
+      if (v === 8) return soft(wx, row, 13, 1, 84) > 0.66 ? (hash2(wx >> 1, row, 85) < 0.3 ? [96, 132, 128] : [30, 58, 62]) : [17, 14, 13];
+      if (q === 0) return [20, 16, 14];
+      const grain = soft(wx, wy * 3 + id * 30, 21, 4, 86), wet = clampTo((soft(wx, wy, 29, 19, 87) - 0.5) * 2.4, 0, 1);
+      let f = 0.92 + (hash2(id, 1, 88) - 0.5) * 0.24 + (grain - 0.5) * 0.4;
+      if (v === 0) f *= 1.16; else if (v === 7) f *= 0.8;
+      if ((q === 3 || q === 57) && (v === 2 || v === 5)) return [38, 34, 32];
+      const dry: C3 = [104 * f, 90 * f, 74 * f], damp: C3 = [66 * f, 55 * f, 46 * f], sheen = wet > 0.6 && hash2(wx >> 2, wy, 89) < 0.1 ? 18 : 0;
+      return [dry[0] + (damp[0] - dry[0]) * wet + n * 0.4 + sheen, dry[1] + (damp[1] - dry[1]) * wet + n * 0.4 + sheen, dry[2] + (damp[2] - dry[2]) * wet + n * 0.4 + sheen];
     }
   }
   return null;
 }
 
-/** The south face of a town wall tile (16 px, top to bottom), by wall style. */
-export function townWallFacePix(st: number, tx: number, ty: number, lx: number, ly: number): C3 {
-  const wx = tx * TS + lx;
-  const n = (hash2(wx, ty * 16 + ly, 8) - 0.5) * 8;
-  switch (st) {
-    case WS.PLASTER: {
-      // oak top plate, limewash between studs, a boarded wainscot below the rail
-      if (ly < 2) return ly === 0 ? [88, 62, 38] : [50, 34, 20];
-      if (lx === 0 || lx === 15) return ly < 10 ? [60, 42, 26] : [46, 32, 20];
-      if (ly < 9) {
-        const stain = hash2(wx >> 2, ty * 4 + (ly >> 2), 81) < 0.12 ? -14 : 0;
-        return [190 + n + stain - ly * 1.5, 178 + n + stain - ly * 1.5, 146 + n * 0.8 + stain - ly];
-      }
-      if (ly === 9) return [104, 74, 46];
-      if (ly === 15) return [28, 20, 14];
-      const seam = wx % 4 === 3 ? -22 : 0;
-      return [82 + n + seam, 58 + n * 0.8 + seam, 36 + n * 0.6 + seam * 0.6];
-    }
-    case WS.PANEL: {
-      // dark oak panelling: a cornice, framed panels, a dado rail
-      if (ly === 0) return [112, 80, 50];
-      if (ly === 1) return [40, 28, 18];
-      if (ly === 9) return [98, 70, 44];
-      if (ly === 15) return [22, 16, 12];
-      const u = wx % 8;
-      if (u === 0) return [36, 25, 17];
-      if (u === 1 || ly === 2 || ly === 10) return [92, 66, 42];
-      if (u === 7 || ly === 8 || ly === 14) return [44, 31, 20];
-      const g = Math.sin(ly * 1.3 + hash2(wx >> 3, ty, 82) * 9) * 4;
-      return [68 + g + n * 0.6, 48 + g * 0.7 + n * 0.5, 30 + g * 0.5 + n * 0.4];
-    }
-    case WS.BRICK: {
-      // brick in stretcher bond, blackened toward the ceiling
-      if (ly === 0) return [96, 84, 76];
-      if (ly === 1) return [34, 26, 24];
-      const r = Math.floor((ly - 2) / 3), off = r & 1 ? 3 : 0;
-      if ((wx + off) % 6 === 5 || (ly - 2) % 3 === 2) return [38, 28, 26];
-      const b = Math.floor((wx + off) / 6);
-      const t = (hash2(b, ty * 7 + r, 83) - 0.5) * 26;
-      const soot = Math.max(0, 7 - ly) * 5 + (hash2(wx >> 2, ty, 84) < 0.3 ? 8 : 0);
-      return [118 + t + n - soot, 68 + t * 0.6 + n - soot * 0.7, 52 + t * 0.4 + n - soot * 0.6];
-    }
-    case WS.RAMPART: {
-      // big weathered ashlar, moss creeping up from the foot
-      if (ly < 2) return ly === 0 ? [132, 126, 116] : [96, 90, 84];
-      const r = Math.floor((ly - 2) / 7), off = r & 1 ? 8 : 0;
-      if ((wx + off) % 16 === 15 || (ly - 2) % 7 === 6) return [36, 33, 32];
-      const b = Math.floor((wx + off) / 16);
-      const t = (hash2(b, ty * 3 + r, 85) - 0.5) * 22;
-      if (ly > 9 && hash2(wx, ty * 16 + ly, 86) < (ly - 9) * 0.1) return [54 + n, 78 + n, 44 + n];
-      return [106 + t + n, 100 + t + n, 92 + t + n];
-    }
-  }
-  // WS.STONE: warm dressed ashlar with a moulded cap
-  if (ly === 0) return [150, 140, 124];
-  if (ly === 1) return [108, 100, 88];
-  if (ly === 2) return [40, 36, 32];
-  if (ly === 15) return [34, 30, 28];
-  const r = Math.floor((ly - 3) / 4), off = r & 1 ? 5 : 0;
-  if ((wx + off) % 10 === 9 || (ly - 3) % 4 === 3) return [46, 41, 37];
-  const b = Math.floor((wx + off) / 10);
-  const t = (hash2(b, ty * 5 + r, 87) - 0.5) * 20 + ((ly - 3) % 4 === 0 ? 8 : 0);
-  return [122 + t + n, 112 + t + n, 98 + t * 0.9 + n];
+/** The south face of the town wall (16 px, top to bottom). A room's walls are art/rooms.ts's. */
+export function rampartFacePix(tx: number, ty: number, lx: number, ly: number): C3 {
+  const wx = tx * TS + lx, n = (hash2(wx, ty * 16 + ly, 8) - 0.5) * 8;
+  // big weathered ashlar under a drip course: every block with its own tone and a lit arris, rain-streaked, moss creeping up from the foot
+  if (ly < 3) return ly === 0 ? [150, 143, 130] : ly === 1 ? [112, 106, 96] : [44, 40, 38];
+  const wy = ty * TS + ly, r = Math.floor((ly - 3) / 7), v = (ly - 3) % 7, off = r & 1 ? 9 : 0, edge = (k: number) => k * 18 + off + Math.floor(hash2(k, ty * 3 + r, 85) * 7) - 3;
+  let k = Math.floor((wx - off) / 18); if (wx < edge(k)) k--; else if (wx >= edge(k + 1)) k++;
+  const u = wx - edge(k), w = edge(k + 1) - edge(k), id = k * 7 + ty * 3 + r;
+  const green = ly > 8 && soft(wx, wy, 9, 5, 91) > 0.74 - (ly - 8) * 0.045;
+  if (v === 6 || u === w - 1) return green ? [44, 58, 32] : [38, 34, 33];
+  if (green && hash2(wx, wy, 86) < 0.72) { const g = 0.8 + hash2(wx >> 1, wy >> 1, 92) * 0.5; return [60 * g, 80 * g, 40 * g]; }
+  let f = 0.88 + hash2(id, 1, 93) * 0.22 + (soft(wx, wy, 11, 7, 94) - 0.5) * 0.14 - (hash2(wx >> 1, 5, 95) < 0.14 ? 0.1 : 0);
+  if (v === 0) f *= 1.16; else if (v === 5) f *= 0.84;
+  if (u === 0) f *= 1.08; else if (u === w - 2) f *= 0.88;
+  return [116 * f + n * 0.5, 110 * f + n * 0.5, 100 * f + n * 0.4];
 }
 
 /** Neighbour bits for rampartTopPix: the sides and corners of a wall-walk tile that drop away from it. */
@@ -137,8 +138,10 @@ export function rampartTopPix(tx: number, ty: number, lx: number, ly: number, op
     const outer = (l && lx === 0) || (r && lx === 15) || (u && ly === 0) || (d && ly === 15);
     const inner = (l && lx === 3) || (r && lx === 12) || (u && ly === 3) || (d && ly === 12);
     if (outer) return [30, 28, 28];
-    if ((along >> 2) & 1) return inner ? [70, 66, 62] : [128, 122, 112];
-    return inner ? [48, 45, 44] : [84, 80, 74];
+    // merlons eight px long with a gap of four between them, each capped, lit on its west and north
+    const p = ((along % 12) + 12) % 12, k = 0.92 + hash2(Math.floor(along / 12), l ? 1 : r ? 2 : u ? 3 : 4, 96) * 0.18;
+    if (p < 8) return p === 0 ? [168 * k, 160 * k, 146 * k] : p === 7 ? [72, 67, 63] : inner ? [82 * k, 77 * k, 72 * k] : [138 * k, 131 * k, 120 * k];
+    return inner ? [44, 41, 40] : [86, 81, 75];
   }
   const cx = lx < 4 ? -1 : lx > 11 ? 1 : 0, cy = ly < 4 ? -1 : ly > 11 ? 1 : 0;
   if (cx && cy && open & (cy < 0 ? (cx < 0 ? O.UL : O.UR) : cx < 0 ? O.DL : O.DR)) {
@@ -146,7 +149,14 @@ export function rampartTopPix(tx: number, ty: number, lx: number, ly: number, op
     const edge = lx === 0 || lx === 15 || ly === 0 || ly === 15, lip = lx === 3 || lx === 12 || ly === 3 || ly === 12;
     return edge ? [30, 28, 28] : lip ? [70, 66, 62] : [128, 122, 112];
   }
-  if (wx % 8 === 7 || wy % 8 === 7) return [52, 49, 47];
-  const t = (hash2(wx >> 3, wy >> 3, 88) - 0.5) * 16;
-  return [90 + t, 86 + t, 80 + t];
+  // the walk: flags in broken courses, dished down the middle by the watch, moss where nobody treads
+  const row = Math.floor(wy / 9), v = wy - row * 9, sh = wx + (row & 1 ? 6 : 0), k = Math.floor(sh / 13), q = sh - k * 13;
+  const moss = soft(wx, wy, 13, 11, 97);
+  if (v === 8 || q === 12) return moss > 0.62 ? [52, 64, 38] : [48, 45, 43];
+  if (moss > 0.78 && hash2(wx, wy, 98) < 0.4) return [68, 82, 48];
+  let f = 0.88 + hash2(k, row, 88) * 0.2 + (soft(wx, wy, 17, 13, 99) - 0.5) * 0.12 + (hash2(wx, wy, 100) - 0.5) * 0.08;
+  if (v === 0 || q === 0) f *= 1.12; else if (v === 7 || q === 11) f *= 0.87;
+  // (the parapet stands over it: its shade falls along the wall's inner side)
+  if ((open & O.L && lx < 7) || (open & O.U && ly < 7)) f *= 0.78;
+  return [100 * f, 95 * f, 88 * f];
 }

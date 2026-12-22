@@ -47,12 +47,26 @@ export const FS = {
    * road does) where FS.COBBLE, the dungeon's and the town lanes' paving, has a hard edge.
    */
   ROAD: 17,
+  // ---- indoors (art/tilesTown.ts)
+  /** Big dressed flags, swept and worn smooth: the Guild, the armoury, the Wool Hall. */
+  SLAB: 18,
+  /** Hard dark pavers under a dust of ash: the smithy. */
+  PAVER: 19,
+  /** Broad bog-oak planks over water, that never quite dry: the Eel House. */
+  FENBOARD: 20,
 } as const;
 
 /** Tile variants (`tvar`). A pillar tile uses 1 for a broken one. */
 export const TV = {
   /** Open ground of the market town: baked as one blended surface of turf, soil and paving (art/townGround.ts). */
   TOWN_GROUND: 2,
+  /** Open ground of a village: blended like the town's, with its worn lanes laid over it. */
+  VILLAGE_GROUND: 3,
+  /**
+   * A wall tile under a house. Its painting covers nearly all of it; round the corners of a thatched or gabled roof
+   * the ground it was built on shows (the tile keeps that ground's style), in the shade of the eaves.
+   */
+  HOUSE: 4,
 } as const;
 
 /**
@@ -70,6 +84,12 @@ export const WS = {
   BRICK: 23,
   /** The town wall, outdoors: a mossy ashlar face and a paved wall-walk on top. */
   RAMPART: 24,
+  /** Whole logs, moss between them (Bracken). */
+  LOGS: 25,
+  /** Tarred weatherboard with a tide mark (Marsh End). */
+  TARRED: 26,
+  /** Limewashed fieldstone (Dale). */
+  RUBBLE: 27,
 } as const;
 
 /** Natural ground styles: they bake with organic, noise-warped borders between each other. */

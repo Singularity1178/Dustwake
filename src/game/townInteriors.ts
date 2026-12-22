@@ -3,9 +3,10 @@
 // deterministic builders (no DOM, no rng): every piece is placed by hand.
 //
 // Each room sits in the middle of an area of solid wall big enough for the
-// widest zoom, so the camera never runs off the edge. One row of wall face
-// shows above the floor, in that house's own material; the way out is a gap in
-// the south wall, paired with the building's door in the town.
+// widest zoom, so the camera never runs off the edge. Two rows of wall face
+// show above the floor, in that house's own material, and the cut tops of its
+// walls run round the rest (art/rooms.ts); the way out is a gap in the south
+// wall, paired with the building's door in the town.
 //
 // How the rooms are lit says who shops there (content/town.ts: HIGH_END): the
 // armoury, the jeweller, the tailor and the Guild hang light runes, steady and
@@ -16,7 +17,7 @@
 // `customer` spot in front; every stool has a `seat` spot; the middle of each
 // floor and the line from the door to the counter are kept clear.
 import { TS, T, FS, WS } from "./content/tiles";
-import { ESTABLISHMENTS, building, interiorId, type Building, type Establishment } from "./content/town";
+import { ESTABLISHMENTS, ROOM_HANG, building, interiorId, type Building, type Establishment } from "./content/town";
 import { VILLAGES, type VillageId } from "./content/villages";
 import { OVERWORLD_ID, ZONE, zoneRef } from "./content/places";
 import { areaKit } from "./town";
@@ -45,14 +46,20 @@ interface Room {
   seat: (id: string, cx: number, cy: number) => void;
   /** A shop counter, with the keeper's place behind it and the customer's in front. */
   counter: (cx: number, cy: number, v: number) => void;
+  /** A window in the north wall (0 oak, 1 stone), and the light that falls in through it: the day's by day. */
+  window: (cx: number, v?: number) => void;
+  /** A fireplace against the north wall, under its chimney breast. */
+  hearth: (cx: number) => void;
   w: number; h: number;
 }
 
 function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
   const k = areaKit(INTERIOR_W, INTERIOR_H);
   const rx = (INTERIOR_W - s.w) >> 1, ry = (INTERIOR_H - s.h) >> 1, rich = b.light === "rune";
+  // (the shell, a tile thick all round; then the north wall's face: T.FRONT by the floor, so lamps light it to the ceiling)
+  k.rect(rx - 1, ry - 3, s.w + 2, s.h + 4, T.WALL, s.wall);
+  k.rect(rx, ry - 1, s.w, 1, T.FRONT, s.wall);
   k.rect(rx, ry, s.w, s.h, T.FLOOR, s.floor);
-  k.rect(rx - 1, ry - 1, s.w + 2, 1, T.WALL, s.wall);
   // the way out
   const dx = rx + s.door, dy = ry + s.h, mid = (dx + s.doorW / 2) * TS;
   for (let i = 0; i < s.doorW; i++) k.set(dx + i, dy, T.FLOOR, s.floor);
@@ -65,7 +72,8 @@ function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
   k.lights.push({ x: mid, y: dy * TS + 10, rad: 44, col: [0.5, 0.6, 0.95], int: 0.3, flick: 0, sky: true });
   const room: Room = {
     w: s.w, h: s.h,
-    Q: (kind, cx, cy, o = {}) => k.Pt(kind, rx + cx, ry + cy, o),
+    // (what is hung on the wall, row -1, hangs at eye level: over the wainscot, not on the skirting)
+    Q: (kind, cx, cy, o = {}) => k.Pt(kind, rx + cx, ry + (cy === -1 ? -1 - ROOM_HANG / TS : cy), o),
     D: (kind, cx, cy, v = 0, w, h) => k.D(kind, (rx + cx) * TS, (ry + cy) * TS, v, w, h),
     spot: (id, kind, cx, cy, facing) => k.spot(id, kind, (rx + cx) * TS + 8, (ry + cy) * TS + 12, facing),
     seat: (id, cx, cy) => { k.Pt("stool", rx + cx, ry + cy); k.spot(`seat.${id}`, "seat", (rx + cx) * TS + 8, (ry + cy) * TS + 24, "up"); },
@@ -74,6 +82,11 @@ function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
       k.spot("keeper", "keeper", (rx + cx) * TS + 8, (ry + cy) * TS, "down");
       k.spot("customer", "customer", (rx + cx) * TS + 8, (ry + cy) * TS + 28, "up");
     },
+    window: (cx, v = 0) => {
+      k.Pt("roomwindow", rx + cx, ry - 1.3, { v });
+      k.lights.push({ x: (rx + cx) * TS + 8, y: ry * TS + 14, rad: 60, col: [0.5, 0.6, 0.95], int: 0.24, flick: 0, sky: true });
+    },
+    hearth: (cx) => { k.Pt("chimneybreast", rx + cx, ry - 1.25); k.Pt("fireplace", rx + cx, ry + 0.55); },
   };
   room.spot("door", "door", s.door + s.doorW / 2 - 0.5, s.h - 0.9, "up");
   s.dress(room);
@@ -90,8 +103,9 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   // The Black Anvil. A working forge with a shop squeezed into its east end: brick, soot, one fire
   // and two torches. The west half is the smith's; the counter keeps customers out of it.
   smithy: {
-    w: 15, h: 9, floor: FS.FLAG, wall: WS.BRICK, door: 7, doorW: 1,
-    dress: ({ Q, D, spot, counter }) => {
+    w: 15, h: 9, floor: FS.PAVER, wall: WS.BRICK, door: 7, doorW: 1,
+    dress: ({ Q, D, spot, counter, window }) => {
+      Q("chimneybreast", 2.2, -1.3, { v: 1 }); window(5);
       Q("smithforge", 2.2, 0.9); Q("bellows", 5.4, 1); Q("coalbin", 0.2, 2.5); Q("townanvil", 3, 3.1); Q("quench", 5.2, 3.5); Q("bucket", 1.2, 3.6);
       Q("torch", 7.2, -1, { lit: true }); Q("toolrack", 9.2, -1); Q("goodshelf", 12, -1, { v: 2 }); Q("torch", 14.2, -1, { lit: true });
       Q("shoprack", 11.8, 0.4); Q("barrel", 14.1, 0.7, { v: 1 });
@@ -110,8 +124,9 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   // The Gilded Buckler. Finished arms for people with coin: dressed stone, a runner to the counter,
   // harness on stands down both walls, everything under clean rune light.
   armory: {
-    w: 15, h: 9, floor: FS.FLAG, wall: WS.STONE, door: 7, doorW: 1,
-    dress: ({ Q, D, spot, counter }) => {
+    w: 15, h: 9, floor: FS.SLAB, wall: WS.STONE, door: 7, doorW: 1,
+    dress: ({ Q, D, spot, counter, window }) => {
+      window(0.5, 1); window(13.5, 1);
       // everything mirrors about the door's column (7): door, runner, counter and shelf share one axis
       Q("rune_sconce", 2.6, -1); Q("shieldwall", 4.6, -1); Q("goodshelf", 7, -1, { v: 3 }); Q("shieldwall", 9.4, -1); Q("rune_sconce", 11.4, -1);
       Q("shoprack", 1, 0.4); Q("shoprack", 13, 0.4);
@@ -149,7 +164,8 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   // dressed in the season's work, a screen and a glass in the fitting corner.
   tailor: {
     w: 13, h: 8, floor: FS.BOARD, wall: WS.PLASTER, door: 6, doorW: 1,
-    dress: ({ Q, D, spot, counter }) => {
+    dress: ({ Q, D, spot, counter, window }) => {
+      window(10.2);
       Q("rune_sconce", 0.5, -1); Q("goodshelf", 2.5, -1, { v: 1 }); Q("goodshelf", 4.8, -1, { v: 1 }); Q("rune_sconce", 7, -1); Q("mirror", 9, -1); Q("rune_sconce", 11.5, -1);
       counter(3.4, 2.4, 2);
       Q("screen", 10.9, 1.5); Q("mannequin", 8.9, 1.2, { v: 3 });
@@ -167,9 +183,10 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   // stools. Firelight and candles; the far tables are half in the dark. Stairs go up to the beds.
   tavern: {
     w: 20, h: 11, floor: FS.BOARD, wall: WS.PLASTER, door: 9, doorW: 2,
-    dress: ({ Q, D, spot, seat }) => {
+    dress: ({ Q, D, spot, seat, window, hearth }) => {
+      window(8.3); hearth(13.6);
       Q("goodshelf", 2.2, -1, { v: 0 }); Q("goodshelf", 4.6, -1, { v: 0 }); Q("torch", 7.2, -1, { lit: true }); Q("torch", 9.6, -1, { lit: true });
-      Q("crownplaque", 11.3, -1); Q("fireplace", 13.6, 0.55); Q("torch", 16.6, -1, { lit: true }); Q("stairs_up", 18.7, 0.75);
+      Q("crownplaque", 11.2, -1); Q("torch", 16.6, -1, { lit: true }); Q("stairs_up", 18.7, 0.75);
       // the bar: kegs racked behind it, a way round its west end
       Q("kegrack", 1.5, 0.7); Q("bar", 3.6, 2.6); Q("barrel", 6.8, 0.7); Q("barrel", 7.6, 0.8, { v: 1 });
       spot("keeper", "keeper", 3.6, 1.7, "down"); spot("customer", "customer", 6.8, 3.4, "left");
@@ -196,11 +213,12 @@ const ROOMS: Record<Establishment, RoomSpec> = {
   // The Adventurers' Guild, Westwake chapter. The Throne's charter made it the grandest room in town:
   // dressed stone, banners, a desk under the records, the contract board, a fire for those between jobs.
   guild: {
-    w: 20, h: 12, floor: FS.FLAG, wall: WS.STONE, door: 9, doorW: 2,
-    dress: ({ Q, D, spot, seat, counter }) => {
-      Q("rune_sconce", 0.5, -1); Q("questboard", 3, -1); Q("rune_sconce", 5.5, -1); Q("banner", 6.9, -1, { v: 0 });
-      Q("bookshelf", 8.5, 0, { v: 0 }); Q("bookshelf", 9.5, 0, { v: 2 }); Q("bookshelf", 10.5, 0, { v: 1 }); Q("banner", 12.1, -1, { v: 2 });
-      Q("trophy", 17.6, -1, { v: 1 }); Q("fireplace", 15.7, 0.55); Q("stairs_up", 18.8, 0.75);
+    w: 20, h: 12, floor: FS.SLAB, wall: WS.STONE, door: 9, doorW: 2,
+    dress: ({ Q, D, spot, seat, counter, hearth }) => {
+      hearth(15.7);
+      Q("rune_sconce", 0.5, -1); Q("questboard", 3, -1); Q("rune_sconce", 5.4, -1); Q("tapestry", 6.9, -1.3, { v: 0 });
+      Q("bookshelf", 8.5, 0, { v: 0 }); Q("bookshelf", 9.5, 0, { v: 2 }); Q("bookshelf", 10.5, 0, { v: 1 }); Q("tapestry", 12.1, -1.3, { v: 1 });
+      Q("trophy", 17.5, -1, { v: 1 }); Q("stairs_up", 18.8, 0.75);
       counter(9.5, 2.7, 4);
       D("rug", 9, 4, 0, 32, 122);
       // west: the board, and the table where jobs are planned
@@ -228,10 +246,11 @@ export const buildInterior = (e: Establishment): AreaData => buildRoom(ZONE.west
 
 const WORKSHOPS: Record<VillageId, RoomSpec> = {
   bracken: {
-    w: 13, h: 8, floor: FS.BOARD, wall: WS.PLASTER, door: 6, doorW: 1,
-    dress: ({ Q, D, spot }) => {
-      Q("goodshelf", 2, -1); Q("lantern", 4, -1); Q("goodshelf", 6, -1); Q("lantern", 8, -1);
-      Q("fireplace", 10, 0.6); Q("scuttle", 12, 1); Q("barrel", 0, 1); Q("barrel", 1, 1);
+    // The Honey House. Log walls, a hearth to keep the wax soft, tapers dipped and hung, the press that does the work.
+    w: 13, h: 8, floor: FS.BOARD, wall: WS.LOGS, door: 6, doorW: 1,
+    dress: ({ Q, D, spot, window, hearth }) => {
+      window(0.4); Q("goodshelf", 2.2, -1); Q("lantern", 3.9, -1); Q("taperrail", 5.5, -1.25); window(7.4); Q("lantern", 12, -1);
+      hearth(10); Q("scuttle", 12, 1); Q("barrel", 0, 1); Q("barrel", 1, 1); Q("waxpress", 0.6, 4);
       Q("honeybench", 3, 2); Q("honeybench", 5, 2); Q("roundtable_lit", 9, 4); Q("chair", 10.5, 4);
       Q("workbench", 2, 6); Q("candlestand", 4, 6); Q("skep", 11, 6); Q("skep", 12, 6);
       D("rug", 5, 4, 1, 48, 54); D("straw", 11, 6.5, 0, 42, 20);
@@ -240,9 +259,10 @@ const WORKSHOPS: Record<VillageId, RoomSpec> = {
     },
   },
   dale: {
-    w: 17, h: 10, floor: FS.FLAG, wall: WS.STONE, door: 7, doorW: 2,
-    dress: ({ Q, D, spot }) => {
-      Q("lantern", 1, -1); Q("lantern", 7, -1); Q("lantern", 14, -1); Q("goodshelf", 10, -1, { v: 1 });
+    // Dale Wool Hall. Whitewashed fieldstone and big flags; north light for the looms, and the scale everything goes over.
+    w: 17, h: 10, floor: FS.SLAB, wall: WS.RUBBLE, door: 7, doorW: 2,
+    dress: ({ Q, D, spot, window }) => {
+      Q("lantern", 0, -1); window(1.4); Q("yarnrail", 3.6, -1.1); window(5.8, 0); Q("lantern", 7.4, -1); Q("goodshelf", 9.4, -1, { v: 1 }); window(11.5); Q("tapestry", 13.4, -1.3); Q("lantern", 15, -1); Q("woolscale", 10.2, 8);
       for (const col of [2, 5]) { Q("loom", col, 1); Q("loom", col, 5); Q("stool", col, 6); }
       for (const col of [9.5, 11.5, 13.5, 15.5]) { Q("clip", col, 1); Q("clip", col, 2.2); }
       Q("clothrack", 1, 8); Q("clothrack", 4, 8, { v: 1 }); Q("candlestand", 6, 7);
@@ -253,9 +273,10 @@ const WORKSHOPS: Record<VillageId, RoomSpec> = {
     },
   },
   marshend: {
-    w: 14, h: 8, floor: FS.WOOD, wall: WS.PANEL, door: 6, doorW: 2,
-    dress: ({ Q, D, spot }) => {
-      Q("lantern", 1, -1); Q("lantern", 8, -1); Q("goodshelf", 5, -1); Q("fireplace", 11, 0.7);
+    // The Eel House. Tarred boards over the water, everything hung up out of the wet, and the damp in the floor regardless.
+    w: 14, h: 8, floor: FS.FENBOARD, wall: WS.TARRED, door: 6, doorW: 2,
+    dress: ({ Q, D, spot, window, hearth }) => {
+      Q("eelrail", 0.8, -1.1); Q("lantern", 2.7, -1); Q("goodshelf", 4.2, -1); window(6.1); Q("netwall", 8, -1.15); hearth(11); Q("lantern", 12.7, -1); Q("eeltank", 1.2, 4.3);
       Q("smokehouse", 9, 2); Q("smokehouse", 12, 2); Q("woodpile", 12, 4); Q("bucket", 8, 2);
       Q("workbench", 3, 2); Q("eelpot", 1, 2); Q("eelpot", 5, 2); Q("reedshock", 0, 1); Q("reedshock", 1, 1);
       Q("barrel", 1, 6); Q("barrel", 2, 6); Q("candlestand", 3, 6); Q("longtable", 10, 6); Q("candlestand", 12, 6);

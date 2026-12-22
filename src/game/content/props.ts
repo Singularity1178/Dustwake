@@ -34,6 +34,8 @@ export interface PropKindDef {
    * the golem's to keep lit.
    */
   habit?: LightHabit;
+  /** Window glass: what glows in it is the day outside, so it is as bright as the sun is up (indoors too, where no lamp keeps hours). */
+  daylit?: boolean;
   /** Fire visuals while lit. */
   fire?: { big: boolean; embers: number; emberDy: number; /** Flame height offset (px, down) from the torch-height default: a campfire burns on the ground. */ dy?: number };
   /** Horizontal offset of an item icon resting on the prop. */
@@ -255,6 +257,28 @@ export const PROPS: Record<string, PropKindDef> = {
   eelpot: { box: [17, 7], examine: "A WILLOW EEL POT. THE FUNNEL POINTS IN. THERE IS SOMETHING MOVING AT THE OTHER END." },
   smokehouse: { box: [30, 8], smoke: { dx: -4, z: 14, rate: 1.1 }, examine: "EELS SMOKING OVER ALDER. THEY WILL KEEP ALL THE WAY TO MARKET. MOST OF THEM NEVER GET THAT FAR." },
   reedshock: { box: [14, 7], examine: "CUT REEDS, STOOD TO DRY. THE LONG ONES MAKE THATCH. THE SHORT ONES GO UNDERFOOT IN WESTWAKE'S TAVERN." },
+  // ---- what each village keeps out of doors (art/villages/*)
+  well_bracken: { art: "well", box: [20, 10], examine: "A WELL UNDER A MOSSY ROOF. THE WATER TASTES OF OAK. IN A DRY SUMMER THE BEES ARE SERVED FIRST." },
+  well_dale: { art: "well", box: [20, 10], examine: "THE DALE WELL. A HUNDRED AND TWENTY PEOPLE DRINK FROM IT. THE FLOCK DRINKS FROM IT BEFORE THEY DO." },
+  collierhut: { box: [34, 13], examine: "A COLLIERS' HUT. POLES, BARK AND TURF, BUILT IN A DAY AND LIVED IN FOR A SUMMER. HE SLEEPS WHERE HE CAN SMELL THE SMOKE CHANGE." },
+  cordwood: { box: [34, 8], examine: "CORD WOOD, SPLIT AND STACKED TO SEASON. A YEAR UNDER THE SKY, A WEEK UNDER THE TURF, AN HOUR ON THE SMITH'S FIRE." },
+  sawbuck: { box: [26, 7], examine: "A TWO-HANDED SAW LEFT HALFWAY THROUGH AN OAK. THE OTHER HAND HAS GONE TO LUNCH." },
+  charsacks: { box: [28, 8], examine: "CHARCOAL IN SACKS, FOR WESTWAKE. IT RINGS LIKE GLASS WHEN IT IS GOOD. THIS IS GOOD." },
+  waxpress: { box: [28, 9], examine: "A SCREW PRESS. COMB GOES IN, HONEY COMES OUT, AND WHAT IS LEFT IS CANDLES." },
+  undergrowth: { sway: true },
+  drystone: { box: [16, 6] }, drystone_v: { box: [10, 16] },
+  tenter: { box: [44, 5], examine: "NEW CLOTH ON TENTERHOOKS, DRAWN TIGHT SO THAT IT DRIES SQUARE. DO NOT TOUCH, SAYS A SLATE. THERE ARE FINGERPRINTS ON THE SLATE." },
+  dyevat: { box: [22, 9], examine: "A DYE VAT. MADDER, WOAD OR WELD, AND SOMETHING THE DYER WILL NOT NAME. THE GRASS ROUND IT HAS GIVEN UP BEING GREEN." },
+  shepherdhut: { box: [48, 13], smoke: { dx: 13, z: 52, rate: 0.9 }, examine: "A HUT ON IRON WHEELS. IT GOES WHERE THE FLOCK GOES. THE TOP HALF OF THE DOOR IS OPEN, FOR LISTENING." },
+  woolscale: { box: [28, 9], examine: "THE HALL SCALE. EVERY CLIP IN THE DALE GOES OVER IT. THE WEIGHTS BEAR THE THRONE'S STAMP, AND TWO SETS OF TOOTH MARKS." },
+  netrack: { box: [46, 5], examine: "NETS, HUNG TO DRY. EVERY KNOT WAS TIED BY SOMEONE WHO WAS TALKING AT THE TIME." },
+  willow: { box: [12, 7], examine: "A POLLARD WILLOW, CUT BACK TO THE KNUCKLES EVERY WINTER. THE EEL POTS ARE MADE OF WHAT IT GROWS IN BETWEEN." },
+  heron: { examine: "A HERON. IT HAS NOT MOVED SINCE YOU BEGAN LOOKING. YOU RECOGNIZE THE TECHNIQUE." },
+  fogbell: { box: [14, 7], examine: "THE FOG BELL. ONE STROKE FOR THE LANDING, TWO FOR THE DEEP WATER. NOBODY IN MARSH END HAS EVER RUNG THREE." },
+  eeltank: { box: [30, 10], examine: "A HALF CASK OF LIVE EELS. THE LID IS FOR THE EELS' BENEFIT. THE STONE ON THE LID IS FOR EVERYONE ELSE'S." },
+  // ---- on the walls indoors, for a room's two-tile wall (art/villages/rooms.ts)
+  roomwindow: { wallMounted: true, daylit: true }, chimneybreast: { wallMounted: true },
+  herbrail: { wallMounted: true }, yarnrail: { wallMounted: true }, eelrail: { wallMounted: true }, taperrail: { wallMounted: true }, netwall: { wallMounted: true }, tapestry: { wallMounted: true },
   punt: { box: [34, 8], examine: "A FLAT BOTTOM AND A LONG POLE. TWO BOOT PRINTS IN THE MUD INSIDE. NOT RATED FOR STONE." },
   ...TOWN_PROPS,
   ...FOLK_PROPS,

@@ -10,10 +10,12 @@ import { cached, stoneBlob } from "./common";
 import { decalsNear, drawDecal } from "./decals";
 import { DOOR, FRONT_H, doorPx } from "../content/town";
 import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
-import { townFloorPix, townWallFacePix, rampartTopPix } from "./tilesTown";
+import { townFloorPix, rampartFacePix, rampartTopPix } from "./tilesTown";
 import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
+import { byWater, shorePix, waterPix } from "./water";
+import { isRoomWS, roomPix } from "./rooms";
 import { isHallFS, isHallWS, HALL_WALL_OF, HW } from "../content/halls";
 import { hallFloorPix } from "./halls/floors";
 import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
@@ -24,17 +26,6 @@ export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> 
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
-
-function waterPix(worldX: number, worldY: number, shore: number): C3 {
-  const drift = Math.round(2 * Math.sin(worldX / 10 + worldY / 6));
-  const ripple = hash2((worldX + drift) >> 3, worldY, 844);
-  const depth = hash2(worldX >> 4, (worldY + drift) >> 3, 845) * 6;
-  const edge = shore + hash2(worldX >> 1, worldY >> 1, 846) * 2;
-  if (edge < 1.8) return [29, 41, 29];
-  if (edge < 3.5) return [76, 103, 81];
-  const sheen = ripple > 0.966 ? 34 : ripple > 0.91 ? 13 : ripple * 5;
-  return [26 + sheen + depth, 60 + sheen + depth, 66 + sheen + depth];
-}
 
 function floorPix(style: number, tx: number, ty: number, lx: number, ly: number): C3 {
   const wx = tx * TS + lx, wy = ty * TS + ly;
@@ -350,8 +341,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
     for (let tx = x0; tx <= x1; tx++) {
       const t = m.grid[ty * MW + tx];
       const index = ty * MW + tx;
-      const bank = (offset: number) => t === T.WATER && m.grid[index + offset] !== T.WATER && m.style[index + offset] !== FS.WOOD;
-      const north = bank(-MW), south = bank(MW), east = bank(1), west = bank(-1);
+      const shore = t === T.FLOOR && byWater(m, tx, ty);
       // a cracked wall bakes as the wall it is part of; its damage is the tile sprite drawn over it (rubbleSprite)
       const wall = t === T.WALL || t === T.CRACKED;
       const face = wall && !isWall(m, tx, ty + 1);
@@ -361,8 +351,10 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const hw = wall ? hallWall(m.style[flank]) || hallWall(st) : 0;
       // (the edge of the map casts no shadow: where ground runs to it, the tiles simply end)
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
-      const aoL = !wall && tx > 0 && isWall(m, tx - 1, ty);
-      const aoR = !wall && tx < MW - 1 && isWall(m, tx + 1, ty);
+      // (a house's painting brings its own shade down its sides: art/houses)
+      const beside = (x: number) => isWall(m, x, ty) && m.tvar?.[ty * MW + x] !== TV.HOUSE;
+      const aoL = !wall && tx > 0 && beside(tx - 1);
+      const aoR = !wall && tx < MW - 1 && beside(tx + 1);
       // an inner corner: wall on the diagonal only (the two walls' shade meets there and fills the corner)
       const aoUL = shade.corners && !wall && !aoU && !aoL && tx > 0 && ty > 0 && isWall(m, tx - 1, ty - 1);
       const aoUR = shade.corners && !wall && !aoU && !aoR && tx < MW - 1 && ty > 0 && isWall(m, tx + 1, ty - 1);
@@ -373,20 +365,28 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const cr = shade.cornerR ?? 5;
       const dirty = t === T.RUBBLE || t === T.CRACKED;
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
-      const town = bakeStyle.townBlend && !wall && m.tvar?.[ty * MW + tx] === TV.TOWN_GROUND;
+      const tv = m.tvar?.[ty * MW + tx], village = tv === TV.VILLAGE_GROUND;
+      const town = bakeStyle.townBlend && !wall && (tv === TV.TOWN_GROUND || village);
+      const room = (t === T.WALL || t === T.FRONT) && isRoomWS(m.style[ty * MW + tx]); // (indoors: art/rooms.ts)
+      const isHouse = (x: number, y: number) => x >= 0 && y >= 0 && x < MW && y < m.h && m.tvar?.[y * MW + x] === TV.HOUSE;
+      const backRow = !isHouse(tx, ty - 1);
+      const under = wall && tv === TV.HOUSE; // (a house's own footprint: bare ground wherever its painting is not)
       const ground = !town && t === T.FLOOR && isGroundFS(st) && groundBorder(m, st, tx, ty);
       // worn paths lie over natural ground only: paving, boards and stairs are never worn through
-      const trail = m.trails && t === T.FLOOR && !town && st !== FS.ROAD && isGroundFS(st) ? trailsNear(m.trails, tx, ty) : null;
+      const trail = m.trails && t === T.FLOOR && (!town || village) && st !== FS.ROAD && isGroundFS(st) ? trailsNear(m.trails, tx, ty) : null;
       for (let ly = 0; ly < TS; ly++)
         for (let lx = 0; lx < TS; lx++) {
-          let c: C3;
+          let c: C3 | null;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
-          else if (t === T.WATER) c = waterPix(tx * TS + lx, ty * TS + ly, Math.min(north ? ly : TS, south ? 15 - ly : TS, west ? lx : TS, east ? 15 - lx : TS));
+          else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
+          else if (room && (c = roomPix(m, tx, ty, lx, ly) ?? wallTopPix(m, tx, ty, lx, ly))) { /* a room's own shell */ }
+          else if (under) { const g = floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly), f = backRow ? 0.97 - Math.min(ly, 11) * 0.034 : 0.6; c = [g[0] * f, g[1] * f, g[2] * f]; }
           else if (wall && hw) c = face ? hallFacePix(hw, tx, ty, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx, ty, lx, ly, hallTopOpen(m, tx, ty));
-          else if (wall) c = face ? (st >= WS.PLASTER ? townWallFacePix(st, tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
+          else if (wall) c = face ? (st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
             if (trail) c = trailPix(trail, groundTexture, c, tx * TS + lx, ty * TS + ly);
+            if (shore) c = shorePix(m, groundTexture, c, tx * TS + lx, ty * TS + ly);
             let f = 1;
             // the foot of a wall is in its own shade: deep at the wall, easing out over most of half a tile
             if (aoU && ly < shade.foot.length) f *= shade.foot[ly];

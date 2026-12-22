@@ -16,6 +16,7 @@ import { learnPlans, recipeKnown } from "./analysis";
 import { capable } from "../content/actors";
 import { socketPositions } from "../content/ritual";
 import { powered } from "./actorStats";
+import { ROOM_HANG } from "../content/town";
 
 export type BuildBlock = "unknown" | "cost" | "reach" | "solid" | "occupied" | "noWall" | "wallFace";
 export type Placement = { ok: true } | { ok: false; reason: BuildBlock };
@@ -45,9 +46,11 @@ export const buildAnchor = (tx: number, ty: number) => ({ x: tx * TS + 8, y: ty 
  * their wall tile (tx*16+8, ty*16+16): the same anchor the dungeon builder gives
  * its wall torches, banners and chains, so they sort just in front of the wall.
  */
-export function recipeAnchor(recipe: string, tx: number, ty: number) {
+/** In a lived-in room (its wall is two tiles high) things hang at the height the room's own fittings do. */
+const hang = (area?: Area) => (area?.base.interior ? ROOM_HANG : 0);
+export function recipeAnchor(recipe: string, tx: number, ty: number, area?: Area) {
   const r = RECIPES[recipe];
-  return r && placeRule(r) === "wall" ? { x: tx * TS + 8, y: ty * TS + 16 } : buildAnchor(tx, ty);
+  return r && placeRule(r) === "wall" ? { x: tx * TS + 8, y: ty * TS + 16 - hang(area) } : buildAnchor(tx, ty);
 }
 
 /** The tile directly in front of the actor (default placement target). */
@@ -113,9 +116,11 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
  */
 function wallSite(area: Area, tx: number, ty: number): Placement {
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return { ok: false, reason: "noWall" };
-  if (area.tile(tx, ty) !== T.WALL) return { ok: false, reason: "noWall" };
+  // (indoors the row of wall by the floor is T.FRONT, so that lamps light the whole of a two-tile wall: townInteriors.ts)
+  const t = area.tile(tx, ty);
+  if (t !== T.WALL && !(t === T.FRONT && area.base.interior)) return { ok: false, reason: "noWall" };
   if (isSolidT(area.tile(tx, ty + 1))) return { ok: false, reason: "wallFace" };
-  const ax = tx * TS + 8, ay = ty * TS + 16;
+  const ax = tx * TS + 8, ay = ty * TS + 16 - hang(area);
   for (const p of area.propsIn(ax - 12, ay - 8, ax + 12, ay + 8)) {
     if (propDef(p.kind).wallMounted && Math.abs(p.x - ax) < 12 && Math.abs(p.y - ay) < 8) return { ok: false, reason: "occupied" };
   }
@@ -161,7 +166,7 @@ export function applyBuild(w: World, a: Actor, area: Area, recipe: string, tx: n
   if (!ok.ok) { emit(w, { t: "message", text: BLOCK_TEXT[ok.reason] }); return; }
   const r = RECIPES[recipe];
   for (const c of r.cost) removeItems(a, c.item, c.n);
-  const at = recipeAnchor(recipe, tx, ty);
+  const at = recipeAnchor(recipe, tx, ty, area);
   const p = area.addProp(r.prop, at.x, at.y, { recipe, refund: r.cost.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) });
   emit(w, { t: "built", actor: a.id, prop: p.id, x: p.x, y: p.y });
 }

@@ -26,16 +26,23 @@ import { propSprite } from "../../src/game/art/props";
 import { propDef } from "../../src/game/content/props";
 import { decalBounds } from "../../src/game/art/decals";
 import { TS, T, FS, WS, isSolidT, isOpaqueT } from "../../src/game/content/tiles";
+import { VILLAGES } from "../../src/game/content/villages";
 import { BUILDINGS, DOOR, ESTABLISHMENTS, TOWN_ID, doorPx, interiorId } from "../../src/game/content/town";
 import { reachable, freeAt, cellFeet, type Box } from "../../src/game/sim/reach";
 import { propBlocks, boxFree } from "../../src/game/sim/collision";
 
-export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels"];
+export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels", ...VILLAGES.map((v) => v.id)];
 
 /** Foliage the ground-cover pass scatters: it may brush against things. */
-const SOFT = new Set(["towntree", "tree", "bush", "tallgrass", "fern", "fence", "fence_v"]);
+const SOFT = new Set(["towntree", "tree", "bush", "tallgrass", "fern", "undergrowth", "fence", "fence_v", "drystone", "drystone_v"]);
+/** Lengths of one wall or fence: they run into each other at its corners. */
+const RUN = /^(fence|drystone)/;
+/** What stands in the water, or lies on it. */
+const AFLOAT = new Set(["bulrush", "heron", "punt"]);
+/** Set down inside the land, not the edge of it: a tree at the rim of a village may lean out over the country round it. */
+const INLAND = new Set<string>(VILLAGES.map((v) => v.id));
 /** Furniture that belongs pushed together. */
-const TOGETHER = new Set(["bench+longtable", "longtable+bench"]);
+const TOGETHER = new Set(["bench+longtable", "longtable+bench", "cordwood+cordwood"]);
 /** Things that stand on a roof or a wall by design. */
 const ON_ROOF = new Set(["chimney"]);
 
@@ -64,7 +71,7 @@ export function auditArea(id: string): Finding[] {
       if (t !== T.WALL && t !== T.FRONT) say("wall-mounted", `${p.id} at ${at(p.x, p.y)} hangs on nothing (tile ${fx},${fy} is not wall)`);
       continue;
     }
-    if (ON_ROOF.has(p.kind) || def.rune) continue;
+    if (ON_ROOF.has(p.kind) || def.rune || AFLOAT.has(p.kind)) continue;
     if (p.box) {
       const b = p.box; let hit = "";
       for (let ty = Math.floor((b[1] + 0.01) / TS); ty <= Math.floor((b[3] - 0.01) / TS) && !hit; ty++)
@@ -79,7 +86,7 @@ export function auditArea(id: string): Finding[] {
     }
     const r = spriteRect(p);
     if (!r) say("art", `${p.id}: no sprite for kind "${p.kind}"`);
-    else if (r[0] < 0 || r[1] < 0 || r[2] > W * TS || r[3] > H * TS) say("off-map", `${p.id} at ${at(p.x, p.y)}: its sprite runs off the map`);
+    else if (!INLAND.has(id) && (r[0] < 0 || r[1] < 0 || r[2] > W * TS || r[3] > H * TS)) say("off-map", `${p.id} at ${at(p.x, p.y)}: its sprite runs off the map`);
   }
 
   // ---- solid props against each other
@@ -87,7 +94,7 @@ export function auditArea(id: string): Finding[] {
     const p = blockers[i], q = blockers[j];
     if (Math.abs(p.x - q.x) > 60 || Math.abs(p.y - q.y) > 60) continue;
     const [ox, oy] = rectOverlap(p.box!, q.box!);
-    if (ox > 1 && oy > 1 && !(p.kind.startsWith("fence") && q.kind.startsWith("fence"))) say("overlap", `${p.id} ${at(p.x, p.y)} and ${q.id} ${at(q.x, q.y)}: boxes overlap ${ox.toFixed(0)}x${oy.toFixed(0)}px`);
+    if (ox > 1 && oy > 1 && !(RUN.test(p.kind) && RUN.test(q.kind))) say("overlap", `${p.id} ${at(p.x, p.y)} and ${q.id} ${at(q.x, q.y)}: boxes overlap ${ox.toFixed(0)}x${oy.toFixed(0)}px`);
     // a hand-placed thing mostly hidden behind (or standing in the picture of) another
     if (SOFT.has(p.kind) || SOFT.has(q.kind)) continue;
     const rp = spriteRect(p), rq = spriteRect(q);

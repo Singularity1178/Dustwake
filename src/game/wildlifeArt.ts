@@ -1,4 +1,4 @@
-// Deer and wolves, sculpted form by form (art/sculpt.ts). From the side (facing right, mirrored for left) whatever
+// Deer, wolves and the flock at Dale, sculpted form by form (art/sculpt.ts). From the side (facing right, mirrored for left) whatever
 // they are doing; from the front or behind while moving up or down the screen. Presentation only: the pose is read
 // from the sim's state (sim/wildlife.ts).
 //
@@ -481,6 +481,15 @@ function drawSheep(body: Sculpt, pose: AnimalPose) {
     body.ball(col, centre + 2, 2.4, 2.3, wool, { group: 20 });
   }
   if (side || pose.view === "back") body.ball(side ? -7 : 0, centre + 1, 1.5, 2, wool);
+  // curls: a light crest with its own hollow under it, in rows that do not line up
+  for (let row = 0; row < 4; row++) for (let col = -width + 1 + (row & 1) * 2; col < width - 1; col += 4) {
+    const y = Math.round(centre - 3 + row * 2);
+    body.tint(col, y, 1); body.tint(col + 1, y, 1); body.tint(col + 1, y + 1, -1); body.tint(col + 2, y, -1);
+  }
+  // the daub of blue on the rump that says it is a Dale sheep
+  const daub = ramp("#4c6e9e");
+  if (side) for (const [col, row] of [[-5, -2], [-4, -2], [-3, -2], [-5, -1], [-4, -1], [-3, -1], [-4, 0]]) body.mark(col, Math.round(centre) + row, daub);
+  else if (pose.view === "back") for (const [col, row] of [[-1, -3], [0, -3], [1, -3], [-1, -2], [0, -2], [1, -2], [0, -1]]) body.mark(col, Math.round(centre) + row, daub);
   if (pose.view === "back") return;
   const graze = pose.act === "graze", headX = side ? 7 : 0;
   const headY = graze ? -4 + (pose.frame % 4 === 1 ? 1 : 0) : down ? -5 : centre - (pose.act === "alert" ? 4 : 2);

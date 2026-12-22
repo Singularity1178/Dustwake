@@ -4,6 +4,8 @@ import { zoneById } from "../../src/game/world/zones";
 import { AREAS } from "../../src/game/world/areas";
 import { buildTown } from "../../src/game/town";
 import { buildSurface } from "../../src/game/surface";
+import { buildVillage } from "../../src/game/village";
+import { VILLAGES } from "../../src/game/content/villages";
 import { OVERWORLD_ID, ZONE, sitePx } from "../../src/game/content/places";
 import type { AreaData } from "../../src/game/map";
 
@@ -20,7 +22,9 @@ export const fromTown = (a: Actor) => a.person?.zone === WESTWAKE;
 export const inTown = (a: Actor) => a.area === OVER && a.x >= TOWN_AT.x && a.x < TOWN_AT.x + 96 * 16 && a.y >= TOWN_AT.y && a.y < TOWN_AT.y + 68 * 16;
 /**
  * Builders audited on their own, by the names the audits have always used: every registered area, plus the two
- * authored sites standalone (`town`: Westwake's own map; `wild`: the ruins' own map), as their builders lay them
- * before the compositor sets them down.
+ * authored sites standalone (`town`: Westwake's own map; `wild`: the ruins' own map) and the three villages, as their
+ * builders lay them before the compositor sets them down.
  */
-export const SITE_BUILDERS: Record<string, () => AreaData> = { ...AREAS, town: buildTown, wild: () => buildSurface() };
+export const SITE_BUILDERS: Record<string, () => AreaData> = {
+  ...AREAS, town: buildTown, wild: () => buildSurface(), ...Object.fromEntries(VILLAGES.map((v) => [v.id, () => buildVillage(v)])),
+};

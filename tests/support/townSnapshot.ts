@@ -27,7 +27,7 @@ class TCanvas extends RCanvas {
       ctx.putImageData = (img: { data: Uint8ClampedArray; width: number; height: number }, x: number, y: number) => {
         for (let j = 0; j < img.height; j++) {
           const ty = y + j; if (ty < 0 || ty >= this.height) continue;
-          for (let i = 0; i < img.width; i++) { const tx = x + i; if (tx < 0 || tx >= this.width) continue; const s = (j * img.width + i) * 4, d = (ty * this.width + tx) * 4; this.data[d] = img.data[s]; this.data[d + 1] = img.data[s + 1]; this.data[d + 2] = img.data[s + 2]; this.data[d + 3] = 255; }
+          for (let i = 0; i < img.width; i++) { const tx = x + i; if (tx < 0 || tx >= this.width) continue; const s = (j * img.width + i) * 4, d = (ty * this.width + tx) * 4; this.data[d] = img.data[s]; this.data[d + 1] = img.data[s + 1]; this.data[d + 2] = img.data[s + 2]; this.data[d + 3] = img.data[s + 3]; }
         }
       };
       ctx.getImageData = (x: number, y: number, w: number, h: number) => {
