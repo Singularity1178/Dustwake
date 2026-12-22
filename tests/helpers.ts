@@ -6,6 +6,7 @@ import { FLAGS } from "../src/game/content/flags";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/game/sim/step";
 import { allInteractables, type Interactable } from "../src/game/sim/interact";
 import { currentSegment, playSegment, scriptOf } from "../src/game/sim/dialogue";
+import type { Game } from "../src/game/game";
 import type { SimEvent } from "../src/game/world/world";
 import type { PropInst } from "../src/game/world/area";
 import { RECIPES } from "../src/game/content/build";
@@ -14,6 +15,16 @@ import { orderBlueprint, orderRemove } from "../src/game/sim/commands";
 import { beginTask } from "../src/game/sim/tasks";
 
 export const DT = 1 / 60;
+
+/** Answer the question a new game opens with (screens/tutorialPrompt.ts), as the player would: the opening is next. */
+export function answerTutorial(g: Game, enable = true) {
+  assert.ok(g.screens.is("tutorialPrompt"), "a new game asks about the tutorial first");
+  const press = (key: string) => { g.keyDown(key); g.update(DT); g.keyUp(key); };
+  for (let i = 0; i < 20; i++) g.update(DT); // presses are ignored while it settles
+  if (!enable) press("s");
+  press("e");
+  assert.ok(g.screens.is("intro"), "then the opening");
+}
 
 /** Fill (or set) a body's energy store (sim/energy.ts), keeping anything waiting in its CORE slot. */
 export function giveEnergy(a: Actor, mana = 100) {

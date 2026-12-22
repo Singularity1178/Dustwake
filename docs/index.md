@@ -60,6 +60,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 
 - [UI framework v2: mouse, the hi-res layer, the v2 font, widgets, notifications (0.5)](ui/framework.md)
 - [Screens](ui/screens.md)
+- [The tutorial: the question at the start, the tips](ui/tutorial.md)
 - [Settings and accessibility (0.7)](ui/settings.md)
 - [The host split: renderer, camera, particles, event reactions (0.6)](view/host-split.md)
 - [Render layers and zoom](view/rendering.md)

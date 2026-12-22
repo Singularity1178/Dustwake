@@ -425,6 +425,7 @@ export class PackUi {
       if (slot.n > 1) labelS(ctx, String(slot.n), r.x + L.cell - 2, r.y + L.cell - 7, "#f0e8d0", "right", "#000");
       if (sel) this.ticks(r);
     }
+    if (!select) g.renderPackTip?.(L.gx, L.gy + L.gh + 8, 152);
     this.renderDescription();
     this.finish();
   }

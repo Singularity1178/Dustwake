@@ -15,8 +15,8 @@ import type { Body } from "../view/runeTransit";
 /** What the cards read of a particle (screen-space motes and embers). */
 export interface CardMote { x: number; y: number; life: number; col: string }
 
-/** Title card. `t` is the presentation clock. */
-export function renderTitle(ctx: CanvasRenderingContext2D, t: number, particles: readonly CardMote[]) {
+/** The title card's ground: the dark, the embers, the name and the eye. `t` is the presentation clock. */
+export function renderTitleBack(ctx: CanvasRenderingContext2D, t: number, particles: readonly CardMote[]) {
   ctx.fillStyle = "#060508"; ctx.fillRect(0, 0, W, H);
   // dithered vignette glow
   for (let y = 0; y < H; y += 1) for (let x = (y & 1); x < W; x += 2) {
@@ -34,7 +34,11 @@ export function renderTitle(ctx: CanvasRenderingContext2D, t: number, particles:
   // eye
   const blink = Math.sin(t * 1.7) > -0.95;
   if (blink) { ctx.fillStyle = "#7fe8ff"; ctx.fillRect(W / 2 - 3, ty + 34, 6, 1); ctx.fillStyle = "#2a6a7a"; ctx.fillRect(W / 2 - 5, ty + 34, 2, 1); ctx.fillRect(W / 2 + 3, ty + 34, 2, 1); }
-  // controls
+}
+
+/** Title card: its ground, the controls and the prompt. */
+export function renderTitle(ctx: CanvasRenderingContext2D, t: number, particles: readonly CardMote[]) {
+  renderTitleBack(ctx, t, particles);
   const key = (x: number, y: number, s: string, w = 9) => {
     ctx.fillStyle = "#08070a"; ctx.fillRect(x - 1, y - 1, w + 2, 11);
     ctx.fillStyle = "#3a3540"; ctx.fillRect(x, y, w, 9);

@@ -44,7 +44,7 @@ import { reachable, nearReached, type Box } from "../src/game/sim/reach";
 import { actorActive } from "../src/game/view/actors";
 import { workerState, BODY_ART } from "../src/game/workerArt";
 import { Game } from "../src/game/game";
-import { events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, takeApart } from "./helpers";
+import { answerTutorial, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, takeApart } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
 const GATED = ["anvil", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "wall_banner", "wall_torch"];
@@ -511,7 +511,7 @@ test("a migrated player standing where the worker goes: the worker takes its sec
 test("the opening with a second golem in the room: the worker is in frame, clear of the diagnostic log and the bars", () => {
   const g = new Game(canvas(), canvas());
   g.keyDown("x"); tick(g); g.keyUp("x");
-  assert.ok(g.screens.is("intro"));
+  answerTutorial(g);
   const wk = actorById(g.world, WORKER)!;
   for (let t = 0; t < 11; t += 0.5) {
     tick(g, 30);

@@ -37,7 +37,7 @@ import { propDef } from "../src/game/content/props";
 import { AREAS } from "../src/game/world/areas";
 import { currentArea, emit, enterArea, getArea, hasFlag, player, setFlag, type World } from "../src/game/world/world";
 import { SAVE_VERSION, deserialize, migrate, serialize } from "../src/game/world/save";
-import { newWorld } from "./helpers";
+import { answerTutorial, newWorld } from "./helpers";
 
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 const NIGHT: RGB = [0.32, 0.31, 0.42];
@@ -241,7 +241,7 @@ const CROSS_LINES = ["cross.engage", "cross.transit", "cross.anchor", "cross.sea
 test("the opening can be skipped with Esc: control at once, the golem up and lit, its lines thought but not shown", () => {
   const g = new Game(canvas(), canvas());
   press(g, "x");
-  assert.ok(g.screens.is("intro"));
+  answerTutorial(g);
   g.keyDown("d"); tick(g, 90); // other keys do nothing, held or pressed
   assert.ok(g.screens.is("intro"));
   press(g, "Escape");
@@ -254,10 +254,10 @@ test("the opening can be skipped with Esc: control at once, the golem up and lit
   const x0 = g.pl.x;
   tick(g, 30); g.keyUp("d");
   assert.ok(g.pl.x > x0, "and the golem walks");
-  // Esc in the first instant (the title's own key press) does not skip
+  // Esc in the first instant (the title's own key press) does not answer the question or go back
   const h = new Game(canvas(), canvas());
   h.keyDown("Escape"); h.update(DT); h.update(DT); h.keyUp("Escape");
-  assert.ok(h.screens.is("intro"), "Esc on the title starts the opening, it does not skip it");
+  assert.ok(h.screens.is("tutorialPrompt"), "Esc on the title starts a new game");
 });
 
 /** What stepPlayer does when the golem stands on the freshly charged circle (sim/step.ts), without solving the ritual first. */
@@ -365,7 +365,7 @@ test("left alone the chapter card hands over by itself; R on it wakes the golem 
   assertArrived(a.g, a.w, true);
   const b = run();
   press(b.g, "r");
-  assert.ok(b.g.screens.is("intro"), "the opening again");
+  answerTutorial(b.g);
   assert.notEqual(b.g.world, b.w, "in a fresh world");
   assert.equal(b.g.pl.area, "dungeon"); assert.ok(near(worldHour(b.g.world), START_HOUR, 0.01));
   assert.equal(b.g.gaze, null); assert.equal(b.g.runeAnim, null);
