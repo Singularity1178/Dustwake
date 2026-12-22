@@ -1,3 +1,4 @@
+import { onGround } from "./helpers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECIPES } from "../src/game/content/build";
@@ -182,9 +183,9 @@ test("legacy in-flight harvest keeps its work and remaining yield after migratio
   s.actors[0].task = { kind: "punch", dur: 0.75, t: 0.2, fired: false, area: yard.id, effect: { op: "harvest" }, target: { kind: "harvest", propId: tree.id, x: tree.x, y: tree.y } };
   const loaded = deserialize(s), a = player(loaded), area = getArea(loaded, yard.id);
   tickTask(loaded, a, 1);
-  assert.equal(area.prop(tree.id)!.dmg, 3); assert.equal(countItem(a, "wood"), 3);
+  assert.equal(area.prop(tree.id)!.dmg, 3); assert.equal(countItem(a, "wood") + onGround(loaded, "wood", yard.id), 3);
   applyEffect(loaded, a, { op: "harvest" }, { kind: "harvest", propId: tree.id, x: tree.x, y: tree.y });
-  assert.equal(countItem(a, "wood"), 6);
+  assert.equal(countItem(a, "wood") + onGround(loaded, "wood", yard.id), 6);
 });
 
 test("save persistence is injected, DOM-free, and rejects unknown future versions", () => {

@@ -9,7 +9,7 @@ import { ITEM_NAMES, isCritical } from "../content/items";
 import { emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import type { ItemId } from "../content/items";
-import { countItem, removeItems, giveItem, dropSpot, spawnLoose } from "./inventory";
+import { countItem, removeItems, giveItem, dropSpot, spawnLoose, tossFrom } from "./inventory";
 import { actorBoxes, propBlocks } from "./collision";
 import type { Box } from "./reach";
 import { learnPlans, recipeKnown } from "./analysis";
@@ -261,12 +261,12 @@ export function applyDeconstruct(w: World, a: Actor, area: Area, propId: string 
   area.removeProp(p.id);
   for (const s of contents) {
     const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id)) ?? a;
-    spawnLoose(area, s.item, s.n, spot.x, spot.y);
+    spawnLoose(area, s.item, s.n, spot.x, spot.y, tossFrom(w, p));
   }
   if (held) {
     const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id));
     const x = spot ? spot.x : a.x, y = spot ? spot.y : a.y;
-    spawnLoose(area, held, 1, x, y);
+    spawnLoose(area, held, 1, x, y, tossFrom(w, p));
     emit(w, { t: "itemDropped", actor: a.id, item: held, n: 1, x, y, reason: "overflow" });
   }
   for (const c of chk.refund) giveItem(w, a, c.item, c.n);

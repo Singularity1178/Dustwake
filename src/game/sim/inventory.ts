@@ -6,7 +6,7 @@ import { actorDef } from "../content/actors";
 import { maxStack, type ItemId } from "../content/items";
 import { TS, isSolidT } from "../content/tiles";
 import { emit, areaOf, type Actor, type Slot, type World } from "../world/world";
-import type { Area } from "../world/area";
+import type { Area, Toss } from "../world/area";
 import { meets } from "./requirements";
 import { actorBoxes } from "./collision";
 import type { Box } from "./reach";
@@ -97,7 +97,7 @@ export function reconcileCapacity(w: World, a: Actor) {
       const area = areaOf(w, a);
       const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id));
       const x = spot ? spot.x : a.x, y = spot ? spot.y : a.y;
-      spawnLoose(area, s.item, left, x, y);
+      spawnLoose(area, s.item, left, x, y, tossFrom(w, a));
       emit(w, { t: "itemDropped", actor: a.id, item: s.item, n: left, x, y, reason: "overflow" });
     }
   }
@@ -127,7 +127,7 @@ export function giveItem(w: World, a: Actor, id: ItemId, n = 1) {
     const area = areaOf(w, a);
     const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id));
     const x = spot ? spot.x : a.x, y = spot ? spot.y : a.y;
-    spawnLoose(area, id, left, x, y);
+    spawnLoose(area, id, left, x, y, tossFrom(w, a));
     emit(w, { t: "packFull", actor: a.id, item: id });
     emit(w, { t: "itemDropped", actor: a.id, item: id, n: left, x, y, reason: "full" });
   }
@@ -140,7 +140,7 @@ const DROP_ORDER: [number, number][] = [
   [2, 0], [2, -1], [2, 1], [0, -2], [0, 2], [-2, 0], [2, -2], [2, 2], [-2, -1], [-2, 1],
 ];
 
-function tileFree(area: Area, tx: number, ty: number, bodies: readonly Box[]) {
+export function tileFree(area: Area, tx: number, ty: number, bodies: readonly Box[]) {
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return false;
   if (isSolidT(area.grid[ty * area.w + tx])) return false;
   const cx = tx * TS + 8, cy = ty * TS + 11;
@@ -165,20 +165,32 @@ export function dropSpot(area: Area, a: Actor, bodies: readonly Box[] = []): { x
   return null;
 }
 
-/** Put a loose stack in the world, merging into a same-item stack already on that spot. */
-export function spawnLoose(area: Area, item: ItemId, n: number, x: number, y: number) {
-  const max = maxStack(item);
+/** A drop thrown now from `from`, `z` px up (by default, about where an actor holds things). */
+export const tossFrom = (w: World, from: { x: number; y: number }, z = 12): Toss => ({ x: from.x, y: from.y, z, at: w.time });
+
+/**
+ * Put a loose stack in the world, merging into a same-item stack already on that spot. With `toss` it is seen to fly
+ * there. Returns the ids of the stacks it went into.
+ */
+export function spawnLoose(area: Area, item: ItemId, n: number, x: number, y: number, toss?: Toss): string[] {
+  const max = maxStack(item), ids: string[] = [];
   for (const l of area.loose) {
     if (n <= 0) break;
     if (l.taken || l.item !== item || l.x !== x || l.y !== y) continue;
     const k = Math.min(n, max - (l.n ?? 1));
-    if (k > 0) { area.setLooseCount(l.id, (l.n ?? 1) + k); n -= k; }
-  }
-  while (n > 0) {
-    const k = Math.min(n, max);
-    area.addLoose(item, k, x, y);
+    if (k <= 0) continue;
+    area.setLooseCount(l.id, (l.n ?? 1) + k);
+    if (toss) l.toss = { ...toss, merged: true };
+    ids.push(l.id);
     n -= k;
   }
+  while (n > 0) {
+    const k = Math.min(n, max), l = area.addLoose(item, k, x, y);
+    if (toss) l.toss = { ...toss };
+    ids.push(l.id);
+    n -= k;
+  }
+  return ids;
 }
 
 export type { Slot };

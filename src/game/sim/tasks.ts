@@ -8,7 +8,7 @@ import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
-import { ITEMS, glyphItem, type ItemId } from "../content/items";
+import { ITEMS, glyphItem } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
@@ -20,7 +20,7 @@ import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import { checkRune, deactivate, stepCoreSlot } from "./ritual";
-import { addItems, countItem, dropSpot, giveItem, removeItems, spawnLoose } from "./inventory";
+import { addItems, dropSpot, giveItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
 import { travel } from "./runes";
 import { applyBuild, applyDeconstruct } from "./build";
 import { actorBoxes } from "./collision";
@@ -167,6 +167,10 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       const left = addItems(w, a, l.item, n);
       if (left === n) { emit(w, { t: "packFull", actor: a.id, item: l.item }); break; }
       area.setLooseCount(l.id, left);
+      // An order that keeps what it gathers (no storage: sim/jobs.ts) counts it here, where it reaches the pack, as a
+      // deposit is counted where it lands. Never past the amount asked for.
+      const job = a.job && a.task?.jobId === a.job.id && a.job.kind === "gatherDeposit" && a.job.args.storage === null ? a.job : null;
+      if (job && job.args.resource === l.item) job.completed = Math.min(job.args.repeat === true ? Infinity : Number(job.args.amount), job.completed + n - left);
       emit(w, { t: "itemGained", actor: a.id, item: l.item, stored: true, n: n - left });
       if (left > 0) emit(w, { t: "packFull", actor: a.id, item: l.item });
       break;
@@ -257,7 +261,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       const n = Math.min(e.n, s.n), item = s.item;
       s.n -= n;
       if (s.n === 0) a.inventory[e.slot] = null;
-      spawnLoose(area, item, n, spot.x, spot.y);
+      spawnLoose(area, item, n, spot.x, spot.y, tossFrom(w, a));
       emit(w, { t: "itemDropped", actor: a.id, item, n, x: spot.x, y: spot.y, reason: "drop" });
       break;
     }
@@ -308,15 +312,14 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       // A worker's blow at a chosen prop (jobs). The golem's own harvesting is the slam, which finds props itself.
       const p = target?.propId ? area.prop(target.propId) : undefined;
       if (!p || Math.hypot(p.x - a.x, p.y - a.y) > propReach(p.kind) + 8 || !lineOfSight(area, a, p)) return false;
-      // An order that keeps what it gathers (no storage: sim/jobs.ts) counts it here, where the blow pays out, as a
-      // deposit is counted where it lands: a save between the blow and the end of the swing never counts it twice.
-      // Only what reached the pack counts, and never past the amount asked for.
-      const job = a.job && a.task?.jobId === a.job.id && a.job.kind === "gatherDeposit" && a.job.args.storage === null ? a.job : null;
-      const want = job ? (job.args.resource as ItemId) : null, before = want ? countItem(a, want) : 0;
-      const ok = harvestProp(w, a, area, p);
-      if (ok && a.id === w.playerId) witness(w, area, { harvested: [p] });
-      if (job && want) job.completed = Math.min(job.args.repeat === true ? Infinity : Number(job.args.amount), job.completed + Math.max(0, countItem(a, want) - before));
-      return ok;
+      const drops = harvestProp(w, a, area, p);
+      if (drops && a.id === w.playerId) witness(w, area, { harvested: [p] });
+      // the order remembers what its blows knocked loose, to go and pick it up (sim/jobs.ts: collectLoot)
+      if (drops?.length && a.job && a.task?.jobId === a.job.id) {
+        const loot = (a.job.loot ??= []);
+        for (const id of drops) if (!loot.some((l) => l.area === area.id && l.id === id)) loot.push({ area: area.id, id });
+      }
+      return !!drops;
     }
     case "dig":
       return applyDig(w, a, area, target);
@@ -380,39 +383,66 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const b of animals) strikeAnimal(w, a, b);
   if (rubble) strikeRubble(w, a, area, rubble);
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
-  const harvested = harvestables.filter((hp) => harvestProp(w, a, area, hp));
+  const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
   if (a.id === w.playerId) witness(w, area, { strike: p, struck, harvested, killed, broke: !!rubble || hits.length > 0 });
 }
 
 /**
  * One blow of work against a harvestable prop, by any actor: stores the damage
- * on the prop, pays for the cumulative work crossed, and depletes it. Reach is
- * the caller's business (a worker's job, or the slam's radius). False when
- * nothing came of it (not harvestable, already depleted, or the actor can't).
+ * on the prop, drops what the cumulative work crossed pays on the ground beside
+ * it, and depletes it. Nothing goes straight into a pack. Reach is the caller's
+ * business (a worker's job, or the slam's radius). Returns the ids of the loose
+ * stacks dropped, or null when nothing came of it (not harvestable, already
+ * depleted, or the actor can't).
  */
-function harvestProp(w: World, a: Actor, area: Area, p: PropInst): boolean {
+function harvestProp(w: World, a: Actor, area: Area, p: PropInst): string[] | null {
   const def = harvestDefOf(p);
-  if (!def || !capable(a, "harvest")) return false;
+  if (!def || !capable(a, "harvest")) return null;
   const hit = harvestStep(a, p);
-  if (!hit) return false;
+  if (!hit) return null;
+  const drop = (z: number) => {
+    if (!hit.rewards.length) return [];
+    const spot = harvestSpot(w, a, area, p);
+    return hit.rewards.flatMap((r) => spawnLoose(area, r.item, r.n, spot.x, spot.y, tossFrom(w, p, z)));
+  };
   if (def.oneBlow) {
     // A stump: removed outright (the save records it, so it stays gone and no longer blocks).
     area.removeProp(p.id);
-    for (const reward of hit.rewards) giveItem(w, a, reward.item, reward.n);
+    const drops = drop(5);
     emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: true, stump: true });
-    return true;
+    return drops;
   }
   area.damageProp(p.id, hit.damage);
-  // Pay for cumulative work crossed, not the number of blows. Fractional,
-  // mixed-actor and overkill hits conserve the original total yield.
-  for (const reward of hit.rewards) giveItem(w, a, reward.item, reward.n);
   if (hit.depleted) {
     area.setPropState(p.id, { taken: true });
     if (def.regrow) schedule(w, def.regrow, a, { op: "regrow", prop: p.id }, area.id);
   }
+  // Pay for cumulative work crossed, not the number of blows. Fractional,
+  // mixed-actor and overkill hits conserve the original total yield.
+  const drops = drop(def.leavesStump ? 18 : 8);
   emit(w, { t: "harvestHit", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y, depleted: hit.depleted });
-  return true;
+  return drops;
+}
+
+/**
+ * Where a harvest lands: a free tile beside the prop that the harvester can see, on its side of it and in front rather
+ * than behind (a tree's crown would hide it). Deterministic, so the blows of one harvester pile up in one stack.
+ */
+function harvestSpot(w: World, a: Actor, area: Area, p: PropInst): { x: number; y: number } {
+  const d = Math.hypot(a.x - p.x, a.y - p.y) || 1;
+  const aim = { x: p.x + ((a.x - p.x) / d) * 16, y: p.y + ((a.y - p.y) / d) * 16 };
+  const bodies = actorBoxes(w, area.id, a.id);
+  const tx0 = Math.floor(p.x / TS), ty0 = Math.floor((p.y - 3) / TS);
+  let best: { x: number; y: number } | null = null, bd = Infinity;
+  for (let ty = ty0 - 2; ty <= ty0 + 2; ty++)
+    for (let tx = tx0 - 2; tx <= tx0 + 2; tx++) {
+      if (!tileFree(area, tx, ty, bodies)) continue;
+      const spot = { x: tx * TS + 8, y: ty * TS + 11 };
+      const cost = Math.hypot(spot.x - aim.x, spot.y - aim.y) + (spot.y < p.y ? 12 : 0);
+      if (cost < bd && lineOfSight(area, a, spot)) { best = spot; bd = cost; }
+    }
+  return best ?? dropSpot(area, a, bodies) ?? { x: a.x, y: a.y };
 }
 
 /** Clear only the struck tile and scatter debris inside the breach. */

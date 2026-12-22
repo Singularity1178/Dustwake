@@ -24,7 +24,9 @@ export interface PropInst extends PropDef {
   /** Collision box [x0, y0, x1, y1] in px, or null. Derived from the prop kind. */
   box: [number, number, number, number] | null;
 }
-export interface LooseInst extends LooseItem { taken: boolean; dyn?: boolean }
+export interface LooseInst extends LooseItem { taken: boolean; dyn?: boolean; toss?: Toss }
+/** Where a fresh drop was thrown from (z: height above the ground there) and when (world time): view/toss.ts. Never saved. */
+export interface Toss { x: number; y: number; z: number; at: number; /** It landed on a stack already lying there. */ merged?: boolean }
 
 /** Tutorial puzzle state of the translocation circle. */
 export interface RitualState {

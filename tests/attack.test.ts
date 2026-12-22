@@ -18,7 +18,7 @@ import { PUNCH, ATTACK_SPEED, ATTACKS, golemBlow } from "../src/game/content/com
 import { punchGuard } from "../src/game/sim/punch";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
-import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch } from "./helpers";
+import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch, onGround } from "./helpers";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
 /** Frames to wait for a punch's blow to land, and for its arm's beat to run out (both follow the attack speed). */
@@ -312,8 +312,9 @@ test("a slam saved mid-swing by an older build still lands, but is no iron punch
 // Trees, rocks and logs are not interactables (E does nothing, the golem's
 // vision skips them). The golem harvests by attacking near them instead.
 const HARVESTABLES = Object.keys(HARVEST);
-const wood = (w: World) => countItem(player(w), "wood");
-const stone = (w: World) => countItem(player(w), "stone");
+// (what a harvest pays lands on the ground: in the pack or still lying there, it counts)
+const wood = (w: World) => countItem(player(w), "wood") + onGround(w, "wood");
+const stone = (w: World) => countItem(player(w), "stone") + onGround(w, "stone");
 const harvestHits = (ev: ReturnType<typeof events>) => ev.filter((e) => e.t === "harvestHit");
 
 test("standing trees, rocks and logs are not interactables: E finds nothing and the golem's vision skips them", () => {
@@ -425,7 +426,7 @@ test("harvesting needs the attack to land: a punch saved mid-swing harvests afte
   assert.equal(currentArea(w2).prop(tree.id)!.dmg, 0, "nothing yet: the blow hasn't landed");
   frames(w2, 15);
   assert.equal(currentArea(w2).prop(tree.id)!.dmg, 1);
-  assert.equal(countItem(player(w2), "wood"), 1);
+  assert.equal(onGround(w2, "wood"), 1);
   // Mid-task, a click is ignored, so nothing is harvested.
   const w3 = newWorld(), busy = player(w3), t3 = currentArea(w3).addProp("tree", busy.x + 14, busy.y);
   busy.facing = "right";

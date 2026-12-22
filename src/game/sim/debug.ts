@@ -13,7 +13,7 @@ import { TS } from "../content/tiles";
 import { AREAS } from "../world/areas";
 import { zoneAt, zonesOf } from "../world/zones";
 import { player, setActorFlag, setFlag, clearFlag, hasFlag, enterArea, getArea, areaOf, type Actor, type World } from "../world/world";
-import { countItem, giveItem, addItems, removeItems, heldItems, dropSpot, spawnLoose } from "./inventory";
+import { countItem, giveItem, addItems, removeItems, heldItems, dropSpot, spawnLoose, tossFrom } from "./inventory";
 import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
 
@@ -92,7 +92,7 @@ export function summonLoose(w: World, a: Actor, id: ItemId, n: number): SummonRe
   const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id));
   if (!spot) return { ok: false, text: "NO ROOM ON THE GROUND HERE" };
   n = Math.max(1, Math.floor(n));
-  spawnLoose(area, id, n, spot.x, spot.y);
+  spawnLoose(area, id, n, spot.x, spot.y, tossFrom(w, a));
   return { ok: true, text: `${n} ${def.name} ON THE GROUND` };
 }
 

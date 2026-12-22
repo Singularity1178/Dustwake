@@ -1,5 +1,6 @@
 // Actor, power, storage and work foundations. The optional rows are registered
 // in this test process only; the production content lists remain unchanged.
+import { onGround } from "./helpers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACTORS, actorDef } from "../src/game/content/actors";
@@ -243,11 +244,11 @@ test("weak, strong and mixed harvesters get exactly the same finite yield, inclu
       applyEffect(w, pl, { op: "harvest" }, { kind: "harvest", x: p.x, y: p.y, propId: p.id });
       if (++hits === 1) assert.deepEqual(serialize(deserialize(serialize(w))), serialize(w));
     }
-    assert.equal(p.dmg, 4); assert.equal(countItem(pl, "wood"), 6);
+    assert.equal(p.dmg, 4); assert.equal(onGround(w, "wood", area.id), 6);
     // the stump is one more blow and 1 wood, whoever strikes it; then there is nothing left
     for (let i = 0; i < 2; i++) {
       applyEffect(w, pl, { op: "harvest" }, { kind: "harvest", x: p.x, y: p.y, propId: p.id });
-      assert.equal(countItem(pl, "wood"), 7);
+      assert.equal(onGround(w, "wood", area.id), 7);
       assert.equal(area.prop(p.id), undefined);
     }
     if (powers[0] === 0.5) assert.equal(hits, 8);
