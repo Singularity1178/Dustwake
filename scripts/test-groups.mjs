@@ -14,7 +14,7 @@ export const GROUPS = {
   ],
   // what the player does: fighting, building, crafting, gear, energy
   play: [
-    "attack", "build", "crafting", "energy", "gear", "health", "salvage", "slots", "smithing", "sprint", "transfer", "tutorial",
+    "attack", "build", "crafting", "energy", "gear", "health", "salvage", "slots", "smithing", "sprint", "transfer", "tutorial", "tutorialTips",
   ],
   // screens, menus, input, text and settings
   ui: [

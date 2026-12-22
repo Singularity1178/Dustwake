@@ -82,9 +82,9 @@ On every screen the thing under the pointer is outlined if a click does somethin
 | Debug menu | Click tabs, rows and `<` / `>`; double-click applies; the wheel scrolls the list or changes the quantity |
 | Books | Click the right half of the page (or wheel down) for the next page, the left half (or wheel up) to go back |
 | Dialogue | Click to finish the line or go on; click **Leave** to leave |
-| Title, cutscenes | Click **Continue** on the title screen to load; click the skip hint, or the chapter card's buttons |
+| Title, cutscenes | Click **Continue** on the title screen to load; click **Enable tutorial** or **Skip tutorial**; click the skip hint, or the chapter card's buttons |
 
-Click or press any key on the title screen to begin. The opening plays by itself: the golem wakes, runs its diagnostics and reports. You have control once the black bars slide away (about 12 seconds in). `Esc` skips it.
+Click or press any key on the title screen to begin. A new game first asks whether to play with the tutorial: short tips that come up as you meet each thing, and never stop the game ([docs/ui/tutorial.md](docs/ui/tutorial.md)). Then the opening plays by itself: the golem wakes, runs its diagnostics and reports. You have control once the black bars slide away (about 12 seconds in). `Esc` skips it.
 
 Worker golem sprites: `node scripts/preview.mjs` renders pose sheets and animation strips (boot, settle, shutdown, wake, blows) to `.preview/*.png` without a browser.
 

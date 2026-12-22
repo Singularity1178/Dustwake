@@ -52,6 +52,8 @@ export interface UiHost {
   /** Is the HUD hidden behind the screen on top (so it has to show health and energy itself)? Absent: yes. */
   hudPutAway?(): boolean;
   drainEvents(): void;
+  /** Draw the tutorial's tip for the pack, if there is one, in the space of width `w` with its top left at (x, y). */
+  renderPackTip?(x: number, y: number, w: number): void;
   /** The item-received toast, drawn at a given height (overlays that cover the HUD place it themselves). */
   renderToast(y: number): void;
   /** Open an item's reading screen (book or schematic), as using it from the pack does. */

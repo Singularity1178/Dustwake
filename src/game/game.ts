@@ -22,6 +22,9 @@ import { IntroCutscene } from "./screens/intro";
 import { CrossingCutscene } from "./screens/crossing";
 import { MonologueLog, MONO, drawMonologue } from "./ui/monologue";
 import { renderTitle } from "./screens/cards";
+import { TutorialPromptUi } from "./screens/tutorialPrompt";
+import { Tutorial, tipParts, type TipPlace } from "./ui/tutorial";
+import { drawTip, layoutTip } from "./ui/tipBox";
 import { propDef } from "./content/props";
 import { VISION_CATEGORIES } from "./content/vision";
 import { FLAGS } from "./content/flags";
@@ -92,7 +95,7 @@ import type { PlayerInput, PlayerStepResult } from "./sim/step";
 import { Gui, type GuiInput } from "./ui/gui";
 import { KeyRepeat } from "./ui/keyRepeat";
 import { NotificationFeed, noteForEvent, type Note } from "./ui/notify";
-import { Settings, applyPalette, browserStorage, type Action } from "./ui/settings";
+import { Settings, applyPalette, browserStorage, keyLabel, type Action } from "./ui/settings";
 import { SaveStore, MemoryBackend, slotName, type LoadResult } from "./world/saveStore";
 import { createArea } from "./world/world";
 import { SystemMenu } from "./screens/system";
@@ -214,7 +217,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -261,6 +264,9 @@ export class Game {
   dialogueUi!: DialogueUi;
   /** The opening cutscene (screens/intro.ts, script in content/cutscenes.ts). */
   introUi!: IntroCutscene;
+  /** The question before it (screens/tutorialPrompt.ts), and the tips themselves (ui/tutorial.ts). */
+  tutorialPrompt!: TutorialPromptUi;
+  tutorial = new Tutorial();
   /** The golem's inner monologue as shown (ui/monologue.ts); the sim emits `thought` events into it. */
   monologue = new MonologueLog();
   /** Cutscene letterbox: current amount 0..1 and where it is easing to. */
@@ -391,6 +397,7 @@ export class Game {
     this.cam.x = pl.x - this.vw / 2; this.cam.y = pl.y - this.vh / 2 - 10;
     this.npcLooks.clear(); this.bubbles.clear(); this.sites.reset();
     this.vision.reset(pl.mode === "scan");
+    this.tutorial.reset();
     this.dialogueUi.reset();
     this.packUi.reset();
     this.storageUi.reset();
@@ -659,6 +666,7 @@ export class Game {
     this.schemUi = new SchematicUi(this);
     this.dialogueUi = new DialogueUi(this);
     this.introUi = new IntroCutscene(this);
+    this.tutorialPrompt = new TutorialPromptUi(this);
     this.crossingUi = new CrossingCutscene(this);
     this.systemMenu = new SystemMenu(this);
     this.deathUi = new DeathUi(this);
@@ -668,11 +676,11 @@ export class Game {
     this.S = {
       title: scr("title", true, (dt) => {
         if ((g.titleSpots.update(g) === "continue" || g.hit("l")) && g.loadGame()) { g.sfx.init(); return; }
-        // any key or click wakes the golem; a click on "Continue" is Continue's
-        if (g.pressed.size && !(g.hit("click") && g.titleSpots.over(g) === "continue")) { g.sfx.init(); g.introUi.start(); }
-        if (Math.random() < 0.3) g.spawn({ x: Math.random() * W, y: H + 2, vy: -10 - Math.random() * 12, vx: (Math.random() - 0.5) * 4, life: 6, kind: "ember", col: Math.random() < 0.5 ? "#ff8a3a" : "#c84a10", emit: true });
-        g.updateParticles(dt);
+        // any key or click begins a new game; a click on "Continue" is Continue's
+        if (g.pressed.size && !(g.hit("click") && g.titleSpots.over(g) === "continue")) { g.sfx.init(); g.tutorialPrompt.open(); }
+        g.titleEmbers(dt);
       }, () => g.renderTitleScreen()),
+      tutorialPrompt: this.tutorialPrompt.screen,
       intro: this.introUi.screen,
       play: scr("play", true, (dt) => g.updatePlay(dt), () => g.renderWorldScene()),
       tele: scr("tele", true, (dt) => {
@@ -756,6 +764,7 @@ export class Game {
     this.uiRepeat = this.repeat.fired;
     this.stepUnderMenu(dt);
     this.screens.update(dt);
+    this.stepTutorial(dt);
     this.pressed.clear();
     this.typed.length = 0;
   }
@@ -1060,8 +1069,40 @@ export class Game {
 
   clearParticles() { this.particles = []; }
   anyKey() { return this.pressed.size > 0; }
-  /** Wake again: a fresh world and the whole opening (R at the crossing's chapter card). */
-  wakeAgain() { this.sprintOn = false; this.reset(); this.introUi.start(); }
+  /** Wake again: a fresh world, asked about the tutorial like any new game, then the whole opening. */
+  wakeAgain() { this.sprintOn = false; this.reset(); this.tutorialPrompt.open(); }
+  toTitle() { this.screens.set(this.S.title); }
+  startIntro() { this.particles = []; this.introUi.start(); }
+  /** The embers over the title and the question after it. */
+  titleEmbers(dt: number) {
+    if (Math.random() < 0.3) this.spawn({ x: Math.random() * W, y: H + 2, vy: -10 - Math.random() * 12, vx: (Math.random() - 0.5) * 4, life: 6, kind: "ember", col: Math.random() < 0.5 ? "#ff8a3a" : "#c84a10", emit: true });
+    this.updateParticles(dt);
+  }
+
+  // ---------------------------------------------------------------- the tutorial (ui/tutorial.ts)
+  private stepTutorial(dt: number) {
+    const pack = this.packUi, inPack = this.screens.is("inv") && pack.mode === "view" && pack.tab !== "quests";
+    // (in play, once the HUD has slid in after a cutscene)
+    const place: TipPlace | null = inPack ? (pack.tab as TipPlace) : this.screens.is("play") && this.hudIn >= 1 ? "play" : null;
+    if (this.tutorial.update(dt, { world: this.world, place, target: this.target, sprintToggles: this.settings.str("sprintMode") === "toggle" }))
+      this.notes.push("Tutorial complete", "info", "tutorial");
+  }
+  /** A tip's words with the keys the player has set. The pack is on two keys: Tab is the one to teach, while it is bound. */
+  private tipLayout(text: string, maxW: number) {
+    const key = (a: Action) => { const ks = this.keysFor(a); return keyLabel(a === "pack" && ks.includes("tab") ? "tab" : ks[0] ?? "?"); };
+    return layoutTip(tipParts(text, (a) => (a === "move" ? (["up", "left", "down", "right"] as const).map(key).join("/") : key(a))), maxW);
+  }
+  /** The tip on the play screen: top centre, below the bars, clear of the feed and the notices at the foot. */
+  private renderTip() {
+    const tip = this.tutorial.tip;
+    if (tip?.where !== "play") return;
+    const L = this.tipLayout(tip.text, 156), y = edge().t + 24;
+    drawTip(this.ctx, L, this.clearOfWindow(L.w, y, L.h), y, tip.alpha);
+  }
+  renderPackTip(x: number, y: number, w: number) {
+    const tip = this.tutorial.tip;
+    if (tip && tip.where !== "play") drawTip(this.ctx, this.tipLayout(tip.text, w), x + w / 2, y, tip.alpha);
+  }
 
   /** The cinema dressing alone (letterbox, the golem's thoughts), over a picture a cutscene drew itself. */
   renderCinema() {
@@ -1565,7 +1606,7 @@ export class Game {
     const rest = showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : MONO.y;
     drawMonologue(ctx, this.monologue, this.t, Math.round(CINEMA_TOP + (rest - CINEMA_TOP) * this.hudReveal));
     if (showHealth) this.drawHealth();
-    if (this.screens.is("play")) { this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); }
+    if (this.screens.is("play")) { this.renderTip(); this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); }
     // debug message
     if (this.debugMsg) {
       ui.globalAlpha = clamp(2 - this.debugMsg.t, 0, 1);
@@ -1718,6 +1759,7 @@ export class Game {
   }
   /** Every sim event passes here first: the ones a manager should hear about become notes (ui/notify.ts). */
   noteEvent(e: SimEvent) {
+    this.tutorial.note(this.world, e);
     const n = noteForEvent(this.world, e);
     if (n) this.notes.push(n.text, n.level, n.key);
   }

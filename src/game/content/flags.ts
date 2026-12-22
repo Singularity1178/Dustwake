@@ -33,6 +33,10 @@ export const FLAGS = {
   tutorialInsight: "tutorial.insight",
   /** Set when the golem first travels through the rune network (end of tutorial). */
   tutorialDone: "tutorial.done",
+  /** The player asked for the tutorial's tips when this game began (ui/tutorial.ts). Cleared when it ends. */
+  tutorialOn: "tutorial.on",
+  /** Prefix: a tip that is finished with (tutorial.tip.<id>). */
+  tutorialTip: "tutorial.tip.",
 } as const;
 
 export type Flag = string;

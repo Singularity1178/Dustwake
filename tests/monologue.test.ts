@@ -26,7 +26,7 @@ import { createWorld, enterArea, getArea, makeActor, player, setFlag, actorById,
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { registerFoundations } from "../src/game/sim/debugFoundations";
 import { Game } from "../src/game/game";
-import { events, find, frame, frames, newWorld, guardianIt, useOn, standAt, GUARDIAN } from "./helpers";
+import { answerTutorial, events, find, frame, frames, newWorld, guardianIt, useOn, standAt, GUARDIAN } from "./helpers";
 
 registerFoundations();
 const thoughts = (evs: SimEvent[]) => evs.filter((e) => e.t === "thought").map((e) => (e as { line: string }).line);
@@ -241,7 +241,7 @@ const DT = 1 / 60;
 
 function playIntro(g: Game) {
   g.keyDown("x"); g.update(DT); g.keyUp("x");
-  assert.ok(g.screens.is("intro"));
+  answerTutorial(g);
   const start = g.pl.x;
   let t = 0, handed = -1;
   const order: string[] = [];
@@ -278,7 +278,7 @@ test("the opening plays its lines in order and hands control over at the control
   while (g.crossingUi.screen.t < g.crossingUi.at.chapter + g.crossingUi.script.promptAfter + 0.1) g.update(DT);
   assert.ok(g.screens.is("crossing"), "the chapter card holds for a key");
   g.keyDown("r"); g.update(DT); g.keyUp("r");
-  assert.ok(g.screens.is("intro"));
+  answerTutorial(g);
   g.screens.set(s.title as never);
   const again = playIntro(g);
   assert.deepEqual(again.order, order);
