@@ -5,7 +5,8 @@
 //              Blank, or a work type with no `auto` rule yet, is passed over.
 //   source     the first work type that has anything to do wins, even if it is further off than a lower one's work.
 //              Within it: the nearest in the worker's own area, else one in another place the golem has been that the
-//              worker can get to. As with orders, nothing outside discovered ground is touched.
+//              worker can get to. As with orders, nothing outside discovered ground is touched. (Constructing has
+//              sites and materials in place of sources: sim/constructing.ts.)
 //   storage    the nearest storage chest with room (its own area first). With none, it keeps it all in its pack.
 import { HARVEST, harvestDefOf } from "../content/harvest";
 import { maxStack, type ItemId } from "../content/items";
@@ -25,7 +26,7 @@ import { roomIn } from "./inventoryOps";
 import { inventoryHandle, storageRef } from "./storage";
 
 /** Can this body do a work type at all (and is it built)? */
-export const canAuto = (a: Actor, t: WorkTypeDef) => !!t.auto && capable(a, "harvest");
+export const canAuto = (a: Actor, t: WorkTypeDef) => !!t.auto && capable(a, t.auto.kind === "construct" ? "build" : "harvest");
 
 /** The work types `a` does by `list`, first to last. */
 export function activeWork(a: Actor, list: WorkList): WorkTypeDef[] {
@@ -98,9 +99,9 @@ export function hasRoom(w: World, ref: PropRef, item: ItemId): boolean {
   return !!h && roomIn(h.inventory, h.capacity, item) > 0;
 }
 
-/** Something gathered that `a` carries, and the chest to take it to: the nearest with room. Null: nowhere (or nothing). */
+/** Something gathered (or picked up for building, and left over) that `a` carries, and the chest to take it to: the nearest with room. Null: nowhere (or nothing). */
 export function findStore(w: World, a: Actor, skip: ReadonlySet<string>): { item: ItemId; ref: PropRef } | null {
-  const items = autoItems();
+  const items = new Set([...autoItems(), ...(a.job?.carry ?? [])]);
   const carried = [...new Set(a.inventory.flatMap((s) => (s && items.has(s.item) ? [s.item] : [])))];
   if (!carried.length) return null;
   const chests = storageOptions(w, a).map((o) => o.ref).filter((r) => !skip.has(skipKey(r)));

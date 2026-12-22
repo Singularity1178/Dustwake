@@ -209,6 +209,9 @@ export const PROPS: Record<string, PropKindDef> = {
   // ---- buildables (content/build.ts)
   /** Sharpened stakes: blocks the whole tile width. */
   barricade: { box: [16, 7] },
+  // A plan waiting to be built, or part built (content/build.ts: BLUEPRINT_KIND). Its footprint is that of the thing it
+  // is a plan of (world/area.ts), and its look is made from that thing's own sprite (art/blueprints.ts).
+  blueprint: {}, blueprint_wall: { wallMounted: true },
   // The head of the old stair down into the halls, buried: flat, walkable ground with the stair's kerb showing
   // through the grass and a ward glyph of the lost upper hall cut in its lintel, dark. Nothing here glows, so the
   // halls stay hidden. It is a dig site (content/digging.ts); dug out, it is an open stairwell that blocks

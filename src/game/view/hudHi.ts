@@ -23,11 +23,16 @@ import { MenuRail, HUD_LEFT } from "./menuRail";
 import { WorkUi } from "./workUi";
 import { ScheduleUi } from "./scheduleUi";
 import { ZoneUi } from "./zoneUi";
+import { BuildUi, propName } from "./buildUi";
+import { isBlueprint } from "../content/build";
+import { needText } from "../sim/construct";
+import { condemned, isRemovable } from "../sim/build";
+import { orderRemove } from "../sim/commands";
 import type { PropInst } from "../world/area";
 
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
 
-import { titled } from "../ui/text";
+import { sentence, titled } from "../ui/text";
 import { actorDef } from "../content/actors";
 import { animalGone, type AnimalState } from "../sim/wildlife";
 import type { SkeletonState } from "../sim/skeletons";
@@ -39,6 +44,9 @@ const ANIMAL_DOING: Record<AnimalState, string> = {
 };
 
 const SKELETON_DOING: Record<SkeletonState, string> = { rest: "standing", wander: "wandering", chase: "attacking", search: "searching", look: "looking about" };
+
+/** What a blueprint still needs, as a line of a tooltip: "Needs 4 planks, 2 stone". */
+const titledNeed = (p: PropInst) => sentence(needText(p));
 
 // "MARTA - LABOURER" -> "Marta - Labourer": the casing is shared with every base-grid screen (ui/text.ts).
 export { titled };
@@ -54,19 +62,23 @@ export class HiHud {
   /** The management rail and its windows. It stays as it is when the golem changes areas (Game.reset clears it). */
   readonly rail: MenuRail;
 
+  /** Building: its window on the rail, and the plan or tool in hand (view/buildUi.ts). */
+  readonly build: BuildUi;
+
   /** Player zones: their window on the rail, drawing them, picking one (view/zoneUi.ts). */
   readonly zones: ZoneUi;
 
   /** The work priority lists: the Work window's grid (view/workUi.ts). */
   readonly work: WorkUi;
   readonly schedule: ScheduleUi;
-  constructor(private g: Game) { this.rail = new MenuRail(g); this.zones = new ZoneUi(g); this.work = new WorkUi(g); this.schedule = new ScheduleUi(g); }
+  constructor(private g: Game) { this.rail = new MenuRail(g); this.build = new BuildUi(g); this.zones = new ZoneUi(g); this.work = new WorkUi(g); this.schedule = new ScheduleUi(g); }
 
   reset() { this.selection = []; this.inspect = null; this.menu = null; this.drag = null; this.zones?.areaChanged(); }
-  /** Esc on the play screen: close the menu / zone drawing / management window / inspector / selection first. True if there was one. */
+  /** Esc on the play screen: close the menu / zone drawing / the tool in hand / management window / inspector / selection first. True if there was one. */
   dismiss(): boolean {
     if (this.menu) { this.menu = null; return true; }
     if (this.zones.dismiss()) return true;
+    if (this.build.dismiss()) return true;
     if (this.rail.current === "zones" && this.zones.back()) return true;
     if (this.rail.close()) return true;
     if (this.inspect) { this.inspect = null; return true; }
@@ -82,23 +94,27 @@ export class HiHud {
     // bar, the notices, the readout and the rail's icons (its window would lie over the menu, so it waits).
     // At the Large UI size the golem menu puts it all away (Game.hudPutAway).
     const inert = (draw: () => void) => g.gui.inert(menu, draw);
-    // (the rail's window is drawn over the notices: where it covers one, that one does not feel the pointer)
-    if (play || menu) inert(() => { this.speedBar(); g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => this.feed()); });
+    // (the rail's window is drawn over them, wherever it has been put: what it covers does not feel the pointer)
+    if (play || menu) inert(() => g.gui.masked(play && this.rail.covers(g.gui.input.mx, g.gui.input.my), () => { this.speedBar(); this.feed(); }));
     if (g.settings.bool("perf") && (play || menu)) inert(() => this.perfReadout(HUD_LEFT));
     if (play) {
-      const inp = g.gui.input, zones = this.zones, overMenu = this.overContextMenu(inp.mx, inp.my), overDrop = zones.covers(inp.mx, inp.my);
+      const inp = g.gui.input, { zones, build } = this, overMenu = this.overContextMenu(inp.mx, inp.my), overDrop = zones.covers(inp.mx, inp.my);
+      build.drawSiteTag();
       // the rail is drawn over these, so where it covers them they do not feel the pointer (nor under a drop-down)
       g.gui.masked(this.rail.covers(inp.mx, inp.my) || overDrop, () => { this.selectionPanel(); this.inspectPanel(); zones.drawPanel(); });
       this.rail.render(overMenu || overDrop || !!this.drag?.moved || zones.dragging);
+      if (this.rail.current === "build" && !this.rail.moving) build.drawCard(this.rail.windowRect());
       zones.drawDrop();
       this.contextMenu();
       if (zones.painting) { this.drag = null; this.menu = null; zones.paintPointer(); zones.drawPaintHud(); }
+      else if (build.tool) { this.drag = null; build.pointer(); build.drawPointerTag(); }
       else this.worldPointer();
+      build.endFrame();
       zones.endFrame();
       this.work.endFrame();
       this.schedule.endFrame();
     } else {
-      this.zones.leave(); this.work.leave(); this.schedule.leave();
+      this.build.leave(); this.zones.leave(); this.work.leave(); this.schedule.leave();
       if (menu) inert(() => this.rail.renderStatic());
     }
   }
@@ -163,6 +179,7 @@ export class HiHud {
   label(p: Pick): string {
     const g = this.g;
     if (p.kind === "loose") return titled(ITEM_NAMES[p.item] ?? p.item);
+    if (p.kind === "prop" && isBlueprint(p.p)) return `${titled(propName(p.p))} (blueprint)`;
     if (p.kind === "prop") return titled(p.p.name ?? p.p.kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase());
     const a = p.a;
     if (a.id === g.world.playerId) return "You (the maintainer)";
@@ -171,7 +188,8 @@ export class HiHud {
 
   private status(p: Pick): string {
     if (p.kind === "loose") return "";
-    if (p.kind === "prop") return [p.p.open ? "open" : "", p.p.lit ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
+    if (p.kind === "prop" && isBlueprint(p.p)) return titledNeed(p.p);
+    if (p.kind === "prop") return [condemned(p.p) ? "to be taken apart" : "", p.p.open ? "open" : "", p.p.lit ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
@@ -236,19 +254,25 @@ export class HiHud {
     if (hit) {
       if (hit.kind !== "loose") out.push({ label: "Inspect", run: () => this.showInspect(hit.kind === "actor" ? { kind: "actor", id: hit.a.id } : { kind: "prop", id: hit.p.id }) });
       if (this.isTarget(hit)) out.push({ label: "Use (E)", run: () => { g.mouseUse = true; } });
+      if (hit.kind === "prop" && hasFlag(g.world, FLAGS.knowBuild) && isRemovable(hit.p)) out.push({
+        label: isBlueprint(hit.p) ? "Call off blueprint" : hit.p.decon ? "Don't take it apart" : "Take apart",
+        run: () => { const r = orderRemove(g.world, g.pl, hit.p.id); if (r.did === "refused") { g.say(r.text); g.sfx.thud(); } g.drainEvents(); },
+      });
       if (hit.kind === "actor" && hit.a.id !== g.world.playerId) {
         const on = this.selection.includes(hit.a.id);
         out.push({ label: on ? "Deselect" : "Add to selection", run: () => { this.zones.select(null); this.selection = on ? this.selection.filter((x) => x !== hit.a.id) : [...this.selection, hit.a.id]; } });
       }
     }
     if (this.selection.length) out.push({ label: "Clear selection", run: () => { this.selection = []; } });
+    // building: the window, and the last plan straight back in hand
+    if (hasFlag(g.world, FLAGS.knowBuild)) {
+      const last = this.build.picked;
+      if (this.rail.current !== "build") out.push({ label: "Build...", run: () => this.rail.open("build") });
+      if (last) out.push({ label: `Place ${titled(propName({ kind: "", recipe: last }))}`, run: () => { if (this.rail.current !== "build") this.rail.open("build"); this.build.pick(last); } });
+    }
     // the screens the keys open (not while the golem is busy, as with the keys)
     if (!g.pl.task) {
       out.push({ label: "Pack", run: () => g.packUi.open("view") });
-      if (hasFlag(g.world, FLAGS.knowBuild)) {
-        out.push({ label: "Build...", run: () => g.buildUi.open() });
-        if (g.buildUi.recipe) out.push({ label: "Place again", run: () => g.buildUi.quickPlace() });
-      }
       if (hasItem(g.pl, "schematic")) out.push({ label: "Schematic", run: () => g.schemUi.open() });
     }
     out.push({ label: g.speed === 0 ? "Resume" : "Pause", run: () => g.togglePause() });

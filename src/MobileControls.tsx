@@ -15,7 +15,7 @@ export interface TouchSink {
 interface KeyDef { label: string; key: string; wide?: boolean }
 
 const EXTRA_KEYS: KeyDef[] = [
-  { label: "B", key: "b" }, { label: "V", key: "v" }, { label: "C", key: "c" }, { label: "Z", key: "z" },
+  { label: "C", key: "c" }, { label: "Z", key: "z" },
   { label: "M", key: "m" }, { label: "X", key: "x" }, { label: "T", key: "t" }, { label: "F", key: "f" },
   { label: "G", key: "g" }, { label: "O", key: "o" }, { label: "K", key: "k" }, { label: "L", key: "l" },
   { label: "P", key: "p" }, { label: "/", key: "/" }, { label: "Tab", key: "Tab" }, { label: "Enter", key: "Enter" },

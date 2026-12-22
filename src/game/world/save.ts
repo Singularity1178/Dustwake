@@ -21,7 +21,7 @@ import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
 import { propDef } from "../content/props";
-import { RECIPES } from "../content/build";
+import { RECIPES, isBarePlan } from "../content/build";
 import { RUNE_T } from "../surface";
 import type { DecalDef, LooseItem, PropDef } from "../map";
 import type { ItemId } from "../content/items";
@@ -186,10 +186,15 @@ import { rleEncode, rleDecode } from "./rle";
  *      torches and banners built in a room to that height; deserialize then makes room round the rest (toRebuiltVillages):
  *      what the player built stays and the authored thing in its way goes, and a body or a dropped stack left inside
  *      something solid is set down beside it.
+ * v43: blueprints (sim/construct.ts). A thing to be built is a prop of kind `blueprint` or `blueprint_wall` naming its
+ *      `recipe`, with what has been put into it (`placed`); a prop may be marked to be taken apart (`decon`); a job may
+ *      carry the site it is at (`site`, `fetch`, `carry`). Building is no longer one task that takes its materials as it
+ *      ends, so MIGRATIONS[42] drops one that was under way (nothing had been consumed). And Constructing is work that
+ *      Auto-Work does now: a priority list still exactly as a new world's was gains it, as a new world's has.
  */
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 
-type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string };
+type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
 export interface AreaSave {
   tiles: [number, number][];
@@ -215,7 +220,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 42;
+  version: 43;
   seed: number;
   rng: number;
   time: number;
@@ -519,6 +524,16 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...d, propsAdded: (d.propsAdded ?? []).map((p: any) => (V42_HUNG.includes(p.kind) ? { ...p, y: p.y - V42_HANG } : p)),
     }])),
   }),
+  // v43: blueprints (see the list above). The numbers are frozen: a new world's list as it was up to v42.
+  42: (s) => {
+    const building = (t: any) => t?.effect?.op === "build";
+    const untouched = (l: any) => l?.priorities?.mining === 5 && l.priorities.lumbering === 5 && Object.keys(l.priorities).length === 2;
+    return {
+      ...s, version: 43,
+      actors: (s.actors ?? []).map((a: any) => ({ ...a, task: building(a.task) ? null : a.task, queue: (a.queue ?? []).filter((t: any) => !building(t)) })),
+      ...(s.work?.lists ? { work: { ...s.work, lists: s.work.lists.map((l: any) => (untouched(l) ? { ...l, priorities: { ...l.priorities, constructing: 5 } } : l)) } } : {}),
+    };
+  },
 };
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
@@ -1056,7 +1071,7 @@ export function migrate(raw: unknown, migrations = MIGRATIONS, target = SAVE_VER
   return s;
 }
 
-const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string }) => {
+const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string }) => {
   const d: PropState = {};
   if (p.open !== !!b?.open) d.open = p.open;
   if (p.taken) d.taken = true;
@@ -1064,6 +1079,7 @@ const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: Ite
   if (p.item !== b?.item) d.item = p.item ?? null;
   if (p.dmg) d.dmg = p.dmg;
   if (p.name !== b?.name && p.name) d.name = p.name;
+  if (p.decon) d.decon = true;
   if (p.inventory?.some((s, i) => s?.item !== b?.inventory?.[i]?.item || s?.n !== b?.inventory?.[i]?.n)) {
     d.inventory = p.inventory.some(Boolean) ? p.inventory : [];
   }
@@ -1120,10 +1136,11 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   for (const [pid, st] of Object.entries(d.props)) {
     a.setPropState(pid, st);
     if (st.inventory) a.setInventory(pid, st.inventory);
+    if (st.decon) a.setDecon(pid, true);
   }
   for (const pid of d.propsRemoved ?? []) a.removeProp(pid);
   for (const p of d.propsAdded) {
-    const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`
+    const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`, `decon` and a blueprint's `placed`
     a.addProp(kind, x, y, { ...rest, lit, item: item ?? undefined }, pid);
     a.setPropState(pid, { open, taken, dmg });
     if (inventory) a.setInventory(pid, inventory);
@@ -1172,7 +1189,7 @@ function inMasonry(a: Area, x: number, y: number): boolean {
 /** Is that box clear of solid tiles and of prop boxes? The rule of sim/collision.ts boxFree, kept local: world does not import sim. */
 function standable(a: Area, x: number, y: number): boolean {
   const x0 = x - 5, x1 = x + 5, y0 = y - 5, y1 = y;
-  return !inMasonry(a, x, y) && !a.props.some((p) => p.box && !p.taken && !(propDef(p.kind).openBox && !p.open) && x1 > p.box[0] && x0 < p.box[2] && y1 > p.box[1] && y0 < p.box[3]);
+  return !inMasonry(a, x, y) && !a.props.some((p) => p.box && !p.taken && !(propDef(p.kind).openBox && !p.open) && !isBarePlan(p) && x1 > p.box[0] && x0 < p.box[2] && y1 > p.box[1] && y0 < p.box[3]);
 }
 
 /** The nearest place to (x, y) a golem-sized body can stand, searched in rings 8 px apart. */

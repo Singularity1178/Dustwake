@@ -38,9 +38,9 @@ function auto(priorities?: Record<string, number>) {
 // ------------------------------------------------------------------ the data
 test("a new world has the one list, Standard, set for what Auto-Work can do; the work types are well formed", () => {
   const w = newWorld();
-  assert.deepEqual(w.work.lists.map((l) => [l.name, l.priorities]), [["Standard", { mining: 5, lumbering: 5 }]]);
+  assert.deepEqual(w.work.lists.map((l) => [l.name, l.priorities]), [["Standard", { constructing: 5, mining: 5, lumbering: 5 }]]);
   assert.deepEqual(WORK_TYPES.map((t) => t.id), ["custom", "guarding", "cooking", "constructing", "digging", "mining", "lumbering", "smelting", "smithing", "crafting", "hauling"]);
-  assert.deepEqual(WORK_TYPES.filter((t) => t.auto).map((t) => t.id), ["mining", "lumbering"]);
+  assert.deepEqual(WORK_TYPES.filter((t) => t.auto).map((t) => t.id), ["constructing", "mining", "lumbering"]);
   for (const t of WORK_TYPES) {
     assert.equal(t.icon.length, 11, t.id);
     for (const row of t.icon) assert.match(row, /^[#+.]{11}$/, t.id);
@@ -51,7 +51,7 @@ test("a new world has the one list, Standard, set for what Auto-Work can do; the
 test("order of work: higher numbers first, equal numbers left to right, blank and unbuilt work passed over", () => {
   const { w, worker: wk } = fixture(), l = standard(w);
   const order = (p: Record<string, number>) => { l.priorities = p; return activeWork(wk, l).map((t) => t.id); };
-  assert.deepEqual(order({ mining: 5, lumbering: 5 }), ["mining", "lumbering"]);
+  assert.deepEqual(order({ constructing: 5, mining: 5, lumbering: 5 }), ["constructing", "mining", "lumbering"]);
   assert.deepEqual(order({ mining: 2, lumbering: 9 }), ["lumbering", "mining"]);
   assert.deepEqual(order({ lumbering: 1 }), ["lumbering"]);
   assert.deepEqual(order({ crafting: 9, custom: 9, mining: 1 }), ["mining"]);
@@ -193,8 +193,8 @@ test("lists and Auto-Work are saved; a v25 save gains Standard", () => {
 
   const old: any = serialize(newWorld());
   delete old.work; old.version = 25;
-  assert.equal(SAVE_VERSION, 42);
-  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 42);
+  assert.equal(SAVE_VERSION, 43);
+  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 43);
   assert.deepEqual(deserialize(old).work, newWorkLists());
 });
 

@@ -7,6 +7,11 @@ import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/gam
 import { allInteractables, type Interactable } from "../src/game/sim/interact";
 import { currentSegment, playSegment, scriptOf } from "../src/game/sim/dialogue";
 import type { SimEvent } from "../src/game/world/world";
+import type { PropInst } from "../src/game/world/area";
+import { RECIPES } from "../src/game/content/build";
+import { RULES } from "../src/game/content/interactions";
+import { orderBlueprint, orderRemove } from "../src/game/sim/commands";
+import { beginTask } from "../src/game/sim/tasks";
 
 export const DT = 1 / 60;
 
@@ -55,6 +60,41 @@ export function useOn(w: World, it: Interactable) {
   while (player(w).task && guard++ < 1000) frame(w);
   frames(w, 30);
   return r;
+}
+
+/** Let the golem finish what it is at, with everything it has queued (a blueprint is a task for every unit). */
+export function finishWork(w: World, limit = 2000) {
+  const pl = player(w);
+  for (let i = 0; i < limit && (pl.task || pl.queue.length); i++) frame(w);
+}
+
+/**
+ * Build `recipe` on a tile as play does: its blueprint is set down, and E beside it puts in all it needs from the
+ * golem's pack. The golem ends up where it stood before. Returns what was built.
+ */
+export function build(w: World, recipe: string, tx: number, ty: number): PropInst {
+  const pl = player(w), { x, y, facing } = pl, area = currentArea(w), placed = orderBlueprint(w, pl, recipe, tx, ty);
+  if (!placed.ok) throw new Error(`${recipe} at ${tx},${ty}: ${placed.reason}`);
+  standAt(w, propItem(w, placed.prop.id));
+  frame(w, { ix: 0, iy: 0, use: true });
+  finishWork(w);
+  Object.assign(pl, { x, y, facing, vx: 0, vy: 0 });
+  const made = area.props.find((p) => p.kind === RECIPES[recipe].prop && p.x === placed.prop.x && p.y === placed.prop.y);
+  if (!made) throw new Error(`${recipe} at ${tx},${ty} was not finished`);
+  return made;
+}
+
+/** Start taking a prop apart, as E on a marked one does, from wherever the golem stands. */
+export function dismantle(w: World, propId: string) {
+  const p = currentArea(w).prop(propId)!;
+  beginTask(player(w), RULES.dismantle[0].task, { kind: "dismantle", x: p.x, y: p.y, propId });
+}
+/** Mark a prop with the Remove tool, walk up and take it apart with E. */
+export function takeApart(w: World, propId: string) {
+  assert.deepEqual(orderRemove(w, player(w), propId), { did: "marked" }, propId);
+  standAt(w, propItem(w, propId));
+  frame(w, { ix: 0, iy: 0, use: true });
+  finishWork(w);
 }
 
 /**

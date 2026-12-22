@@ -206,56 +206,6 @@ test("crafting: tabs, rows, wheel, the action button and close", () => {
   assert.ok(g.screens.is("play"));
 });
 
-test("build menu and tools: tabs, filter, double-click to place, the ghost follows, click builds, right-click goes back", () => {
-  const { g, w } = host();
-  const pl = player(w);
-  grantBuildKit(w, pl);
-  g.buildUi.open(); step(g);
-  const b = g.buildUi;
-  click(g, b, "tab:2");
-  assert.equal(b.tab, 2);
-  click(g, b, "filter");
-  assert.ok(b.affordableOnly);
-  click(g, b, "filter");
-  click(g, b, "search");
-  assert.ok(b.search.active);
-  click(g, b, "tab:0");
-  assert.ok(!b.search.active);
-  assert.equal(b.tab as number, 0);
-  const fav = b.favorites.size;
-  click(g, b, "plan:0", { button: 2 });
-  assert.equal(b.favorites.size, fav + 1);
-  click(g, b, "favorite");
-  assert.equal(b.favorites.size, fav);
-  double(g, b, "plan:0");
-  assert.equal(b.mode, "place");
-  // the pointer, over the tile two to the right of the golem
-  const px = Math.floor(pl.x / 16) + 2, ty = Math.floor((pl.y - 3) / 16);
-  const bx = ((px * 16 + 8 - Math.round(g.cam.x)) * 320) / g.vw, by = ((ty * 16 + 8 - Math.round(g.cam.y)) * 180) / g.vh;
-  g.pointerMove(bx, by); step(g);
-  assert.deepEqual(b.cur, { tx: px, ty });
-  clickAt(g, bx, by, 2);
-  assert.equal(b.mode, "menu");
-  click(g, b, "remove");
-  assert.equal(b.mode, "remove");
-  click(g, b, "tool:3"); // B MENU
-  assert.equal(b.mode, "menu");
-  click(g, b, "close");
-  assert.ok(g.screens.is("play"));
-});
-
-test("a click far out of reach builds nothing", () => {
-  const { g, w } = host();
-  grantBuildKit(w, player(w));
-  g.buildUi.open(); step(g);
-  double(g, g.buildUi, "plan:0");
-  assert.equal(g.buildUi.mode, "place");
-  step(g);
-  clickAt(g, 2, 170);
-  assert.ok(g.screens.is("build"));
-  assert.equal(player(w).task, null);
-});
-
 test("debug menu: tabs, quantity, double-click gives, close", () => {
   const { g, w } = host();
   g.debugKey(0); step(g);
@@ -312,7 +262,7 @@ test("the opening's Esc Skip is clickable, and so is the title's Continue", () =
   assert.ok(g.screens.is("play"), "continued the save, not a new game");
 });
 
-test("play: the right-click menu opens the pack and the build menu; the system menu has a close button", () => {
+test("play: the right-click menu opens the pack and the build window; the system menu has a close button", () => {
   const { g, w } = host();
   grantBuildKit(w, player(w));
   const open = (label: string) => {
@@ -325,40 +275,13 @@ test("play: the right-click menu opens the pack and the build menu; the system m
   assert.ok(g.screens.is("inv"));
   click(g, g.packUi, "close");
   open("Build...");
-  assert.ok(g.screens.is("build"));
-  click(g, g.buildUi, "close");
+  assert.equal(g.hud.rail.current, "build", "the window on the rail (tests/buildUi.test.ts)");
+  assert.ok(g.screens.is("play"));
+  g.hud.rail.close();
   open("Menu...");
   assert.ok(g.screens.is("system"));
   // "Close (Esc)", top right of the panel, on the kit's layout
   const L = g.hiLayout(), pw = Math.min(L.lw - 16, 440), ph = Math.min(L.lh - 16, 300);
   clickAt(g, ((((L.lw - pw) / 2) + pw - 36) * 320) / L.lw, ((((L.lh - ph) / 2) + 9) * 180) / L.lh);
   assert.ok(g.screens.is("play"));
-});
-
-test("building and taking apart by clicking the world", () => {
-  const { g, w } = host();
-  const pl = player(w);
-  grantBuildKit(w, pl);
-  g.buildUi.open(); step(g);
-  double(g, g.buildUi, "plan:0");
-  const b = g.buildUi, area = currentArea(w), had = area.props.length;
-  // the middle of a tile, in base px
-  const at = (t: { tx: number; ty: number }) => [((t.tx * 16 + 8 - Math.round(g.cam.x)) * 320) / g.vw, ((t.ty * 16 + 8 - Math.round(g.cam.y)) * 180) / g.vh] as const;
-  const tile = { ...b.cur };
-  step(g);
-  clickAt(g, ...at(tile));
-  assert.ok(g.screens.is("play") && b.pending === "place", "ordered");
-  b.pending = null;
-  finishTask(w);
-  step(g);
-  assert.equal(area.props.length, had + 1, "built");
-  g.buildUi.open(); step(g);
-  click(g, b, "remove");
-  step(g);
-  clickAt(g, ...at(tile));
-  assert.equal(b.pending, "remove", "taking it apart");
-  b.pending = null;
-  finishTask(w);
-  step(g);
-  assert.equal(area.props.length, had);
 });

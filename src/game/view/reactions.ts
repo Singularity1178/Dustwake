@@ -60,7 +60,7 @@ export class EventReactions {
       const a = actorById(this.g.world, e.actor);
       if (a) for (let i = 0; i < 2; i++)
         this.g.spawn({ x: a.x + (Math.random() - 0.5) * 8, y: a.y, z: 1, vx: (Math.random() - 0.5) * 12, vz: 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
-    } else if (e.t === "animalHit" || e.t === "animalCall") {
+    } else if (e.t === "animalHit" || e.t === "animalCall" || e.t === "materialPlaced" || e.t === "built" || e.t === "deconstructed") {
       this.onEvent(e); // heard and seen the same whoever it is: no shake, nothing on screen
     } else if (e.t === "harvestHit") {
       if (e.kind === "tree" || e.kind === "towntree" || e.kind === "log" || e.kind === "stump") this.g.sfx.thud(); else this.g.sfx.clink();
@@ -252,10 +252,19 @@ export class EventReactions {
         }
         break;
       }
-      case "built":
-        this.g.sfx.place(); this.g.sfx.tone(520, 0.2, "triangle", 0.05);
-        for (let i = 0; i < 10; i++) this.g.spawn({ x: e.x, y: e.y - 14, z: 2, vx: (Math.random() - 0.5) * 30, vz: 10 + Math.random() * 20, life: 0.6, kind: "spark", col: "#ffb040", emit: true, g: 80 });
+      case "blueprintPlaced":
+        // a plan goes down: two quick strokes of chalk, and its ink scattering over the ground
+        this.g.sfx.tone(720, 0.04, "triangle", 0.045); this.g.sfx.tone(960, 0.05, "triangle", 0.04, undefined, 0.05);
+        for (let i = 0; i < 8; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 18, y: e.y - Math.random() * 6, z: 1, vx: (Math.random() - 0.5) * 16, vz: 6 + Math.random() * 10, life: 0.4 + Math.random() * 0.2, kind: "rune", col: Math.random() < 0.5 ? "#b0daff" : "#5a90e0", emit: true, g: 10 });
         break;
+      case "blueprintGone":
+        this.g.sites.onGone(e.prop);
+        this.g.sfx.tone(420, 0.09, "triangle", 0.045, 260);
+        for (let i = 0; i < 8; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y, z: 2 + Math.random() * 12, vx: (Math.random() - 0.5) * 20, vz: 4 + Math.random() * 8, life: 0.4, kind: "rune", col: "#5a90e0", emit: true, g: 20 });
+        break;
+      // (the flight, the sound and the sparks of building are all view/buildSites.ts: they follow what is seen)
+      case "materialPlaced": this.g.sites.onPlaced(e); break;
+      case "built": this.g.sites.onBuilt(e); break;
       case "runeAwakened":
         this.g.tele.travelled = true;
         break;

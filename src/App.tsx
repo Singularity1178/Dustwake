@@ -93,7 +93,7 @@ export default function App() {
     fit();
     window.addEventListener("resize", fit);
 
-    // "/" and "'" open Firefox quick-find and Backspace may navigate: the build menu's search field uses them.
+    // "/" and "'" open Firefox quick-find and Backspace may navigate: the search fields use them.
     const block = new Set(["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab", "/", "'", "backspace"]);
     const kd = (e: KeyboardEvent) => {
       // Debug keybinds: Ctrl+0 opens the debug menu (items, flags, teleport...), Ctrl+1 arm, Ctrl+2 runes + core + tools, Ctrl+3 super speed, Ctrl+4 build kit, Ctrl+5 eye repair + zoom, Ctrl+6 gear kit (toggle).

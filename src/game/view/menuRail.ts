@@ -6,8 +6,11 @@
 // At rest it is narrow and see-through. Under the pointer it turns solid and slides out to name every icon. With a
 // window open it stays narrow (it would cover the window) and names just the icon pointed at.
 //
-// The Zones window is built (view/zoneUi.ts), and Work's two tabs (view/workUi.ts, view/scheduleUi.ts). The rest are placeholders
-// (ui/menus.ts): their category tabs switch, nothing else does anything yet.
+// A window opens beside the rail and can be dragged anywhere by its title bar. Each menu's stays where it was put, for
+// this session and the next. It never dims the world: the player goes on playing round it.
+//
+// The Build window is built (view/buildUi.ts), Zones (view/zoneUi.ts), and Work's two tabs (view/workUi.ts,
+// view/scheduleUi.ts). The rest are placeholders (ui/menus.ts): their category tabs switch, nothing else does anything yet.
 import type { Game } from "../game";
 import { THEME, inside, type Rect } from "../ui/gui";
 import { drawText2, textWidth2, CELL_H2 } from "../ui/font2";
@@ -31,6 +34,16 @@ export const RAIL = {
 export const HUD_LEFT = RAIL.x + RAIL.w + 3;
 
 const HEAD = 16, TABS = 14, FOOT = 13;
+/** Where the player has put the windows (a preference, not world state). */
+const PLACES_KEY = "dustwake.windows";
+/** A window's top-left corner as it was put, and the size of the screen then (logical px: the UI scale changes them). */
+interface Place { x: number; y: number; lw: number; lh: number }
+function loadPlaces(): [MenuId, Place][] {
+  try {
+    const o = JSON.parse(localStorage.getItem(PLACES_KEY) ?? "{}") as Record<string, Place>;
+    return MENUS.flatMap((m): [MenuId, Place][] => { const p = o[m.id]; return p && [p.x, p.y, p.lw, p.lh].every((v) => Number.isFinite(v) && v >= 0) && p.lw && p.lh ? [[m.id, p]] : []; });
+  } catch { return []; }
+}
 
 export class MenuRail {
   /** The menu whose window is up. */
@@ -41,18 +54,23 @@ export class MenuRail {
   private overT = 0;
   private awayT = 0;
   private want = false;
+  /** Windows that have been dragged somewhere, and the drag going on: where on the window the pointer took hold of it. */
+  private places = new Map<MenuId, Place>(loadPlaces());
+  private grip: { dx: number; dy: number } | null = null;
 
   constructor(private g: Game) {}
 
-  /** A new session: nothing open. */
-  reset() { this.current = null; this.tabOf.clear(); this.g.hud?.zones.reset(); this.g.hud?.work.reset(); this.g.hud?.schedule.reset(); this.k = 0; this.overT = 0; this.awayT = 0; this.want = false; }
+  /** A new session: nothing open. (Where the windows have been put stays.) */
+  reset() {
+    this.current = null; this.tabOf.clear(); this.grip = null;
+    this.g.hud?.build.reset(); this.g.hud?.zones.reset(); this.g.hud?.work.reset(); this.g.hud?.schedule.reset();
+    this.k = 0; this.overT = 0; this.awayT = 0; this.want = false;
+  }
 
   open(id: MenuId) {
-    // a window puts zone drawing away, and the zone menu starts at its first page
+    // a window puts zone drawing and what was in hand away, and the zone menu starts at its first page
     this.g.hud.zones.stopPaint(false);
-    this.g.hud.zones.closed();
-    this.g.hud.work.closed();
-    this.g.hud.schedule.closed();
+    this.putAway();
     this.current = id;
     this.k = 0; this.want = false;
     // the window takes the inspector's place
@@ -61,13 +79,13 @@ export class MenuRail {
   /** Close the window. True if one was up. */
   close(): boolean {
     if (!this.current) return false;
-    this.g.hud.zones.closed();
-    this.g.hud.work.closed();
-    this.g.hud.schedule.closed();
+    this.putAway();
     this.current = null;
     this.overT = 0;
     return true;
   }
+  /** Whatever the open window had going goes with it. */
+  private putAway() { const h = this.g.hud; this.grip = null; h.build.closed(); h.zones.closed(); h.work.closed(); h.schedule.closed(); }
   toggle(id: MenuId) {
     if (this.current === id) this.close(); else this.open(id);
     this.g.sfx.tone(this.current ? 520 : 340, 0.05, "triangle", 0.03);
@@ -101,21 +119,30 @@ export class MenuRail {
   }
 
   /**
-   * The open window's place: beside the rail, level with its top. Narrow enough to leave the golem (mid screen) in
+   * The open window's place before anyone moves it: beside the rail, level with its top. Narrow enough to leave the golem (mid screen) in
    * sight, and ending above the notice and item toast at the foot of the screen. The Work window is the exception in
    * width: its grids take what they need (the schedule's day of boxes more than the priorities; the tabs keep to the
-   * narrower of the two, so they don't move under the pointer).
+   * narrower of the two, so they don't move under the pointer). The Build window goes down as far as the rail does.
    */
-  windowRect(): Rect {
-    const L = this.g.hiLayout(), y = this.rect().y;
+  private homeRect(): Rect {
+    const L = this.g.hiLayout(), rail = this.rect(), y = rail.y, mid = Math.round(L.lw / 2) - HUD_LEFT, bottom = Math.floor((L.lh * (BASE_H - 44)) / BASE_H);
+    if (this.current === "build") return { x: HUD_LEFT, y, w: Math.min(236, mid - 14), h: Math.min(214, Math.max(rail.h, bottom - y)) };
     const w = this.current === "work"
       ? Math.min((this.tab("work") === 0 ? this.g.hud.work : this.g.hud.schedule).preferredWidth(), L.lw - HUD_LEFT - 3)
-      : Math.min(210, Math.round(L.lw / 2) - HUD_LEFT - 42);
-    const bottom = Math.floor((L.lh * (BASE_H - 44)) / BASE_H);
+      : Math.min(210, mid - 42);
     // (the zone menu's first page is just its buttons: no taller than they need)
     const max = this.current === "zones" && this.g.hud.zones.page === "main" ? ZONE_MENU_H : 180;
     return { x: HUD_LEFT, y, w, h: Math.min(max, bottom - y) };
   }
+  /** The open window's place: where it was dragged to, kept on the screen and clear of the rail; else its own. */
+  windowRect(): Rect {
+    const home = this.homeRect(), at = this.current && this.places.get(this.current);
+    if (!at) return home;
+    const L = this.g.hiLayout(), keep = (v: number, lo: number, hi: number) => Math.round(Math.max(lo, Math.min(Math.max(lo, hi), v)));
+    return { ...home, x: keep((at.x * L.lw) / at.lw, HUD_LEFT, L.lw - home.w - 2), y: keep((at.y * L.lh) / at.lh, 2, L.lh - home.h - 2) };
+  }
+  /** Is the open window being dragged? */
+  get moving() { return this.grip !== null; }
 
   /** Is the point (logical px) on the rail or its window? */
   covers(x: number, y: number): boolean {
@@ -131,9 +158,14 @@ export class MenuRail {
       if (this.covers(inp.mx, inp.my)) {
         gui.over = true;
         gui.wantsWheel = true; // scrolling over the interface never zooms the world
-        // (but on the Work menu's grids the right button is theirs: it steps a number down, or erases an hour)
-        if (this.current && inp.rpressed && !this.takesRight(inp.mx, inp.my)) { this.close(); return this.drawRail(); }
+        // (but on the Work menu's grids and the Build menu's plans the right button is theirs: it steps a number down,
+        // erases an hour, or marks a favorite)
+        if (this.current && inp.rpressed && !this.takesRight(inp.mx, inp.my)) {
+          // (with a tool in hand it puts that away first, as it does on the map)
+          if (!this.g.hud.build.putAway()) { this.close(); return this.drawRail(); }
+        }
       }
+      this.drag();
       this.slide();
       if (this.current) this.drawWindow(menuDef(this.current));
       this.drawRail();
@@ -152,7 +184,26 @@ export class MenuRail {
 
   /** Is the point somewhere in the open window where a right-click means something other than "close"? */
   private takesRight(x: number, y: number): boolean {
-    return this.current === "work" && inside(this.bodyRect(), x, y);
+    return (this.current === "work" && inside(this.bodyRect(), x, y)) || (this.current === "build" && this.g.hud.build.takesRight(this.windowRect(), x, y));
+  }
+
+  /** The window's title bar: what it is dragged by. */
+  titleRect(r = this.windowRect()): Rect { return { x: r.x + 1, y: r.y + 2, w: r.w - 2, h: HEAD - 2 }; }
+  /** Carry the window along with the pointer that has hold of its title bar. */
+  private drag() {
+    const gui = this.g.gui, inp = gui.input;
+    if (!this.grip || !this.current) return;
+    if (!inp.down || gui.active !== "menu.move") { this.letGo(); return; }
+    if (!Number.isFinite(inp.mx) || !Number.isFinite(inp.my)) return;
+    const L = this.g.hiLayout();
+    this.places.set(this.current, { x: Math.max(0, inp.mx - this.grip.dx), y: Math.max(0, inp.my - this.grip.dy), lw: L.lw, lh: L.lh });
+  }
+  private letGo() {
+    this.grip = null;
+    // (kept as it stands on the screen, not as far off it as the pointer went)
+    const r = this.windowRect(), at = this.places.get(this.current!), L = this.g.hiLayout();
+    if (at) this.places.set(this.current!, { x: r.x, y: r.y, lw: L.lw, lh: L.lh });
+    try { localStorage.setItem(PLACES_KEY, JSON.stringify(Object.fromEntries(this.places))); } catch { /* storage unavailable: it lasts for the session */ }
   }
 
   /** The open window's body, below its tabs and above its footer. */
@@ -225,19 +276,23 @@ export class MenuRail {
   }
 
   private drawWindow(def: MenuDef) {
-    const gui = this.g.gui, r = this.windowRect();
+    const gui = this.g.gui, inp = gui.input, r = this.windowRect(), bar = this.titleRect(r);
     gui.panel(r);
-    // title bar: the menu's icon and name, and the close button
-    const zones = def.id === "zones" ? this.g.hud.zones : null;
-    gui.fill({ x: r.x + 1, y: r.y + 2, w: r.w - 2, h: HEAD - 2 }, THEME.panel2);
+    // title bar: the menu's icon and name, and the close button. The rest of it is what the window is dragged by.
+    const zones = def.id === "zones" ? this.g.hud.zones : null, hold = gui.hit("menu.move", bar);
+    if (hold.hover && inp.pressed) this.grip = { dx: inp.mx - r.x, dy: inp.my - r.y };
+    gui.fill(bar, this.grip ? THEME.sel : hold.hover ? "#2a2531" : THEME.panel2);
+    const title = zones ? PAGE_TITLES[zones.page] : def.label, gx = Math.max(r.x + 26 + textWidth2(title), r.x + Math.round(r.w / 2) - 9);
+    if (hold.hover || this.grip) for (let i = 0; i < 3; i++) gui.fill({ x: gx, y: r.y + 6 + i * 3, w: 18, h: 1 }, this.grip ? THEME.accent : THEME.hi);
     // a page inside a menu has a way back where the menu's icon is
     if (zones && zones.page !== "main") zones.backButton({ x: r.x + 4, y: r.y + 4, w: 13, h: 11 });
     else this.icon(def, r.x + 5, r.y + 4);
-    gui.text(zones ? PAGE_TITLES[zones.page] : def.label, r.x + 20, r.y + 6, THEME.accent);
+    gui.text(title, r.x + 20, r.y + 6, THEME.accent);
     if (gui.button("menu.close", { x: r.x + r.w - 15, y: r.y + 4, w: 11, h: 11 }, "x", { tip: "Close (Esc)", noFocus: true })) {
       this.close(); this.g.sfx.tone(340, 0.05, "triangle", 0.03);
       return;
     }
+    if (def.id === "build") return this.g.hud.build.drawWindow(r);
     if (zones) return zones.drawWindow(r);
     // category tabs
     const at = this.tab(def.id);
@@ -276,17 +331,6 @@ export class MenuRail {
     // blank bars of uneven length, the same every frame
     const len = (i: number, max: number) => Math.round(max * [0.8, 0.55, 0.7, 0.45, 0.65, 0.9, 0.5][i % 7]);
     switch (b.kind) {
-      case "tiles": {
-        const cols = Math.max(1, Math.floor((r.w + 3) / 31)), cw = (r.w + 3) / cols, n = Math.max(1, rows(r.y, 34));
-        const ch = Math.floor((r.h + 3) / n);
-        for (let j = 0; j < n; j++) for (let i = 0; i < cols; i++) {
-          const q = { x: Math.round(r.x + i * cw), y: r.y + j * ch, w: Math.round(cw) - 3, h: ch - 3 };
-          box(q);
-          gui.fill({ x: q.x + Math.round(q.w / 2) - 6, y: q.y + Math.round(q.h / 2) - 9, w: 12, h: 12 }, THEME.track);
-          blank(q.x + 4, q.y + q.h - 6, q.w - 8);
-        }
-        break;
-      }
       case "table": {
         gui.fill({ x: r.x, y: r.y, w: r.w, h: 11 }, THEME.panel2);
         let x = r.x;

@@ -11,13 +11,13 @@ installFakeCanvas();
 import { player, currentArea, setFlag, getArea, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate } from "../src/game/world/save";
 import { addItems, countItem } from "../src/game/sim/inventory";
-import { orderDeconstruct } from "../src/game/sim/commands";
+import { orderRemove } from "../src/game/sim/commands";
 import { deconstructCheck, deconMessage, salvageOf, isDeconstructable } from "../src/game/sim/build";
 import { RECIPES, AUTHORED_SALVAGE, type Cost } from "../src/game/content/build";
 import { isCritical } from "../src/game/content/items";
 import { PROPS } from "../src/game/content/props";
 import { FLAGS } from "../src/game/content/flags";
-import { newWorld, frame, events, useOn, propItem } from "./helpers";
+import { newWorld, frame, events, useOn, propItem, dismantle, takeApart } from "./helpers";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
 const counts = (w: World) => { const o: Record<string, number> = {}; for (const s of player(w).inventory) if (s) o[s.item] = (o[s.item] ?? 0) + s.n; return o; };
@@ -54,7 +54,7 @@ test("each authored target is taken apart through the dismantle task and refunds
     assert.ok(p, kind);
     stand(w, p.id);
     events(w);
-    assert.ok(orderDeconstruct(w, pl, p.id), kind);
+    dismantle(w, p.id);
     assert.equal(pl.task!.kind, "dismantle");
     assert.ok(a.prop(p.id), "takes time");
     finish(w);
@@ -70,7 +70,7 @@ test("each authored target is taken apart through the dismantle task and refunds
   const pl = player(w), a = currentArea(w);
   addItems(w, pl, "coin", 8);
   const t = pick(w, "table"); stand(w, t.id);
-  assert.ok(orderDeconstruct(w, pl, t.id)); finish(w);
+  takeApart(w, t.id);
   assert.equal(a.loose.filter((l) => l.dyn && !l.taken && l.item === "planks").reduce((s, l) => s + (l.n ?? 1), 0), 4);
 });
 
@@ -90,8 +90,8 @@ test("tutorial-critical props: the workbench holds the chisel and the library ta
   const bench = "workbench@13.5,37", table = "table@11,29";
   stand(w, bench);
   events(w);
-  assert.equal(orderDeconstruct(w, pl, bench), false);
-  assert.deepEqual(events(w), [{ t: "message", text: "TAKE THE RUNE CHISEL FIRST" }]);
+  assert.deepEqual(orderRemove(w, pl, bench), { did: "refused", text: "TAKE THE RUNE CHISEL FIRST" });
+  assert.deepEqual([a.marked().length, events(w).length], [0, 0]);
   assert.ok(a.prop(bench) && a.prop(bench)!.item === "chisel" && !a.prop(bench)!.taken, "nothing changed");
   // the effect refuses too, even when forced
   const c = deconstructCheck(w, pl, a, bench);
@@ -100,18 +100,18 @@ test("tutorial-critical props: the workbench holds the chisel and the library ta
   useOn(w, propItem(w, bench));
   assert.equal(countItem(pl, "chisel"), 1);
   stand(w, bench);
-  assert.ok(orderDeconstruct(w, pl, bench)); finish(w);
+  takeApart(w, bench);
   assert.equal(a.prop(bench), undefined);
   assert.equal(countItem(pl, "chisel"), 1, "the chisel is never lost");
   assert.deepEqual({ wood: countItem(pl, "wood"), stone: countItem(pl, "stone") }, { wood: 6, stone: 2 }, "a raw bench refunds raw materials, so it can always be rebuilt");
   // the table and its primer
   stand(w, table);
-  assert.equal(orderDeconstruct(w, pl, table), false);
+  assert.equal(orderRemove(w, pl, table).did, "refused");
   setFlag(w, FLAGS.knowBuild); // (reading the primer teaches this; the book stays obtainable either way)
   useOn(w, propItem(w, table));
   assert.equal(countItem(pl, "book_build"), 1);
   stand(w, table);
-  assert.ok(orderDeconstruct(w, pl, table)); finish(w);
+  takeApart(w, table);
   assert.equal(a.prop(table), undefined);
   assert.equal(countItem(pl, "book_build"), 1);
   assert.equal(countItem(pl, "planks"), RECIPES.table.cost[0].n);
@@ -119,11 +119,11 @@ test("tutorial-critical props: the workbench holds the chisel and the library ta
 
 test("non-critical contents still spill to the ground when their prop is taken apart", () => {
   const w = newWorld(); frame(w);
-  const a = currentArea(w), pl = player(w);
+  const a = currentArea(w);
   const t = a.props.find((p) => p.kind === "chair" && !p.item)!;
   a.setPropState(t.id, { item: "coin" });
   stand(w, t.id);
-  assert.ok(orderDeconstruct(w, pl, t.id)); finish(w);
+  takeApart(w, t.id);
   assert.ok(a.loose.some((l) => l.item === "coin" && !l.taken));
 });
 
@@ -153,6 +153,6 @@ test("a rebalance never changes what a standing prop refunds: built props record
   // and the refund of the old table really is what comes back
   const pl2 = player(w2);
   pl2.x = t.x; pl2.y = t.y + 14;
-  assert.ok(orderDeconstruct(w2, pl2, t.id)); finish(w2);
+  takeApart(w2, t.id);
   assert.equal(countItem(pl2, "wood"), 4); assert.equal(countItem(pl2, "planks"), 0);
 });

@@ -2,13 +2,12 @@
 // audio and rendering. It never mutates the World directly except through sim
 // entry points; it reacts to the World's events for sound and particles.
 import { TS } from "./content/tiles";
-import { ITEMS, type ItemId } from "./content/items";
+import { ITEMS, ITEM_NAMES, type ItemId } from "./content/items";
 import { hasItem } from "./sim/inventory";
 import { golemGlow } from "./sim/gear";
 import { toggleGearKit, grantStoryKit, grantBuildKit, teleportTo, type DebugPlace } from "./sim/debug";
 import { foundationDemo } from "./sim/debugFoundations";
 import { GOLEM_LIGHT } from "./content/gear";
-import { BuildUi } from "./screens/buildMenu";
 import { CraftingUi } from "./screens/crafting";
 import { PackUi } from "./screens/pack";
 import { StorageUi } from "./screens/storage";
@@ -42,7 +41,7 @@ import { RUNE_NODES } from "./content/runes";
 import { runeState } from "./sim/runes";
 import { RUNE_DUD, linkedGlow, runeDudGlow, severedGlow } from "./view/runeFx";
 import { drawTextS } from "./font";
-import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled, shade as dimScreen } from "./ui/text";
+import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled } from "./ui/text";
 import { uiMetrics, HI_W, HI_H } from "./ui/scale";
 import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
@@ -80,6 +79,7 @@ import type { Body } from "./view/runeTransit";
 import { fireflyPockets } from "./view/fireflies";
 import { ParticleSystem, type Particle } from "./view/particles";
 import { WorldRenderer } from "./view/worldRenderer";
+import { BuildSites } from "./view/buildSites";
 import { EventReactions } from "./view/reactions";
 import { Interpolator } from "./view/interp";
 import { TimeFx } from "./view/timeFx";
@@ -131,6 +131,8 @@ interface Latch { use: boolean; attack: { x: number; y: number } | null; core: b
 const emptyLatch = (): Latch => ({ use: false, attack: null, core: false, toggleScan: false });
 
 const newSeed = () => (Math.random() * 4294967296) >>> 0;
+/** The words items go by: never someone's name in the interface's casing (ui/text.ts: learnNames). */
+const ITEM_WORDS: ReadonlySet<string> = new Set(Object.values(ITEM_NAMES).flatMap((n) => n.toLowerCase().split(/[^a-z']+/)));
 
 /** Seconds the HUD takes to slide in after a cutscene. */
 const HUD_SLIDE = 0.7;
@@ -212,7 +214,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "build" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -242,8 +244,6 @@ export class Game {
   runeArtCache: SurfaceRuneArt | null = null;
   /** The surface rune's layered art (not there / being written / written), built on first use. */
   get runeArt() { return (this.runeArtCache ??= new SurfaceRuneArt(this.circle.pixels)); }
-  /** Build menu, placement and deconstruct tools (screens/buildMenu.ts). */
-  buildUi!: BuildUi;
   /** Crafting bench screen (screens/crafting.ts). */
   craftUi!: CraftingUi;
   /** Pack / inventory overlay (screens/pack.ts). */
@@ -294,6 +294,8 @@ export class Game {
   /** Bodies going through runes (view/runeBodies.ts), and the staging of the first crossing (view/crossingFx.ts). */
   bodies = new RuneBodies(this);
   crossingFx = new CrossingFx(this);
+  /** Blueprints going up: the pieces in the air, and how much of each thing stands to the eye (view/buildSites.ts). */
+  sites = new BuildSites(this);
   /** The fixed-timestep clock (core/clock.ts), the play screen's game speed, and render interpolation (view/interp.ts). */
   clock = new SimClock(TICK);
   speed: GameSpeed = 1;
@@ -387,7 +389,7 @@ export class Game {
     this.zoomAnim = null;
     this.setZoom(hasFlag(world, FLAGS.golemEye) ? ZOOM_DEFAULT : 1);
     this.cam.x = pl.x - this.vw / 2; this.cam.y = pl.y - this.vh / 2 - 10;
-    this.npcLooks.clear(); this.bubbles.clear();
+    this.npcLooks.clear(); this.bubbles.clear(); this.sites.reset();
     this.vision.reset(pl.mode === "scan");
     this.dialogueUi.reset();
     this.packUi.reset();
@@ -446,6 +448,7 @@ export class Game {
     if (this.view.area === area) return;
     this.view.dispose();
     this.view = new AreaView(area);
+    this.sites.reset();
     this.dripT = area.drips.map(() => Math.random() * 4);
     this.glight.vx = -999;
     // new area: snap the camera instead of panning across the map
@@ -645,7 +648,6 @@ export class Game {
   makeScreens() {
     const g = this;
     const scr = (id: string, opaque: boolean, update: (dt: number) => void, render: () => void): Screen => ({ id, opaque, t: 0, update, render });
-    this.buildUi = new BuildUi(this);
     this.craftUi = new CraftingUi(this);
     this.packUi = new PackUi(this);
     this.storageUi = new StorageUi(this);
@@ -661,7 +663,7 @@ export class Game {
     this.systemMenu = new SystemMenu(this);
     this.deathUi = new DeathUi(this);
     this.hud = new HiHud(this);
-    // the overlay screens are laid out as a 320x180 box: centred on the scaled UI canvas (the build tool places itself)
+    // the overlay screens are laid out as a 320x180 box: centred on the scaled UI canvas
     this.screens.drawWith = (sc, draw) => (FRAMED_SCREENS.has(sc.id) ? inFrame(this.ctx, draw) : draw());
     this.S = {
       title: scr("title", true, (dt) => {
@@ -689,7 +691,6 @@ export class Game {
       }),
       crossing: this.crossingUi.screen,
       book: this.bookUi.screen,
-      build: this.buildUi.screen,
       crafting: this.craftUi.screen,
       storage: this.storageUi.screen,
       manage: this.manageUi.screen,
@@ -788,18 +789,9 @@ export class Game {
     if (golemDead(this.pl)) { this.systemMenu.close(); this.screens.popToBase(); }
   }
 
-  /**
-   * Is a window of the management rail (Zones, People, Work...: view/menuRail.ts) open on the play screen? Unlike the
-   * overlay screens it is part of the HUD and the world runs on beneath it, but it is a menu all the same, so the
-   * world behind it is faded like theirs (the HUD, the health bar and the hour stay clear).
-   */
-  railWindowUp(): boolean {
-    return this.screens.is("play") && this.hud.rail.current !== null && !golemDead(this.pl);
-  }
-
   /** The health bar and the hour, drawn over the menu in front of the world (their place on the play screen is under the overlay). */
   private renderMenuHud() {
-    if (this.hudPutAway() || !(this.menuOverPlay() || this.railWindowUp()) || golemDead(this.pl) || this.hudIn <= 0) return;
+    if (this.hudPutAway() || !this.menuOverPlay() || golemDead(this.pl) || this.hudIn <= 0) return;
     this.drawHealth();
     this.renderClock();
   }
@@ -854,15 +846,15 @@ export class Game {
     const w = this.world, pl = this.pl, lk = this.look;
     if (golemDead(pl)) return this.updateDeath(dt);
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
-    // Typing in a zone field (view/zoneUi.ts) or a work list's or schedule's name (view/workUi.ts, view/scheduleUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
-    const field = this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : this.hud.schedule.typing ? this.hud.schedule : null, typing = !!field;
+    // Typing in the build menu's search (view/buildUi.ts), a zone field (view/zoneUi.ts) or a work list's or schedule's name (view/workUi.ts, view/scheduleUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
+    const field = this.hud.build.typing ? this.hud.build : this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : this.hud.schedule.typing ? this.hud.schedule : null, typing = !!field;
     if (field) {
       field.keys(this.typed, this.hit("enter"), this.hit("escape"));
       this.pressed.clear(); this.uiPressed = new Set();
     }
     if (this.act("save")) this.saveGame();
     if (this.act("load") && this.loadGame()) return;
-    // Esc: the HUD's context menu, management window, inspector or selection closes first; else the system menu (screens/system.ts)
+    // Esc: the HUD's context menu, the plan or tool in hand, management window, inspector or selection closes first; else the system menu (screens/system.ts)
     if (this.hit("escape") && !this.hud.dismiss()) { this.systemMenu.open(); return this.presentFrame(dt); }
     this.speedKeys();
     this.stepAutosave(dt);
@@ -870,10 +862,6 @@ export class Game {
     if (!pl.task) {
       if (this.act("pack")) { this.packUi.open("view"); return this.worldFrame(dt, this.speed); }
       if (this.act("schematic") && hasItem(pl, "schematic")) { this.schemUi.open(); return this.worldFrame(dt, this.speed); }
-      if (this.act("build")) { this.buildUi.open(); return this.worldFrame(dt, this.speed); }
-      if (this.act("quickPlace")) { this.buildUi.quickPlace(); return this.worldFrame(dt, this.speed); }
-      // Repeat placement / deconstruction: reopen the tool once the ordered work is done.
-      if (this.buildUi.pending) { this.buildUi.resumeAfterWork(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
       // After crafting at a bench, the bench's plans come back once the work is done.
       if (this.craftUi.pending) { this.craftUi.resume(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
       // After slotting a core in or out from the management screen, the worker's screen comes back once the reach is done.
@@ -1127,6 +1115,7 @@ export class Game {
     // a golem part way through a rune lights only as much as there is of it
     gl.cur *= 0.25 + 0.75 * this.bodies.solidity(pl);
     this.bodies.hear();
+    this.sites.step(edt);
     // NPCs: eased pose and eye, eye light through the light registry
     this.updateNpcLooks(dt);
     // light flicker, and the hour: tended lamps are lit and put out with the day, sky light takes the sky's colour
@@ -1348,8 +1337,20 @@ export class Game {
     if (!this.note) return;
     const ctx = this.ctx;
     ctx.globalAlpha = clamp(3 - this.note.t, 0, 1);
-    labelS(ctx, this.note.text, edge().cx, y, "#f0e2bc", "center", "#000");
+    labelS(ctx, this.note.text, this.clearOfWindow(labelW(this.note.text), y, 8), y, "#f0e2bc", "center", "#000");
     ctx.globalAlpha = 1;
+  }
+  /**
+   * Where something `w` wide is centred at height `y` (UI px): mid screen, or, on the play screen with a management
+   * window lying there (they can be dragged anywhere), in the wider space beside it, so that none is hidden under one.
+   */
+  private clearOfWindow(w: number, y: number, h: number): number {
+    const e = edge(), rail = this.hud?.rail;
+    if (!this.screens.is("play") || !rail?.current) return e.cx;
+    const L = this.hiLayout(), k = L.uw / L.lw, r = rail.windowRect(), x0 = r.x * k, x1 = (r.x + r.w) * k;
+    if (y + h < r.y * k || y > (r.y + r.h) * k || e.cx + w / 2 < x0 || e.cx - w / 2 > x1) return e.cx;
+    const [l, right] = x0 - e.l > e.r - x1 ? [e.l, x0] : [x1, e.r];
+    return clamp((l + right) / 2, e.l + w / 2 + 2, Math.max(e.l + w / 2 + 2, e.r - w / 2 - 2));
   }
 
   // ---------------------------------------------------------------- render
@@ -1375,8 +1376,6 @@ export class Game {
       this.renderPauseLabel();
       this.gui.begin(hx, L.lw, L.lh, this.guiInput(L.lw, L.lh));
       this.screens.render();
-      // a management window is a menu like the pack or a station: the same fade over the world behind it
-      if (this.railWindowUp()) dimScreen(this.ctx);
       this.renderMenuHud();
       this.hud.render();
       this.gui.end();
@@ -1619,7 +1618,7 @@ export class Game {
       ctx.globalAlpha = clamp(a, 0, 1);
       const name = titled(this.toast.name);
       const w = Math.ceil(labelW(name)) + 31;
-      const x = Math.round(edge().cx - w / 2);
+      const x = Math.round(this.clearOfWindow(w, y, 20) - w / 2);
       occlude(ctx, x, y, w, 20);
       ctx.fillStyle = "#0c0a0e"; ctx.fillRect(x, y, w, 20);
       ctx.fillStyle = "#3a3540"; ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + 19, w, 1); ctx.fillRect(x, y, 1, 20); ctx.fillRect(x + w - 1, y, 1, 20);
@@ -1657,7 +1656,7 @@ export class Game {
     this.namesAt = this.t;
     const out: string[] = [];
     for (const a of this.world.actors) { if (a.name) out.push(a.name); if (a.person?.name) out.push(a.person.name); if (a.keeper?.name) out.push(a.keeper.name); }
-    learnNames(out);
+    learnNames(out, ITEM_WORDS);
   }
   /** Apply every setting (ui/settings.ts) to the systems that read it. */
   applySettings() {

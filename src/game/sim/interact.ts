@@ -16,7 +16,10 @@ import { FLAGS } from "../content/flags";
 import { npcDef } from "../content/npcs";
 import { meets } from "./requirements";
 import type { Area } from "../world/area";
-import { beginTask, faceTo } from "./tasks";
+import { isBlueprint, planOf } from "../content/build";
+import { condemned } from "./build";
+import { constructSpec, needText, unitsCarried, workReach } from "./construct";
+import { beginTask, enqueueTask, faceTo } from "./tasks";
 import { actorDef, capable } from "../content/actors";
 import { buildRows, scanSpec } from "./analysis";
 import { DIG_SITES, digLayerAt } from "../content/digging";
@@ -51,6 +54,10 @@ function deriveInteractables(area: Area): Interactable[] {
       if (!(area.ritual && !area.ritual.core)) I.push({ kind: "rune", x: p.x, y: p.y, r: 18, propId: p.id });
       continue;
     }
+    // A blueprint takes materials (one of a thing no longer built can only be called off: the build menu).
+    if (isBlueprint(p)) { if (planOf(p)) I.push({ kind: "blueprint", x: p.x, y: p.y + 2, r: workReach(p), propId: p.id }); continue; }
+    // Marked to be taken apart: that comes before whatever else it is for.
+    if (condemned(p)) { I.push({ kind: "dismantle", x: p.x, y: p.y + 2, r: propReach(p.kind) + 2, propId: p.id }); continue; }
     // Standing trees, rocks and logs are not interactables (so not in the golem's vision either): they are harvested by punching them (sim/tasks.ts: strike).
     if (HARVEST[p.kind] && !p.taken) continue;
     // A dig site (the buried stair) is dug with E until it is through; open, it is only walked into (sim/portals.ts).
@@ -168,6 +175,15 @@ const pick = (w: World, a: Actor, rules: Rule[]) => rules.find((r) => meets(w, a
 /** UI the interaction needs before work can start (the presentation layer opens it). */
 export type InteractUi = { ui: "selectGlyph"; socket: number };
 
+/** E on a blueprint: put in all the golem has of what it needs, a unit after another (walking off, or striking, leaves the rest: sim/step.ts). With none of it, it is told what is wanted. */
+function build(a: Actor, area: Area, it: Interactable) {
+  const p = area.prop(it.propId!)!, r = planOf(p)!, target: Target = { kind: it.kind, x: p.x, y: p.y, propId: p.id };
+  const n = unitsCarried(a, p), unit = constructSpec(a, r);
+  if (!n) { beginTask(a, { kind: "reach", dur: 0.4, effect: { op: "message", text: needText(p) } }, target); return; }
+  beginTask(a, unit, target);
+  for (let i = 1; i < n; i++) enqueueTask(a, unit, target);
+}
+
 /** Start the work implied by interacting with `it`. Returns a UI request if a choice is needed first. */
 export function interact(w: World, a: Actor, area: Area, it: Interactable): InteractUi | null {
   if (a.task || a.area !== area.id) return null;
@@ -180,6 +196,7 @@ export function interact(w: World, a: Actor, area: Area, it: Interactable): Inte
     if (!filled && a.inventory.some((s) => s && isGlyph(s.item))) return { ui: "selectGlyph", socket: it.socket! };
     rules = filled ? RULES.socketFilled : RULES.socketEmpty;
   }
+  if (it.kind === "blueprint") { build(a, area, it); return null; }
   if (it.kind === "dig") { const key = digRules(area, it.propId); rules = key ? RULES[key] : []; }
   let first = false;
   if (it.kind === "rune") {

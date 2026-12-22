@@ -1,22 +1,19 @@
-// Developer tool (not a test): rasterises the build menu, placement and
-// deconstruct tools, the crafting screen and every screen of the guardian's
-// dialogue at the base 320x180 into PNGs, with
+// Developer tool (not a test): rasterises the crafting screen and every screen
+// of the guardian's dialogue at the base 320x180 into PNGs, with
 // a minimal pixel canvas, so layouts can be checked for overflow without a
 // browser. Run after `npm test` has compiled:
 //   node -e "require('./.test-out/tests/support/uiSnapshot.js').run('snapshots')"
 import { writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { createWorld, player, currentArea, setFlag, enterArea } from "../../src/game/world/world";
+import { createWorld, player, currentArea, setFlag } from "../../src/game/world/world";
 import { addItems } from "../../src/game/sim/inventory";
-import { orderBuild } from "../../src/game/sim/commands";
-import { BuildUi } from "../../src/game/screens/buildMenu";
 import { CraftingUi } from "../../src/game/screens/crafting";
 import { DialogueUi } from "../../src/game/screens/dialogue";
 import { DIALOGUE } from "../../src/game/content/dialogue";
 import type { World } from "../../src/game/world/world";
 import { ScreenStack } from "../../src/game/ui/screens";
 import { FLAGS } from "../../src/game/content/flags";
-import { stepPlayer, stepWorld } from "../../src/game/sim/step";
+import { stepWorld } from "../../src/game/sim/step";
 import { propSprite } from "../../src/game/art/props";
 import { propDef } from "../../src/game/content/props";
 import { TS, isSolidT } from "../../src/game/content/tiles";
@@ -198,45 +195,6 @@ export function run(dir = "snapshots") {
     const out = new RCanvas(320, 180); out.getContext().drawImage(world, 0, 0); out.getContext().drawImage(ui, 0, 0);
     writeFileSync(`${dir}/${name}.png`, png(out, 3));
   };
-  const b: any = new BuildUi(host);
-  // translocation room, below the wall between the two torches
-  pl.x = 10 * TS + 8; pl.y = 4 * TS + 12; pl.facing = "up";
-  host.cam.x = 0; host.cam.y = 0;
-  b.open();
-  b.favorites.add("wall_torch");
-  shot("build-menu", () => b.screen.render());
-  b.cursor = b["list"].findIndex((e: any) => e.id === "brazier");
-  shot("build-menu-locked", () => b.screen.render());
-  b.search.active = true; b.search.value = "STONE"; b["refresh"]();
-  shot("build-menu-search", () => b.screen.render());
-  b.search.active = false; b.search.value = ""; b.tab = 2; b["refresh"]();
-  b.cursor = b["list"].findIndex((e: any) => e.id === "wall_torch");
-  shot("build-menu-light", () => b.screen.render());
-  b.tab = 3; b["refresh"](); b.cursor = b["list"].findIndex((e: any) => e.id === "craftbench");
-  shot("build-menu-craft", () => b.screen.render());
-  b.tab = 2; b["refresh"](); b.cursor = b["list"].findIndex((e: any) => e.id === "wall_torch");
-  b.recipe = "wall_torch"; b["toPlace"]();
-  shot("place-wall-torch", () => b.screen.render());
-  b.cur = { tx: 10, ty: 3 };
-  shot("place-wall-torch-invalid", () => b.screen.render());
-  b["toRemove"]();
-  shot("remove-authored-torch", () => b.screen.render());
-  b.cur = { tx: 10, ty: 2 };
-  shot("remove-nothing", () => b.screen.render());
-  // surface clearing for floor props and the bench
-  enterArea(w, pl, "surface", 20 * TS + 8, 50 * TS + 14);
-  const sa = currentArea(w);
-  for (let ty = 46; ty <= 54; ty++) for (let tx = 16; tx <= 24; tx++) sa.setTile(tx, ty, 1);
-  for (const p of [...sa.props]) if (Math.abs(p.x - pl.x) < 96 && Math.abs(p.y - pl.y) < 96) sa.removeProp(p.id);
-  addItems(w, pl, "wood", 20); addItems(w, pl, "stone", 10);
-  host.cam.x = pl.x - 160; host.cam.y = pl.y - 100;
-  // The player's own task advances in stepPlayer (stepWorld only ticks other actors), so step both like the host does.
-  orderBuild(w, pl, "craftbench", 20, 52);
-  for (let i = 0; i < 200; i++) { stepPlayer(w, 1 / 60, { ix: 0, iy: 0, use: false }); stepWorld(w, 1 / 60); }
-  b.recipe = "table"; b["toPlace"](); b.cur = { tx: 22, ty: 49 };
-  shot("place-table", () => b.screen.render());
-  b["toRemove"](); b.cur = { tx: 20, ty: 52 };
-  shot("remove-bench", () => b.screen.render());
   const cu: any = new CraftingUi(host);
   cu.open("crafting", "x");
   shot("crafting", () => cu.screen.render());

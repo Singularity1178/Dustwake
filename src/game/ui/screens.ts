@@ -14,10 +14,7 @@ export interface Screen {
   render(): void;
 }
 
-/**
- * The overlay screens that are laid out as a 320x180 box and centred on the scaled UI canvas (ui/text.ts `inFrame`).
- * The build screen frames its menu itself: its two world tools hang from the screen's edges.
- */
+/** The overlay screens that are laid out as a 320x180 box and centred on the scaled UI canvas (ui/text.ts `inFrame`). */
 export const FRAMED_SCREENS: ReadonlySet<string> = new Set(["inv", "storage", "transfer", "crafting", "manage", "debug", "book"]);
 
 export class ScreenStack {

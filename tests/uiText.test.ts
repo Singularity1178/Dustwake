@@ -26,7 +26,6 @@ import { StorageUi } from "../src/game/screens/storage";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
-import { BuildUi } from "../src/game/screens/buildMenu";
 import { BookUi } from "../src/game/screens/book";
 import { DebugUi } from "../src/game/screens/debug";
 import { DialogueUi } from "../src/game/screens/dialogue";
@@ -60,6 +59,8 @@ test("casing: capitals become sentences and titles; mixed case, names, keys and 
   // a name the keeper typed is a name wherever it stands, once the world has taught it
   assert.equal(sentence("GAVE THE ORDER TO BOB"), "Gave the order to bob");
   learnNames(["BOB", "MARTA"]);
+  learnNames(["MARTA STONE"], new Set(["stone"]));
+  assert.equal(sentence("MARTA GAVE YOU 2 STONE"), "Marta gave you 2 stone", "a word things go by is never taken for a name");
   assert.equal(sentence("GAVE THE ORDER TO BOB"), "Gave the order to Bob");
   assert.equal(sentence("MARTA AND BOB WAIT"), "Marta and Bob wait");
   forgetNames();
@@ -162,7 +163,6 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
     transfer.open(worker(w).id);
   }, (sh) => { sh.press("d"); each("transfer other side", sh); });
   open("crafting", (sh) => new CraftingUi(sh.host).open("crafting", BENCH.prop), (sh) => { sh.press("s"); each("crafting next", sh); });
-  open("build", (sh) => new BuildUi(sh.host).open(), (sh) => { sh.press("d"); sh.press("s"); each("build moved", sh); });
   open("book", (sh) => new BookUi(sh.host).open("book_build"));
   open("debug", (sh) => {
     Object.assign(sh.host, {
@@ -184,7 +184,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "pack core", "quests", "storage", "manage", "transfer", "crafting", "build", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "quests", "storage", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 

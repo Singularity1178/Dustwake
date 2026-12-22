@@ -6,6 +6,7 @@
 import { actorById, type Actor, type SimEvent, type World } from "../world/world";
 import { actorDef } from "../content/actors";
 import { learnedText } from "../content/flags";
+import { RECIPES } from "../content/build";
 
 export type NoteLevel = "info" | "warn" | "alert";
 
@@ -81,6 +82,11 @@ export function noteForEvent(w: World, e: SimEvent): { text: string; level: Note
       if (e.status === "done") return { text: `${who} finished its order`, level: "info", key: `job:${a.id}:done` };
       if (e.status === "paused" && e.reason === "power") return { text: `${who} has no power`, level: "warn", key: `job:${a.id}:power` };
       return null;
+    }
+    case "built": {
+      const a = actorById(w, e.actor);
+      if (!a || a.id === w.playerId) return null;
+      return { text: `${actorName(a)} built a ${(RECIPES[e.recipe]?.name ?? "thing").toLowerCase()}`, level: "info", key: `built:${a.id}:${e.recipe}` };
     }
     case "packFull": return e.actor === w.playerId ? { text: "Your pack is full", level: "warn", key: "packFull" } : null;
     case "dayPhase": return { text: `${sentence(e.phase.toUpperCase())}, day ${e.day + 1}`, level: "info", key: `phase:${e.day}:${e.phase}` };

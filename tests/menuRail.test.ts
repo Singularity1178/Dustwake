@@ -1,6 +1,7 @@
 // The management rail on the left of the play screen (view/menuRail.ts), through the real Game: where it sits at every
-// UI scale, how it slides out and opens its windows with the mouse, and that it leaves the clock, the speed bar, the
-// keyboard and the world alone.
+// UI scale, how it slides out and opens its windows with the mouse, how the windows are dragged about, and that it leaves
+// the clock, the speed bar, the keyboard and the world alone (and in full light). What the Build window does is
+// tests/buildUi.test.ts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
@@ -15,6 +16,7 @@ import { MONO } from "../src/game/ui/monologue";
 import { UI_SCALE_IDS } from "../src/game/ui/scale";
 import { textWidth2, fitsFont2 } from "../src/game/ui/font2";
 import type { Rect } from "../src/game/ui/gui";
+import { textTap } from "../src/game/ui/text";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 function host(scale = "large") {
@@ -104,8 +106,8 @@ test("mouse: a click opens a window, another menu swaps it, the same one / the x
     const win = rail.windowRect();
     click(g, win.x + win.w - 10, win.y + 9);
     assert.equal(rail.current, null, "the x");
-    openMenu(g, "build");
-    click(g, ...mid(win), 2);
+    openMenu(g, "people");
+    click(g, ...mid(rail.windowRect()), 2);
     assert.equal(rail.current, null, "right-click");
     assert.equal(g.hud.menu, null, "and no context menu comes up under it");
     // slid out, the whole of a row is the button, name and all
@@ -179,7 +181,7 @@ test("sharing the left side: the inspector and a window put each other away; a s
   assert.ok(onPanel[1] > rail.windowRect().y + rail.windowRect().h);
   moveTo(g, ...onPanel, 2);
   assert.ok(g.gui.pointerOver, "the selection panel stands right of the rail");
-  openMenu(g, "build");
+  openMenu(g, "people");
   moveTo(g, ...onPanel, 2);
   assert.ok(!g.gui.pointerOver, "hidden while the window is up");
   assert.deepEqual(g.hud.selection, [other.id], "and kept");
@@ -203,26 +205,136 @@ test("selection panel: movement keys leave its list alone, with no row picked ye
   assert.deepEqual(g.hud.selection, [other.id]);
 });
 
-test("fade: a window dims the world behind it like the pack and the stations do, and only while it is up", () => {
+test("no fade: with a window up the world is as bright as without one, and runs on", () => {
   const g = host();
   type Rec = { fillStyle: string; fillRect(x: number, y: number, w: number, h: number): void };
-  const ctx = g.ctx as unknown as Rec;
-  /** The whole-canvas fades (shade() in ui/text.ts) drawn on the UI canvas in one frame. */
-  const fades = () => {
-    const real = ctx.fillRect;
+  /** Anything drawn over the whole of the UI canvas or the hi layer in one frame. */
+  const covers = () => {
     let n = 0;
-    ctx.fillRect = function (this: Rec, x, y, w, h) { if (this.fillStyle === "rgba(0,0,0,0.55)" && w >= W && h >= H) n++; return real.call(this, x, y, w, h); };
-    try { step(g); } finally { delete (ctx as Partial<Rec>).fillRect; }
+    const L = g.hiLayout(), watch = [[g.ctx, L.uw, L.uh], [g.hctx, L.lw, L.lh], [g.fctx, W, H]] as unknown as [Rec, number, number][];
+    for (const [ctx, cw, ch] of watch) { const real = ctx.fillRect; ctx.fillRect = function (this: Rec, x, y, w, h) { if (w >= cw && h >= ch) n++; return real.call(this, x, y, w, h); }; }
+    try { step(g); } finally { for (const [ctx] of watch) delete (ctx as Partial<Rec>).fillRect; }
     return n;
   };
   away(g);
-  assert.equal(fades(), 0, "the play screen alone is not faded");
+  const plain = covers();
   for (const m of MENUS) {
     openMenu(g, m.id);
     assert.equal(g.hud.rail.current, m.id);
-    assert.equal(fades(), 1, `${m.id}: faded behind its window`);
+    const t = g.world.time;
+    assert.equal(covers(), plain, `${m.id}: nothing is laid over the world`);
+    assert.ok(g.world.time > t);
     press(g, "escape");
     assert.equal(g.hud.rail.current, null);
-    assert.equal(fades(), 0, `${m.id}: clear again once closed`);
   }
+});
+
+// ------------------------------------------------------------------ moving the windows
+/** Take the open window by a point of it and carry it by (dx, dy) logical px, `at` a few steps. */
+function drag(g: Game, from: [number, number], dx: number, dy: number, steps = 4) {
+  moveTo(g, ...from);
+  g.pointerDown(0, ...base(g, ...from)); step(g);
+  for (let i = 1; i <= steps; i++) moveTo(g, from[0] + (dx * i) / steps, from[1] + (dy * i) / steps);
+  g.pointerUp(0, ...base(g, from[0] + dx, from[1] + dy)); step(g, 2);
+}
+const onBar = (g: Game): [number, number] => { const t = g.hud.rail.titleRect(); return [t.x + t.w * 0.5, t.y + t.h / 2]; };
+
+test("moving: every window is dragged by its title bar, at every scale, and keeps to the screen and off the rail", () => {
+  for (const scale of UI_SCALE_IDS) {
+    const g = host(scale), rail = g.hud.rail, L = g.hiLayout();
+    for (const m of MENUS) {
+      openMenu(g, m.id);
+      const was = rail.windowRect();
+      drag(g, onBar(g), 40, -30);
+      const now = rail.windowRect();
+      // (as far as there is room for it: the wide Work window hardly has any at Large)
+      const x = Math.min(was.x + 40, L.lw - was.w - 2), y = was.y - 30;
+      assert.ok(Math.abs(now.x - x) <= 1 && Math.abs(now.y - y) <= 1, `${scale} ${m.id}: went with the pointer (${now.x},${now.y} for ${x},${y})`);
+      assert.deepEqual([now.w, now.h], [was.w, was.h]);
+      for (const [dx, dy] of [[-900, -900], [900, 900]]) {
+        drag(g, onBar(g), dx, dy);
+        const r = rail.windowRect();
+        assert.ok(r.x >= HUD_LEFT && r.y >= 0 && r.x + r.w <= L.lw && r.y + r.h <= L.lh, `${scale} ${m.id}: stays on the screen`);
+      }
+      assert.ok(!rail.moving && g.screens.is("play") && rail.current === m.id);
+      press(g, "escape");
+    }
+  }
+});
+
+test("moving: only the title bar is a handle; the close button on it still closes; the golem and the world take none of it", () => {
+  const g = host(), rail = g.hud.rail;
+  openMenu(g, "people");
+  const was = rail.windowRect(), hp = g.pl.punch, x = g.pl.x;
+  drag(g, [was.x + was.w / 2, was.y + was.h - 20], 40, 20);
+  assert.deepEqual(rail.windowRect(), was, "not by its body");
+  g.keyDown("a");
+  drag(g, onBar(g), 60, 10);
+  g.keyUp("a");
+  assert.notEqual(g.pl.x, x, "the golem walks on while the window is carried");
+  assert.equal(g.pl.punch, hp, "and never punches at it");
+  assert.equal(rail.windowRect().x, was.x + 60);
+  const r = rail.windowRect();
+  drag(g, [r.x + r.w - 10, r.y + 9], 30, 0);
+  assert.equal(rail.windowRect().x, was.x + 60, "a press on the x is not a grip");
+  click(g, r.x + r.w - 10, r.y + 9);
+  assert.equal(rail.current, null);
+});
+
+test("moving: each window stays where it was put, through closing, another session and another UI scale", () => {
+  const saved = g0.localStorage, kept = new Map<string, string>();
+  g0.localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } };
+  try {
+    const g = host();
+    openMenu(g, "log"); drag(g, onBar(g), 120, 30);
+    const log = g.hud.rail.windowRect();
+    openMenu(g, "zones");
+    assert.equal(g.hud.rail.windowRect().x, HUD_LEFT, "another window has its own place");
+    openMenu(g, "log");
+    assert.deepEqual(g.hud.rail.windowRect(), log);
+    g.resume(createWorld(63)); step(g);
+    openMenu(g, "log");
+    assert.deepEqual(g.hud.rail.windowRect(), log, "a new game leaves the windows alone");
+    const again = host();
+    openMenu(again, "log");
+    assert.deepEqual(again.hud.rail.windowRect(), log, "and so does another visit");
+    // at another scale the screen has more room: it keeps its place on it
+    again.settings.set("uiScale", "compact"); step(again);
+    const L = again.hiLayout(), r = again.hud.rail.windowRect();
+    assert.ok(Math.abs(r.x / L.lw - log.x / 480) < 0.01 && r.x + r.w <= L.lw && r.y + r.h <= L.lh);
+    // what cannot be a place is ignored
+    kept.set("dustwake.windows", JSON.stringify({ log: { x: "far", y: 3, lw: 480, lh: 270 }, nonsense: 1 }));
+    const odd = host();
+    openMenu(odd, "log");
+    assert.equal(odd.hud.rail.windowRect().x, HUD_LEFT);
+  } finally { g0.localStorage = saved; }
+});
+
+test("a window over the speed bar takes its clicks; a notice is never hidden under a window", () => {
+  const g = host(), rail = g.hud.rail, L = g.hiLayout();
+  openMenu(g, "people");
+  drag(g, onBar(g), 900, 900);
+  const r = rail.windowRect();
+  // the 8x button, under the window now
+  const eight: [number, number] = [L.lw - 3 - 12, L.lh - 12];
+  assert.ok(eight[0] > r.x && eight[1] > r.y && eight[0] < r.x + r.w && eight[1] < r.y + r.h);
+  click(g, ...eight);
+  assert.equal(g.speed, 1);
+  // a notice is written at the foot of the screen, mid way across: with a window there it moves over
+  const at = () => {
+    let x0 = Infinity, x1 = -Infinity;
+    textTap.fn = (t) => { if (t.text.toUpperCase() === "THE BLUEPRINT IS GONE") { x0 = Math.min(x0, t.x0); x1 = Math.max(x1, t.x1); } };
+    g.say("THE BLUEPRINT IS GONE"); step(g);
+    textTap.fn = null;
+    return [(x0 * L.lw) / L.uw, (x1 * L.lw) / L.uw];
+  };
+  const clear = ([x0, x1]: number[], w: Rect) => x1 <= w.x || x0 >= w.x + w.w;
+  for (const [dx, dy] of [[0, 0], [-90, 0], [-160, 0]]) {
+    drag(g, onBar(g), dx, dy);
+    const w = rail.windowRect(), t = at();
+    assert.ok(t[0] >= 0 && t[1] <= L.lw && clear(t, w), `window ${w.x}..${w.x + w.w}, notice ${t.map(Math.round)}`);
+  }
+  rail.close();
+  const [x0, x1] = at();
+  assert.ok(Math.abs((x0 + x1) / 2 - L.lw / 2) < 2, "and back mid screen without one");
 });

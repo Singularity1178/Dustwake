@@ -22,7 +22,8 @@ import type { Area, PropInst } from "../world/area";
 import { checkRune, deactivate, stepCoreSlot } from "./ritual";
 import { addItems, dropSpot, giveItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
 import { travel } from "./runes";
-import { applyBuild, applyDeconstruct } from "./build";
+import { applyDeconstruct } from "./build";
+import { applyConstruct, waitForRoom } from "./construct";
 import { actorBoxes } from "./collision";
 import { applyDialogueEffect } from "./dialogue";
 import { applyWear, applyTakeOff, gearRefusal } from "./gear";
@@ -63,6 +64,8 @@ export function tickTask(w: World, a: Actor, dt: number) {
   if (task.jobId !== undefined && (!powered(a) || a.job?.status === "paused")) return;
   // Work is bound to the area it was started in; never let it fire elsewhere.
   if (task.area && task.area !== a.area) { a.task = null; return; }
+  // (whoever stands where a blueprint is to be built steps out of it first)
+  if (task.kind === "construct" && !task.fired && waitForRoom(w, a, task, dt)) return;
   task.t += dt;
   emit(w, { t: "taskTick", actor: a.id, task, dt });
   if (task.lead && task.t - dt < task.lead) stepCoreSlot(w, a, areaOf(w, a), task, dt);
@@ -163,10 +166,10 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
         beginTask(a, { kind: def.equip.task.kind, dur: def.equip.task.dur, effect: { op: "equip", item: l.item } });
         break;
       }
-      const n = l.n ?? 1;
+      const lying = l.n ?? 1, n = Math.min(lying, e.n ?? lying);
       const left = addItems(w, a, l.item, n);
       if (left === n) { emit(w, { t: "packFull", actor: a.id, item: l.item }); break; }
-      area.setLooseCount(l.id, left);
+      area.setLooseCount(l.id, lying - n + left);
       // An order that keeps what it gathers (no storage: sim/jobs.ts) counts it here, where it reaches the pack, as a
       // deposit is counted where it lands. Never past the amount asked for.
       const job = a.job && a.task?.jobId === a.job.id && a.job.kind === "gatherDeposit" && a.job.args.storage === null ? a.job : null;
@@ -296,6 +299,11 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (a.job && a.task?.jobId === a.job.id) a.job.completed += n;
       return n > 0;
     }
+    case "withdraw": {
+      const p = target?.propId ? area.prop(target.propId) : undefined;
+      if (!p?.inventory || a.area !== area.id || Math.hypot(a.x - p.x, a.y - p.y) > propReach(p.kind) + 8) return false;
+      return transferItems(w, storageRef(area.id, p.id), packRef(a), e.item, e.n) > 0;
+    }
     case "useStorage":
       if (target?.propId && area.prop(target.propId)?.inventory) emit(w, { t: "openStorage", actor: a.id, prop: target.propId });
       break;
@@ -326,12 +334,10 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
     case "regrow":
       area.setPropState(e.prop, { taken: false, dmg: 0 });
       break;
-    case "build":
-      applyBuild(w, a, area, e.recipe, e.tx, e.ty);
-      break;
+    case "construct":
+      return applyConstruct(w, a, area, target);
     case "deconstruct":
-      applyDeconstruct(w, a, area, target?.propId);
-      break;
+      return applyDeconstruct(w, a, area, target?.propId);
     case "craft":
       return applyCraft(w, a, area, e.recipe, target?.propId);
     case "useStation": {

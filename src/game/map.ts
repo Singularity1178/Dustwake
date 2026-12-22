@@ -40,6 +40,10 @@ export interface PropDef {
    * prop that already stands (saves migrated from before this field get it too).
    */
   refund?: { item: ItemId; n: number }[];
+  /** A blueprint (content/build.ts: BLUEPRINT_KIND; `recipe` says of what): the materials put into it so far. Absent: none yet. */
+  placed?: { item: ItemId; n: number }[];
+  /** Marked in the build menu to be taken apart, by whoever gets to it (sim/build.ts: condemned). */
+  decon?: boolean;
   /** Optional authored storage contents. Runtime copies these into its own slots. */
   inventory?: Slot[];
 }

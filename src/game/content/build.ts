@@ -14,6 +14,12 @@
 // knowledge and materials. Nothing the tutorial needs is ever built, so no gate
 // can block it (tests/rollout.test.ts).
 //
+// Blueprints: placing one of these sets down a plan of it, free and at once; it
+// is built by putting its materials in one at a time (sim/construct.ts). That,
+// how a part-built thing looks (art/blueprints.ts) and the workers who bring
+// the materials (sim/constructing.ts) read only the row, so a new buildable
+// needs nothing of its own for any of it.
+//
 // Deconstruction: anything built from a recipe can be taken apart for the full
 // cost of that recipe, and so can every authored (map-placed) prop whose kind a
 // recipe builds (AUTHORED_SALVAGE is derived from this table). Other authored
@@ -82,15 +88,18 @@ export interface Recipe {
   unknown?: "locked" | "hidden";
   /** Placement rule. Default "floor". */
   place?: PlaceRule;
+  /** Laid in a row by dragging, as walls are: a blueprint on every tile the pointer is taken over. Default: one a click. */
+  row?: boolean;
   /** Initial prop state. */
   lit?: boolean;
-  /** Seconds of work to build. Default 0.7. */
+  /** Seconds of work to build it, spread evenly over its materials as they go in one by one (`unitTime`). Default BUILD_DUR. */
   dur?: number;
   /** Default sort order inside a category (lower first). */
   order?: number;
 }
 
 const KNOW_BUILD: Requirement = { flags: [FLAGS.knowBuild] };
+const BUILD_DUR = 0.9;
 
 export const RECIPES: Record<string, Recipe> = {
   torch_post: {
@@ -99,57 +108,57 @@ export const RECIPES: Record<string, Recipe> = {
     cost: [{ item: "wood", n: 2 }, { item: "stone", n: 1 }], requires: KNOW_BUILD,
   },
   wall_torch: {
-    name: "WALL TORCH", category: "light", order: 1, prop: "torch", lit: true, place: "wall",
+    name: "WALL TORCH", category: "light", order: 1, prop: "torch", lit: true, place: "wall", dur: 0.7,
     desc: ["AN IRON SCONCE FOR WALLS. HANGS", "ON THE LIT FACE OF A WALL", "WITH FLOOR IN FRONT OF IT."],
     cost: [{ item: "cut_stone", n: 1 }, { item: "wood", n: 1 }], requires: KNOW_BUILD, analysis: "wall_torch",
   },
   brazier: {
-    name: "BRAZIER", category: "light", order: 2, prop: "brazier", lit: true, dur: 1.1,
+    name: "BRAZIER", category: "light", order: 2, prop: "brazier", lit: true, dur: 1.8,
     desc: ["A STONE FIRE BOWL. BURNS", "BRIGHT AND WIDE. NEEDS THE", "MASON'S KNOWLEDGE."],
     cost: [{ item: "cut_stone", n: 4 }, { item: "wood", n: 2 }], requires: { flags: [FLAGS.knowMasonry] }, analysis: "brazier",
   },
   craftbench: {
     // Builds the same `workbench` prop the dungeon's artificery has (same sprite, same station).
-    name: "CRAFTING BENCH", category: "craft", order: 0, prop: "workbench", dur: 1.4,
+    name: "CRAFTING BENCH", category: "craft", order: 0, prop: "workbench", dur: 2.4,
     desc: ["A STURDY BENCH TO WORK AT.", "USE IT TO OPEN THE CRAFTING", "PLANS. TAKES THREE TILES."],
     cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], requires: KNOW_BUILD, analysis: "craftbench",
   },
   smelter: {
     // Builds the artificery's own `forge` prop (same sprite, same station). Stone only: iron comes out of it.
-    name: "SMELTER", category: "craft", order: 1, prop: "forge", dur: 1.6,
+    name: "SMELTER", category: "craft", order: 1, prop: "forge", dur: 3.0,
     desc: ["A STONE FURNACE. MELTS ORE", "INTO INGOTS OVER A WOOD FIRE.", "TAKES THREE TILES."],
     cost: [{ item: "cut_stone", n: 6 }, { item: "stone", n: 4 }], requires: KNOW_BUILD, analysis: "smelter", teaches: FLAGS.knowSmelt,
   },
   anvil: {
-    name: "ANVIL", category: "craft", order: 2, prop: "anvil", dur: 1.2,
+    name: "ANVIL", category: "craft", order: 2, prop: "anvil", dur: 2.1,
     desc: ["AN IRON ANVIL ON AN OAK BLOCK.", "FORGE, REPAIR AND TEMPER TOOLS", "AND SET RUNES IN THEM."],
     cost: [{ item: "iron_ingot", n: 5 }, { item: "wood", n: 2 }], requires: KNOW_BUILD, analysis: "anvil",
   },
   barricade: {
-    name: "BARRICADE", category: "defense", order: 0, prop: "barricade", dur: 1.0,
+    name: "BARRICADE", category: "defense", order: 0, prop: "barricade", dur: 1.0, row: true,
     desc: ["SHARPENED STAKES. NOTHING", "WALKS THROUGH IT. BLOCK A", "DOOR OR A PASSAGE."],
     cost: [{ item: "wood", n: 3 }], requires: KNOW_BUILD,
   },
   table: {
-    name: "TABLE", category: "furniture", order: 0, prop: "table", dur: 1.0,
+    name: "TABLE", category: "furniture", order: 0, prop: "table", dur: 1.4,
     desc: ["A PLAIN PLANK TABLE.", "TAKES THREE TILES OF FLOOR."],
     cost: [{ item: "planks", n: 4 }], requires: KNOW_BUILD, analysis: "table",
   },
   chair: {
-    name: "CHAIR", category: "furniture", order: 1, prop: "chair",
+    name: "CHAIR", category: "furniture", order: 1, prop: "chair", dur: 0.7,
     desc: ["SOMEWHERE TO SIT, IF A", "GOLEM EVER NEEDED TO."],
     cost: [{ item: "planks", n: 2 }], requires: KNOW_BUILD, analysis: "chair",
   },
   storage_chest: {
     // Its own kind (sharing only the looted chest's art), never the dungeon's `chest`: those stay out of
     // AUTHORED_SALVAGE. No storage chest stands in the dungeon, so its plan is read off the looted ones.
-    name: "STORAGE CHEST", category: "furniture", order: 2, prop: "storage_chest", dur: 1.0,
+    name: "STORAGE CHEST", category: "furniture", order: 2, prop: "storage_chest", dur: 1.4,
     desc: ["A PLANK CHEST WITH 32 SLOTS", "FOR KEEPING MATERIALS. TAKES", "ONE TILE OF FLOOR."],
     cost: [{ item: "planks", n: 4 }], requires: KNOW_BUILD,
     analysis: "storage_chest", learnFrom: [{ kind: "chest", name: "OLD CHEST" }],
   },
   wall_banner: {
-    name: "WALL BANNER", category: "decor", order: 0, prop: "banner", v: 3, place: "wall",
+    name: "WALL BANNER", category: "decor", order: 0, prop: "banner", v: 3, place: "wall", dur: 0.7,
     desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
     cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], requires: KNOW_BUILD, analysis: "wall_banner",
   },
@@ -162,6 +171,23 @@ export function scanHint(r: Recipe): string {
   return `${/^[AEIOU]/.test(name) ? "AN" : "A"} ${name}`;
 }
 export const placeRule = (r: Recipe): PlaceRule => r.place ?? "floor";
+
+/**
+ * What a plan stands in the world as until it is built: one prop kind for things on the floor and one for things on a
+ * wall, whatever the recipe. The prop names its recipe (`PropDef.recipe`) and keeps what has been put into it so far
+ * (`PropDef.placed`); it claims the footprint of the thing it is a plan of (world/area.ts).
+ */
+export const BLUEPRINT_KIND: Record<PlaceRule, string> = { floor: "blueprint", wall: "blueprint_wall" };
+export const isBlueprint = (p: { kind: string }) => p.kind === BLUEPRINT_KIND.floor || p.kind === BLUEPRINT_KIND.wall;
+/** The recipe a blueprint is of. Null: not a blueprint, or one of a thing this version no longer builds (it can only be called off). */
+export const planOf = (p: { kind: string; recipe?: string }): Recipe | null => (isBlueprint(p) && p.recipe ? RECIPES[p.recipe] ?? null : null);
+/** A blueprint nothing has been put into yet: lines on the ground, which anyone walks over. Begun, it stands in the way as the thing will. */
+export const isBarePlan = (p: { kind: string; placed?: readonly Cost[] }) => isBlueprint(p) && !p.placed?.length;
+
+/** Units of material a cost comes to. */
+export const costUnits = (cost: readonly Cost[]) => cost.reduce((n, c) => n + c.n, 0);
+/** Seconds it takes to put one unit of a recipe's materials in place, at the golem's pace. */
+export const unitTime = (r: Recipe) => (r.dur ?? BUILD_DUR) / Math.max(1, costUnits(r.cost));
 /** What a recipe costs in raw-material units (crafted materials weigh what they cost to make): the build menu's cost sort. */
 export const costTotal = (r: Recipe) => Math.round(r.cost.reduce((s, c) => s + c.n * rawValue(c.item), 0) * 100) / 100;
 
@@ -185,7 +211,7 @@ export const AUTHORED_SALVAGE: Record<string, SalvageRow> = (() => {
 /** The recipe that builds a prop kind (first match), for built props saved before recipes were recorded. */
 export const recipeForProp = (kind: string) => Object.keys(RECIPES).find((id) => RECIPES[id].prop === kind);
 
-/** How far (in tiles, Chebyshev) from the builder a placement may be. */
+/** How far (in tiles, Chebyshev) a builder may stand from a thing to take it apart. Placing a blueprint has no such limit. */
 export const BUILD_REACH = 2;
 /** Seconds of work to take a prop apart. */
 export const DECONSTRUCT_DUR = 0.9;

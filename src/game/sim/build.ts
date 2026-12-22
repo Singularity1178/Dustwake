@@ -1,42 +1,48 @@
-// Building and deconstruction: placement validity, salvage rules and the two
-// effects live here (sim, testable headless), not in the renderer. The build
-// screens only ask `placement()` / `deconstructCheck()` and, on confirm, start
-// a task whose effect re-validates when it fires (the world may have changed).
-import { RECIPES, BUILD_REACH, AUTHORED_SALVAGE, placeRule, recipeForProp, type Cost, type Recipe } from "../content/build";
+// Where a blueprint may go, and taking things apart: placement validity, the
+// salvage rules and the `deconstruct` effect live here (sim, testable headless),
+// not in the renderer. The build menu only asks `placement()` / `salvageCheck()`
+// and acts through sim/commands.ts; an effect re-validates when it fires (the
+// world may have changed). Turning a blueprint into the thing is sim/construct.ts.
+import { RECIPES, BUILD_REACH, AUTHORED_SALVAGE, isBlueprint, placeRule, planOf, recipeForProp, type Cost, type Recipe } from "../content/build";
 import { TS, T, isSolidT } from "../content/tiles";
 import { propDef } from "../content/props";
 import { ITEM_NAMES, isCritical } from "../content/items";
 import { emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
+import { solidActors } from "../world/presence";
 import type { ItemId } from "../content/items";
-import { countItem, removeItems, giveItem, dropSpot, spawnLoose, tossFrom } from "./inventory";
-import { actorBoxes, propBlocks } from "./collision";
+import { countItem, giveItem, dropSpot, spawnLoose, tossFrom } from "./inventory";
+import { actorBox, actorBoxes, propBlocks } from "./collision";
 import type { Box } from "./reach";
 import { learnPlans, recipeKnown } from "./analysis";
+import { actorMessage } from "./messages";
 import { capable } from "../content/actors";
 import { socketPositions } from "../content/ritual";
 import { powered } from "./actorStats";
 import { ROOM_HANG } from "../content/town";
 
-export type BuildBlock = "unknown" | "cost" | "reach" | "solid" | "occupied" | "noWall" | "wallFace";
+export type BuildBlock = "unknown" | "cost" | "solid" | "occupied" | "noWall" | "wallFace";
 export type Placement = { ok: true } | { ok: false; reason: BuildBlock };
 
 export const BLOCK_TEXT: Record<BuildBlock, string> = {
   unknown: "YOU DON'T KNOW HOW TO BUILD THAT",
   cost: "NOT ENOUGH MATERIALS",
-  reach: "TOO FAR AWAY",
   solid: "CAN'T BUILD THERE",
   occupied: "SOMETHING IS IN THE WAY",
   noWall: "MUST HANG ON A WALL",
   wallFace: "ONLY ON A WALL FACE WITH FLOOR BELOW",
 };
 
-/** Knowledge + materials, independent of where. */
-export function canBuild(w: World, a: Actor, recipe: string): Placement {
+/** Does `a` know how to build it: all it takes to set down a blueprint, wherever that goes. */
+export function canPlan(w: World, a: Actor, recipe: string): Placement {
   const r = RECIPES[recipe];
-  if (!r || !capable(a, "build") || !powered(a) || !recipeKnown(w, a, r)) return { ok: false, reason: "unknown" };
-  if (!r.cost.every((c) => countItem(a, c.item) >= c.n)) return { ok: false, reason: "cost" };
-  return { ok: true };
+  return r && capable(a, "build") && powered(a) && recipeKnown(w, a, r) ? { ok: true } : { ok: false, reason: "unknown" };
+}
+/** Could `a` build it now, start to finish, out of its own pack (the catalog's "can build")? */
+export function canBuild(w: World, a: Actor, recipe: string): Placement {
+  const known = canPlan(w, a, recipe);
+  if (known.ok && !RECIPES[recipe].cost.every((c) => countItem(a, c.item) >= c.n)) return { ok: false, reason: "cost" };
+  return known;
 }
 
 /** Anchor (feet) of a floor prop built on a tile. */
@@ -53,13 +59,7 @@ export function recipeAnchor(recipe: string, tx: number, ty: number, area?: Area
   return r && placeRule(r) === "wall" ? { x: tx * TS + 8, y: ty * TS + 16 - hang(area) } : buildAnchor(tx, ty);
 }
 
-/** The tile directly in front of the actor (default placement target). */
-export function frontTile(a: Actor) {
-  const fx = a.facing === "left" ? -1 : a.facing === "right" ? 1 : 0;
-  const fy = a.facing === "up" ? -1 : a.facing === "down" ? 1 : 0;
-  return { tx: Math.floor(a.x / TS) + fx, ty: Math.floor((a.y - 3) / TS) + fy };
-}
-export const actorTile = (a: Actor) => ({ tx: Math.floor(a.x / TS), ty: Math.floor((a.y - 3) / TS) });
+const actorTile = (a: Actor) => ({ tx: Math.floor(a.x / TS), ty: Math.floor((a.y - 3) / TS) });
 const inReach = (a: Actor, tx: number, ty: number) => {
   const t = actorTile(a);
   return Math.max(Math.abs(tx - t.tx), Math.abs(ty - t.ty)) <= BUILD_REACH;
@@ -78,7 +78,15 @@ export function footprint(r: Recipe, tx: number, ty: number): Box {
   return [Math.min(x0, a.x - bx[0] / 2), Math.min(y0, a.y - bx[1]), Math.max(x1, a.x + bx[0] / 2), Math.max(y1, a.y)];
 }
 
-const overlaps = (a: Box, b: Box) => a[2] > b[0] && a[0] < b[2] && a[3] > b[1] && a[1] < b[3];
+export const overlaps = (a: Box, b: Box) => a[2] > b[0] && a[0] < b[2] && a[3] > b[1] && a[1] < b[3];
+
+/** Does a body stand in `box` that will not leave it by itself (the guardian, a golem with no core)? Anyone else can walk off, and is asked to when building starts (sim/construct.ts). */
+function rootedIn(w: World, area: Area, box: Box): boolean {
+  return solidActors(w).some((a) => {
+    const b = a.area === area.id && !(capable(a, "move") && powered(a)) ? actorBox(a) : null;
+    return !!b && overlaps(b, box);
+  });
+}
 
 /** Where-only check for a floor recipe. */
 function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Placement {
@@ -94,15 +102,16 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
     if (propDef(p.kind).rune && Math.hypot(p.x - (tx * TS + 8), p.y - (ty * TS + 8)) < 40) return { ok: false, reason: "occupied" };
     if (propDef(p.kind).wallMounted) continue;
     if (p.x >= x0 && p.x < x1 && p.y > y0 && p.y <= y1 + 2 && !(p.taken && !propBlocks(p))) return { ok: false, reason: "occupied" };
-    if (p.box && propBlocks(p) && overlaps(p.box, fp)) return { ok: false, reason: "occupied" };
+    // (another blueprint claims all of its ground, whether or not anything has been put into it)
+    const plan = planOf(p), at = propTile(p);
+    if (plan ? overlaps(footprint(plan, at.tx, at.ty), fp) : p.box && propBlocks(p) && overlaps(p.box, fp)) return { ok: false, reason: "occupied" };
   }
   if (area.ritual) {
     const c = area.ritualPos;
     const mx = tx * TS + 8, my = ty * TS + 8;
     if (Math.hypot(c.x - mx, c.y - my) < 64 || socketPositions(c).some((s) => Math.hypot(s.x - mx, s.y - my) < 20)) return { ok: false, reason: "occupied" };
   }
-  // not on top of anyone (the builder included)
-  for (const b of actorBoxes(w, area.id)) if (overlaps(b, fp)) return { ok: false, reason: "occupied" };
+  if (rootedIn(w, area, fp)) return { ok: false, reason: "occupied" };
   return { ok: true };
 }
 
@@ -127,48 +136,20 @@ function wallSite(area: Area, tx: number, ty: number): Placement {
   return { ok: true };
 }
 
-/** Is (tx, ty) a site this recipe could stand on (ignoring knowledge, cost and reach)? */
+/** Is (tx, ty) a site this recipe could stand on (whoever is asking)? */
 export function siteFor(w: World, area: Area, recipe: string, tx: number, ty: number): Placement {
   const r = RECIPES[recipe];
   if (!r) return { ok: false, reason: "unknown" };
   return placeRule(r) === "wall" ? wallSite(area, tx, ty) : floorSite(w, area, r, tx, ty);
 }
 
-/** Full validity check for placing `recipe` on tile (tx, ty). */
-export function placement(w: World, a: Actor, area: Area, recipe: string, tx: number, ty: number): Placement {
-  const can = canBuild(w, a, recipe);
-  if (!can.ok) return can;
-  if (!inReach(a, tx, ty)) return { ok: false, reason: "reach" };
-  return siteFor(w, area, recipe, tx, ty);
-}
-
 /**
- * Where the placement ghost should start: the tile in front of the builder if
- * the recipe fits there, else the nearest fitting tile in reach (so a wall
- * torch's ghost snaps to the closest wall face), else the front tile.
+ * May `a` set down a blueprint of `recipe` on tile (tx, ty)? It has to know how to build the thing, and the thing has to
+ * fit there. How far off the tile is does not matter, nor whether there is anything to build it from yet.
  */
-export function suggestTile(w: World, a: Actor, area: Area, recipe: string) {
-  const f = frontTile(a), t = actorTile(a);
-  if (siteFor(w, area, recipe, f.tx, f.ty).ok) return f;
-  let best: { tx: number; ty: number } | null = null, bd = Infinity;
-  for (let dy = -BUILD_REACH; dy <= BUILD_REACH; dy++)
-    for (let dx = -BUILD_REACH; dx <= BUILD_REACH; dx++) {
-      const tx = t.tx + dx, ty = t.ty + dy;
-      const d = Math.hypot(tx - f.tx, ty - f.ty);
-      if (d < bd && siteFor(w, area, recipe, tx, ty).ok) { bd = d; best = { tx, ty }; }
-    }
-  return best ?? f;
-}
-
-/** The `build` effect. Re-validates (the world may have changed since the order). */
-export function applyBuild(w: World, a: Actor, area: Area, recipe: string, tx: number, ty: number) {
-  const ok = placement(w, a, area, recipe, tx, ty);
-  if (!ok.ok) { emit(w, { t: "message", text: BLOCK_TEXT[ok.reason] }); return; }
-  const r = RECIPES[recipe];
-  for (const c of r.cost) removeItems(a, c.item, c.n);
-  const at = recipeAnchor(recipe, tx, ty, area);
-  const p = area.addProp(r.prop, at.x, at.y, { recipe, refund: r.cost.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) });
-  emit(w, { t: "built", actor: a.id, prop: p.id, x: p.x, y: p.y });
+export function placement(w: World, a: Actor, area: Area, recipe: string, tx: number, ty: number): Placement {
+  const can = canPlan(w, a, recipe);
+  return can.ok ? siteFor(w, area, recipe, tx, ty) : can;
 }
 
 // ---------------------------------------------------------------- deconstruction
@@ -193,6 +174,8 @@ export const deconMessage = (chk: Extract<Deconstruct, { ok: false }>) =>
  * one): the full cost of the recipe that makes it, crafted materials included.
  */
 function salvageSource(p: PropInst): readonly Cost[] | null {
+  // (a blueprint is called off, not taken apart: it gives back what was put into it, never what it would have cost)
+  if (isBlueprint(p)) return null;
   if (p.dyn) {
     if (p.refund) return p.refund;
     const id = p.recipe && RECIPES[p.recipe] ? p.recipe : recipeForProp(p.kind);
@@ -213,42 +196,57 @@ export const isDeconstructable = (p: PropInst) => salvageSource(p) !== null;
 /** Tile a prop is anchored in (wall props: their wall tile). */
 export const propTile = (p: PropInst) => ({ tx: Math.floor(p.x / TS), ty: Math.floor((p.y - 1) / TS) });
 
+/** Can the build menu's Remove tool do anything about it: call off a blueprint, or have the thing taken apart? */
+export const isRemovable = (p: PropInst) => isBlueprint(p) || isDeconstructable(p);
+
 /**
- * The prop a deconstruct cursor on tile (tx, ty) points at: one anchored in
- * the tile (deconstructable ones first), else one whose blocking box covers
- * it. Rune circles are never targets.
+ * The prop a remove cursor on tile (tx, ty) points at: one anchored in the
+ * tile (removable ones first), else one whose footprint covers it. Rune
+ * circles are never targets.
  */
 export function deconTargetAt(area: Area, tx: number, ty: number): PropInst | null {
   const x = tx * TS, y = ty * TS, m = Math.max(1, area.propMargin);
   const cands = area.propsIn(x - m, y - m, x + TS + m, y + TS + m).filter((p) => !propDef(p.kind).rune && p.kind !== "pedestal");
   const anchored = cands.filter((p) => { const t = propTile(p); return t.tx === tx && t.ty === ty; });
-  const pick = anchored.find(isDeconstructable) ?? anchored[0];
+  const pick = anchored.find(isRemovable) ?? anchored[0];
   if (pick) return pick;
   const r: Box = [tx * TS, ty * TS, tx * TS + TS, ty * TS + TS];
-  const boxed = cands.filter((p) => p.box && propBlocks(p) && overlaps(p.box, r));
-  return boxed.find(isDeconstructable) ?? boxed[0] ?? null;
+  const boxed = cands.filter((p) => p.box && (propBlocks(p) || isBlueprint(p)) && overlaps(p.box, r));
+  return boxed.find(isRemovable) ?? boxed[0] ?? null;
 }
 
 /**
- * Can actor `a` take apart prop `propId` right now? Refused while something
+ * Can this prop be taken apart at all, whoever is to do it? Refused while something
  * progress-critical (`isCritical`) still rests on it or is kept in it: the
  * dungeon workbench holds the rune chisel and the library table holds the
  * Builder's Primer, which the tutorial and all building knowledge depend on.
  * Take the item first, then the prop can go. Anything else resting on a prop
  * is spilled onto the ground when it is taken apart.
  */
-export function deconstructCheck(_w: World, a: Actor, area: Area, propId: string | undefined): Deconstruct {
-  const p = propId ? area.prop(propId) : undefined;
+export function salvageCheck(p: PropInst | undefined): Deconstruct {
   if (!p) return { ok: false, reason: "none" };
-  if (!capable(a, "build") || !powered(a)) return { ok: false, reason: "fixed", prop: p };
   const refund = salvageOf(p);
   if (!refund) return { ok: false, reason: "fixed", prop: p };
   if (p.item && !p.taken && isCritical(p.item)) return { ok: false, reason: "holds", prop: p, item: p.item };
   const critical = p.inventory?.find((s) => s && isCritical(s.item));
   if (critical) return { ok: false, reason: "holds", prop: p, item: critical.item };
-  const t = propTile(p);
-  if (!inReach(a, t.tx, t.ty)) return { ok: false, reason: "reach", prop: p };
   return { ok: true, prop: p, refund };
+}
+
+/**
+ * Is the prop marked to be taken apart (the build menu's Remove tool), and can it be? Then that is what E on it does and
+ * what a worker on Constructing comes for. Something resting on it is picked up first, as at a bench.
+ */
+export const condemned = (p: PropInst) => !!p.decon && !(p.item && !p.container && !p.taken) && salvageCheck(p).ok;
+
+/** Can actor `a` take apart prop `propId` right now: a thing that can go (`salvageCheck`), a body that can do it, near enough. */
+export function deconstructCheck(_w: World, a: Actor, area: Area, propId: string | undefined): Deconstruct {
+  const chk = salvageCheck(propId ? area.prop(propId) : undefined);
+  if (!chk.prop) return chk;
+  if (!capable(a, "build") || !powered(a)) return { ok: false, reason: "fixed", prop: chk.prop };
+  if (!chk.ok) return chk;
+  const t = propTile(chk.prop);
+  return inReach(a, t.tx, t.ty) ? chk : { ok: false, reason: "reach", prop: chk.prop };
 }
 
 /**
@@ -257,9 +255,9 @@ export function deconstructCheck(_w: World, a: Actor, area: Area, propId: string
  * on or in it onto the ground, then refunds the full cost through giveItem, so a
  * full pack drops the overflow on the ground like any pickup.
  */
-export function applyDeconstruct(w: World, a: Actor, area: Area, propId: string | undefined) {
+export function applyDeconstruct(w: World, a: Actor, area: Area, propId: string | undefined): boolean {
   const chk = deconstructCheck(w, a, area, propId);
-  if (!chk.ok) { emit(w, { t: "message", text: deconMessage(chk) }); return; }
+  if (!chk.ok) { actorMessage(w, a, deconMessage(chk)); return false; }
   const p = chk.prop;
   const held = p.item && !p.taken ? p.item : undefined;
   const contents = p.inventory?.flatMap((s) => s ? [{ ...s }] : []) ?? [];
@@ -277,9 +275,9 @@ export function applyDeconstruct(w: World, a: Actor, area: Area, propId: string 
   for (const c of chk.refund) giveItem(w, a, c.item, c.n);
   emit(w, { t: "deconstructed", actor: a.id, prop: p.id, kind: p.kind, x: p.x, y: p.y });
   // Taking a thing apart reads its pattern as surely as scanning it, so no plan
-  // is ever lost with the last example of its kind (the dungeon's only workbench).
-  if (capable(a, "scan")) {
-    const fresh = learnPlans(w, a, p);
-    if (fresh.length && a.id === w.playerId) emit(w, { t: "message", text: `PLAN LEARNED: ${fresh[0][1].name}` });
-  }
+  // is ever lost with the last example of its kind (the dungeon's only workbench),
+  // whoever it was that took it apart.
+  const fresh = learnPlans(w, a, p);
+  if (fresh.length) emit(w, { t: "message", text: `PLAN LEARNED: ${fresh[0][1].name}` });
+  return true;
 }

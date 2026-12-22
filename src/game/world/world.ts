@@ -147,7 +147,14 @@ export type SimEvent =
   | { t: "dug"; actor: string; prop: string; x: number; y: number; material: string; n: number; next?: string; opened: boolean }
   /** An entrance (content/geography.ts) has been opened: both its ends are passable from now on. */
   | { t: "entranceOpened"; actor: string; entrance: string }
-  | { t: "built"; actor: string; prop: string; x: number; y: number }
+  /** `actor` set down a blueprint of `recipe` (the prop `prop`) at (x, y). */
+  | { t: "blueprintPlaced"; actor: string; prop: string; recipe: string; x: number; y: number }
+  /** A blueprint was called off (what had been put into it lies beside it). */
+  | { t: "blueprintGone"; actor: string; prop: string; x: number; y: number }
+  /** `actor` put one unit of `item` into the blueprint `prop` at (x, y). `share` of it stands now; at 1 it is finished, and `built` follows. */
+  | { t: "materialPlaced"; actor: string; prop: string; recipe: string; item: ItemId; x: number; y: number; share: number }
+  /** `actor` finished a blueprint: `prop` is the thing itself, `from` the blueprint whose place it took. */
+  | { t: "built"; actor: string; prop: string; from: string; recipe: string; x: number; y: number }
   /** A prop was taken apart (its refund went through giveItem). */
   | { t: "deconstructed"; actor: string; prop: string; kind: string; x: number; y: number }
   /** `actor` finished crafting `n` of `item` at a bench (recipe id from content/crafting.ts). */

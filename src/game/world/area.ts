@@ -8,6 +8,7 @@
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { propDef } from "../content/props";
+import { planOf, type Cost } from "../content/build";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
 import { SOCKET_COUNT } from "../content/ritual";
@@ -118,6 +119,8 @@ export class Area {
   private orderSeq = 0;
   private kinds = new Map<string, PropInst[]>();
   private nw: number;
+  /** Props marked to be taken apart (`PropDef.decon`), in the order they were marked. */
+  private marks = new Set<PropInst>();
 
   constructor(base: AreaData) {
     this.base = base;
@@ -140,8 +143,9 @@ export class Area {
   }
 
   private instProp(p: PropDef, dyn = false): PropInst {
-    // (`openBox`: a footprint that only blocks once the prop is open; sim/collision.ts: propBlocks decides)
-    const bx = propDef(p.kind).box ?? propDef(p.kind).openBox;
+    // (`openBox`: a footprint that only blocks once the prop is open; sim/collision.ts: propBlocks decides.
+    // A blueprint claims the footprint of the thing it is a plan of.)
+    const shape = propDef(planOf(p)?.prop ?? p.kind), bx = shape.box ?? shape.openBox;
     const inst: PropInst = { ...p, open: !!p.open, taken: false, dmg: 0, box: bx ? [p.x - bx[0] / 2, p.y - bx[1], p.x + bx[0] / 2, p.y] : null };
     const storage = propDef(p.kind).storage;
     if (storage) {
@@ -150,6 +154,7 @@ export class Area {
     }
     if (dyn) inst.dyn = true;
     if (bx) this.boxMargin = Math.max(this.boxMargin, bx[0] / 2, bx[1]);
+    if (inst.decon) this.marks.add(inst);
     this.propIndex.set(p.id, inst);
     this.bucket(inst, true);
     this.index(inst, true);
@@ -201,6 +206,8 @@ export class Area {
   }
   /** The props of one kind, in the order `props` holds them (kept as props come and go; never a walk of the area). */
   propsOfKind(kind: string): readonly PropInst[] { return this.kinds.get(kind) ?? NO_PROPS; }
+  /** The props marked to be taken apart. */
+  marked(): readonly PropInst[] { return this.marks.size ? [...this.marks] : NO_PROPS; }
 
   // ---- collision buckets and navigation sectors
   private bucketRange(x0: number, y0: number, x1: number, y1: number): [number, number, number, number] {
@@ -301,6 +308,25 @@ export class Area {
     if (name) p.name = name; else delete p.name;
     this.touch("state");
   }
+  /**
+   * What has been put into a blueprint so far, by material (sim/construct.ts). The first of it makes the blueprint
+   * solid (sim/collision.ts: propBlocks), so that is a change of layout.
+   */
+  setPlaced(id: string, placed: readonly Cost[]) {
+    const p = this.propIndex.get(id);
+    if (!p) return;
+    const begun = !p.placed?.length && placed.length > 0;
+    p.placed = placed.map((c) => ({ ...c }));
+    if (begun) this.bumpBox(p);
+    this.touch(begun ? "layout" : "state");
+  }
+  /** Mark a prop to be taken apart, or take the mark off. */
+  setDecon(id: string, on: boolean) {
+    const p = this.propIndex.get(id);
+    if (!p || !!p.decon === on) return;
+    if (on) { p.decon = true; this.marks.add(p); } else { delete p.decon; this.marks.delete(p); }
+    this.touch();
+  }
   /** Harvest progress: add damage to a prop. */
   damageProp(id: string, n: number) {
     const p = this.propIndex.get(id);
@@ -328,6 +354,7 @@ export class Area {
     if (!p) return undefined;
     this.propIndex.delete(id);
     this.props = this.props.filter((q) => q !== p);
+    this.marks.delete(p);
     this.bucket(p, false);
     this.index(p, false);
     this.bumpBox(p);

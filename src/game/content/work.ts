@@ -9,8 +9,12 @@
 // with no `auto` shows in the menu and takes a number, but Auto-Work passes over it until it is built.
 import type { ToolType } from "./tools";
 
-/** How Auto-Work does a work type. "harvest": works whatever that tool type works (content/harvest.ts). */
-export type AutoRule = { kind: "harvest"; tool: ToolType };
+/**
+ * How Auto-Work does a work type.
+ *   harvest    works whatever that tool type works (content/harvest.ts).
+ *   construct  sees to blueprints, and to what is marked to be taken apart, fetching the materials (sim/constructing.ts).
+ */
+export type AutoRule = { kind: "harvest"; tool: ToolType } | { kind: "construct" };
 
 export interface WorkTypeDef {
   id: string;
@@ -76,7 +80,8 @@ export const WORK_TYPES: readonly WorkTypeDef[] = [
     ],
   },
   {
-    id: "constructing", name: "Constructing", desc: "Put up structures.", color: "#d07858", shade: "#8a4a38",
+    id: "constructing", name: "Constructing", desc: "Bring materials to blueprints and build them. Take apart what is marked.", color: "#d07858", shade: "#8a4a38",
+    auto: { kind: "construct" },
     icon: [
       "...........",
       "####.#####.",
@@ -211,4 +216,4 @@ export const workType = (id: string | undefined): WorkTypeDef | undefined => WOR
 
 /** The list a new world starts with, and the numbers in it: what Auto-Work can do today, at the middle. */
 export const DEFAULT_WORK_LIST = "Standard";
-export const DEFAULT_PRIORITIES: Readonly<Record<string, number>> = { mining: 5, lumbering: 5 };
+export const DEFAULT_PRIORITIES: Readonly<Record<string, number>> = { constructing: 5, mining: 5, lumbering: 5 };

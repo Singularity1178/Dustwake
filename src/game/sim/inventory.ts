@@ -144,6 +144,7 @@ export function tileFree(area: Area, tx: number, ty: number, bodies: readonly Bo
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return false;
   if (isSolidT(area.grid[ty * area.w + tx])) return false;
   const cx = tx * TS + 8, cy = ty * TS + 11;
+  // (a blueprint's ground counts as taken, begun or not: nothing is dropped where something is to be built)
   if (area.blockedBy(cx - 3, cy - 3, cx + 3, cy + 3, (p) => !p.taken && !(propDef(p.kind).openBox && !p.open))) return false;
   for (const b of bodies) if (cx > b[0] - 3 && cx < b[2] + 3 && cy > b[1] - 3 && cy < b[3] + 3) return false;
   return true;

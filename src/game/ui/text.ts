@@ -48,13 +48,14 @@ const fixed = (w: string) => FIXED.get(w) ?? NAMES.get(w);
 
 /**
  * Teach the casing the proper names in play ("BOB", "MARTA"), so "GAVE THE ORDER TO BOB" reads "Gave the order to
- * Bob". Whole words of three letters or more; everyday words are never taken as names.
+ * Bob". Whole words of three letters or more. Everyday words are never taken as names: the small ones, and whatever
+ * the caller lists (what things are called: a Marta Stone in town does not make it "2 Stone" in every cost).
  */
-export function learnNames(names: Iterable<string>) {
+export function learnNames(names: Iterable<string>, everyday?: ReadonlySet<string>) {
   let changed = false;
   for (const n of names) {
     for (const w of n.toLowerCase().split(/[^a-z']+/)) {
-      if (w.length < 3 || MINOR.has(w) || FIXED.has(w) || NAMES.has(w)) continue;
+      if (w.length < 3 || MINOR.has(w) || FIXED.has(w) || NAMES.has(w) || everyday?.has(w)) continue;
       NAMES.set(w, cap(w)); changed = true;
     }
   }

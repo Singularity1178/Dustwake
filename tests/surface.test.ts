@@ -9,7 +9,7 @@ import { STRIP_ORIGIN } from "../src/game/content/places";
 import type { PropInst } from "../src/game/world/area";
 import { serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import { capacity, addItems, giveItem, countItem, hasItem, reconcileCapacity } from "../src/game/sim/inventory";
-import { dropFromSlot, orderBuild, readItem, wearFromSlot } from "../src/game/sim/commands";
+import { dropFromSlot, readItem, wearFromSlot } from "../src/game/sim/commands";
 import { placement } from "../src/game/sim/build";
 import { travel, arrivalSpot } from "../src/game/sim/runes";
 import { checkRune } from "../src/game/sim/ritual";
@@ -28,7 +28,7 @@ import { bakeRegion } from "../src/game/art/tiles";
 import { computeVis, makeLight } from "../src/game/light";
 import { makeCanvas } from "../src/game/util";
 import { ITEMS, ITEM_IDS, type ItemId } from "../src/game/content/items";
-import { events, find, frame, frames, newWorld, useOn, onGround } from "./helpers";
+import { events, find, frame, frames, newWorld, useOn, onGround, build } from "./helpers";
 
 const total = (w: World, id: ItemId) => countItem(player(w), id) + [...w.areas.values()].reduce((s, a) => s + a.loose.filter((l) => !l.taken && l.item === id).reduce((k, l) => k + (l.n ?? 1), 0), 0);
 
@@ -180,7 +180,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 42); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 43); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -324,10 +324,10 @@ test("build placement is validated in sim and gated by know.build", () => {
   assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: false, reason: "unknown" });
   addItems(w, pl, "book_build", 1); readItem(w, pl, "book_build");
   assert.ok(w.flags.has(FLAGS.knowBuild));
-  assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: false, reason: "cost" });
-  addItems(w, pl, "wood", 4); addItems(w, pl, "stone", 2);
-  assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: true });
-  assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty + 4), { ok: false, reason: "reach" });
+  assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: true }, "a blueprint needs no materials");
+  a.setTile(tx, ty + 60, T.FLOOR);
+  for (const p of [...a.props]) if (Math.abs(p.x - tx * TS) < 64 && Math.abs(p.y - (ty + 60) * TS) < 64) a.removeProp(p.id);
+  assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty + 60), { ok: true }, "nor the golem anywhere near");
   a.setTile(tx + 1, ty, T.RUBBLE);
   assert.deepEqual(placement(w, pl, a, "torch_post", tx + 1, ty), { ok: false, reason: "solid" });
   const rp = a.prop("rune.surface")!;
@@ -343,8 +343,7 @@ test("placing a torch consumes materials, creates a lit prop and registers its l
   pl.x = rp.x + 72; pl.y = rp.y + 8; pl.facing = "right";
   const tx = Math.floor(pl.x / TS) + 1, ty = Math.floor((pl.y - 3) / TS);
   const view = new AreaView(a);
-  assert.ok(orderBuild(w, pl, "torch_post", tx, ty));
-  while (pl.task) frame(w);
+  build(w, "torch_post", tx, ty);
   const torch = a.props.find((p) => p.kind === "torch_post" && p.dyn)!; // (Westwake, on the same surface, has torch posts of its own)
   assert.ok(torch && torch.lit && torch.dyn);
   assert.equal(countItem(pl, "wood"), 1); assert.equal(countItem(pl, "stone"), 0);

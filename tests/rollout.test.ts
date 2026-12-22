@@ -29,8 +29,8 @@ import { buildSurface } from "../src/game/surface";
 import { actorById, createWorld, currentArea, enterArea, getArea, player, setFlag, type Actor, type SimEvent, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { addItems, countItem, hasItem } from "../src/game/sim/inventory";
-import { readItem, orderBuild, orderDeconstruct, orderCoreSwap } from "../src/game/sim/commands";
-import { canBuild, suggestTile } from "../src/game/sim/build";
+import { readItem, orderCoreSwap } from "../src/game/sim/commands";
+import { canBuild, siteFor } from "../src/game/sim/build";
 import { entryFor, entryReason } from "../src/game/sim/catalog";
 import { orderCraft } from "../src/game/sim/crafting";
 import { scanTargets, npcInteractables, interactables } from "../src/game/sim/interact";
@@ -44,7 +44,7 @@ import { reachable, nearReached, type Box } from "../src/game/sim/reach";
 import { actorActive } from "../src/game/view/actors";
 import { workerState, BODY_ART } from "../src/game/workerArt";
 import { Game } from "../src/game/game";
-import { events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN } from "./helpers";
+import { events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, takeApart } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
 const GATED = ["anvil", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "wall_banner", "wall_torch"];
@@ -164,7 +164,7 @@ test("taking a buildable apart reads its plan too, so the only workbench can go 
   const bench = area.prop("workbench@13.5,37")!;
   pl.x = bench.x; pl.y = bench.y + 14; pl.facing = "up";
   events(w);
-  assert.ok(orderDeconstruct(w, pl, bench.id)); finish(w);
+  takeApart(w, bench.id);
   assert.equal(area.prop(bench.id), undefined);
   const evs = events(w);
   assert.ok(w.flags.has("analysis.craftbench"));
@@ -413,11 +413,12 @@ test("a fresh game reaches it all with no debug tools: Primer, scans, a storage 
   // planks from the barracks table, then a storage chest; E on it opens its storage screen (the host's seam)
   const t = area.prop("table@60.5,18")!;
   pl.x = t.x; pl.y = t.y + 14; pl.facing = "up";
-  assert.ok(orderDeconstruct(w, pl, t.id)); finish(w);
+  takeApart(w, t.id);
   assert.equal(countItem(pl, "planks"), 4);
-  const site = suggestTile(w, pl, area, "storage_chest")!;
-  assert.ok(site && orderBuild(w, pl, "storage_chest", site.tx, site.ty)); finish(w);
-  const chest = area.props.find((p) => p.dyn && p.kind === "storage_chest")!;
+  // on open floor beside where the golem stands, with floor below it to build it from
+  const tx = Math.floor(pl.x / TS), ty = Math.floor(pl.y / TS), near = [...Array(25).keys()].map((i) => ({ tx: tx + (i % 5) - 2, ty: ty + Math.floor(i / 5) - 2 }));
+  const site = near.find((s) => siteFor(w, area, "storage_chest", s.tx, s.ty).ok && siteFor(w, area, "storage_chest", s.tx, s.ty + 1).ok)!;
+  const chest = build(w, "storage_chest", site.tx, site.ty);
   assert.ok(chest && chest.inventory?.length === 32 && countItem(pl, "planks") === 0);
   events(w); useOn(w, find(w, (i) => i.propId === chest.id));
   assert.ok(events(w).some((e) => e.t === "openStorage" && e.prop === chest.id));
@@ -465,11 +466,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 42);
+  assert.equal(SAVE_VERSION, 43);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 42);
+    assert.equal((migrate(raw) as { version: number }).version, 43);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");

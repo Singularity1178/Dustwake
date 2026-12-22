@@ -6,8 +6,6 @@ export type MenuId = "build" | "zones" | "people" | "work" | "research" | "relat
 
 /** The placeholder layout drawn in a menu's window until the real one exists. */
 export type MenuBody =
-  /** A palette of square tool buttons (RimWorld's architect gizmos). */
-  | { kind: "tiles" }
   /** Column headings over empty rows. `cols`: heading and share of the width. */
   | { kind: "table"; cols: readonly (readonly [string, number])[] }
   /** Linked nodes, with a strip for the picked one's details. */
@@ -54,11 +52,8 @@ export const MENUS: readonly MenuDef[] = [
       "....++.....",
       "...........",
     ],
-    tabs: [
-      { label: "Structure", body: { kind: "tiles" } },
-      { label: "Furniture", body: { kind: "tiles" } },
-      { label: "Utility", body: { kind: "tiles" } },
-    ],
+    // built out: its window is drawn by view/buildUi.ts
+    tabs: [],
   },
   {
     id: "zones", label: "Zones", group: 0, color: "#8ccf84", shade: "#47704a",

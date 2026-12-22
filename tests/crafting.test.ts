@@ -8,10 +8,10 @@ import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
 import { player, currentArea, setFlag, enterArea, makeActor, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { serialize, deserialize, migrate, MIGRATIONS, SAVE_VERSION } from "../src/game/world/save";
 import { addItems, countItem, capacity } from "../src/game/sim/inventory";
 import { enqueueTask } from "../src/game/sim/tasks";
-import { orderBuild, wearFromSlot } from "../src/game/sim/commands";
+import { wearFromSlot } from "../src/game/sim/commands";
 import { craftEntries, orderCraft, craftLocked, craftReason, matchesRecipe } from "../src/game/sim/crafting";
 import { catalogEntries, queryCatalog, sortEntries, matchesSearch, entryReason } from "../src/game/sim/catalog";
 import { CRAFT_RECIPES, STATION_REQUIRES, rawValue } from "../src/game/content/crafting";
@@ -22,7 +22,7 @@ import { FONT_GLYPHS } from "../src/game/font";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { ScreenStack } from "../src/game/ui/screens";
 import { TS, T } from "../src/game/content/tiles";
-import { newWorld, frame, frames, events, useOn, propItem, giveEnergy } from "./helpers";
+import { newWorld, frame, frames, events, useOn, propItem, giveEnergy, build } from "./helpers";
 import { screenHost } from "./support/screenHost";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
@@ -276,9 +276,8 @@ test("building with crafted materials consumes them and records what the prop co
   const a = currentArea(w);
   for (let ty = 46; ty <= 54; ty++) for (let tx = 16; tx <= 24; tx++) a.setTile(tx, ty, T.FLOOR);
   for (const p of [...a.props]) if (Math.abs(p.x - pl.x) < 96 && Math.abs(p.y - pl.y) < 96) a.removeProp(p.id);
-  assert.ok(orderBuild(w, pl, "table", 20, 52)); finish(w);
+  const t = build(w, "table", 20, 52);
   assert.equal(countItem(pl, "planks"), 2);
-  const t = a.props.find((p) => p.kind === "table")!;
   assert.deepEqual(t.refund, [{ item: "planks", n: 4 }]);
   assert.deepEqual(serialize(w).areas.surface.propsAdded.find((p) => p.id === t.id)!.refund, [{ item: "planks", n: 4 }]);
 });
@@ -291,10 +290,11 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   const task = (recipe: string) => ({ kind: "reach", dur: 1, t: 0.1, fired: false, effect: { op: "build", recipe, tx: 3, ty: 4 }, area: "dungeon" });
   s.actors[0].task = task("table");
   s.actors[0].queue = [task("torch_post"), task("wall_banner"), task("craftbench")];
-  const m: any = migrate(s);
-  assert.equal(m.version, SAVE_VERSION); assert.equal(SAVE_VERSION, 42); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  const m: any = migrate(s, MIGRATIONS, 9);
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
+  // (v43 drops the rest: building became putting materials into a blueprint, tests/blueprints.test.ts)
+  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 43); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);

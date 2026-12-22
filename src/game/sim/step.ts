@@ -21,6 +21,7 @@ import { cancelJob, tickJob } from "./jobs";
 import { toggleScan } from "./analysis";
 import { reactToEvents } from "./monologue";
 import { coreKey } from "./commands";
+import { isConstructing, stopConstructing } from "./construct";
 import { portalAt, portalOpen, walkThrough } from "./portals";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
@@ -65,6 +66,9 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (golemDead(pl)) { pl.sprinting = false; return { target: null, ui: null }; }
   if (input.toggleScan) toggleScan(pl);
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || input.core)) cancelJob(w, pl);
+  // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
+  // walking up to it does not call it off). What is in stays in, and E goes on with it.
+  if (isConstructing(pl) && (input.attack || ((input.ix || input.iy) && (!pl.task || pl.task.held)))) stopConstructing(pl);
   tickTask(w, pl, dt);
   if (pl.job && pl.job.status !== "done" && (pl.job.status !== "paused" || pl.job.reason === "power")) {
     pl.sprinting = false;

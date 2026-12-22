@@ -1,6 +1,7 @@
-// Building overhaul: catalog data, wall placement, gating, built-prop saves,
-// the crafting bench's station path, and deconstruction (refunds, overflow,
-// caches, persistence of removed authored props, refusals).
+// Building overhaul: catalog data, where blueprints may go, gating, built-prop
+// saves, the crafting bench's station path, and deconstruction (refunds,
+// overflow, caches, persistence of removed authored props, refusals). How a
+// blueprint is built, marked and called off is tests/blueprints.test.ts.
 import { preOverworld, withoutVillages } from "./support/preOverworld";
 import { SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W } from "../src/game/content/places";
 import { test } from "node:test";
@@ -8,10 +9,10 @@ import assert from "node:assert/strict";
 import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
 installFakeCanvas();
 import { player, currentArea, setFlag, hasFlag, enterArea, makeActor, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { serialize, deserialize, migrate, MIGRATIONS, SAVE_VERSION } from "../src/game/world/save";
 import { addItems, countItem, capacity } from "../src/game/sim/inventory";
-import { orderBuild, orderDeconstruct } from "../src/game/sim/commands";
-import { placement, siteFor, suggestTile, deconstructCheck, deconTargetAt, salvageOf, applyDeconstruct } from "../src/game/sim/build";
+import { orderRemove } from "../src/game/sim/commands";
+import { canBuild, placement, siteFor, deconstructCheck, deconTargetAt, salvageOf, applyDeconstruct } from "../src/game/sim/build";
 import { enqueueTask, applyEffect } from "../src/game/sim/tasks";
 import { interactables, allInteractables } from "../src/game/sim/interact";
 import { catalogEntries, queryCatalog, matchesSearch, sortEntries, entryFor, entryReason, type CatalogEntry, type CatalogQuery } from "../src/game/sim/catalog";
@@ -26,7 +27,7 @@ import { FLAGS } from "../src/game/content/flags";
 import { FONT_GLYPHS } from "../src/game/font";
 import { TS, T } from "../src/game/content/tiles";
 import { AreaView } from "../src/game/view/areaView";
-import { newWorld, frame, frames, events, useOn, propItem } from "./helpers";
+import { newWorld, frame, frames, events, useOn, propItem, build, dismantle, takeApart } from "./helpers";
 import { learnAllPlans } from "../src/game/sim/debug";
 
 // ------------------------------------------------------------------ fixtures
@@ -103,9 +104,9 @@ test("wall torch: valid only on a plain wall face with floor below; failing case
   // the authored torch's face is taken (pl stands below it)
   pl.x = 7 * TS + 8;
   assert.deepEqual(placement(w, pl, a, "wall_torch", 7, 2), { ok: false, reason: "occupied" });
-  // a wall face out of reach
+  // how far off the golem stands does not matter: a blueprint goes wherever the thing fits
   pl.x = tx * TS + 8; pl.y = 8 * TS + 12;
-  assert.deepEqual(placement(w, pl, a, "wall_torch", tx, ty), { ok: false, reason: "reach" });
+  assert.deepEqual(placement(w, pl, a, "wall_torch", tx, ty), { ok: true });
   // the tutorial's cracked wall (and doors, pillars, rubble) never count as walls
   const ca = currentArea(w);
   assert.equal(ca.tile(47, 10), T.CRACKED);
@@ -120,24 +121,12 @@ test("wall torch: valid only on a plain wall face with floor below; failing case
   assert.equal(any, false);
 });
 
-test("the placement ghost snaps a wall torch to the nearest free wall face", () => {
-  const w = newWorld(); kit(w);
-  const { a, pl, tx, ty } = atWallFace(w);
-  pl.facing = "down";
-  const s = suggestTile(w, pl, a, "wall_torch");
-  assert.ok(siteFor(w, a, "wall_torch", s.tx, s.ty).ok);
-  assert.equal(s.ty, ty);
-  assert.ok(Math.abs(s.tx - tx) <= 2);
-});
-
 test("a built wall torch is the authored torch prop: lit, same kind, light reconciled, mounted at the wall anchor", () => {
   const w = newWorld(); kit(w, 1, 0, 0, 1);
   const { a, pl, tx, ty } = atWallFace(w);
   const view = new AreaView(a);
-  assert.ok(orderBuild(w, pl, "wall_torch", tx, ty));
-  finish(w);
-  const p = a.props.find((q) => q.dyn && q.kind === "torch")!;
-  assert.ok(p && p.lit && p.recipe === "wall_torch");
+  const p = build(w, "wall_torch", tx, ty);
+  assert.ok(p.dyn && p.kind === "torch" && p.lit && p.recipe === "wall_torch");
   assert.deepEqual([p.x, p.y], [tx * TS + 8, ty * TS + 16], "same anchor the dungeon builder uses");
   assert.equal(countItem(pl, "wood"), 0); assert.equal(countItem(pl, "cut_stone"), 0);
   view.flush();
@@ -159,14 +148,16 @@ test("cost and knowledge gating for the new recipes (and the catalog's locked en
   assert.equal(entryFor(w, pl, "craftbench")!.lock, "analysis");
   assert.equal(entryReason(entryFor(w, pl, "craftbench")!), "SCAN A CRAFTING BENCH IN VISION (Z)");
   learnAllPlans(w);
-  assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: false, reason: "cost" });
+  // knowing how is all a blueprint takes: the materials come later
+  assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: true });
+  assert.deepEqual(canBuild(w, pl, "craftbench"), { ok: false, reason: "cost" });
   addItems(w, pl, "wood", 5); addItems(w, pl, "stone", 2);
-  assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: false, reason: "cost" }, "6 wood needed");
+  assert.deepEqual(canBuild(w, pl, "craftbench"), { ok: false, reason: "cost" }, "6 wood needed");
   const e = entryFor(w, pl, "craftbench")!;
   assert.equal(e.status, "cost");
   assert.equal(entryReason(e), "NEED 1 WOOD MORE");
   addItems(w, pl, "wood", 1);
-  assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: true });
+  assert.deepEqual(canBuild(w, pl, "craftbench"), { ok: true });
   // the brazier needs masonry on top of know.build: listed, but locked
   addItems(w, pl, "stone", 6); addItems(w, pl, "cut_stone", 4);
   assert.equal(entryFor(w, pl, "brazier")!.status, "unknown");
@@ -190,20 +181,23 @@ test("floor footprints: wide props need every tile of their box clear", () => {
   assert.deepEqual(placement(w, pl, a, "table", tx, ty), { ok: false, reason: "solid" }, "the table spills into the next tile");
   assert.deepEqual(placement(w, pl, a, "chair", tx, ty), { ok: true }, "a chair fits in one tile");
   a.setTile(tx + 1, ty, T.FLOOR);
-  // the builder's own tile is occupied
-  assert.deepEqual(placement(w, pl, a, "barricade", 20, 50), { ok: false, reason: "occupied" });
+  // the golem's own tile is no obstacle: it can step off a plan. A body that cannot move is (the guardian, a golem with no core)
+  assert.deepEqual(placement(w, pl, a, "barricade", 20, 50), { ok: true });
+  const still = makeActor("still", "worker_golem", a.id, 22 * TS + 8, 50 * TS + 12); w.actors.push(still);
+  assert.deepEqual(placement(w, pl, a, "barricade", 22, 50), { ok: false, reason: "occupied" });
+  still.powerCore = "ruby_core";
+  assert.deepEqual(placement(w, pl, a, "barricade", 22, 50), { ok: true }, "with a core in, it can walk off");
 });
 
 // ------------------------------------------------------------------ saves
-test("every new buildable builds through the task path and round-trips through save/load", () => {
+test("every new buildable builds from its blueprint and round-trips through save/load", () => {
   const w = newWorld(); w.actors.find((a) => a.id === w.playerId)!.gear.back = "basket"; kit(w, 60, 60); setFlag(w, FLAGS.knowMasonry);
   const { a, pl } = inClearing(w);
   frame(w);
   const spots: [string, number, number][] = [["craftbench", 18, 48], ["table", 22, 48], ["chair", 18, 52], ["barricade", 22, 52], ["brazier", 20, 52], ["torch_post", 21, 49]];
   for (const [id, tx, ty] of spots) {
     assert.deepEqual(placement(w, pl, a, id, tx, ty), { ok: true }, id);
-    assert.ok(orderBuild(w, pl, id, tx, ty), id);
-    finish(w);
+    build(w, id, tx, ty);
   }
   const built = a.props.filter((p) => p.dyn);
   assert.deepEqual(built.map((p) => p.recipe).sort(), spots.map((s) => s[0]).sort());
@@ -226,9 +220,10 @@ test("v5 -> v6 migration: areas gain propsRemoved, pending 'torch' build work be
   s.version = 5;
   for (const d of Object.values(s.areas) as any[]) delete d.propsRemoved;
   s.actors[0].task = { kind: "reach", dur: 0.7, t: 0.1, fired: false, effect: { op: "build", recipe: "torch", tx: 3, ty: 4 }, area: "dungeon" };
+  assert.equal((migrate(s, MIGRATIONS, 6) as any).actors[0].task.effect.recipe, "torch_post");
   const m: any = migrate(s);
   assert.equal(m.version, SAVE_VERSION);
-  assert.equal(m.actors[0].task.effect.recipe, "torch_post");
+  assert.equal(m.actors[0].task, null, "(and v43 drops it: tests/blueprints.test.ts)");
   for (const d of Object.values(m.areas) as any[]) assert.deepEqual(d.propsRemoved, []);
   assert.ok(deserialize(s));
 });
@@ -236,9 +231,8 @@ test("v5 -> v6 migration: areas gain propsRemoved, pending 'torch' build work be
 test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, keeping its id, recipe and station", () => {
   const w = newWorld(); kit(w);
   // (in the ruins: the surface a v6 save knew, so the save can be put back as v6 held it)
-  const { a, pl } = inClearing(w, SITE_AT.ruins.x, STRIP_ORIGIN.y);
-  assert.ok(orderBuild(w, pl, "craftbench", SITE_AT.ruins.x + 20, STRIP_ORIGIN.y + 52)); finish(w);
-  const bench = a.props.find((p) => p.dyn && p.kind === "workbench")!;
+  inClearing(w, SITE_AT.ruins.x, STRIP_ORIGIN.y);
+  const bench = build(w, "craftbench", SITE_AT.ruins.x + 20, STRIP_ORIGIN.y + 52);
   // what a v6 save looked like: the bench was its own `craftbench` kind
   const s: any = withoutVillages(w);
   Object.assign(s, preOverworld(s)); s.version = 6; // (as a save from before the overworld held it)
@@ -261,8 +255,7 @@ test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, kee
 test("the built crafting bench is a workbench: interactable, and opens its UI through the normal rule + task path", () => {
   const w = newWorld(); kit(w);
   const { a, pl } = inClearing(w);
-  assert.ok(orderBuild(w, pl, "craftbench", 20, 52)); finish(w);
-  const bench = a.props.find((p) => p.dyn && p.kind === "workbench")!;
+  const bench = build(w, "craftbench", 20, 52);
   assert.equal(bench.recipe, "craftbench");
   const it = interactables(a).find((i) => i.propId === bench.id)!;
   assert.equal(it.kind, "station");
@@ -366,12 +359,11 @@ test("the crafting screen opens greyed out and empty while the craft is unknown,
 test("deconstructing a built prop refunds 100% of its recipe and clears it from interactables and saves", () => {
   const w = newWorld(); kit(w, 10, 10);
   const { a, pl } = inClearing(w);
-  assert.ok(orderBuild(w, pl, "craftbench", 20, 52)); finish(w);
-  const bench = a.props.find((p) => p.dyn && p.kind === "workbench")!;
+  const bench = build(w, "craftbench", 20, 52);
   assert.equal(countItem(pl, "wood"), 4); assert.equal(countItem(pl, "stone"), 8);
   assert.ok(interactables(a).some((i) => i.propId === bench.id));
   assert.equal(deconTargetAt(a, 20, 52)?.id, bench.id);
-  assert.ok(orderDeconstruct(w, pl, bench.id));
+  dismantle(w, bench.id);
   assert.equal(pl.task!.kind, "dismantle");
   assert.ok(a.prop(bench.id), "takes time: nothing happens until the task fires");
   events(w); finish(w);
@@ -397,7 +389,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   pl.x = 7 * TS + 8; pl.y = 4 * TS + 12; pl.facing = "up";
   assert.deepEqual(salvageOf(torch), RECIPES.wall_torch.cost);
   assert.equal(deconTargetAt(a, 7, 2)?.id, id);
-  assert.ok(orderDeconstruct(w, pl, id)); finish(w);
+  takeApart(w, id);
   assert.equal(a.prop(id), undefined);
   assert.equal(countItem(pl, "cut_stone"), 1); assert.equal(countItem(pl, "wood"), 1);
   view.flush();
@@ -424,7 +416,7 @@ test("refund overflow lands on the ground when the pack is full; nothing is dele
   assert.ok(pl.inventory.every((s) => s));
   pl.x = 7 * TS + 8; pl.y = 4 * TS + 12;
   events(w);
-  assert.ok(orderDeconstruct(w, pl, "torch@7,2")); finish(w);
+  takeApart(w, "torch@7,2");
   const ev = events(w);
   const ground = a.loose.filter((l) => l.dyn && !l.taken);
   assert.deepEqual(ground.map((l) => [l.item, l.n ?? 1]).sort(), [["cut_stone", 1], ["wood", 1]]);
@@ -442,15 +434,15 @@ test("deconstruction is refused on authored props that haven't opted in, and re-
     assert.equal(salvageOf(p!), null, id);
     const c = deconstructCheck(w, pl, a, id);
     assert.ok(!c.ok && c.reason === "fixed", id);
-    assert.equal(orderDeconstruct(w, pl, id), false);
+    assert.deepEqual(orderRemove(w, pl, id), { did: "refused", text: "THAT CAN'T BE TAKEN APART" });
     // even forced through the effect, the prop stays
     applyEffect(w, pl, { op: "deconstruct" }, { kind: "deconstruct", x: p!.x, y: p!.y, propId: id });
     assert.ok(a.prop(id), id);
   }
   assert.ok(events(w).some((e) => e.t === "message" && e.text === "THAT CAN'T BE TAKEN APART"));
-  // ordered in reach, then the golem is moved away before the blow lands
+  // begun in reach, then the golem is moved away before the blow lands
   pl.x = 7 * TS + 8; pl.y = 4 * TS + 12;
-  assert.ok(orderDeconstruct(w, pl, "torch@7,2"));
+  dismantle(w, "torch@7,2");
   pl.x = 30 * TS; pl.y = 30 * TS;
   finish(w);
   assert.ok(a.prop("torch@7,2"), "re-validated: too far away when it fired");
@@ -460,8 +452,7 @@ test("deconstruction is refused on authored props that haven't opted in, and re-
 test("contents spill on deconstruction; any actor can deconstruct through its task queue", () => {
   const w = newWorld(); kit(w);
   const { a, pl } = inClearing(w);
-  assert.ok(orderBuild(w, pl, "table", 20, 52)); finish(w);
-  const table = a.props.find((p) => p.kind === "table")!;
+  const table = build(w, "table", 20, 52);
   a.setPropState(table.id, { item: "coin" });
   const helper = makeActor("helper", "fixture", a.id, table.x, table.y + 20);
   w.actors.push(helper);

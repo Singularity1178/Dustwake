@@ -3,16 +3,17 @@
 // saveable and testable headless.
 import { ITEMS, ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
-import { RECIPES, DECONSTRUCT_DUR } from "../content/build";
+import { BLUEPRINT_KIND, isBlueprint, placeRule, RECIPES } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
 import { actorDef } from "../content/actors";
 import { emit, areaOf, actorById, type Actor, type World } from "../world/world";
-import type { Area } from "../world/area";
+import type { Area, PropInst } from "../world/area";
 import { CORE_TEXT, coreActionFor, coreCheck } from "./power";
 import { countItem } from "./inventory";
 import { findTargetIn } from "./interact";
 import { applyEffect, beginTask } from "./tasks";
-import { placement, BLOCK_TEXT, recipeAnchor, deconstructCheck, deconMessage } from "./build";
+import { placement, recipeAnchor, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
+import { cancelBlueprint } from "./construct";
 import { dropSpot } from "./inventory";
 import { actorBoxes } from "./collision";
 import { faceTo } from "./tasks";
@@ -71,27 +72,35 @@ export function takeOffGear(w: World, a: Actor, gear: GearSlot): GearResult {
   return "ok";
 }
 
-/** Confirm a placement: start the build task (the effect re-validates when it fires). */
-export function orderBuild(w: World, a: Actor, recipe: string, tx: number, ty: number): boolean {
-  const ok = placement(w, a, areaOf(w, a), recipe, tx, ty);
-  if (!ok.ok) { emit(w, { t: "message", text: BLOCK_TEXT[ok.reason] }); return false; }
-  const at = recipeAnchor(recipe, tx, ty);
-  faceTo(a, at.x, at.y - 4);
-  beginTask(a, { kind: "reach", dur: RECIPES[recipe].dur ?? 0.7, effect: { op: "build", recipe, tx, ty } }, { kind: "build", x: at.x, y: at.y, tx, ty });
-  return true;
+// ---------------------------------------------------------------- the build menu (view/buildUi.ts)
+// What it does to the world is done at once and takes the golem no time: it goes on walking, or working. The building
+// and the taking apart are work for whoever gets to them, the golem with E or a worker on Constructing.
+
+export type PlaceOutcome = { ok: true; prop: PropInst } | { ok: false; reason: BuildBlock };
+/** Set down a blueprint of `recipe` on a tile of the area `a` is in: anywhere it fits, however far off (sim/build.ts: placement). It costs nothing yet. */
+export function orderBlueprint(w: World, a: Actor, recipe: string, tx: number, ty: number): PlaceOutcome {
+  const area = areaOf(w, a), ok = placement(w, a, area, recipe, tx, ty);
+  if (!ok.ok) return ok;
+  const at = recipeAnchor(recipe, tx, ty, area), prop = area.addProp(BLUEPRINT_KIND[placeRule(RECIPES[recipe])], at.x, at.y, { recipe });
+  emit(w, { t: "blueprintPlaced", actor: a.id, prop: prop.id, recipe, x: prop.x, y: prop.y });
+  return { ok: true, prop };
 }
 
+export type RemoveOutcome = { did: "cancelled" | "marked" | "unmarked" } | { did: "refused"; text: string };
 /**
- * Confirm a deconstruction: start a `dismantle` task aimed at the prop. The
- * `deconstruct` effect re-validates when it fires and refunds the full cost.
+ * The Remove tool on a thing, however far off. A blueprint is called off there and then (what was put into it lands
+ * beside it). Anything else that can be taken apart is marked for it, or, marked already, let be: the taking apart is
+ * E on it, or a worker's to do. Refused, with the reason, for what cannot go.
  */
-export function orderDeconstruct(w: World, a: Actor, propId: string): boolean {
-  const chk = deconstructCheck(w, a, areaOf(w, a), propId);
-  if (!chk.ok) { emit(w, { t: "message", text: deconMessage(chk) }); return false; }
-  const p = chk.prop;
-  faceTo(a, p.x, p.y - 4);
-  beginTask(a, { kind: "dismantle", dur: DECONSTRUCT_DUR, effect: { op: "deconstruct" } }, { kind: "deconstruct", x: p.x, y: p.y, propId: p.id });
-  return true;
+export function orderRemove(w: World, a: Actor, propId: string | undefined): RemoveOutcome {
+  const area = areaOf(w, a), p = propId ? area.prop(propId) : undefined;
+  if (!p) return { did: "refused", text: DECON_TEXT.none };
+  if (isBlueprint(p)) { cancelBlueprint(w, a, area, p.id); return { did: "cancelled" }; }
+  if (p.decon) { area.setDecon(p.id, false); return { did: "unmarked" }; }
+  const chk = salvageCheck(p);
+  if (!chk.ok) return { did: "refused", text: deconMessage(chk) };
+  area.setDecon(p.id, true);
+  return { did: "marked" };
 }
 
 /** Reading a book or document: grants its knowledge flag (once). */

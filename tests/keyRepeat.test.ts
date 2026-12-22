@@ -17,7 +17,6 @@ import { StorageUi } from "../src/game/screens/storage";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
-import { BuildUi } from "../src/game/screens/buildMenu";
 import { BookUi } from "../src/game/screens/book";
 import { FLAGS } from "../src/game/content/flags";
 import { debugPlaces } from "../src/game/sim/debug";
@@ -412,26 +411,6 @@ test("manage and crafting: a repeat steps the rows and the choice rows; crafting
   if (craft.tabs.length > 1) {
     rep(sc, 20, "r"); assert.equal(craft.tab, craft.tabs.length - 1, "held R goes to the last tab and stops");
   }
-});
-
-test("build menu: a repeat moves the catalog cursor and the ghost; a held tab key stops at the end; E places nothing", () => {
-  const w = newWorld(), pl = player(w);
-  setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.golemArm);
-  addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5);
-  const sh = screenHost(w), ui = new BuildUi(sh.host);
-  ui.open();
-  assert.ok(sh.host.screens.is("build"));
-  const c = ui["cursor"] as number;
-  rep(sh, 3, "d"); assert.equal(ui["cursor"], c + 3);
-  rep(sh, 1, "s"); assert.ok((ui["cursor"] as number) > c + 3);
-  rep(sh, 6, "arrowleft"); assert.ok((ui["cursor"] as number) >= 0);
-  const tabs = ui["tab"] as number;
-  sh.press("q"); assert.notEqual(ui["tab"], tabs, "a press changes the tab");
-  ui["tab"] = 0;
-  rep(sh, 3, "q"); assert.equal(ui["tab"], 0, "held Q stays on the first tab");
-  rep(sh, 30, "r"); assert.ok((ui["tab"] as number) > 0);
-  const last = ui["tab"] as number;
-  rep(sh, 3, "r"); assert.equal(ui["tab"], last, "held R stays on the last tab");
 });
 
 test("book: a held right turns pages to the last one and never closes the book", () => {

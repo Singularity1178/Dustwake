@@ -11,6 +11,7 @@ import { ITEMS, isGlyph, glyphItem } from "../content/items";
 import { runeMarks } from "../sim/gear";
 import { propLook } from "../content/digging";
 import { propDef } from "../content/props";
+import { isBlueprint, planOf } from "../content/build";
 import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
@@ -45,6 +46,7 @@ import type { EpicFx } from "../light";
 import { worldHour, exposureOf } from "../sim/daytime";
 import type { Game } from "../game";
 import { drawZoneGround, drawZoneMarks } from "./zoneOverlay";
+import { drawBuildMarks, drawPlanGround } from "./buildOverlay";
 import { gfx } from "./gfx";
 import { GpuLighting, type GpuEpic, type GpuFrame, type GpuInfo } from "./gpu/gpuLighting";
 
@@ -254,6 +256,8 @@ export class WorldRenderer {
     const vx0 = camX - 48, vx1 = camX + W + 48, vy0 = camY - 16, vy1 = camY + H + 60;
     // (what only throws a shadow into the view reaches further than what is drawn in it)
     const cx0 = camX - CAST_X, cx1 = camX + W + CAST_X, cy0 = camY - CAST_UP, cy1 = camY + H + 60 + CAST_DOWN;
+    // (a blueprint's ink glows so that it can be read in the dark; under the open sky by day it hardly needs to)
+    const inkGlow = area.base.outdoor ? 1 - 0.7 * daylight : 1;
     const drawn = (x: number, y: number) => x >= vx0 && x <= vx1 && y >= vy0 && y <= vy1;
     // (the props standing in the box, in the area's own order: world/area.ts keeps them by place, so a frame costs
     // what is near the camera, not every prop of the land)
@@ -270,7 +274,8 @@ export class WorldRenderer {
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
       const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
       const alt = def.alt === "lit" ? !!p.lit && lvl > 0.05 : def.alt === "taken" ? p.taken : p.open;
-      const art = propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? propLook(p), alt);
+      // (a blueprint, as far as it is built, or a thing whose last piece is just going in: view/buildSites.ts)
+      const art = this.g.sites.art(p) ?? propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? propLook(p), alt);
       if (!art) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
       // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)
@@ -282,12 +287,15 @@ export class WorldRenderer {
       // (its footprint's depth, from its collision box: how much of the sprite is its top seen receding, not height)
       if (casts) {
         // (rich contact shadows: how deep its pools are, how wide its base, and whether its own light stands on it)
-        const lamp = !!def.light && lvl > 0.2 && (def.light.when === "always" || !!p.lit);
-        cast(spriteMask(bare), p.x, p.y, def.box?.[1] ?? 4, { id: p.id, under: SOFT_FOLIAGE.has(p.kind) ? 0.32 : CANOPY_PROPS.has(p.kind) ? 0.62 : 0.54, bw: def.box?.[0], self: lamp && SELF_LIT.has(p.kind) });
+        // (a blueprint stands on the footprint of what it is a plan of, and only what is built of it throws a shadow)
+        const lamp = !!def.light && lvl > 0.2 && (def.light.when === "always" || !!p.lit), kind = planOf(p)?.prop ?? p.kind, box = propDef(kind).box;
+        cast(spriteMask(bare), p.x, p.y, box?.[1] ?? 4, { id: p.id, under: SOFT_FOLIAGE.has(kind) ? 0.32 : CANOPY_PROPS.has(kind) ? 0.62 : 0.54, bw: box?.[0], self: lamp && SELF_LIT.has(kind) });
       }
       if (!seen) continue;
+      if (isBlueprint(p)) floor.push({ y: p.y, f: () => drawPlanGround(p, sc, ec, camX, camY, inkGlow) });
       const body = () => {
-        if (lvl < 1 && def.alt !== "lit") this.drawDimmed(s, p, lvl, def.habit === "window", camX, camY);
+        if (isBlueprint(p)) { ec.globalAlpha = inkGlow; spr(s, p.x, p.y); ec.globalAlpha = 1; }
+        else if (lvl < 1 && def.alt !== "lit") this.drawDimmed(s, p, lvl, def.habit === "window", camX, camY);
         else if (def.sway && !alt && gfx.sway) this.drawSwaying(s, p, camX, camY); else spr(s, p.x, p.y);
       };
       // (flat and with nothing to bump into: it lies on the floor. A flat-drawn thing with a footprint, a stair's cheek
@@ -299,7 +307,7 @@ export class WorldRenderer {
         f: () => {
           if (!lies) body();
           if (p.kind === "skep" && area.base.outdoor && daylight > 0.4) hiveFlight(sc, p.x - camX, p.y - camY, this.g.envT, p.x + p.y * 7);
-          if (p.lit && def.fire && lvl > 0.05) this.drawFlame(p, def.fire.big, camX, camY);
+          if (p.lit && def.fire && lvl > 0.05 && !this.g.sites.rising(p)) this.drawFlame(p, def.fire.big, camX, camY);
           if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
             const ic = propItemIcon(p.item);
             const bob = isGlyph(p.item) ? Math.round(Math.sin(this.g.envT * 2) * 0.6) : 0;
@@ -321,6 +329,8 @@ export class WorldRenderer {
       // (in flight it is drawn over what threw it)
       if (air && drawn(air.x, air.y)) list.push({ y: Math.max(air.y, l.toss!.y + 1), f: () => spr(ic, Math.round(air.x), Math.round(air.y + 2 - air.z)) });
     }
+    // the pieces on their way into a blueprint
+    for (const f of this.g.sites.inFlight()) if (drawn(f.x, f.y)) list.push({ y: f.y, f: () => spr(f.icon, Math.round(f.x), Math.round(f.y - f.z)) });
     const AW = area.w;
     const tx0 = Math.max(0, Math.floor(camX / TS) - 1), tx1 = Math.min(AW - 1, Math.floor((camX + W) / TS) + 1);
     const ty0 = Math.max(0, Math.floor(camY / TS) - 1), ty1 = Math.min(area.h - 1, Math.floor((camY + H) / TS) + 3);
@@ -557,8 +567,9 @@ export class WorldRenderer {
     if (gpu) gpu.blit(this.g.wctx); else this.g.wctx.putImageData(this.g.outImg, 0, 0);
     this.backend = gpu ? "gpu" : "cpu";
     if (this.bare) return;
-    // the picked zone's outline and a zone drag's preview, over the lit frame
+    // the picked zone's outline and a zone drag's preview, over the lit frame; and what the build menu's tools show there
     drawZoneMarks(this.g, this.g.wctx, camX, camY);
+    drawBuildMarks(this.g, this.g.wctx, camX, camY);
     const eye = this.g.eyeSpot();
     this.g.vision.draw(this.g.wctx, this.g.pl, camX, camY, W, H, this.g.t, eye && { x: eye.x + eye.w / 2 - 1, y: eye.y, w: eye.w, show: eye.show });
   }
@@ -673,6 +684,7 @@ export class WorldRenderer {
       if (a.kind === "smash") raise = a.t < 0.5 ? a.t / 0.5 : a.t < 0.62 ? lerp(1, -1, (a.t - 0.5) / 0.12) : lerp(-1, 0, clamp((a.t - 0.62) / 0.5, 0, 1));
       if (a.kind === "carve") reach = 0.4 + 0.6 * Math.abs(Math.sin(a.t * 14));
       if (a.kind === "craft") reach = 0.3 + 0.7 * Math.abs(Math.sin(a.t * 9));
+      if (a.kind === "construct") reach = Math.sin(Math.min(1, k) * Math.PI);
       if (a.kind === "attach") reach = 0.3;
       if (a.kind === "punch") { const k2 = a.t / a.dur; raise = k2 < 0.35 ? k2 / 0.35 : k2 < 0.5 ? lerp(1, -1, (k2 - 0.35) / 0.15) : lerp(-1, 0, clamp((k2 - 0.5) / 0.4, 0, 1)); }
       if (a.kind === "channel") reach = 0.2;
@@ -690,7 +702,8 @@ export class WorldRenderer {
     if (run?.dip) dip = (dip ?? 0) + run.dip;
     const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
-      facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
+      // (stepping out of the way of what it is about to build, it walks: sim/construct.ts)
+      facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || !!a?.held || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
       eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip, punch,
       stride: pl.punch && !a ? pl.stride : undefined, run: run?.run,

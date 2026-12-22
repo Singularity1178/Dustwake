@@ -4,7 +4,7 @@
 // performed by any actor — today only the golem, later NPCs and animals.
 import type { GearSlot, ItemId } from "./items";
 
-export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "slam" | "craft" | "scan";
+export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "slam" | "craft" | "scan";
 
 /** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golem.ts: slamPose) is pinned to it. */
 export const SLAM_HIT = 0.5;
@@ -72,6 +72,8 @@ export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
   talk: { fire: (d) => d },
   /** Taking a prop apart: it comes loose near the end. */
   dismantle: { fire: (d) => d * 0.85 },
+  /** Putting one unit of material into a blueprint. A builder does one of these after another (sim/construct.ts). */
+  construct: { fire: (d) => d * 0.6 },
   /** Working at a bench: the product is made near the end. */
   craft: { fire: (d) => d * 0.85 },
   scan: { fire: (d) => d * 0.85 },
@@ -84,7 +86,8 @@ export type Effect =
   | { op: "cue"; cue: Cue }
   | { op: "message"; text: string; cue?: Cue }
   | { op: "examine" }
-  | { op: "takeLoose" }
+  /** `n`: no more than that many of the stack (default: all that fits). */
+  | { op: "takeLoose"; n?: number }
   | { op: "takePropItem" }
   | { op: "openContainer" }
   | { op: "grantItem"; item: ItemId }
@@ -124,14 +127,16 @@ export type Effect =
    */
   | { op: "slotCore"; item: ItemId | null }
   | { op: "deposit"; item: ItemId; n: number }
+  /** Take up to n of an item out of the storage prop target.propId, into the pack. */
+  | { op: "withdraw"; item: ItemId; n: number }
   /** One blow against a harvestable prop (target.propId): a worker's job. The golem harvests with the slam instead, which needs no target. */
   | { op: "harvest" }
   /** One stroke at the dig site target.propId (content/digging.ts): re-validates the tool and the reach, clears work, pays what it dug. */
   | { op: "dig" }
   /** Regrowth hook for harvestables with a `regrow` time (none in v1). */
   | { op: "regrow"; prop: string }
-  /** Build a recipe at a tile, consuming its cost from the actor's pack. */
-  | { op: "build"; recipe: string; tx: number; ty: number }
+  /** Put one unit of what the blueprint target.propId still needs into it, from the actor's pack; the last one finishes it (sim/construct.ts). */
+  | { op: "construct" }
   /** Take apart the prop at target.propId, refunding its recipe's full cost (re-validates). */
   | { op: "deconstruct" }
   /** Use the work station at target.propId: presentation opens its UI. */
@@ -192,4 +197,6 @@ export interface Task extends TaskSpec {
   from?: { x: number; y: number };
   /** Area the task was started in. A task never fires in a different area (see enterArea / tickTask). */
   area?: string;
+  /** `construct`: seconds it has waited for whoever stands where the thing is to go (sim/construct.ts: waitForRoom). */
+  held?: number;
 }

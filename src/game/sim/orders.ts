@@ -61,9 +61,9 @@ export function knownAreas(w: World): string[] {
 }
 
 const SHORT: Record<string, string> = { storage_chest: "CHEST", workbench: "BENCH" };
-/** A prop kind's name: the recipe that builds it, else its kind. */
-export function propLabel(kind: string): string {
-  const id = recipeForProp(kind);
+/** A prop kind's name: the recipe that builds it (`recipe`, where the prop says which: a blueprint does), else its kind. */
+export function propLabel(kind: string, recipe?: string): string {
+  const id = recipe && RECIPES[recipe] ? recipe : recipeForProp(kind);
   return id ? RECIPES[id].name : kind.toUpperCase().replace(/_/g, " ");
 }
 
@@ -264,10 +264,10 @@ export const BLOCK_TEXT: Record<string, string> = {
   missingZone: "ZONE GONE", noLeader: "NO ONE THERE",
 };
 /** Why an auto-worker stands idle (`Job.idle`). */
-export const IDLE_TEXT = { noWork: "NO WORK SET", noSource: "NOTHING TO DO", packFull: "PACK FULL" } as const;
+export const IDLE_TEXT = { noWork: "NO WORK SET", noSource: "NOTHING TO DO", packFull: "PACK FULL", noMaterials: "NO MATERIALS" } as const;
 export const blockText = (reason: string | null) => (reason && BLOCK_TEXT[reason]) || "STUCK";
 
-const PHASE_TEXT: Record<string, string> = { gather: "GATHERING", deposit: "STORING", craft: "CRAFTING", walk: "WALKING", follow: "FOLLOWING", stay: "KEEPING CLOSE", wait: "WAITING" };
+const PHASE_TEXT: Record<string, string> = { gather: "GATHERING", deposit: "STORING", craft: "CRAFTING", walk: "WALKING", follow: "FOLLOWING", stay: "KEEPING CLOSE", wait: "WAITING", fetch: "FETCHING", build: "BUILDING", dismantle: "TAKING APART" };
 
 /** The worker's body state: the core in it and whether it runs on it. */
 export function powerState(a: Actor): { text: string; tone: Tone } {
@@ -332,8 +332,8 @@ export function jobView(w: World, a: Actor): JobView | null {
   } else if (j.kind === "autoWork") {
     title = "AUTO-WORK";
     lines = [`LIST: ${workListOr(w.work, j.args.list).name.toUpperCase()}`];
-    const t = j.phase === "wait" ? undefined : workType(j.work);
-    if (t) lines.push(`WORK: ${t.name.toUpperCase()}`);
+    const t = j.phase === "wait" ? undefined : workType(j.work), site = j.site && w.areas.get(j.site.area)?.prop(j.site.prop);
+    if (t) lines.push(`WORK: ${t.name.toUpperCase()}${site ? ` (${propLabel(site.kind, site.recipe)})` : ""}`);
   }
   const phase = j.transit || a.task?.effect?.op === "travel" ? "TRAVELLING" : PHASE_TEXT[j.phase] ?? j.phase.toUpperCase();
   let status = "WORKING", tone: Tone = "ok";

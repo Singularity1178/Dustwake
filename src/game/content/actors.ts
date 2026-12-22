@@ -52,7 +52,7 @@ export const ACTORS: Record<string, ActorDef> = {
   worker_golem: {
     name: "WORKER GOLEM", body: { box: [8, 4], height: 20, reach: 18 }, art: { key: "worker" },
     speed: 16, harvestPower: 0.5, inventory: { slots: 8 }, gearSlots: ["rune0"],
-    power: { family: "golem", tier: 1 }, capabilities: ["move", "harvest", "craft", "travel", "worker", "wield"],
+    power: { family: "golem", tier: 1 }, capabilities: ["move", "harvest", "craft", "build", "travel", "worker", "wield"],
   },
   // Townsfolk (sim/folk.ts): every generic NPC's body. Soft (sim/collision.ts: actorBox gives none), so nobody can
   // be blocked by one; who they are and how they look is the actor's own `person` (folkArt.ts draws it).

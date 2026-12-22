@@ -17,7 +17,7 @@ import { reform } from "./runes";
 import { AREAS } from "../world/areas";
 import { beginTask, faceTo } from "./tasks";
 import { countItem, roomFor } from "./inventory";
-import { actorSpeed, powered } from "./actorStats";
+import { actorSpeed, harvestPower, powered } from "./actorStats";
 import { lineOfSight, navGrid, reachable, walkStraight, walkTo } from "./navigation";
 import { zoneAt, zoneById } from "../world/zones";
 import { firstHops, meansOf, type Hop } from "./routes";
@@ -28,6 +28,10 @@ import { inventoryHandle, storageRef } from "./storage";
 import { roomIn } from "./inventoryOps";
 import { harvestStep } from "./harvesting";
 import { workListOr } from "../world/workLists";
+import { DECONSTRUCT_DUR, isBlueprint, planOf } from "../content/build";
+import { salvageOf } from "./build";
+import { constructSpec, unitsCarried, workReach, workSpot } from "./construct";
+import { LOOSE_REACH, findSite, isSite, nextFetch, supplySpot } from "./constructing";
 import { activeWork, carriesLoad, findSource, findStore, hasRoom, isWorkOf, noRoomFor, skipKey } from "./autoWork";
 
 export interface JobHandler {
@@ -217,9 +221,6 @@ function approach(w: World, a: Actor, goal: Destination, dt: number, fail: (reas
   return result === "arrived";
 }
 
-/** How near a worker comes to a drop before it reaches for it (px). */
-const LOOT_REACH = 14;
-
 /**
  * Pick up what the order's blows knocked loose: walk to it and reach for it, as the golem does with E. True while it is
  * at that. False when there is nothing left that its pack has room for. A stack it can't get to is left lying.
@@ -231,7 +232,7 @@ function collectLoot(w: World, a: Actor, j: Job, dt: number): boolean {
   if (!ref) return false;
   const l = lying(ref)!;
   const leave = () => { j.loot = j.loot!.filter((r) => r !== ref); j.nav = null; stop(a); };
-  if (approach(w, a, { area: ref.area, x: l.x, y: l.y, range: LOOT_REACH }, dt, leave)) {
+  if (approach(w, a, { area: ref.area, x: l.x, y: l.y, range: LOOSE_REACH }, dt, leave)) {
     work(a, { kind: "reach", dur: 0.45, effect: { op: "takeLoose" } }, { kind: "item", looseId: l.id, x: l.x, y: l.y });
   }
   return true;
@@ -418,29 +419,81 @@ function follow(w: World, a: Actor, j: Job, dt: number) {
 // ---------------------------------------------------------------- Auto-Work
 /** How long an auto-worker with nothing to do waits before it looks again (s). */
 export const AUTO_RETRY = 3;
+/** How long it leaves alone what it could not get to or work, while it has other things to do (s). */
+const SKIP_FOR = 20;
+
+/**
+ * Auto-Work's Constructing, at the site it has chosen (`j.site`; what it chooses is sim/constructing.ts). A blueprint:
+ * fetch all there is to be had of what it lacks, then go and put that in, a unit after another. A marked thing: take it
+ * apart. False, with the site given up: there is nothing (more) for it to do there.
+ */
+function construct(w: World, a: Actor, j: Job, dt: number, skip: ReadonlySet<string>, leave: (ref: PropRef) => void): boolean {
+  const ref = j.site!, area = w.areas.get(ref.area), p = area?.prop(ref.prop);
+  const quit = () => { j.site = j.fetch = undefined; j.phase = "gather"; j.target = null; j.nav = null; return false; };
+  if (!area || !isSite(p) || skip.has(skipKey(ref))) return quit();
+  const take = (items: ItemId[]) => { j.carry = [...new Set([...(j.carry ?? []), ...items])]; };
+  const goal = { area: area.id, ...workSpot(p), range: workReach(p) }, giveUp = () => { leave(ref); quit(); };
+
+  if (!isBlueprint(p)) {
+    j.phase = "dismantle"; j.target = ref;
+    if (!approach(w, a, goal, dt, giveUp)) return true;
+    take(salvageOf(p)!.map((c) => c.item));
+    work(a, { kind: "dismantle", dur: DECONSTRUCT_DUR / Math.max(0.1, harvestPower(a)), effect: { op: "deconstruct" } }, { kind: "dismantle", propId: p.id, x: p.x, y: p.y });
+    return true;
+  }
+
+  // what it brought is in: is there more to be had?
+  if (j.phase === "build" && !unitsCarried(a, p)) j.phase = "fetch";
+  if (j.phase !== "build") {
+    j.phase = "fetch";
+    // (it keeps to what it set out for while there is any there)
+    if (!j.fetch || !supplySpot(w, j.fetch)) { j.fetch = nextFetch(w, a, ref, p, skip) ?? undefined; j.nav = null; }
+    if (j.fetch) {
+      const f = j.fetch, from = { area: f.area, prop: (f.prop ?? f.loose)! }, at = supplySpot(w, f)!;
+      j.target = from;
+      if (!approach(w, a, { area: f.area, ...at }, dt, () => { leave(from); j.fetch = undefined; })) return true;
+      take([f.item]);
+      j.fetch = undefined;
+      if (f.loose) work(a, { kind: "reach", dur: 0.45, effect: { op: "takeLoose", n: f.n } }, { kind: "item", looseId: f.loose, x: at.x, y: at.y });
+      else work(a, { kind: "reach", dur: 0.45, effect: { op: "withdraw", item: f.item, n: f.n } }, { kind: "storage", propId: f.prop, x: at.x, y: at.y });
+      return true;
+    }
+    if (!unitsCarried(a, p)) return quit();
+    j.phase = "build"; j.nav = null;
+  }
+  j.target = ref;
+  if (!approach(w, a, goal, dt, giveUp)) return true;
+  work(a, constructSpec(a, planOf(p)!), { kind: "blueprint", propId: p.id, x: p.x, y: p.y });
+  return true;
+}
 
 /**
  * Work by the numbers of a work priority list (`args.list`) until turned off; what it chooses is sim/autoWork.ts. It
- * never blocks for want of work (that would end it after a few tries): it waits and looks again. A source or chest it
- * can't get to or work is left alone until the next such wait.
+ * never blocks for want of work (that would end it after a few tries): it waits and looks again. A source, a site or a
+ * chest it can't get to or work is left alone until the next such wait, or for SKIP_FOR if it has other work meanwhile.
  */
 function autoWork(w: World, a: Actor, j: Job, dt: number) {
   const list = workListOr(w.work, j.args.list);
   j.args.list = list.id;
   const skip = new Set(j.skip ?? []);
-  const leave = (ref: PropRef) => { skip.add(skipKey(ref)); j.skip = [...skip]; j.target = null; j.nav = null; stop(a); };
+  const leave = (ref: PropRef) => {
+    if (!skip.size) j.skipUntil = w.time + SKIP_FOR;
+    skip.add(skipKey(ref)); j.skip = [...skip]; j.target = null; j.nav = null; stop(a);
+  };
   if (j.waiting) {
     const failed = j.result === false;
     j.waiting = false; j.result = null;
     if (!failed) j.failures = 0;
     else if (j.target) leave(j.target);
   }
+  if (j.carry) { j.carry = j.carry.filter((i) => countItem(a, i) > 0); if (!j.carry.length) delete j.carry; }
   const types = activeWork(a, list);
   // the numbers (or the list) changed what comes first: drop what it chose, and look at once
   const sig = `${list.id}:${types.map((t) => t.id).join()}`;
   if (sig !== j.sig) {
     j.sig = sig;
     if (j.phase !== "deposit") { j.phase = "gather"; j.target = null; j.nav = null; }
+    j.site = j.fetch = undefined;
     j.retryAt = 0;
   }
   if (j.phase === "wait") {
@@ -466,15 +519,28 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
     }
   }
 
+  // at a blueprint, or fetching for it: it sees that through first
+  if (j.site && construct(w, a, j, dt, skip, leave)) return;
+
   // what its last blows knocked loose comes before the next one
   if (collectLoot(w, a, j, dt)) return;
 
   let source = j.target ? w.areas.get(j.target.area)?.prop(j.target.prop) : undefined;
   if (!source || !harvestDefOf(source) || !types.some((t) => isWorkOf(t, source!.kind))) {
     source = undefined; j.target = null;
-    if (carriesLoad(a) && findStore(w, a, skip)) { toStore(); return; }
-    let full = false;
+    if (skip.size && w.time >= (j.skipUntil ?? 0)) { skip.clear(); j.skip = []; }
+    let full = false, short = false;
     for (const t of types) {
+      if (t.auto!.kind === "construct") {
+        const at = findSite(w, a, skip);
+        full ||= at.full; short ||= at.short;
+        if (!at.ref) continue;
+        j.site = at.ref; j.work = t.id; j.idle = undefined; j.phase = "fetch"; j.fetch = undefined;
+        if (construct(w, a, j, dt, skip, leave)) return;
+        continue;
+      }
+      // a full stack is put away before it gathers more
+      if (carriesLoad(a) && findStore(w, a, skip)) { toStore(); return; }
       const found = findSource(w, a, t, skip);
       if (found === "full") {
         full = true;
@@ -490,7 +556,7 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
     if (!source) {
       // nothing to work: put away what it has, then wait
       if (findStore(w, a, skip)) toStore();
-      else wait(!types.length ? "noWork" : full ? "packFull" : "noSource");
+      else wait(!types.length ? "noWork" : full ? "packFull" : short ? "noMaterials" : "noSource");
       return;
     }
   }
