@@ -551,7 +551,7 @@ const SOCIAL: Partial<Record<Activity, boolean>> = { socialize: true, gather: tr
 const awake = (a: Actor) => isFolk(a) && folkPresent(a) && a.life!.pose !== "lie" && !a.life!.fight && !a.task && !(a.job && a.job.status !== "done");
 
 /** One of the watch turns on the golem. With a `lead` they were only told of it, and go there to find it. */
-export function turnHostile(w: World, a: Actor, lead?: Lead) {
+export function turnHostile(w: World, a: Actor, lead?: Lead, level = lead?.level ?? 1) {
   if (golemDead(player(w)) || !awake(a)) return;
   const L = a.life!;
   if (L.chat) endChat(w, a);
@@ -560,13 +560,14 @@ export function turnHostile(w: World, a: Actor, lead?: Lead) {
   L.spot = null; L.attend = 0; L.head = null; L.state = "do"; L.pose = "stand";
   const pl = player(w);
   // (their own word as they turn comes first; the hue and cry follows)
-  const hunt = newHunt(lead ?? { x: pl.x, y: pl.y }, !lead, fightOf(a.person!.archetype).chase);
+  // (one who still wants it for something worse has not forgotten that)
+  const M = a.recall, held = M?.wantedUntil !== undefined && w.time < M.wantedUntil ? M.wantedLevel ?? 1 : 1;
+  const hunt = newHunt({ ...(lead ?? { x: pl.x, y: pl.y }), level: Math.max(level, held) }, !lead, fightOf(a.person!.archetype).chase);
   L.fight = { ...hunt, swing: -1, advance: null, cool: fightOf(a.person!.archetype).react, struck: false, told: [], shout: REACT.shout / 2 };
   stoppedAs.delete(a);
   a.reaction = null;
   // (hostile once, they give no second warning: the next thing they see turns them again at once)
-  const M = a.recall;
-  a.recall = { grudge: M?.grudge, wantedUntil: M?.wantedUntil, waryUntil: M?.waryUntil, warnedAt: w.time - REACT.warnGrace, warnedUntil: w.time + REACT.warnMemory };
+  a.recall = { grudge: M?.grudge, wantedLevel: M?.wantedLevel, wantedUntil: M?.wantedUntil, waryUntil: M?.waryUntil, warnedAt: w.time - REACT.warnGrace, warnedUntil: w.time + REACT.warnMemory };
   emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
 }
 
@@ -577,19 +578,23 @@ export function turnHostile(w: World, a: Actor, lead?: Lead) {
 function standDown(w: World, a: Actor, F: Fight, line: "gaveup" | "beyond") {
   if (line === "beyond" || !w.actors.some((g) => g !== a && !!F.team && g.life?.fight?.team === F.team)) sayFor(w, a, line);
   calm(a);
-  const until = w.time + (grudge(w, a) >= 3 ? REACT.wantedGrave : REACT.wanted);
+  const until = w.time + (grudge(w, a) >= 3 || F.level >= 3 ? REACT.wantedGrave : REACT.wanted);
+  const held = a.recall?.wantedUntil !== undefined && w.time < a.recall.wantedUntil ? a.recall.wantedLevel ?? 1 : 1;
   // (they have just searched: the same racket does not fetch them straight back)
-  a.recall = { ...a.recall, deafUntil: w.time + REACT.shrug, wantedUntil: Math.max(a.recall?.wantedUntil ?? 0, until), waryUntil: until + REACT.wary };
+  a.recall = { ...a.recall, deafUntil: w.time + REACT.shrug, wantedLevel: Math.max(F.level, held), wantedUntil: Math.max(a.recall?.wantedUntil ?? 0, until), waryUntil: until + REACT.wary };
   start(w, a, "noise", ["recover"], F.at);
 }
 
-/** Well out past the bounds of their own town: it is somebody else's golem now. */
-function outOfBounds(w: World, a: Actor): boolean {
+/**
+ * Is `at` well out past the bounds of their own town, for a golem that did something as bad as `level`: somebody
+ * else's golem now. Indoors, or with no town, nowhere is.
+ */
+function outOfBounds(w: World, a: Actor, level: number, at: { x: number; y: number } = a): boolean {
   if (a.area !== a.person!.origin) return false;
   const area = getArea(w, a.area), zone = zoneById(area, a.person!.zone);
   if (!zone) return false;
-  const gap = zoneGap(zone, a.x, a.y);
-  return Math.max(gap.dx, gap.dy) > PURSUIT.leash;
+  const gap = zoneGap(zone, at.x, at.y);
+  return Math.max(gap.dx, gap.dy) > PURSUIT.leash[level];
 }
 
 /** Back to the routine: the next tick starts the current block afresh. */
@@ -663,7 +668,7 @@ function tickFight(w: World, a: Actor, dt: number) {
   // on the way there, whoever of the watch they pass may be told and come too (not once they are only searching, or
   // one who had just given up would be fetched straight back, over and over)
   if ((F.phase === "go" || F.phase === "there" || F.phase === "follow") && F.swing < 0 && !(seen && d <= how.reach + 8)) spreadAlarm(w, a, F.told);
-  if (outOfBounds(w, a)) { standDown(w, a, F, "beyond"); return; }
+  if (outOfBounds(w, a, F.level)) { standDown(w, a, F, "beyond"); return; }
   if (F.advance && !seen) {
     F.swing = -1; F.advance = null; F.cool = how.advance.cooldown; L.pose = "stand";
   }
@@ -763,9 +768,11 @@ const folkReactor: Reactor = {
   },
   gesture(a, pose) { if (!rooted(a.life!)) a.life!.pose = pose; },
   attack: turnHostile,
+  escalate(a, level) { const F = a.life!.fight; if (F) F.level = Math.max(F.level, level); },
+  covers: (w, a, at, level) => !outOfBounds(w, a, level, at),
   posted: (a) => !!a.life!.post,
   hunting: (a) => !!a.life!.fight && a.life!.fight.unseen <= PURSUIT.hot,
-  lead: (a) => { const F = a.life!.fight; return F ? { x: F.at.x, y: F.at.y, dx: F.dx, dy: F.dy, v: F.v, door: F.door ?? undefined } : null; },
+  lead: (a) => { const F = a.life!.fight; return F ? { x: F.at.x, y: F.at.y, dx: F.dx, dy: F.dy, v: F.v, door: F.door ?? undefined, level: F.level } : null; },
   blind,
   inform(_w, a, lead) { if (blind(a)) informed(a.life!.fight!, lead); },
   asking: (a) => a.life!.fight?.ask?.who ?? null,

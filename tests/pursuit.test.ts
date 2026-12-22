@@ -315,10 +315,45 @@ test("nothing in the shop: they look round it and come back out, and nobody give
 test("a chase far out of town is let go", () => {
   const t = stage(), g = chaser(t, 60);
   const zone = getArea(t.w, OVER).base.zones!.find((z) => z.id === "westwake")!;
-  g.x = (zone.x + zone.w) * 16 + PURSUIT.leash + 30; t.put(g.x + 80, g.y);
+  g.x = (zone.x + zone.w) * 16 + PURSUIT.leash[1] + 30; t.put(g.x + 80, g.y);
   frames(t.w, 2);
   assert.ok(!g.life!.fight);
   assert.ok(said(t.w).some((l) => COMMON_LINES.beyond!.includes(l.line)));
+});
+
+// ------------------------------------------------------------------ how bad it was
+test("the worse the thing, the longer they search for it", () => {
+  const spent = [1, 2, 3].map((level) => {
+    const t = stage(), g = t.add("watch", 60, 0, "left");
+    turnHostile(t.w, g, undefined, level);
+    assert.equal(g.life!.fight!.level, level);
+    vanish(t);
+    let secs = 0;
+    while (g.life!.fight && secs < 200) { frames(t.w, 60); secs++; }
+    return secs;
+  });
+  assert.ok(spent[0] < spent[1] && spent[1] < spent[2], spent.join(" < "));
+});
+
+test("the worse the thing, the further out of town they follow it", () => {
+  for (const [level, past, on] of [[1, PURSUIT.leash[1] + 30, false], [2, PURSUIT.leash[1] + 30, true], [2, PURSUIT.leash[2] + 30, false], [3, PURSUIT.leash[2] + 30, true]] as const) {
+    const t = stage(), g = t.add("watch", 60, 0, "left");
+    turnHostile(t.w, g, undefined, level);
+    const zone = getArea(t.w, OVER).base.zones!.find((z) => z.id === "westwake")!;
+    g.x = (zone.x + zone.w) * 16 + past; t.put(g.x + 80, g.y);
+    frames(t.w, 2);
+    assert.equal(!!g.life!.fight, on, `level ${level}, ${past} px out`);
+  }
+});
+
+test("hurting somebody in the middle of a chase makes it a worse one", () => {
+  const t = stage(), g = chaser(t, 60);
+  assert.equal(g.life!.fight!.level, 1);
+  t.add("resident", 0, -14, "down");
+  t.put(t.pl.x, t.pl.y, "up");
+  frames(t.w, 2);
+  punchAt(t.w);
+  assert.equal(g.life!.fight!.level, 2);
 });
 
 // ------------------------------------------------------------------ trouble indoors

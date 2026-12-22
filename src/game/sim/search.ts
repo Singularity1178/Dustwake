@@ -32,6 +32,8 @@ export interface Team {
   checked: string[];
   /** Who the spots were last shared out among. */
   crew: string;
+  /** How many times the search has been widened. */
+  waves: number;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -64,10 +66,10 @@ export function enlist(w: World, a: Actor, H: Hunt) {
   let team = teamNear(w, a, H.at);
   if (!team) {
     const area = getArea(w, a.area), ahead = area.base.interior ? null : open(area, H.at.x + H.dx * PURSUIT.lean, H.at.y + H.dy * PURSUIT.lean);
-    team = { area: a.area, at: { x: H.at.x, y: H.at.y }, centre: ahead ?? { x: H.at.x, y: H.at.y }, dx: H.dx, dy: H.dy, spots: [], checked: [...H.checked], crew: "" };
+    team = { area: a.area, at: { x: H.at.x, y: H.at.y }, centre: ahead ?? { x: H.at.x, y: H.at.y }, dx: H.dx, dy: H.dy, spots: [], checked: [...H.checked], crew: "", waves: 0 };
     for (const g of actorsIn(w, a.area)) {
       const R = g === a || g.area !== a.area || g.life?.fight ? null : g.reaction;
-      if (R?.urgent && R.at && dist(R.at, team.at) <= PURSUIT.share) REACTORS.get(g.kind)?.attack?.(w, g, { x: team.at.x, y: team.at.y, dx: team.dx, dy: team.dy });
+      if (R?.urgent && R.at && dist(R.at, team.at) <= PURSUIT.share) REACTORS.get(g.kind)?.attack?.(w, g, { x: team.at.x, y: team.at.y, dx: team.dx, dy: team.dy, level: H.level });
     }
   }
   H.team = team; H.phase = "search"; H.to = null; H.spot = null; H.t = 0; H.spent = 0; H.looking = 0;
@@ -181,7 +183,15 @@ export function nextSpot(w: World, a: Actor, team: Team): Spot | "wait" | null {
     lay(w, a, team, Math.min(PURSUIT.spotsMax, Math.max(PURSUIT.spotsMin, crew.length * PURSUIT.spotsEach)));
     share(team, crew);
   }
-  const left = team.spots.filter((s) => !s.done);
+  let left = team.spots.filter((s) => !s.done);
+  // all looked at, and the thing was bad enough to keep at it: further out
+  const H = a.life!.fight!;
+  while (!left.length && team.waves < PURSUIT.waves[H.level] && H.spent < PURSUIT.patience[H.level]) {
+    team.waves++;
+    lay(w, a, team, team.spots.filter((s) => !s.door && !s.knock).length + PURSUIT.spotsMin);
+    share(team, crew);
+    left = team.spots.filter((s) => !s.done);
+  }
   if (!left.length) return null;
   let mine = left.filter((s) => s.by === a.id);
   if (!mine.length && left.length >= crew.length) { share(team, crew); mine = left.filter((s) => s.by === a.id); }

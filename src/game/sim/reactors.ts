@@ -13,6 +13,8 @@ export interface Lead {
   /** A door it went through (a portal of the area whoever is told is in): what they are after is behind it. */
   door?: string;
   slot?: number; party?: number;
+  /** How bad a thing it did (sim/memory.ts: gravityOf). */
+  level?: number;
 }
 
 /** Said with the body: pointing the way, a shake of the head, a nod, down on the floor. */
@@ -41,7 +43,11 @@ export interface Reactor {
    * Turn on the golem (profiles with "attack"). With a `lead` they were only told of it, and must go there and find it;
    * without one they have just seen (or felt) it for themselves.
    */
-  attack?(w: World, a: Actor, lead?: Lead): void;
+  attack?(w: World, a: Actor, lead?: Lead, level?: number): void;
+  /** Already after the golem, and it has now done something as bad as `level`. */
+  escalate?(a: Actor, level: number): void;
+  /** Is a point on ground they keep, for a thing as bad as `level`? They do not go after it past that. */
+  covers?(w: World, a: Actor, at: Point, level: number): boolean;
   /** Already after the golem: where they think it is. */
   lead?(a: Actor): Lead | null;
   /** Already after the golem, with no idea where it has got to: anyone who knows better can tell them (`inform`). */

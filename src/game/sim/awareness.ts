@@ -124,7 +124,7 @@ function join(w: World, a: Actor, chaser: Actor) {
   const lead = REACTORS.get(chaser.kind)!.lead?.(chaser);
   if (!lead) return;
   sayFor(w, a, "join");
-  REACTORS.get(a.kind)!.attack?.(w, a, { x: lead.x, y: lead.y, dx: lead.dx, dy: lead.dy, v: lead.v, door: lead.door });
+  REACTORS.get(a.kind)!.attack?.(w, a, { x: lead.x, y: lead.y, dx: lead.dx, dy: lead.dy, v: lead.v, door: lead.door, level: lead.level });
 }
 
 /** Something hurries past, or they hear of it: stop and look that way, once in a while. */
@@ -158,8 +158,10 @@ function mind(w: World, a: Actor, pl: Actor) {
     // it got away from them not long ago: they do not need to be told twice
     if (M?.wantedUntil !== undefined && w.time < M.wantedUntil) {
       if (d > REACT.knows || (r.posted?.(a) && d > REACT.sentry) || (R && R.stimulus !== "noise" && R.stimulus !== "suspect" && R.stimulus !== "rush")) return;
+      const level = M.wantedLevel ?? 1;
+      if (!(r.covers?.(w, a, pl, level) ?? true)) return; // (they let it go out there: they do not start again)
       sayFor(w, a, "again");
-      r.attack?.(w, a);
+      r.attack?.(w, a, undefined, level);
       return;
     }
     if (R || r.posted?.(a) || d > REACT.shadowFrom || w.time - (M?.shadowedAt ?? -1e9) < REACT.shadowEvery) return;
@@ -179,7 +181,7 @@ function passWord(w: World, people: Actor[]) {
     if (w.time >= until) continue;
     for (const b of watch) {
       if (b === a || (b.recall?.wantedUntil ?? 0) >= until || dist(a, b) > REACT.gossip) continue;
-      b.recall = { ...b.recall, wantedUntil: until, waryUntil: a.recall!.waryUntil };
+      b.recall = { ...b.recall, wantedUntil: until, waryUntil: a.recall!.waryUntil, wantedLevel: Math.max(a.recall!.wantedLevel ?? 1, b.recall?.wantedLevel ?? 1) };
     }
   }
 }

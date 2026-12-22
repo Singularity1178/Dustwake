@@ -24,7 +24,7 @@ import { actorsIn } from "../world/presence";
 import { nearestFree } from "./collision";
 import { golemDead } from "./combat";
 import { doorstep, farSide, goThrough, wayOut } from "./doors";
-import { bear, lastSaw } from "./memory";
+import { bear, gravityOf, lastSaw } from "./memory";
 import { portalById } from "./portals";
 import { clearLine, inSight } from "./senses";
 import { LISTENERS, REACTORS, type Lead } from "./reactors";
@@ -87,6 +87,8 @@ export interface Recall {
   askedAt?: number; calledAt?: number;
   /** The watch: they know it on sight until then, and keep an eye on it until later still; and when they last did. */
   wantedUntil?: number; waryUntil?: number; shadowedAt?: number;
+  /** ...and how bad the thing was that it is wanted for. */
+  wantedLevel?: number;
 }
 
 export const natureOf = (a: Actor): ReactionProfile | undefined => {
@@ -200,8 +202,16 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
     else if (seen[0] === "assault") bear(w, a, deed.killed ? "grave" : "assault");
     if (seen.length) consider(w, a, seen);
     if (deed.killed && a.reaction && (seen.includes("assault") || seen.includes("struck"))) a.reaction.grave = true;
+    // (one who turned on it just now, on the spot, did so before knowing anybody was dead)
+    if (deed.killed && (seen.includes("assault") || seen.includes("struck"))) REACTORS.get(a.kind)!.escalate?.(a, gravityOf("assault", true));
   }
-  if (hurt && area.base.interior) cryOut(w, area, people, deed.killed ? REACT.grave : RESPONSE.struck ?? 1);
+  // those already after it are past taking things in, but not past seeing somebody hurt
+  if (hurt) {
+    for (const a of people) {
+      if (hit.has(a) || (from(a) <= REACT.notice && clearLine(area, a.x, a.y, pl.x, pl.y))) REACTORS.get(a.kind)!.escalate?.(a, gravityOf("assault", !!deed.killed));
+    }
+  }
+  if (hurt && area.base.interior) cryOut(w, area, people, !!deed.killed);
   if (source) for (const listen of LISTENERS) listen(w, area.id, source, loud);
 }
 
@@ -209,7 +219,8 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
  * Somebody hurt in a room: whoever is left in there shouts for the watch, and those near its door in the street hear it
  * and come in, up to `want` of them.
  */
-function cryOut(w: World, area: Area, people: Actor[], want: number) {
+function cryOut(w: World, area: Area, people: Actor[], killed: boolean) {
+  let want = killed ? REACT.grave : RESPONSE.struck ?? 1;
   const caller = people.find((a) => !!profileOf(w, a) && !natureOf(a)?.authority && w.actors.includes(a));
   const door = wayOut(w, area), way = door && farSide(w, door);
   if (!caller || !door || !way) return;
@@ -226,7 +237,7 @@ function cryOut(w: World, area: Area, people: Actor[], want: number) {
   }
   want -= people.filter((g) => !!REACTORS.get(g.kind)?.lead?.(g)).length;
   const party = free.sort((x, y) => dist(x, at) - dist(y, at) || (x.id < y.id ? -1 : 1)).slice(0, Math.max(0, want));
-  party.forEach((g, slot) => REACTORS.get(g.kind)!.attack?.(w, g, { x: at.x, y: at.y, door: way.id, slot, party: party.length }));
+  party.forEach((g, slot) => REACTORS.get(g.kind)!.attack?.(w, g, { x: at.x, y: at.y, door: way.id, slot, party: party.length, level: gravityOf("assault", killed) }));
 }
 
 /** The row a profile answers a stimulus with: its own, or the one it falls back on. */
@@ -385,7 +396,7 @@ function enter(w: World, a: Actor) {
     case "attack":
       if (!r.attack) { next(w, a); break; }
       sayFor(w, a, step, R.stimulus);
-      r.attack(w, a); // (takes the reaction over: nothing of it is left to run)
+      r.attack(w, a, undefined, gravityOf(R.stimulus, R.grave)); // (takes the reaction over: nothing of it is left to run)
       break;
   }
 }
@@ -665,9 +676,9 @@ function findGuard(w: World, a: Actor, not: string[], noise = false, shun?: Poin
 
 /** What they have to tell: where they last saw it, if they have seen it since, else where it did the thing (and behind which door). */
 function wordOf(w: World, a: Actor): Lead {
-  const R = a.reaction!, at = R.from ?? a, s = lastSaw(w, a);
-  if (s && s.area === a.area && s.t > R.since + 0.3) return { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: s.v, door: s.door };
-  return { x: at.x, y: at.y, ...(R.inside ? { door: R.inside } : {}) };
+  const R = a.reaction!, at = R.from ?? a, s = lastSaw(w, a), level = gravityOf(R.stimulus, R.grave);
+  if (s && s.area === a.area && s.t > R.since + 0.3) return { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: s.v, door: s.door, level };
+  return { x: at.x, y: at.y, level, ...(R.inside ? { door: R.inside } : {}) };
 }
 
 /** The news is delivered. A guard who saw it for themselves, and has warned the golem, holds to the warning. */

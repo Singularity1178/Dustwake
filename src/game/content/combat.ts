@@ -152,8 +152,14 @@ export const PURSUIT = {
   doors: 2, doorsWithin: 176, inside: 2, holdMax: 40,
   /** Houses with somebody up and at home: how many a search knocks at, how near they must be, and how long they wait at the door. */
   knocks: 2, knockWithin: 150, knock: 1.3,
-  /** They follow it this far beyond the edge of their own town, and no further. */
-  leash: 560,
+  /**
+   * How hard they try goes by how bad the thing was: index 1 trespass on what is the town's (or a warning ignored),
+   * 2 somebody hurt, 3 somebody dead. They follow it `leash` px beyond the edge of their own town and no further,
+   * search for `patience` seconds, and, with everything looked at and time to spare, widen the search `waves` times.
+   */
+  leash: [0, 420, 560, 960],
+  patience: [0, 38, 55, 80],
+  waves: [0, 0, 1, 2],
   /** "Out of sight" for one who has only been told of it. */
   cold: 1e6,
   /** A comrade's shout changes where they are heading only if it puts the golem this far from their lead. */
@@ -162,8 +168,8 @@ export const PURSUIT = {
   goMax: 45, followMax: 10,
   /** How far on from where it was last seen they guess it went. */
   ahead: 96,
-  /** Searching: seconds looking about at each spot, longest walk to one, and longest in all. */
-  look: 2, placeMax: 10, searchMax: 60,
+  /** Searching: seconds looking about at each spot, and longest walk to one. */
+  look: 2, placeMax: 10,
   /** Leads this close belong to the same search, which is centred this far on the way the golem was going. */
   share: 160, lean: 48,
   /** Spots laid per guard searching (within these limits), this far apart, on at most this many rings. */

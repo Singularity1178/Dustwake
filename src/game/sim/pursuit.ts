@@ -67,6 +67,8 @@ export interface Hunt {
   slot: number; party: number;
   /** How fast they are going now (px/s). */
   pace: number;
+  /** How bad a thing it did (sim/memory.ts: gravityOf): how long and how far they keep after it. */
+  level: number;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -78,6 +80,7 @@ export function newHunt(lead: Lead, seen: boolean, pace = 0): Hunt {
     at: { x: lead.x, y: lead.y }, dx: lead.dx ?? 0, dy: lead.dy ?? 0, v: lead.v ?? 0, unseen: seen ? 0 : PURSUIT.cold, news: 0,
     phase: "go", to: null, aim: null, t: 0, door: lead.door ?? null, hold: null, quit: false, checked: [], ask: null, asked: [], mark: 0,
     team: null, spot: null, spent: 0, looking: 0, lookFor: 0, looks: [], slot: lead.slot ?? 0, party: Math.max(1, lead.party ?? 1), pace,
+    level: lead.level ?? 1,
   };
 }
 
@@ -92,6 +95,7 @@ function redirect(H: Hunt, at: Point, dx: number, dy: number, v = 0, door: strin
 export function informed(H: Hunt, lead: Lead) {
   redirect(H, lead, lead.dx ?? 0, lead.dy ?? 0, lead.v ?? 0, lead.door ?? null);
   H.news = 0;
+  H.level = Math.max(H.level, lead.level ?? 0);
 }
 
 /** How fast one of them goes, between their run and their walk: on what they last heard of it, and how long they have searched. */
@@ -153,13 +157,13 @@ export function callOut(w: World, a: Actor, H: Hunt) {
     if (g.area === a.area) {
       if (dist(g, a) > SOUNDS.shout) continue;
       if (G.phase !== "go" || G.door || dist(G.at, H.at) > PURSUIT.stale) redirect(G, H.at, H.dx, H.dy, H.v);
-      G.news = 0;
+      G.news = 0; G.level = Math.max(G.level, H.level);
       continue;
     }
     const p = doorInto(w, getArea(w, g.area), a.area);
     if (!p || dist(g, doorstep(p)) > SOUNDS.shout * REACT.muffle) continue;
     if (G.phase !== "hold" && G.door !== p.id) redirect(G, doorstep(p), 0, 0, 0, p.id);
-    G.news = 0;
+    G.news = 0; G.level = Math.max(G.level, H.level);
   }
 }
 
@@ -170,7 +174,7 @@ export function passOn(w: World, a: Actor, H: Hunt) {
     const G = g === a || g.area !== a.area ? null : g.life?.fight;
     if (!G || G.unseen <= PURSUIT.grip || G.phase === "hold" || G.news < 2 || dist(g, a) > SOUNDS.shout) continue;
     redirect(G, H.at, H.dx, H.dy, H.v, H.door);
-    G.news = 0; G.slot = ++slot;
+    G.news = 0; G.slot = ++slot; G.level = Math.max(G.level, H.level);
   }
   for (const g of actorsIn(w, a.area)) if (slot && g !== a && g.life?.fight && g.life.fight.slot <= slot) g.life.fight.party = Math.max(g.life.fight.party, slot + 1);
 }
@@ -299,7 +303,7 @@ function searchOn(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => W
     H.door = out.id; H.t = 0;
     return true;
   }
-  if (H.spent >= PURSUIT.searchMax) return leave(w, a, H, true);
+  if (H.spent >= PURSUIT.patience[H.level]) return leave(w, a, H, true);
   if (H.asked.length < H.mark + 4 && askSomeone(w, a, H, "search")) return true;
   // (their share may have changed hands since they set off)
   if (!H.spot || H.spot.done || H.spot.by !== a.id) {

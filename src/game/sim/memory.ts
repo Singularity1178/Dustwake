@@ -9,7 +9,7 @@
 //
 // None of it is saved: a load starts afresh, as it does for a chase or a warning. Sightings are kept beside the World,
 // not on the actors, so a calm town is exactly the same world with or without anyone looking.
-import { REACT } from "../content/reactions";
+import { REACT, type Stimulus } from "../content/reactions";
 import { player, type Actor, type World } from "../world/world";
 
 export interface Sighting {
@@ -47,6 +47,9 @@ export function noteDoor(w: World, a: Actor, area: string, door: string, at: { x
 }
 
 export const lastSaw = (w: World, a: Actor): Sighting | undefined => books.get(w)?.get(a.id);
+
+/** How bad a thing was, to the watch: 1 a trespass or a warning ignored; 2 somebody hurt; 3 somebody dead. */
+export const gravityOf = (s: Stimulus | undefined, grave = false): number => (grave ? 3 : s === "struck" || s === "assault" ? 2 : 1);
 
 /** How much `a` holds against the golem just now: 0 nothing, 1 uneasy, 2 afraid, 3 terrified. */
 export function grudge(w: World, a: Actor): number {
