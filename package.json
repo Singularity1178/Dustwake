@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node scripts/test.mjs",
+    "test:all": "node scripts/test.mjs --all"
   },
   "dependencies": {
     "clsx": "2.1.1",
