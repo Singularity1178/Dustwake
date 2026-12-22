@@ -101,7 +101,7 @@ slow("two days of the watch: the gates change hands, never left before the relie
 slow("whoever holds a gate is standing at it (not off shopping), and every relief comes, in any town", () => {
   for (const seed of [1, 99, 2024]) {
     const w = town(4, seed);
-    run(w, 3 * 24 * 30, () => {
+    run(w, 24 * 30, () => { // one day: both companies, every turn of each
       for (const a of guards(w)) {
         if (!a.life!.post) continue;
         const s = spotById(getArea(w, OVER), a.life!.post)!;

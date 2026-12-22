@@ -31,8 +31,5 @@ export const GROUPS = {
   core: ["audience", "soak", "timestep"],
 };
 
-/**
- * Files whose results depend on how busy the machine is, run one at a time after the rest: the soak has a per-tick
- * time budget, and timeFx compares two hosts at 8x, where a slow frame drops ticks (game.ts: SIM_BUDGET_MS).
- */
-export const ALONE = ["soak", "timeFx"];
+/** Files whose results depend on how busy the machine is, run one at a time after the rest: the soak has a per-tick time budget. */
+export const ALONE = ["soak"];

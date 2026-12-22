@@ -170,11 +170,14 @@ slow("host: the play screen shows the speed's look; 1x shows none; the setting t
   assert.ok(g.timeFx.visible, "and it is back on the play screen");
 });
 
-test("host: the look is presentation only: the same world at 8x with and without the effects", () => {
+test("host: the look is presentation only: the same world at 8x with and without the effects", (t) => {
+  // Frozen clock: a frame over the sim budget (game.ts: SIM_BUDGET_MS) drops ticks, so a busy machine could part the two hosts.
+  t.mock.method(performance, "now", () => 0);
   const a = host(), b = host();
   b.settings.set("timeFx", false);
   for (const g of [a, b]) { press(g, "5"); }
   for (let i = 0; i < 120; i++) { a.update(1 / 60); a.render(); b.update(1 / 60); b.render(); }
+  assert.equal(a.perf.dropped + b.perf.dropped, 0, "no tick dropped");
   assert.equal(a.world.time, b.world.time);
   assert.equal(a.pl.x, b.pl.x);
   assert.equal(a.pl.y, b.pl.y);
