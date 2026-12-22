@@ -36,6 +36,7 @@ import type { NpcFrame } from "../npcAnim";
 import { labelS, labelW } from "../ui/text";
 import { makeCanvas, hex, clamp, Pen } from "../util";
 import { drawGolem, type GolemPose } from "../golemStyle";
+import { restSpot } from "./toss";
 
 // ---------------------------------------------------------------- tuning
 /** Seconds for the switch-on sweep to reach the edge of sight. */
@@ -113,8 +114,8 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   if (t.source === "loose") {
     const l = area.looseItem(t.id);
     if (!l) return null;
-    const ic = looseIcon(l.item);
-    return { list: [{ src: ic.a, x: Math.round(l.x - ic.ax), y: Math.round(l.y + 2 - ic.ay) }], dynamic: false };
+    const ic = looseIcon(l.item), at = restSpot(l);
+    return { list: [{ src: ic.a, x: Math.round(at.x - ic.ax), y: Math.round(at.y + 2 - ic.ay) }], dynamic: false };
   }
   if (t.source === "tile") {
     const tx = Math.floor(t.x / TS), ty = Math.floor((t.y - 1) / TS), k = area.tile(tx, ty);

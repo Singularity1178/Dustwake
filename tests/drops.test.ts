@@ -9,7 +9,7 @@ import { assignJob, cancelJob, gatherOrder } from "../src/game/sim/jobs";
 import { applyEffect } from "../src/game/sim/tasks";
 import { stepWorld } from "../src/game/sim/step";
 import { countItem } from "../src/game/sim/inventory";
-import { tossAt, TOSS } from "../src/game/view/toss";
+import { landSpot, restSpot, SCATTER, tossAt, TOSS } from "../src/game/view/toss";
 import { onGround, useOn, find } from "./helpers";
 
 const yardWorld = () => {
@@ -77,4 +77,14 @@ test("a save between the blow and the pickup keeps the drop on the order", () =>
   for (let i = 0; i < 4000 && again.job?.status !== "done"; i++) stepWorld(w2, 0.05);
   assert.equal(again.job?.status, "done", JSON.stringify(again.job));
   assert.equal(countItem(again, "wood"), 2);
+});
+
+test("drops are drawn a little scattered, steadily, and each piece joining a stack lands somewhere new", () => {
+  const stack = (id: string, at?: number) => ({ id, item: "wood" as const, x: 100, y: 100, taken: false, dyn: true, toss: at === undefined ? undefined : { x: 0, y: 0, z: 10, at, merged: true } });
+  const spots = Array.from({ length: 20 }, (_, i) => restSpot(stack(`drop${i}`)));
+  assert.ok(new Set(spots.map((s) => `${s.x},${s.y}`)).size > 10);
+  assert.ok(spots.every((s) => Math.abs(s.x - 100) <= SCATTER.x && Math.abs(s.y - 100) <= SCATTER.y));
+  assert.deepEqual(restSpot(stack("drop3")), restSpot(stack("drop3")));
+  assert.ok(new Set([1, 2, 3, 4, 5].map((at) => JSON.stringify(landSpot(stack("drop3", at))))).size > 2);
+  assert.deepEqual(restSpot({ ...stack("coin"), dyn: false }), { x: 100, y: 100 });
 });

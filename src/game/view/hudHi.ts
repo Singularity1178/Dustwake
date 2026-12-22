@@ -31,6 +31,7 @@ import { titled } from "../ui/text";
 import { actorDef } from "../content/actors";
 import { animalGone, type AnimalState } from "../sim/wildlife";
 import type { SkeletonState } from "../sim/skeletons";
+import { restSpot } from "./toss";
 
 const ANIMAL_DOING: Record<AnimalState, string> = {
   idle: "standing", walk: "wandering", graze: "grazing", alert: "watching", rest: "lying down", shy: "moving off", flee: "fleeing",
@@ -153,7 +154,8 @@ export class HiHud {
       if (wx >= b[0] && wx <= b[2] && wy >= Math.min(b[1], p.y - 14) && wy <= b[3] && p.y > by) { best = { kind: "prop", p }; by = p.y; }
     }
     for (const l of area.loose) {
-      if (!l.taken && Math.abs(wx - l.x) <= 5 && wy >= l.y - 6 && wy <= l.y + 4 && l.y > by) { best = { kind: "loose", id: l.id, item: l.item, x: l.x, y: l.y }; by = l.y; }
+      const at = restSpot(l); // (where it is drawn, so the pointer finds what it sees)
+      if (!l.taken && Math.abs(wx - at.x) <= 5 && wy >= at.y - 6 && wy <= at.y + 4 && at.y > by) { best = { kind: "loose", id: l.id, item: l.item, x: at.x, y: at.y }; by = at.y; }
     }
     return best;
   }

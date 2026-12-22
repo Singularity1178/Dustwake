@@ -38,7 +38,7 @@ import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
 import { drawTransitBody, drawTransitMotes } from "./runeTransit";
 import type { Transit } from "./runeBodies";
 import { drawAttemptGround, drawCrossingAir } from "./crossingDraw";
-import { tossAt } from "./toss";
+import { landSpot, restSpot, tossAt } from "./toss";
 import { ShadowPass, spriteMask, groundSprite, bodyMask, skyShadows, skyK, buildingBoxes, paintedMask, type ShadowMask, type BuildingBox } from "./shadows";
 import { ambientAt, lampGain, sunLevel, twilight, type RGB } from "../content/daycycle";
 import type { EpicFx } from "../light";
@@ -311,11 +311,12 @@ export class WorldRenderer {
     for (const l of area.loose) {
       if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
       const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
-      const air = l.toss ? tossAt(l.toss, l, this.g.world.time) : null;
+      const air = l.toss ? tossAt(l.toss, landSpot(l), this.g.world.time) : null;
+      const at = restSpot(l);
       // (a stack that was already lying there stays while the new pieces fly in)
       if (!air || l.toss!.merged) {
-        cast(spriteMask(bare), l.x, l.y + 2, 3, { ao: 0.7, under: 0.42, bw: 5 });
-        if (drawn(l.x, l.y)) list.push({ y: l.y, f: () => spr(ic, l.x, l.y + 2) });
+        cast(spriteMask(bare), at.x, at.y + 2, 3, { ao: 0.7, under: 0.42, bw: 5 });
+        if (drawn(at.x, at.y)) list.push({ y: at.y, f: () => spr(ic, at.x, at.y + 2) });
       }
       // (in flight it is drawn over what threw it)
       if (air && drawn(air.x, air.y)) list.push({ y: Math.max(air.y, l.toss!.y + 1), f: () => spr(ic, Math.round(air.x), Math.round(air.y + 2 - air.z)) });
