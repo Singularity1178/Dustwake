@@ -14,6 +14,9 @@ const LIFT = 3;
 /** A building's street front lets lamplight by (content/tiles.ts) but nobody sees through it. */
 const hides = (t: number) => isOpaqueT(t) || t === T.FRONT;
 
+/** Would something solid enough to hide them stand where these feet are? */
+export const hiddenAt = (area: Area, x: number, y: number) => hides(area.tileAtPx(x, y - LIFT));
+
 /** Is there an unbroken line between two pairs of feet? */
 export function clearLine(area: Area, x0: number, y0: number, x1: number, y1: number): boolean {
   const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.hypot(dx, dy) / 4);

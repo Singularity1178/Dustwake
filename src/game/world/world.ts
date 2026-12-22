@@ -195,6 +195,8 @@ export type SimEvent =
   | { t: "folkSay"; folk: string; to?: string; line: string; /** A reaction to the golem: shown however full the street is of talk. */ urgent?: boolean }
   /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */
   | { t: "guardSwing"; folk: string }
+  /** One of the watch is knocking at the door at (x, y) (sim/pursuit.ts). */
+  | { t: "knock"; folk: string; x: number; y: number }
   /** The golem lost `amount` health to a blow from (x, y) (sim/combat.ts). */
   | { t: "golemHurt"; actor: string; amount: number; x: number; y: number }
   /** The golem's health reached 0. */

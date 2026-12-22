@@ -14,7 +14,7 @@ import { powered } from "../sim/actorStats";
 import { runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
 import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
-import { archetypeOf, folkPresent, naturalHead } from "../sim/folk";
+import { archetypeOf, folkPresent, naturalHead, isRunning } from "../sim/folk";
 import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
@@ -149,16 +149,17 @@ const guardPose = (a: Actor, t: number) => guardGolemPose({
 /** The pose a townsperson is drawn in this frame: the sim's posture plus presentation timing (step, motion, blink). */
 export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   const L = a.life!, off = hash01(a.id, 3) * 10;
-  const sprint = a.moving && L.fight?.unseen === 0 && !archetypeOf(a).construct;
+  // at a run, whether they are after the golem or getting away from it; the watch run with the spear levelled
+  const sprint = isRunning(a) && !archetypeOf(a).construct, charge = sprint && !!L.fight;
   const rate = POSE_RATE[L.pose] ?? 0;
   // `rate` counts the ends of a motion a second; a smooth one passes through a middle frame on the way
   const n = SMOOTH.has(L.pose) ? 2 : 1;
   let frame = L.pose === "walk" ? Math.floor(L.phase * 2) % WALK_FRAMES : rate ? Math.floor((t * rate + off) * n) % (2 * n) : 0;
-  if (L.pose === "strike" || sprint) frame = strikeFrame(L);
+  if (L.pose === "strike" || charge) frame = strikeFrame(L);
   if (L.pose === "drink") frame = (t + off) % 5 < 1.3 ? 1 : 0;
   return {
     // a shake of the head is the head turning a quarter turn each way in turn
-    facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: sprint ? "strike" : L.pose, frame, carry: L.carry,
+    facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: charge ? "strike" : L.pose, frame, carry: L.carry,
     runFrame: sprint ? Math.floor(L.phase * 1.3) % WALK_FRAMES : undefined,
     lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
   };

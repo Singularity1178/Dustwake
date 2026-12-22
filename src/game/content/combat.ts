@@ -134,7 +134,26 @@ export const PURSUIT = {
   /** Out of sight this long, their eyes no longer follow it: they must catch it in view again. */
   grip: 0.8,
   /** Out of sight less than this, they are still visibly giving chase (others join, people get clear). */
-  hot: 4,
+  hot: 7,
+  /**
+   * How fast they go with it out of sight. Nobody stops dead: they keep to a full run for `run` seconds after the last
+   * word of it (their own eyes, a comrade's shout, somebody's answer), then ease to a jog over `ease` more. `jog` is a
+   * share of the way from a walk to a run. A search starts at a jog and settles to `plod` times a walk over `tire`
+   * seconds. `brake`: how quickly any of them slows (px/s each second).
+   */
+  run: 9, ease: 6, jog: 0.55, plod: 1.4, tire: 20, brake: 60,
+  /** For this long after it slips out of sight they take it to be still going the way it was, round the corner and on. */
+  carry: 1.1,
+  /** Out of sight this long, they start to glance down each side as they run, turning the head this often. */
+  eyes: 1.2, glance: 0.65,
+  /** A look both ways where they lost it, or on coming out of a door, before deciding what next. */
+  glimpse: 0.6,
+  /** Doors: how many a search looks behind, how near they must be; how many go in before the next one stays to hold the way out, and for how long. */
+  doors: 2, doorsWithin: 176, inside: 2, holdMax: 40,
+  /** Houses with somebody up and at home: how many a search knocks at, how near they must be, and how long they wait at the door. */
+  knocks: 2, knockWithin: 150, knock: 1.3,
+  /** They follow it this far beyond the edge of their own town, and no further. */
+  leash: 560,
   /** "Out of sight" for one who has only been told of it. */
   cold: 1e6,
   /** A comrade's shout changes where they are heading only if it puts the golem this far from their lead. */

@@ -23,7 +23,7 @@ export const LINE_MAX = 44;
 export const PEER_MAX = 50;
 
 /** Where a conversation happens. Deals (over a counter, with the keeper) are `deal.<name>` (content/shops.ts: VisitStep.deal). */
-export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | `deal.${string}`;
+export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | `deal.${string}`;
 
 /** Who may take a side: any of these archetypes, any of these traits, none of those. */
 export interface Who { arch?: string[]; trait?: string[]; not?: string[] }
@@ -69,6 +69,18 @@ export const EXCHANGES: ExchangeDef[] = [
   X("work_going", STREET, [["a", "ANY WORK GOING?"], ["b", "RATS. IT'S ALWAYS RATS."]], { b: { arch: ["adventurer"] } }),
   X("hurry", STREET, [["a", "WHERE'S THE FIRE, {b}?"], ["b", "CAN'T STOP!"]], { b: { trait: ["brisk"] }, weight: 2 }),
   X("homebody", STREET, [["a", "EVER THINK OF LEAVING WESTWAKE?"], ["b", "WHATEVER FOR?"]], { a: { trait: ["restless"] } }),
+  // ---- the golem has been up to something, and one of them at least knows of it (sim/memory.ts, sim/folk.ts: stirred)
+  X("up_seen", ["uproar"], [["a", "DID YOU SEE IT? THE GOLEM?"], ["b", "THE WHOLE STREET SAW IT."]], { weight: 2 }),
+  X("up_never", ["uproar"], [["a", "IT WENT FOR SOMEONE. I SAW IT."], ["b", "NEVER!"], ["a", "ON MY LIFE."]], { weight: 2 }),
+  X("up_watch", ["uproar"], [["a", "THE WATCH ARE OUT AFTER IT."], ["b", "ABOUT TIME, TOO."]], { weight: 2, a: { not: ["watch"] }, b: { not: ["watch"] } }),
+  X("up_bolt", ["uproar"], [["a", "BOLT YOUR DOOR TONIGHT, {b}."], ["b", "I'LL BOLT IT TWICE."]], { weight: 2 }),
+  X("up_said", ["uproar"], [["a", "I SAID IT WAS TROUBLE."], ["b", "YOU SAID IT HAD KIND EYES."], ["a", "EYE. IT'S ONLY GOT THE ONE."]]),
+  X("up_stay", ["uproar"], [["a", "IF YOU SEE THAT GOLEM, RUN."], ["b", "WITH MY KNEES?"]], { b: { arch: ["elder"] }, weight: 3 }),
+  X("up_brave", ["uproar"], [["a", "I'D HAVE STOPPED IT."], ["b", "YOU HID BEHIND THE WELL."], ["a", "I WAS STOPPING IT FROM THERE."]], { a: { arch: ["apprentice", "labourer", "adventurer"] }, weight: 2 }),
+  X("up_bounty", ["uproar"], [["a", "THERE'LL BE A BOUNTY ON IT."], ["b", "WHAT DOES IT BLEED? GRAVEL?"]], { a: { arch: ["adventurer"] }, weight: 3 }),
+  X("up_report", ["uproar"], [["a", "ANY SIGN OF IT, WATCH?"], ["b", "KEEP YOUR EYES OPEN. AND SHOUT."]], { b: { arch: ["watch"] }, weight: 4 }),
+  X("up_guards", ["uproar"], [["a", "WHICH WAY DID IT GO, YOU THINK?"], ["b", "WHICHEVER WAY WE WEREN'T."]], { a: { arch: ["watch"] }, b: { arch: ["watch"] }, weight: 4 }),
+  X("up_kind", ["uproar"], [["a", "MAYBE SOMEONE HURT IT FIRST."], ["b", "TELL THAT TO WHOEVER IT HIT."]], { a: { trait: ["curious", "cheerful"] } }),
   // ---- a nod to the watch
   X("watch_quiet", ["watch"], [["a", "ALL QUIET, WATCH?"], ["b", "ALL QUIET. KEEP IT SO."]], { b: { arch: ["watch"] }, weight: 2 }),
   X("watch_hail", ["watch", "pass"], [["a", "{hail}, WATCH."], ["b", "CITIZEN."]], { b: { arch: ["watch"] }, weight: 2 }),

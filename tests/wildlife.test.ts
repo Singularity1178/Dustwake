@@ -11,6 +11,8 @@ import { boxFree } from "../src/game/sim/collision";
 import { golemHp } from "../src/game/sim/combat";
 import { enableLod } from "../src/game/sim/lod";
 import { animalAlive } from "../src/game/sim/wildlife";
+import { witness } from "../src/game/sim/reactions";
+import { SOUNDS } from "../src/game/content/reactions";
 
 const DT = 1 / 60;
 const animals = (w: World) => w.actors.filter((a) => a.animal);
@@ -106,6 +108,42 @@ test("a hungry pack stalks, chases and brings down a deer, then feeds and leaves
   assert.ok(!animalAlive(d), `the deer is down (hp ${d.hp}; wolves ${[...seen].join(" ")})`);
   for (const s of ["stalk", "chase", "bite", "eat"]) assert.ok(seen.has(s), `${s} in ${[...seen].join(" ")}`);
   assert.ok(pack.every((a) => a.animal!.sated > 0 && a.animal!.prey === null));
+});
+
+test("a crash close by sends the herd running; further off every head comes up", () => {
+  const noise = (d: number) => {
+    const { w, area } = surface(), herd = of(w, "deer.1");
+    stage(w, herd);
+    for (const a of herd) { a.animal!.state = "graze"; a.animal!.t = 0; a.animal!.dur = 1e9; }
+    witness(w, area, { strike: { x: herd[0].x + d, y: herd[0].y } });
+    return herd.map((a) => a.animal!.state);
+  };
+  assert.ok(noise(SOUNDS.thud * WILD.startle * 0.5).every((s) => s === "flee"));
+  const far = noise(SOUNDS.thud * 0.8);
+  assert.ok(far.includes("alert") && !far.includes("flee"), far.join());
+});
+
+test("a deer sees the golem coming from much further off when it is running", () => {
+  const { w } = surface(), d = lone(w), pl = player(w);
+  pl.x = d.x - (DEER.seeWalker + DEER.seeRunner) / 2; pl.y = d.y;
+  const hold = (sprinting: boolean) => run(w, 1, () => { pl.moving = true; pl.sprinting = sprinting; });
+  hold(false);
+  assert.notEqual(d.animal!.state, "flee");
+  hold(true);
+  assert.equal(d.animal!.state, "flee");
+});
+
+test("a wolf with somebody about stops and stares before it gives ground", () => {
+  const { w } = surface(), a = of(w, "wolf.1")[0], pl = player(w);
+  stage(w, [a]);
+  a.animal!.sated = 1e9;
+  pl.x = a.x - (WOLF.wary + WOLF.watch) / 2; pl.y = a.y;
+  run(w, 1);
+  assert.equal(a.animal!.state, "alert");
+  const at = { x: a.x, y: a.y };
+  pl.x = a.x - 30;
+  run(w, 1.5);
+  assert.ok(dist(a, at) > 12, "comes too close: it backs off");
 });
 
 test("wolves keep off the golem and never hurt it", () => {

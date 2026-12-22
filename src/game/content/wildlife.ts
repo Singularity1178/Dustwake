@@ -36,6 +36,8 @@ export const DEER = {
   flee: 82, tired: 60, stamina: 3.5,
   /** How near a threat must come before it bolts: a wolf in the open, a creeping one, someone walking, someone still. */
   seeWolf: 120, seeStalker: 56, seeWalker: 68, seeStill: 40,
+  /** ...and somebody running: the golem at a sprint is a landslide coming. */
+  seeRunner: 144,
   /** It lifts its head and watches anyone nearer than this. */
   watch: 112,
   /** A slime this close makes it step away: a nuisance, not a danger. */
@@ -58,8 +60,8 @@ export const WOLF = {
   chaseS: 14, lose: 260,
   /** Feet to feet for a bite, how long a bite takes, and the wait before the same wolf's next. */
   bite: 13, biteS: 0.45, again: 0.8,
-  /** Wary of the golem and of people: never attacks them, keeps this far off. */
-  wary: 56,
+  /** Wary of the golem and of people: never attacks them, keeps this far off. Nearer than `watch`, it stops and stares. */
+  wary: 56, watch: 100,
   /** Seconds feeding, then how long a fed pack leaves the deer alone; the rest after a failed chase. */
   eatS: 9, fed: 300, spent: 18,
   /** Seconds running from a blow. */
@@ -71,7 +73,12 @@ export const WOLF = {
   leash: 1000,
 };
 
+/** Sheep: seconds they run for when one of them is hit, or something crashes down beside them. */
+export const SHEEP = { hit: 1.8, startled: 1.1 };
+
 export const WILD = {
+  /** A noise closer than this share of how far it carries sends deer and sheep running; further off they lift their heads. */
+  startle: 0.45,
   /** Added to the slam's radius: the half width of the body. */
   radius: 7,
   /** Seconds a carcass lies. */

@@ -1487,7 +1487,7 @@ export class Game {
     // (a shop out of hours stands a CLOSED card on its counter: drawn with the scene's depth-sorted things, so the golem
     // walks in front of it or behind it like anything else: view/worldRenderer.ts)
     for (const a of this.world.actors) {
-      if (a.area !== area.id || !(a.kind === "folk" ? folkPresent(a) && !!a.life : a.kind === "keeper" && keeperPresent(a))) continue;
+      if (a.area !== area.id || !(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper" && keeperPresent(a))) continue;
       const x = Math.round(a.x - camX), y = Math.round(a.y - camY);
       if (x < -60 || y < -60 || x > this.vw + 60 || y > this.vh + 60) continue;
       if (a.life?.pose === "lie") {
@@ -1498,7 +1498,7 @@ export class Game {
       }
       const b = this.bubbles.get(a.id);
       if (!b) continue;
-      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.life?.pose === "sit" ? 27 : a.kind === "keeper" ? 26 : 30);
+      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : a.life?.pose === "sit" ? 27 : a.kind === "keeper" ? 26 : 30);
       ctx.globalAlpha = fade;
       if (b.text) drawSpeech(ctx, b.text, x, top, this.vw, placed);
       else if (b.icon) drawChatIcon(ctx, b.icon, x + 3, top - Math.round((1 - fade) * 3));

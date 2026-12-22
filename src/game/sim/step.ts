@@ -26,9 +26,9 @@ import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickHaulers, haulerCatchUp } from "./haulers";
 import { tickSlimes } from "./slimes";
-import { tickSkeletons } from "./skeletons";
+import { skeletonsFollow, tickSkeletons } from "./skeletons";
 import { tickWildlife } from "./wildlife";
-import { tickAwareness } from "./awareness";
+import { sawItLeave, tickAwareness } from "./awareness";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
@@ -83,7 +83,13 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   // Roads and doorways (sim/portals.ts): pushing on through one walks into the area beyond.
   if (!pl.task && (input.ix || input.iy)) {
     const way = portalAt(area, pl.x, pl.y, input.ix, input.iy, (p) => portalOpen(w, p));
-    if (way && walkThrough(w, pl, area, way)) { reactToEvents(w); return { target: null, ui: null }; }
+    const from = { x: pl.x, y: pl.y };
+    if (way && walkThrough(w, pl, area, way)) {
+      sawItLeave(w, area, way, from); // whoever was looking knows which way it went
+      skeletonsFollow(w, area, way, from);
+      reactToEvents(w);
+      return { target: null, ui: null };
+    }
   }
   const scan = pl.task || pl.mode !== "scan" ? null : findScanTarget(area, pl);
   const target = pl.task ? null : scan ?? findTarget(area, pl, npcInteractables(w, area));
@@ -158,7 +164,7 @@ export function stepWorld(w: World, dt: number) {
   tickFolk(w, dt);
   // shopkeepers keep their counters and their hours (sim/shops.ts): stepped in the room the golem is in
   tickKeepers(w, dt);
-  // what they notice of each other: a chase in the street, a guard's shout, someone running (sim/awareness.ts)
+  // what they notice: where the golem is, a chase in the street, a guard's shout, someone running (sim/awareness.ts)
   tickAwareness(w);
   // the labour golems haul by day and stand by night (sim/haulers.ts)
   tickHaulers(w, dt);

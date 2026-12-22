@@ -352,6 +352,11 @@ export class EventReactions {
           this.g.spawn({ x: cx + (Math.random() - 0.5) * 24, y: cy + (Math.random() - 0.5) * 24, z: Math.random() * 20, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 30, vz: Math.random() * 10, life: 2 + Math.random() * 2, kind: "smoke", col: "#7a7470", g: -2, size: 2 });
         break;
       }
+      case "knock": {
+        const a = actorById(this.g.world, e.folk);
+        if (a && a.area === this.g.pl.area && this.g.volAt(e.x, e.y) >= 0.15) this.g.sfx.thud();
+        break;
+      }
       case "guardSwing": {
         const a = actorById(this.g.world, e.folk);
         if (a && a.area === this.g.pl.area) this.g.sfx.slamSwing();

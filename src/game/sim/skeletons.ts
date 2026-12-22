@@ -6,11 +6,16 @@
 // `swing`).
 //
 //   rest / wander  scattered about the halls, standing a while and drifting off with no aim, never far from where it
-//                  was found. A skeleton does not look for anything: it only sees what moves.
+//                  was found. A skeleton does not look for anything: it only sees what moves, and hears what breaks. A
+//                  noise of the golem's draws it there, and one that has seen something draws the others near it.
 //   chase          what is not undead and is seen moving (the golem, townsfolk, workers, animals: never a skeleton,
 //                  never a slime) is gone for. Once something is in their sights they keep it there however still
 //                  it stands.
-//   search / look  out of sight for a second, it goes to where the quarry was last seen, looks about, then gives up.
+//   search / look  out of sight for a second, it goes on to where the quarry was last seen and a little past it the way
+//                  it was heading, looks about, then gives up.
+//
+// A door is no end to it. The golem gone up the stair with one of them at its heels will, in a while, have it come up
+// the stair behind it (`door`). Having lost it out there it turns round and goes home (`den`).
 //
 // They have ONE PACE (SKELETON.speed), a shamble, in every state: wandering, searching and giving chase are the same
 // speed, and nothing they do makes them faster or slower. So the golem, or anyone who keeps walking, gets away.
@@ -27,7 +32,13 @@ import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Facing } from "../golem";
-import { pursuitStep, sweptFree, type Detour } from "./navigation";
+import type { Portal } from "../map";
+import type { Area } from "../world/area";
+import { navGrid, pursuitStep, sweptFree, type Detour } from "./navigation";
+import { doorInto, doorstep } from "./doors";
+import { inPortal, portalById, portalOpen, portalStand, walkThrough } from "./portals";
+import { recoilFrom } from "./reactions";
+import { registerListener } from "./reactors";
 import { boxFree, nearestFree } from "./collision";
 import { damageGolem, damageNpc, golemDead, slainFlag } from "./combat";
 import { folkPresent } from "./folk";
@@ -71,6 +82,12 @@ export interface Skeleton {
   cool: number;
   /** Seconds left of its arms coming back down once a chase is over (the reach played backwards: skeletonArt.ts). */
   lower: number;
+  /** The way the quarry was going when last seen (a unit vector). */
+  way?: Point | null;
+  /** The door (a portal of the area it is in) it is making for: after the golem, or on the way home. */
+  door?: string | null;
+  /** Out of its own area: which that is. Absent: at home. */
+  den?: string;
 }
 
 export const SKELETON_KIND = "skeleton";
@@ -183,8 +200,22 @@ const nearest = (a: Point, list: Actor[]): Actor | undefined =>
 /** Go for `foe`. */
 function chase(a: Actor, foe: Actor) {
   const S = a.skeleton!;
-  S.target = foe.id; S.seen = { x: foe.x, y: foe.y }; S.lost = 0;
+  S.target = foe.id; S.seen = { x: foe.x, y: foe.y }; S.lost = 0; S.way = null; S.door = null;
   set(a, "chase");
+}
+
+/** Something to go and look at (not for one that has a quarry, or is on its way through a door). */
+function draw(a: Actor, to: Point) {
+  const S = a.skeleton!;
+  if (S.state !== "chase" && !S.door) set(a, "search", timeTo(a, to), { x: to.x, y: to.y });
+}
+
+/** Where to look for a quarry gone out of sight: on past where it was last seen, if there is open ground that way. */
+function onward(area: Area, S: Skeleton): Point {
+  const s = S.seen!;
+  if (!S.way) return { ...s };
+  const to = { x: s.x + S.way.x * SKELETON.onward, y: s.y + S.way.y * SKELETON.onward };
+  return boxFree(area, to.x, to.y, [], BODY) && clearLine(area, s.x, s.y, to.x, to.y) ? to : { ...s };
 }
 
 /** A skeleton's next look round: what it has seen, and whether to go for it, keep after it or give it up. */
@@ -193,19 +224,26 @@ function think(w: World, a: Actor) {
   if (S.state === "chase") {
     const foe = all.find((b) => b.id === S.target);
     if (foe && foeOf(w, a, foe)) {
-      if (inSight(area, a, a.facing, TRACK, foe.x, foe.y)) { S.seen = { x: foe.x, y: foe.y }; S.lost = 0; return; }
+      if (inSight(area, a, a.facing, TRACK, foe.x, foe.y)) {
+        const v = Math.hypot(foe.vx, foe.vy);
+        S.seen = { x: foe.x, y: foe.y }; S.lost = 0; S.way = v > 6 ? { x: foe.vx / v, y: foe.vy / v } : null;
+        return;
+      }
       S.lost += SKELETON.look;
       if (S.lost < SKELETON.grip) return;
     }
     // lost, or gone: to where it was last seen, if it was
     S.target = null;
-    if (S.seen) set(a, "search", timeTo(a, S.seen), { ...S.seen }); else set(a, "rest", SKELETON.rest[0]);
+    if (S.seen) { const to = onward(area, S); set(a, "search", timeTo(a, to), to); } else set(a, "rest", SKELETON.rest[0]);
     return;
   }
   // nothing in its sights: it sees only what moves
   const moving = all.filter((b) => foeOf(w, a, b) && b.moving && inSight(area, a, a.facing, SKELETON.sight, b.x, b.y));
   const mark = nearest(a, moving);
-  if (mark) chase(a, mark);
+  if (!mark) return;
+  chase(a, mark);
+  // where one of them goes, the others near it follow
+  for (const b of all) if (b !== a && b.skeleton && b.area === a.area && dist(a, b) <= SKELETON.herd && clearLine(area, a.x, a.y, b.x, b.y)) draw(b, mark);
 }
 
 /** A free spot `len` from `from` at `angle`, with free ground on the way; null if there is not one. */
@@ -219,12 +257,55 @@ function spotNear(w: World, a: Actor, angle: number, len: number): Point | null 
 function idle(w: World, a: Actor) {
   const S = a.skeleton!;
   S.n++;
+  if (S.den && S.den !== a.area) {
+    // out of its own halls, with nothing left to go after: back the way it came
+    const way = doorInto(w, getArea(w, a.area), S.den);
+    if (way) { S.door = way.id; set(a, "search", timeTo(a, doorstep(way)) * 1.5 + 6, doorstep(way)); } else set(a, "rest", SKELETON.rest[1]);
+    return;
+  }
   const away = dist(a, S.home), r = roll(w, a, 0);
   if (away <= SKELETON.range && r < 0.4) { set(a, "rest", between(SKELETON.rest, roll(w, a, 1))); return; }
   const angle = away > SKELETON.range ? Math.atan2(S.home.y - a.y, S.home.x - a.x) + (roll(w, a, 2) - 0.5) : roll(w, a, 2) * Math.PI * 2;
   const to = spotNear(w, a, angle, between(SKELETON.walk, roll(w, a, 3)));
   if (to) set(a, "wander", timeTo(a, to), to); else set(a, "rest", SKELETON.rest[0]);
 }
+
+/** To the door it means to go through, and through it. */
+function pass(w: World, a: Actor, dt: number) {
+  const S = a.skeleton!, area = getArea(w, a.area), p = portalById(area, S.door!);
+  const stop = () => { S.door = null; set(a, "look", SKELETON.searchS); };
+  if (!p || !portalOpen(w, p) || S.t >= S.dur) { stop(); return; }
+  if (!inPortal(p, a.x, a.y)) {
+    if (go(w, a, portalStand(p, navGrid(area, a).free) ?? doorstep(p), dt, 2) && !inPortal(p, a.x, a.y)) stop();
+    return;
+  }
+  const from = a.area;
+  if (!walkThrough(w, a, area, p)) { stop(); return; }
+  if (S.den === a.area) delete S.den; else S.den ??= from;
+  S.detour = undefined; S.look = 0;
+  stop();
+}
+
+/** The golem has gone out by `door` of `area`, from `at` (sim/step.ts): one that was after it, and saw it go, goes after it. */
+export function skeletonsFollow(w: World, area: Area, door: Portal, at: Point) {
+  for (const a of actorsIn(w, area.id)) {
+    const S = a.skeleton;
+    if (!S || a.area !== area.id || S.state !== "chase" || S.target !== w.playerId || S.lost > SKELETON.grip) continue;
+    if (dist(a, at) > TRACK.range || !clearLine(area, a.x, a.y, at.x, at.y)) continue;
+    S.target = null; S.door = door.id;
+    set(a, "search", timeTo(a, doorstep(door)) * 1.5 + 4, doorstep(door));
+  }
+}
+
+// what breaks in their halls is heard: they come to see, at the only pace they have
+registerListener((w, area, at, loud) => {
+  const ground = getArea(w, area);
+  for (const a of actorsIn(w, area)) {
+    if (!a.skeleton || a.area !== area) continue;
+    const reach = loud * SKELETON.hearing * (clearLine(ground, a.x, a.y, at.x, at.y) ? 1 : 0.55);
+    if (dist(a, at) <= reach) draw(a, nearestFree(ground, at.x, at.y, [], BODY) ?? at);
+  }
+});
 
 /** Where it is, and what it does about it: on the move or standing. */
 function act(w: World, a: Actor, dt: number) {
@@ -244,6 +325,7 @@ function act(w: World, a: Actor, dt: number) {
       return;
     }
     case "search":
+      if (S.door) { pass(w, a, dt); return; }
       if (!S.to || go(w, a, S.to, dt, 6) || S.t >= S.dur) set(a, "look", SKELETON.searchS);
       return;
     case "look":
@@ -264,6 +346,7 @@ function wound(w: World, a: Actor, foe: Actor) {
   }
   const { taken, dead } = damageNpc(w, foe, atk);
   emit(w, { t: "npcHit", actor: a.id, npc: foe.id, x: foe.x, y: foe.y, immune: taken === 0, dead });
+  if (!dead) recoilFrom(w, foe, a);
 }
 
 /** An attack: begun when the quarry is near enough, landing part way through, and never slowing the shamble. */
@@ -298,14 +381,18 @@ function tickSkeleton(w: World, a: Actor, dt: number) {
   swing(w, a, dt);
 }
 
-/** Advance the skeletons (stepWorld calls this): only those in the player's area and near enough to matter. */
+/**
+ * Advance the skeletons (stepWorld calls this): those in the player's area and near enough to matter, and any on its way
+ * through a door or out of its own halls, wherever it is.
+ */
 export function tickSkeletons(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of actorsIn(w, pl.area)) {
-    if (!a.skeleton || a.area !== pl.area) continue;
-    if (!w.lod) { tickSkeleton(w, a, dt); continue; }
-    const tier = lodTier(w, a, pl);
+  for (const a of w.actors) {
+    const S = a.skeleton, abroad = !!S && (!!S.door || !!S.den);
+    if (!S || (a.area !== pl.area && !abroad)) continue;
+    if (!w.lod || a.area !== pl.area) { tickSkeleton(w, a, dt); continue; }
+    const tier = abroad ? "active" : lodTier(w, a, pl);
     if (tier === "far") { w.lod.counts.far++; continue; }
     const due = lodDue(w, a, tier, dt, true);
     if (due > 0) stepIn(w, due, (s) => tickSkeleton(w, a, s));

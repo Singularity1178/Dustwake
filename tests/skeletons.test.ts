@@ -10,7 +10,12 @@ import { createWorld, enterArea, getArea, player, type Actor, type World } from 
 import { serialize, deserialize, migrate } from "../src/game/world/save";
 import { slainFlag, tickSkeletons } from "../src/game/sim/skeletons";
 import { stepPlayer, stepWorld } from "../src/game/sim/step";
-import { boxFree } from "../src/game/sim/collision";
+import { boxFree, nearestFree } from "../src/game/sim/collision";
+import { portalStand, portalsOf, walkThrough } from "../src/game/sim/portals";
+import { witness } from "../src/game/sim/reactions";
+import { openEntrance } from "../src/game/sim/digging";
+import { skeletonsFollow } from "../src/game/sim/skeletons";
+import { OVERWORLD_ID } from "../src/game/content/places";
 import { golemHp } from "../src/game/sim/combat";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 
@@ -280,4 +285,50 @@ test("a skeleton rounds a long table between it and a stationary quarry", () => 
   }
   assert.ok(wide >= 30, `cleared one end of the table (${wide})`);
   assert.ok(Math.hypot(a.x - pl.x, a.y - pl.y) <= SKELETON.gap, "closed to the normal chase gap");
+});
+
+test("what breaks in its halls draws a skeleton, at the only pace it has, and it goes away again if there is nothing there", () => {
+  const { w, area } = dungeon(), a = byId(w, 1), pl = player(w);
+  a.skeleton!.state = "rest"; a.skeleton!.t = 0; a.skeleton!.dur = 1e9;
+  a.facing = "left"; // (its back to it)
+  enterArea(w, pl, "dungeon", a.x + 90, a.y);
+  pl.moving = false;
+  const from = { x: a.x, y: a.y };
+  witness(w, area, { strike: { x: pl.x, y: pl.y } });
+  assert.equal(a.skeleton!.state, "search");
+  let top = 0;
+  for (let t = 0; t < 60 * 3; t++) { const x = a.x, y = a.y; pl.moving = false; stepWorld(w, DT); top = Math.max(top, Math.hypot(a.x - x, a.y - y) / DT); }
+  assert.ok(a.x > from.x + 25, "on its way there");
+  assert.ok(top <= SKELETON.speed + 1e-6);
+  enterArea(w, pl, "dungeon", a.x + 500, a.y);
+  run(w, 14);
+  assert.ok(!["search", "chase"].includes(a.skeleton!.state), a.skeleton!.state);
+});
+
+test("a skeleton at the golem's heels comes up the stair after it, and goes home when it has lost it", () => {
+  const { w, area } = dungeon(), a = byId(w, 7), pl = player(w);
+  getArea(w, OVERWORLD_ID);
+  assert.ok(openEntrance(w, pl, "surface_stair"));
+  const up = portalsOf(area).find((p) => p.to.area === OVERWORLD_ID)!;
+  const at = portalStand(up, (x, y) => boxFree(area, x, y))!;
+  enterArea(w, pl, "dungeon", at.x, at.y);
+  const near = nearestFree(area, at.x, at.y - 40, [], [10, 5])!;
+  a.x = near.x; a.y = near.y;
+  a.skeleton!.state = "chase"; a.skeleton!.target = pl.id; a.skeleton!.seen = { x: pl.x, y: pl.y }; a.skeleton!.lost = 0; a.skeleton!.look = 0.2;
+  assert.ok(walkThrough(w, pl, area, up));
+  skeletonsFollow(w, area, up, at);
+  assert.equal(a.skeleton!.door, up.id, "saw it go");
+  let s = 0;
+  while (a.area === "dungeon" && s++ < 60 * 20) stepWorld(w, DT);
+  assert.equal(a.area, OVERWORLD_ID, "up the stair");
+  assert.ok(s > 60, `on foot: ${(s / 60).toFixed(1)} s`);
+  assert.equal(a.skeleton!.den, "dungeon");
+  // the golem is long gone
+  enterArea(w, pl, OVERWORLD_ID, pl.x + 900, pl.y);
+  const back = deserialize(JSON.parse(JSON.stringify(serialize(w))));
+  const b = back.actors.find((x) => x.id === a.id)!;
+  s = 0;
+  while (b.area !== "dungeon" && s++ < 60 * 60) stepWorld(back, DT);
+  assert.equal(b.area, "dungeon", "and back down it, through a save");
+  assert.equal(b.skeleton!.den, undefined);
 });
