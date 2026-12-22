@@ -1,3 +1,4 @@
+import { onGround } from "./helpers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ACTORS } from "../src/game/content/actors";
@@ -57,7 +58,7 @@ test("a worker deposits before a final harvest bonus that would spill out of its
   const chest = getArea(w, "debug_workshop").prop("chest.fixture")!;
   assert.equal(chest.inventory!.reduce((n, s) => n + (s?.item === "wood" ? s.n : 0), 0), 20);
   assert.equal(countItem(a, "wood"), 2);
-  assert.ok(yard.loose.every((l) => l.item !== "wood"), "no stranded harvest overflow");
+  assert.equal(onGround(w, "wood", yard.id), 0, "no stranded harvest overflow");
 });
 
 test("storage transfers and inverse recipes retain relic discovery credit", () => {
@@ -79,7 +80,7 @@ test("mixed actors share one harvest work counter; changing bodies never changes
   enterArea(w, pl, area.id, tree.x + 12, tree.y + 8);
   const target = { kind: "harvest", propId: tree.id, x: tree.x, y: tree.y };
   for (let i = 0; !tree.taken && i < 20; i++) applyEffect(w, i % 2 ? pl : small, { op: "harvest" }, target);
-  assert.equal(countItem(small, "wood") + countItem(pl, "wood"), 6);
+  assert.equal(onGround(w, "wood", area.id), 6);
   assert.equal(tree.dmg, 4);
 });
 

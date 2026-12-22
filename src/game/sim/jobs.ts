@@ -217,6 +217,26 @@ function approach(w: World, a: Actor, goal: Destination, dt: number, fail: (reas
   return result === "arrived";
 }
 
+/** How near a worker comes to a drop before it reaches for it (px). */
+const LOOT_REACH = 14;
+
+/**
+ * Pick up what the order's blows knocked loose: walk to it and reach for it, as the golem does with E. True while it is
+ * at that. False when there is nothing left that its pack has room for. A stack it can't get to is left lying.
+ */
+function collectLoot(w: World, a: Actor, j: Job, dt: number): boolean {
+  const lying = (ref: { area: string; id: string }) => { const l = w.areas.get(ref.area)?.looseItem(ref.id); return l && !l.taken ? l : undefined; };
+  j.loot = (j.loot ?? []).filter(lying);
+  const ref = j.loot.find((r) => roomFor(w, a, lying(r)!.item) > 0);
+  if (!ref) return false;
+  const l = lying(ref)!;
+  const leave = () => { j.loot = j.loot!.filter((r) => r !== ref); j.nav = null; stop(a); };
+  if (approach(w, a, { area: ref.area, x: l.x, y: l.y, range: LOOT_REACH }, dt, leave)) {
+    work(a, { kind: "reach", dur: 0.45, effect: { op: "takeLoose" } }, { kind: "item", looseId: l.id, x: l.x, y: l.y });
+  }
+  return true;
+}
+
 function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
   // `storage` null: it keeps what it gathers in its own pack. There is no deposit phase then, and the harvest
   // effect counts what each blow paid (sim/tasks.ts), so `completed` is what it gathered, not what it stored.
@@ -229,6 +249,7 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
     if (failed) j.target = null;
   }
   if (j.completed >= quantity(j)) { finish(w, a); return; }
+  if (j.phase !== "deposit" && collectLoot(w, a, j, dt)) return;
   const stock = countItem(a, item), remaining = quantity(j) - j.completed;
   const resource = j.target && w.areas.get(j.target.area)?.prop(j.target.prop);
   if (stores && j.phase !== "deposit" && stock > 0 && (stock >= remaining || roomFor(w, a, item) === 0 || (j.target && (!resource || !harvestDefOf(resource))))) { j.phase = "deposit"; j.target = null; }
@@ -444,6 +465,9 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
       return;
     }
   }
+
+  // what its last blows knocked loose comes before the next one
+  if (collectLoot(w, a, j, dt)) return;
 
   let source = j.target ? w.areas.get(j.target.area)?.prop(j.target.prop) : undefined;
   if (!source || !harvestDefOf(source) || !types.some((t) => isWorkOf(t, source!.kind))) {

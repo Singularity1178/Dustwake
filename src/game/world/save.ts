@@ -1094,7 +1094,7 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   return {
     tiles, props,
     looseTaken: a.loose.filter((l) => l.taken && !l.dyn).map((l) => l.id),
-    looseAdded: a.loose.filter((l) => l.dyn && !l.taken).map(({ taken: _t, dyn: _d, ...l }) => l),
+    looseAdded: a.loose.filter((l) => l.dyn && !l.taken).map(({ taken: _t, dyn: _d, toss: _s, ...l }) => l),
     looseSeq: a.looseSeq,
     propsAdded, propSeq: a.propSeq,
     propsRemoved: base.props.filter((p) => !a.prop(p.id)).map((p) => p.id),

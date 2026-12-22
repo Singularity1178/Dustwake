@@ -11,7 +11,7 @@ import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import { boxFree, nearestFree } from "./collision";
-import { spawnLoose } from "./inventory";
+import { spawnLoose, tossFrom } from "./inventory";
 import { lodDue, lodTier, stepIn } from "./lod";
 import { damageNpc, slainFlag } from "./combat";
 import { golemBlow } from "../content/combat";
@@ -123,5 +123,5 @@ export function strikeSlime(w: World, by: Actor, a: Actor) {
   const { dead } = damageNpc(w, a, golemBlow(by));
   emit(w, { t: "slimeHit", actor: by.id, slime: a.id, x: a.x, y: a.y, dead, rock: a.definition === ROCK_SLIME_DEF });
   if (!dead) { a.slime!.hurt = SLIME.hurtS; return; }
-  spawnLoose(area, SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y));
+  spawnLoose(area, SLIME.drop.item, SLIME.drop.n, Math.round(a.x), Math.round(a.y), tossFrom(w, a, 6));
 }

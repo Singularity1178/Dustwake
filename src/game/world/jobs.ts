@@ -21,6 +21,8 @@ export interface Job extends JobOrder {
   transit: boolean;
   result: boolean | null;
   target: PropRef | null;
+  /** Loose stacks this order's harvesting dropped and it has yet to pick up (sim/jobs.ts: collectLoot). Saved. */
+  loot?: { area: string; id: string }[];
   /** Auto-Work (sim/jobs.ts): the work type it is at, why it stands idle, what it failed at and is leaving alone, and the order of work it last saw. */
   work?: string;
   idle?: "noWork" | "noSource" | "packFull";

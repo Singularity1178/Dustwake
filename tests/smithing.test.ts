@@ -31,7 +31,7 @@ import { buildSurface, IRON_VEINS } from "../src/game/surface";
 import { TOWN_ID, ESTABLISHMENTS, interiorId } from "../src/game/content/town";
 
 import { SURFACE_GATE_ZONE } from "../src/game/content/geography";
-import { newWorld, frame, frames, events, find, useOn, punchAt, propItem } from "./helpers";
+import { newWorld, frame, frames, events, find, useOn, punchAt, propItem, onGround } from "./helpers";
 
 const TOWN_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId)];
 const FORGE = "forge@5.5,37", ANVIL = "anvil@6,40", BENCH = "workbench@13.5,37";
@@ -146,17 +146,17 @@ test("iron ore: veins on the surface, placed without the rng; two bare-handed bl
   const w = newWorld(), pl = player(w);
   enterArea(w, pl, "surface", veins[0].x, veins[0].y + 10);
   strike(w, veins[0].id, 1);
-  assert.equal(countItem(pl, "iron_ore"), 0, "one blow: nothing yet");
+  assert.equal(onGround(w, "iron_ore"), 0, "one blow: nothing yet");
   strike(w, veins[0].id, 1);
-  assert.equal(countItem(pl, "iron_ore"), 1, "two blows: one piece");
+  assert.equal(onGround(w, "iron_ore"), 1, "two blows: one piece");
   const p = strike(w, veins[0].id, 4);
-  assert.equal(countItem(pl, "iron_ore"), 3); assert.ok(p.taken, "worked out after three pieces");
+  assert.equal(onGround(w, "iron_ore"), 3); assert.ok(p.taken, "worked out after three pieces");
   strike(w, veins[0].id, 2);
-  assert.equal(countItem(pl, "iron_ore"), 3, "and it does not grow back");
+  assert.equal(onGround(w, "iron_ore"), 3, "and it does not grow back");
   // with the pickaxe head on the arm: a piece a blow
   addItems(w, pl, "head_pickaxe", 1); assert.equal(wear(w, "head_pickaxe"), "ok");
   strike(w, veins[1].id, 1);
-  assert.equal(countItem(pl, "iron_ore"), 4);
+  assert.equal(onGround(w, "iron_ore"), 4);
 });
 
 // ------------------------------------------------------------------ heads on the arms

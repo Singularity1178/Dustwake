@@ -123,3 +123,7 @@ export function talkThrough(w: World, it: Interactable): string[] {
   return played;
 }
 export { currentSegment };
+
+/** Units of `item` lying loose in an area. */
+export const onGround = (w: World, item: string, area = currentArea(w).id) =>
+  (w.areas.get(area)?.loose ?? []).reduce((n, l) => n + (!l.taken && l.item === item ? l.n ?? 1 : 0), 0);

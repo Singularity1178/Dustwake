@@ -28,7 +28,7 @@ import { bakeRegion } from "../src/game/art/tiles";
 import { computeVis, makeLight } from "../src/game/light";
 import { makeCanvas } from "../src/game/util";
 import { ITEMS, ITEM_IDS, type ItemId } from "../src/game/content/items";
-import { events, find, frame, frames, newWorld, useOn } from "./helpers";
+import { events, find, frame, frames, newWorld, useOn, onGround } from "./helpers";
 
 const total = (w: World, id: ItemId) => countItem(player(w), id) + [...w.areas.values()].reduce((s, a) => s + a.loose.filter((l) => !l.taken && l.item === id).reduce((k, l) => k + (l.n ?? 1), 0), 0);
 
@@ -268,14 +268,14 @@ function nearestTree(w: World) {
 
 test("multi-hit harvest: damage lives on the tree, yields wood, then depletes to a stump", () => {
   const w = newWorld(); toSurface(w);
-  const pl = player(w), p = nearestTree(w);
+  const p = nearestTree(w);
   const rev = currentArea(w).revision;
   for (let i = 0; i < 3; i++) slamProp(w, p);
-  assert.equal(p.dmg, 3); assert.equal(p.taken, false); assert.equal(countItem(pl, "wood"), 3);
+  assert.equal(p.dmg, 3); assert.equal(p.taken, false); assert.equal(onGround(w, "wood"), 3);
   assert.ok(currentArea(w).revision > rev);
   slamProp(w, p);
   assert.equal(p.taken, true, "depleted (permanent in v1)");
-  assert.equal(countItem(pl, "wood"), HARVEST.tree.hp * HARVEST.tree.perHit.n + HARVEST.tree.final!.n);
+  assert.equal(onGround(w, "wood"), HARVEST.tree.hp * HARVEST.tree.perHit.n + HARVEST.tree.final!.n);
   assert.ok(!interactables(currentArea(w)).some((i) => i.propId === p.id));
 });
 
