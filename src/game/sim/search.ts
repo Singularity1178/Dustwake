@@ -1,25 +1,39 @@
 // The watch searching as one (sim). Those who have lost the golem near the same place share a Team: a set of spots
 // round it, more of them (and further out) the more are looking, each guard taking the wedge of it nearest to them.
 // No DOM, no Math.random, nothing saved: a team lives only as long as someone's hunt points at it (sim/pursuit.ts).
+//
+// Where they look is where it could be: at the same distance, a place they could not see from where they lost it (round
+// the corner of a house, behind a wall) comes before one they could, and the nearest doors are looked behind as well. In
+// a room they look round the shelves and behind the counter.
 import { PURSUIT } from "../content/combat";
 import { getArea, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Area } from "../world/area";
 import { nearestFree } from "./collision";
-import { findPath } from "./navigation";
+import { doorstep } from "./doors";
+import { findPath, navGrid } from "./navigation";
+import { portalOpen, portalStand, portalsOf } from "./portals";
 import { REACTORS } from "./reactors";
+import { clearLine } from "./senses";
 import type { Hunt } from "./pursuit";
 
 type Point = { x: number; y: number };
 
-export interface Spot extends Point { done: boolean; by: string }
+/** `door`: a door to look behind (a portal of the team's area), standing at it. `knock`: a house to knock at, and who is in. */
+export interface Spot extends Point { done: boolean; by: string; door?: string; knock?: string }
 
 export interface Team {
+  /** The area they are searching. (One looking behind a door is out of it for a while.) */
+  area: string;
   /** The lead they are working from, the middle of the search, and the way the golem was going. */
   at: Point; centre: Point; dx: number; dy: number;
   spots: Spot[];
+  /** Doors somebody has been behind already. */
+  checked: string[];
   /** Who the spots were last shared out among. */
   crew: string;
+  /** How many times the search has been widened. */
+  waves: number;
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -30,16 +44,19 @@ function open(area: Area, x: number, y: number): Point | null {
   return f && Math.hypot(f.x - x, f.y - y) <= 24 ? f : null;
 }
 
-/** Who is on this team now. */
-function crewOf(w: World, a: Actor, team: Team): Actor[] {
-  return actorsIn(w, a.area).filter((g) => g.area === a.area && g.life?.fight?.team === team).sort((x, y) => (x.id < y.id ? -1 : 1));
+/** Who is on this team now, wherever they have got to. */
+function crewOf(w: World, team: Team): Actor[] {
+  return w.actors.filter((g) => g.life?.fight?.team === team).sort((x, y) => (x.id < y.id ? -1 : 1));
 }
+
+/** Where someone on the team is, on its ground: one behind a door counts as standing at it. */
+const placeOf = (g: Actor, team: Team): Point => (g.area === team.area ? g : g.life?.fight?.spot ?? team.centre);
 
 /** A comrade's search that this lead belongs to, if there is one. */
 export function teamNear(w: World, a: Actor, at: Point): Team | null {
-  for (const g of actorsIn(w, a.area)) {
-    const team = g === a || g.area !== a.area ? null : g.life?.fight?.team;
-    if (team && dist(team.at, at) <= PURSUIT.share) return team;
+  for (const g of w.actors) {
+    const team = g === a ? null : g.life?.fight?.team;
+    if (team && team.area === a.area && dist(team.at, at) <= PURSUIT.share) return team;
   }
   return null;
 }
@@ -48,27 +65,75 @@ export function teamNear(w: World, a: Actor, at: Point): Team | null {
 export function enlist(w: World, a: Actor, H: Hunt) {
   let team = teamNear(w, a, H.at);
   if (!team) {
-    const area = getArea(w, a.area), ahead = open(area, H.at.x + H.dx * PURSUIT.lean, H.at.y + H.dy * PURSUIT.lean);
-    team = { at: { x: H.at.x, y: H.at.y }, centre: ahead ?? { x: H.at.x, y: H.at.y }, dx: H.dx, dy: H.dy, spots: [], crew: "" };
+    const area = getArea(w, a.area), ahead = area.base.interior ? null : open(area, H.at.x + H.dx * PURSUIT.lean, H.at.y + H.dy * PURSUIT.lean);
+    team = { area: a.area, at: { x: H.at.x, y: H.at.y }, centre: ahead ?? { x: H.at.x, y: H.at.y }, dx: H.dx, dy: H.dy, spots: [], checked: [...H.checked], crew: "", waves: 0 };
     for (const g of actorsIn(w, a.area)) {
       const R = g === a || g.area !== a.area || g.life?.fight ? null : g.reaction;
-      if (R?.urgent && R.at && dist(R.at, team.at) <= PURSUIT.share) REACTORS.get(g.kind)?.attack?.(w, g, { x: team.at.x, y: team.at.y, dx: team.dx, dy: team.dy });
+      if (R?.urgent && R.at && dist(R.at, team.at) <= PURSUIT.share) REACTORS.get(g.kind)?.attack?.(w, g, { x: team.at.x, y: team.at.y, dx: team.dx, dy: team.dy, level: H.level });
     }
   }
   H.team = team; H.phase = "search"; H.to = null; H.spot = null; H.t = 0; H.spent = 0; H.looking = 0;
+  H.mark = H.asked.length;
 }
 
-/** Lay out spots until there are `want`: ring on ring round the middle, ahead of the golem's way first. */
+/** The nearest doors worth looking behind: the first spots of a search in the street. */
+function layDoors(w: World, a: Actor, area: Area, team: Team) {
+  const free = navGrid(area, a).free;
+  const doors = portalsOf(area)
+    .filter((p) => p.door && portalOpen(w, p) && !team.checked.includes(p.id) && dist(doorstep(p), team.at) <= PURSUIT.doorsWithin)
+    .sort((p, q) => dist(doorstep(p), team.at) - dist(doorstep(q), team.at) || (p.id < q.id ? -1 : 1));
+  for (const p of doors.slice(0, PURSUIT.doors)) {
+    const at = portalStand(p, free) ?? doorstep(p);
+    team.checked.push(p.id);
+    team.spots.push({ x: at.x, y: at.y, done: false, by: "", door: p.id });
+  }
+}
+
+/** Houses near by with somebody up and in: they may have seen it from the window, or be in there because of it. */
+function layKnocks(w: World, area: Area, team: Team) {
+  const doors: { who: string; at: Point }[] = [];
+  for (const b of actorsIn(w, area.id)) {
+    const at = b.area === area.id ? REACTORS.get(b.kind)?.behindDoor?.(b) : null;
+    if (at && dist(at, team.at) <= PURSUIT.knockWithin && !doors.some((d) => dist(d.at, at) < 12)) doors.push({ who: b.id, at });
+  }
+  doors.sort((p, q) => dist(p.at, team.at) - dist(q.at, team.at) || (p.who < q.who ? -1 : 1));
+  for (const { who, at } of doors.slice(0, PURSUIT.knocks)) {
+    const p = open(area, at.x, at.y + 14);
+    if (p) team.spots.push({ x: p.x, y: p.y, done: false, by: "", knock: who });
+  }
+}
+
+/** A room: a few of its places as far apart as can be, starting with the furthest from the way in. */
+function layRoom(area: Area, team: Team) {
+  const places = (area.base.spots ?? []).filter((s) => s.kind !== "door").map((s) => nearestFree(area, s.x, s.y, [], [8, 4])).filter((p): p is Point => !!p);
+  while (team.spots.length < 3 && places.length) {
+    const from = [team.at, ...team.spots], gap = (p: Point) => Math.min(...from.map((q) => dist(p, q)));
+    const best = places.reduce((p, q) => (gap(q) > gap(p) ? q : p));
+    if (gap(best) < 28) break;
+    team.spots.push({ x: best.x, y: best.y, done: false, by: "" });
+  }
+}
+
+/** Lay out spots until there are `want` (not counting doors): ring on ring round the middle, ahead of the golem's way first. */
 function lay(w: World, a: Actor, team: Team, want: number) {
   const area = getArea(w, a.area), base = Math.atan2(team.dy, team.dx);
+  if (area.base.interior) { if (!team.spots.length) layRoom(area, team); return; }
+  if (!team.spots.length) { layDoors(w, a, area, team); layKnocks(w, area, team); }
   const known = new Set(team.spots.map((s) => `${s.x},${s.y}`));
-  for (let ring = 1; ring <= PURSUIT.rings && team.spots.length < want; ring++) {
+  let laid = team.spots.filter((s) => !s.door && !s.knock).length;
+  for (let ring = 1; ring <= PURSUIT.rings && laid < want; ring++) {
     const n = Math.round(TURN * ring), radius = ring * PURSUIT.spacing;
-    for (let i = 0; i < n && team.spots.length < want; i++) {
+    const found: { p: Point; hidden: boolean }[] = [];
+    for (let i = 0; i < n; i++) {
       // 0, +1, -1, +2, -2 ...: a ring only partly used leans the way it was heading
       const turn = (i % 2 ? (i + 1) / 2 : -i / 2) * (TURN / n);
       const p = open(area, team.centre.x + Math.cos(base + turn) * radius, team.centre.y + Math.sin(base + turn) * radius);
-      if (!p || known.has(`${p.x},${p.y}`) || team.spots.some((s) => dist(s, p) < PURSUIT.spacing / 2)) continue;
+      if (p) found.push({ p, hidden: !clearLine(area, team.at.x, team.at.y, p.x, p.y) });
+    }
+    // (what they could not have seen from where they lost it, before what they could)
+    for (const { p } of [...found.filter((f) => f.hidden), ...found.filter((f) => !f.hidden)]) {
+      if (laid >= want) break;
+      if (known.has(`${p.x},${p.y}`) || team.spots.some((s) => dist(s, p) < PURSUIT.spacing / 2)) continue;
       // (not somewhere over a wall or a river that is a long way round)
       const path = findPath(w, a, { x: p.x, y: p.y, range: 2 }, false);
       if (!path) continue;
@@ -77,6 +142,7 @@ function lay(w: World, a: Actor, team: Team, want: number) {
       if (walk > dist(a, p) * 1.6 + PURSUIT.spacing) continue;
       known.add(`${p.x},${p.y}`);
       team.spots.push({ x: p.x, y: p.y, done: false, by: "" });
+      laid++;
     }
   }
 }
@@ -89,7 +155,7 @@ function share(team: Team, crew: Actor[]) {
   const c = team.centre, bearing = (p: Point) => (Math.atan2(p.y - c.y, p.x - c.x) + TURN) % TURN;
   const left = team.spots.filter((s) => !s.done).sort((a, b) => bearing(a) - bearing(b));
   if (!left.length || !crew.length) return;
-  const folk = crew.slice().sort((a, b) => bearing(a) - bearing(b) || (a.id < b.id ? -1 : 1));
+  const folk = crew.map((g) => ({ id: g.id, at: placeOf(g, team) })).sort((a, b) => bearing(a.at) - bearing(b.at) || (a.id < b.id ? -1 : 1));
   const n = folk.length;
   let best: Spot[][] = [], cost = Infinity;
   // every place the cuts could start, and every turn of who takes which
@@ -98,7 +164,7 @@ function share(team: Team, crew: Actor[]) {
     for (let turn = 0; turn < n; turn++) {
       const given = folk.map((_, k) => wedges[(k + turn) % n]);
       // (the worst-placed counts for most: no one long trek to spare the others a few steps)
-      const d = folk.reduce((sum, g, k) => sum + (given[k].length ? Math.min(...given[k].map((s) => dist(g, s))) ** 2 : 0), 0);
+      const d = folk.reduce((sum, g, k) => sum + (given[k].length ? Math.min(...given[k].map((s) => dist(g.at, s))) ** 2 : 0), 0);
       if (d < cost) { cost = d; best = given; }
     }
     left.push(left.shift()!);
@@ -111,13 +177,21 @@ function share(team: Team, crew: Actor[]) {
  * still looking. Null: the search is over.
  */
 export function nextSpot(w: World, a: Actor, team: Team): Spot | "wait" | null {
-  const crew = crewOf(w, a, team), names = crew.map((g) => g.id).join();
+  const crew = crewOf(w, team), names = crew.map((g) => g.id).join();
   if (names !== team.crew) {
     team.crew = names;
     lay(w, a, team, Math.min(PURSUIT.spotsMax, Math.max(PURSUIT.spotsMin, crew.length * PURSUIT.spotsEach)));
     share(team, crew);
   }
-  const left = team.spots.filter((s) => !s.done);
+  let left = team.spots.filter((s) => !s.done);
+  // all looked at, and the thing was bad enough to keep at it: further out
+  const H = a.life!.fight!;
+  while (!left.length && team.waves < PURSUIT.waves[H.level] && H.spent < PURSUIT.patience[H.level]) {
+    team.waves++;
+    lay(w, a, team, team.spots.filter((s) => !s.door && !s.knock).length + PURSUIT.spotsMin);
+    share(team, crew);
+    left = team.spots.filter((s) => !s.done);
+  }
   if (!left.length) return null;
   let mine = left.filter((s) => s.by === a.id);
   if (!mine.length && left.length >= crew.length) { share(team, crew); mine = left.filter((s) => s.by === a.id); }

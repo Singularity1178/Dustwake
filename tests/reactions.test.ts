@@ -237,12 +237,13 @@ test("hitting someone where a guard can see it, or hitting the guard, needs no w
   const victim = t.add("resident", 22, 0, "left");
   const g = t.add("watch", 90, 8, "left");
   const blind = t.add("watch", -90, 0, "left"); // back turned: they only hear it (until the hue and cry brings them round)
-  const look = REACT.look;
-  REACT.look = 1e9; // what the slam itself tells them, before any hue and cry
-  try { punchAt(t.w); } finally { REACT.look = look; }
+  // (what the blow itself tells them, before any hue and cry)
+  frames(t.w, 1, { ix: 0, iy: 0, use: false, attack: true });
+  for (let i = 0; i < 60 && victim.hp === undefined; i++) frames(t.w, 1);
   assert.equal(victim.reaction?.stimulus, "struck");
   assert.ok(g.life!.fight);
-  assert.ok(!blind.life!.fight);
+  assert.ok(!blind.life!.fight, "he saw nothing");
+  assert.ok(blind.reaction?.urgent && blind.reaction.steps.includes("investigate"), "but he heard somebody cry out, and comes running");
   const u = stage();
   const hit = u.add("watch", 22, 0, "right");
   punchAt(u.w);
@@ -280,7 +281,7 @@ test("fleeing first, then reporting; with no guard to find they give it up", () 
     punchAt(t.w);
     assert.deepEqual(a.reaction?.steps, ["flee", "report"]);
     let far = 0;
-    for (let i = 0; i < 60 * 6; i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
+    for (let i = 0; i < 60 * (REACT.fleeMax + REACT.recover + 1); i++) { frames(t.w, 1); far = Math.max(far, dist(a, t.pl)); }
     assert.ok(!a.reaction);
     assert.ok(far > 50, `${far}`);
   });
@@ -391,7 +392,7 @@ test("nobody in the woods has a watch to run to", () => {
   fixed("woodsfolk", "struck", ["report"], () => {
     consider(t.w, a, ["struck"]);
     frames(t.w, 2);
-    assert.ok(!a.reaction);
+    assert.deepEqual(a.reaction?.steps, ["flee", "recover"], "nobody to tell: they get clear of it instead");
   });
 });
 
@@ -656,21 +657,24 @@ test("the watch runs down a retreating player without stopping to thrust", () =>
   assert.equal(scene.w.events.find(event => event.t === "golemHurt")?.amount, 8);
 });
 
-test("losing sight breaks the sprint and thrust; leads and searches use walking pace until sight returns", () => {
+test("losing sight breaks off a thrust but not the run; a search slows to a brisk walk in time, and sight sets them running again", () => {
   const scene = stage(), guard = chaser(scene, 100);
   const speed = () => Math.hypot(guard.vx, guard.vy);
   const running = () => folkArtPose(scene.w, guard, scene.w.time).runFrame !== undefined;
   frames(scene.w, 2);
   assert.ok(speed() > 60 && running());
   assert.ok(until(scene, 2, () => !!guard.life!.fight?.advance));
+  scene.pl.vx = -48; frames(scene.w, 1); // (making off west when last seen)
   vanish(scene);
-  frames(scene.w, 1);
-  assert.ok(!guard.life!.fight!.advance && !running());
-  assert.ok(Math.abs(speed() - ARCHETYPES.watch.speed) < 0.01);
-  assert.ok(until(scene, 10, () => guard.life!.fight?.phase === "search" && guard.moving));
-  assert.ok(speed() <= ARCHETYPES.watch.speed + 0.01 && !running());
+  frames(scene.w, 2);
+  assert.ok(!guard.life!.fight!.advance, "nothing to thrust at");
+  assert.ok(speed() > 60 && running(), `still at a run: ${speed()}`);
+  assert.ok(until(scene, 20, () => guard.life!.fight?.phase === "search" && guard.moving));
+  assert.ok(speed() < fightOf("watch").chase - 10 && speed() > ARCHETYPES.watch.speed * 1.5, `a jog to begin with: ${speed()}`);
+  assert.ok(until(scene, PURSUIT.tire + 20, () => guard.life!.fight?.phase === "search" && guard.moving && guard.life!.fight.spent > PURSUIT.tire && speed() > 1));
+  assert.ok(speed() <= ARCHETYPES.watch.speed * PURSUIT.plod + 1 && !running(), `then a brisk walk: ${speed()}`);
   assert.equal(golemHp(scene.pl), GOLEM_MAX_HP);
-  scene.put(guard.x - 90, guard.y); guard.facing = "left";
+  scene.put(guard.x - 90, guard.y); guard.facing = "left"; guard.life!.head = null;
   frames(scene.w, 2);
   assert.ok(speed() > 60 && running());
 });

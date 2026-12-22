@@ -60,9 +60,14 @@ test("a slime hops about near home, on free ground, and never hurts the golem", 
 test("two slams kill a slime, which drops gel and stays dead across a save", () => {
   const { w, area } = surface(), a = faceSlime(w);
   const gel = () => area.loose.filter((l) => !l.taken && l.item === "slime_gel").length;
+  const at = { x: a.x, y: a.y }, near = Math.hypot(a.x - player(w).x, a.y - player(w).y);
   run(w, 2, true);
   assert.equal(a.hp, BODIES.slime.hp[0] - ATTACKS.golemSlam.damage);
   assert.equal(gel(), 0);
+  // it does not sit there and wait for the next one
+  assert.ok(Math.hypot(a.x - at.x, a.y - at.y) > SLIME.hop[1] && Math.hypot(a.x - player(w).x, a.y - player(w).y) > near + 8, "hopped away from the golem");
+  a.slime!.scare = null;
+  faceSlime(w);
   run(w, 2, true);
   assert.ok(!w.actors.includes(a));
   assert.ok(w.flags.has(slainFlag(a.id)));

@@ -5,12 +5,15 @@
 // it blocks nobody. Only the player's area is stepped.
 //
 //   deer   graze, look about, drift with the herd, lie down at night. They bolt from wolves, the golem and people
-//          (one bolting sets off the herd), step away from a slime that comes too near, and tire.
+//          (one bolting sets off the herd; somebody running is seen from much further), step away from a slime that
+//          comes too near, and tire. A crash close by sends them off too; further away, their heads come up.
 //   wolves move as a pack behind a leader, rest, sniff and howl. Hungry, they follow the scent of a herd, creep up,
-//          run it down together and feed. They are wary of the golem and of people, and leave slimes alone.
+//          run it down together and feed. They are wary of the golem and of people: they stop and stare, growl, and
+//          give ground only when it comes on. They leave slimes alone.
+//   sheep  keep to their own ground and shy from whoever comes close; hit one and the whole flock runs.
 //
 // A dead one lies as a carcass, then is "gone" (kept, never drawn) until another takes its place out of sight.
-import { DEER, WILD, WILDLIFE, WOLF, type Species } from "../content/wildlife";
+import { DEER, SHEEP, WILD, WILDLIFE, WOLF, type Species } from "../content/wildlife";
 import { ATTACKS, golemBlow, type AttackDef } from "../content/combat";
 import { hash01, hourOf } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
@@ -23,6 +26,7 @@ import { boxFree, nearestFree } from "./collision";
 import { damageTo, golemDead, hpOf } from "./combat";
 import { folkPresent } from "./folk";
 import { keeperPresent } from "./shops";
+import { registerListener } from "./reactors";
 import { clearLine } from "./senses";
 import { lodDue, lodTier, stepIn } from "./lod";
 
@@ -187,8 +191,8 @@ function thinkDeer(w: World, a: Actor, all: readonly Actor[]) {
   const seen = (b: Actor) => clearLine(area, a.x, a.y, b.x, b.y);
   const wolves = all.filter((b) => b.animal?.species === "wolf" && animalAlive(b) && seen(b)
     && dist(a, b) <= (b.animal.state === "stalk" ? DEER.seeStalker : b.animal.state === "rest" || b.animal.state === "eat" ? DEER.seeStill : DEER.seeWolf));
-  const people = peopleNear(all, a, DEER.watch).filter(seen);
-  const close = people.filter((b) => dist(a, b) <= (b.moving ? DEER.seeWalker : DEER.seeStill));
+  const people = peopleNear(all, a, DEER.seeRunner).filter(seen);
+  const close = people.filter((b) => dist(a, b) <= (b.sprinting ? DEER.seeRunner : b.moving ? DEER.seeWalker : DEER.seeStill));
   const threats = [...wolves, ...close];
   if (threats.length) { bolt(w, a, centre(threats), all); return; }
   if (A.state === "flee") {
@@ -197,7 +201,7 @@ function thinkDeer(w: World, a: Actor, all: readonly Actor[]) {
     else if (A.t > DEER.stamina * 3) set(a, "alert", 2, A.to);
     return;
   }
-  const watched = nearest(a, people);
+  const watched = nearest(a, people.filter((b) => dist(a, b) <= DEER.watch));
   if (watched) { set(a, "alert", 1.2, { x: watched.x, y: watched.y }); face(a, watched); return; }
   const slime = all.find((b) => b.slime && b.area === a.area && dist(a, b) <= DEER.slime);
   if (slime && A.state !== "shy") {
@@ -255,6 +259,14 @@ function thinkWolf(w: World, a: Actor, all: readonly Actor[]) {
   if (near) {
     A.prey = null;
     set(a, "shy", 1, { x: a.x * 2 - near.x, y: a.y * 2 - near.y });
+    return;
+  }
+  // somebody about, but not close enough to move for: with nothing better to do it stops and keeps its eyes on them
+  const about = A.prey ? undefined : nearest(a, peopleNear(all, a, WOLF.watch));
+  if (about && clearLine(area, a.x, a.y, about.x, about.y)) {
+    if (A.state !== "alert" && A.state !== "shy" && roll(w, a, 9) < 0.3) emit(w, { t: "animalCall", actor: a.id, call: "bark", x: a.x, y: a.y });
+    set(a, "alert", 1.2, { x: about.x, y: about.y });
+    face(a, about);
     return;
   }
   const prey = preyOf(all, a);
@@ -450,6 +462,23 @@ export function tickWildlife(w: World, dt: number) {
   }
 }
 
+// ---------------------------------------------------------------- what they hear
+const CALM: ReadonlySet<AnimalState> = new Set<AnimalState>(["idle", "walk", "graze", "rest", "alert", "sniff", "howl"]);
+
+// A noise of the golem's. Close by, deer and sheep run from it, and theirs with them; further off everything with
+// nothing better to do stops and looks that way.
+registerListener((w, area, at, loud) => {
+  const all = actorsIn(w, area);
+  for (const a of all) {
+    if (!a.animal || a.area !== area || !CALM.has(a.animal.state)) continue;
+    const A = a.animal, d = dist(a, at) / loud;
+    if (d > 1) continue;
+    if (d <= WILD.startle && A.species === "deer") bolt(w, a, at, all);
+    else if (d <= WILD.startle && A.species === "sheep") set(a, "flee", SHEEP.startled, { ...at });
+    else { set(a, "alert", between(1.4, 3, roll(w, a, 8)), { ...at }); face(a, at); }
+  }
+});
+
 /** The living animals a blow of `radius` landing at (x, y) reaches. */
 export const wildReach = (w: World, area: string, x: number, y: number, radius: number): Actor[] =>
   actorsIn(w, area).filter((a) => animalAlive(a) && a.area === area && Math.hypot(a.x - x, a.y - 5 - y) <= radius + WILD.radius);
@@ -461,7 +490,7 @@ export function strikeAnimal(w: World, by: Actor, a: Actor) {
   emit(w, { t: "animalHit", actor: by.id, animal: a.id, x: a.x, y: a.y, dead });
   const all = actorsIn(w, a.area), from = { x: by.x, y: by.y };
   if (A.species === "sheep") {
-    for (const mate of groupOf(all, A.group)) set(mate, "flee", 0.6, from);
+    for (const mate of groupOf(all, A.group)) set(mate, "flee", SHEEP.hit, from);
     return;
   }
   if (A.species === "deer") {

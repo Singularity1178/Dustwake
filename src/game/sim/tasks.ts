@@ -382,7 +382,8 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const animals = wildReach(w, area.id, p.x, p.y, radius);
   const struck = radius + PUNCH.body;
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
-  const { hit: people, killed } = strikeNpcs(w, a, area, p, struck);
+  const { hit: people, killed, property } = strikeNpcs(w, a, area, p, struck);
+  const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
   announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0);
   for (const s of slimes) strikeSlime(w, a, s);
   for (const s of skeletons) strikeSkeleton(w, a, s);
@@ -391,7 +392,7 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
-  if (a.id === w.playerId) witness(w, area, { strike: p, struck, harvested, killed, broke: !!rubble || hits.length > 0 });
+  if (a.id === w.playerId) witness(w, area, { strike: p, struck, harvested, property, livestock, killed, broke: !!rubble || hits.length > 0 });
 }
 
 /**

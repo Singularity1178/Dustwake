@@ -39,6 +39,12 @@ export const SKELETON = {
   track: 360,
   /** Seconds between looks round. */
   look: 0.2,
+  /** How well they hear, against ordinary ears (content/reactions.ts: SOUNDS): enough to be drawn to blows in the next hall. */
+  hearing: 0.6,
+  /** Another within this far (px) of one that has just seen something, and with nothing in the way, comes too. */
+  herd: 96,
+  /** Having lost a quarry they go on past where they last saw it, this far (px) the way it was heading. */
+  onward: 40,
   /**
    * px/s: the one pace they have, a shamble. It is the same drifting about the halls, going to look where something
    * was last seen and coming after a quarry: a skeleton never hurries, and never slows. Slower than any grown

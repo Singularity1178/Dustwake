@@ -6,7 +6,9 @@
 // are only stepped while the golem is in it; coming in finds them where the hour says (at the counter, or gone
 // upstairs: out of hours a keeper is "away", and like a person indoors is not drawn, scanned or talked to).
 // At the counter they greet whoever comes in, serve the customer in front of them (sim/folk.ts runs the exchange and
-// calls keeperServe), tidy the shelves behind them between customers, and answer the golem (RULES.keeper).
+// calls keeperServe), tidy the shelves behind them between customers, and answer the golem (RULES.keeper). They want it
+// on its own side of the counter; one it has done harm in front of will not serve it, and calls the watch in off the
+// street (sim/reactions.ts: cryOut). They tell the watch what they saw, when they come asking (sim/asking.ts).
 //
 // A shop trip is part of a person's plan, worked out from the clock like the rest of it (sim/folk.ts: planAt): inside
 // a block of their routine in which their archetype shops (content/shops.ts: SHOP_HABITS), at a time and to a shop
@@ -15,8 +17,10 @@
 //
 // Seams: `keeper.with` / keeperServe is where a real sale will happen; keeperTalk is where a shop screen or the
 // guild's contract desk opens; a keeper's art is KEEPER_ART (keeperArt.ts).
-import { tickReaction } from "./reactions";
+import { sayFor, tickReaction } from "./reactions";
 import { registerReactor } from "./reactors";
+import { grudge } from "./memory";
+import { REACTION_PROFILES } from "../content/reactions";
 import { SHOPS, SHOP_HABITS, TRIP, VISITS, type ShopDef, type VisitStep } from "../content/shops";
 import { BUILDINGS, ESTABLISHMENTS, interiorId, type Establishment } from "../content/town";
 import { OVERWORLD_ID } from "../content/places";
@@ -160,6 +164,8 @@ export interface KeeperState {
   /** Counters for hashed choices and lines. */
   n: number; talks: number;
   lastEx?: string;
+  /** World time they last told the golem to get out from behind the counter. */
+  fussed?: number;
 }
 
 export const KEEPER_KIND = "keeper";
@@ -225,8 +231,15 @@ function moveToward(a: Actor, g: { x: number; y: number }, dt: number): boolean 
 export function tickKeepers(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of w.actors) if (isKeeper(a) && a.area === pl.area) tickKeeper(w, a, dt, pl);
+  for (const a of w.actors) {
+    if (!isKeeper(a)) continue;
+    if (a.area === pl.area) tickKeeper(w, a, dt, pl);
+    else if (a.reaction) tickReaction(w, a, dt); // (one of the watch is in there asking after the golem)
+  }
 }
+
+/** Is `p` behind the counter `home` stands at? */
+const behindCounter = (home: { x: number; y: number }, p: { x: number; y: number }) => Math.abs(p.x - home.x) < 44 && p.y < home.y + 6 && p.y > home.y - 34;
 
 function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
   const K = a.keeper!, def = SHOPS[K.shop as Establishment], area = getArea(w, a.area), home = spotById(area, "keeper");
@@ -260,7 +273,12 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
   if (K.state === "away") { K.state = "tend"; a.x = home.x; a.y = home.y; a.facing = "down"; K.t = 5 + R(3) * 8; }
   if (K.greet > 0) {
     K.greet -= dt;
-    if (K.greet <= 0) { K.greet = 0; say(w, a, def.keeper.welcome, pl.id); K.cool = 6; }
+    // (what it did here the last time has not been forgotten)
+    if (K.greet <= 0) { K.greet = 0; say(w, a, grudge(w, a) >= 2 ? REACTION_PROFILES.keeper.lines!["confront.dread"]! : def.keeper.welcome, pl.id); K.cool = 6; }
+  }
+  if (behindCounter(home, pl) && w.time - (K.fussed ?? -1e9) > 7) {
+    K.fussed = w.time; K.attend = Math.max(K.attend, 1.6);
+    sayFor(w, a, "trespass");
   }
   if (K.attend > 0) { K.attend -= dt; a.facing = faceTo(pl.x - a.x, pl.y - a.y); return; }
   const waiting = w.actors.some((b) => isFolk(b) && b.area === a.area && b.life!.spot === "customer");
@@ -297,7 +315,7 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
 export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a) || a.reaction) return;
-  const K = a.keeper!, lines = SHOPS[K.shop as Establishment].keeper.greet;
+  const K = a.keeper!, lines = grudge(w, a) >= 2 ? REACTION_PROFILES.keeper.lines!.refuse! : SHOPS[K.shop as Establishment].keeper.greet;
   const line = lines[Math.floor(hash01(`${w.seed}:${a.id}`, 5000 + K.talks++) * lines.length)];
   K.attend = 3.6; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
@@ -315,6 +333,11 @@ registerReactor(KEEPER_KIND, {
   run: () => "stuck",
   end: (_w, a) => { a.facing = "down"; },
   rooted: true,
+  rouse(w, a) {
+    // nobody has looked in for a while: at the counter, or gone upstairs, as the hour says
+    const K = a.keeper!, def = SHOPS[K.shop as Establishment];
+    if (def && a.area !== player(w).area && !a.reaction) K.state = shopOpenAt(def, hourOf(w.day)) ? "tend" : "away";
+  },
 });
 
 void TRAITS;

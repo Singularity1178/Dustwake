@@ -31,6 +31,8 @@ export interface Hauler {
   path: { x: number; y: number }[];
   /** World time it was last stepped in place. */
   seen: number;
+  /** Struck: seconds left standing there with its eye on whatever did it. */
+  daze?: number;
 }
 
 export const HAULER_KIND = "hauler";
@@ -78,6 +80,21 @@ export function populateHaulers(w: World, area: string) {
   });
 }
 
+/** Seconds a blow stops one for. */
+const DAZE_S = 2.4;
+/**
+ * A blow it has survived. It is no person and takes no offence, but it is not a post either: it stops, puts down what
+ * it is carrying, turns its eye on whatever did that, and after a moment goes back to work.
+ */
+export function joltHauler(a: Actor, by: { x: number; y: number }) {
+  const H = a.hauler!;
+  if (H.state === "parked") return;
+  H.daze = DAZE_S; H.path = [];
+  if (H.state === "walk" && H.carry) { H.state = "set"; H.t = 0; }
+  a.facing = faceTo(by.x - a.x, by.y - a.y);
+  a.moving = false; a.vx = 0; a.vy = 0;
+}
+
 /** Set a golem down where the hour says: on its stand at night, at one end of its run by day. */
 function settle(w: World, a: Actor) {
   const H = a.hauler!, row = haulerRow(a), hour = hourOf(w.day), working = onShift(hour);
@@ -99,6 +116,7 @@ function tickHauler(w: World, a: Actor, dt: number) {
     else { H.up = Math.max(0, H.up - dt / RISE_S); return; }
   }
   if (H.up < 1) { H.up = Math.min(1, H.up + dt / RISE_S); return; }
+  if (H.daze) { H.daze = Math.max(0, H.daze - dt); if (H.state === "walk") return; }
   if (H.state === "lift" || H.state === "set") {
     H.t += dt;
     if (H.t >= HEAVE_S) { H.carry = H.state === "lift"; H.state = "walk"; H.t = 0; }
