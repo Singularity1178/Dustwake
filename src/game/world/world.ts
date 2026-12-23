@@ -1,3 +1,5 @@
+import type { Custody } from "../content/justice";
+import type { Ledger } from "../sim/renown";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
@@ -201,6 +203,12 @@ export type SimEvent =
    * mutter). Presentation: a speech bubble over the speaker, never the dialogue window (sim/folk.ts, sim/shops.ts).
    */
   | { t: "folkSay"; folk: string; to?: string; line: string; /** A reaction to the golem: shown however full the street is of talk. */ urgent?: boolean }
+  /** The picture goes dark, with `lines` to say what goes on meanwhile; `interludeTurn`: it has gone on (sim/interlude.ts). */
+  | { t: "interlude"; lines: string[] }
+  | { t: "interludeTurn" }
+  /** `actor` has been locked up for `hours`; it has served them, and the door stands open (sim/justice.ts). */
+  | { t: "jailed"; actor: string; hours: number }
+  | { t: "released"; actor: string }
   /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */
   | { t: "guardSwing"; folk: string }
   /** One of the watch is knocking at the door at (x, y) (sim/pursuit.ts). */
@@ -252,6 +260,10 @@ export interface World {
   work: WorkLists;
   /** The schedules a worker can be put on (world/schedules.ts). Saved (v30). */
   schedules: Schedules;
+  /** What each settlement knows of the golem, and has written down of it, by zone id (sim/renown.ts). Saved (v45). */
+  renown: Record<string, Ledger>;
+  /** Locked up, or on its way out of the cell (sim/justice.ts). Saved (v45). */
+  custody: Custody | null;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -261,6 +273,7 @@ export function createWorld(seed: number): World {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
     specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
+    renown: {}, custody: null,
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

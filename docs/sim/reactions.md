@@ -73,6 +73,8 @@ While a guard is giving chase or someone is running in fright, everyone alert lo
 - **Keepers** (`sim/shops.ts`) take in the golem's own deeds in their shop: they look and have their say, and never leave the counter.
 - None of this is saved.
 
+> **Since v45 a hostile guard means to arrest the golem, not to strike it.** "Fight" and "attack" below are what they set out to do; what happens when they reach it is in [justice.md](justice.md). They strike if it resists, has lately resisted, or has killed somebody.
+
 ## Giving chase (`sim/pursuit.ts`, `content/combat.ts: PURSUIT`)
 
 A hostile guard reads the golem's position only while they can see it. Otherwise they work from a **lead**: where they last saw it, where a comrade's shout puts it, or the spot somebody reported.

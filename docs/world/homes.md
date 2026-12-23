@@ -39,6 +39,10 @@ Measured (Ryzen 5 7535HS): an ordinary save is 100 KB with no homes in it and lo
 - Gone when told, it may be let off (`forgive`), and the door is bolted behind it for `REACT.bolted` seconds. A house somebody has run into to hide is barred too.
 - A worker cannot be sent into a home.
 
+## The cell
+
+The watch house (`barracks`) has a cell in its north-west corner, with a cot, a bucket and a barred door ([justice](../sim/justice.md#the-cell)). To make room for it the room grew from 16 to 18 tiles across and its six bunks moved to the south wall. A body or a dropped stack an older save has in the way of the new furniture is set down beside it on load (`V45_ROOMS`).
+
 ## Adding to it
 
 - Something people do at home: a `HOME_DEEDS` row, and a place in the room for it if there is none.

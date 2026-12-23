@@ -489,6 +489,20 @@ export class EventReactions {
         else if (out?.label) this.g.say(out.label);
         break;
       }
+      case "interlude":
+        this.g.interlude.begin(e.lines);
+        break;
+      case "interludeTurn":
+        this.g.interlude.turn(); this.g.particles = []; this.g.bubbles.clear();
+        break;
+      case "jailed":
+        this.g.sfx.clank();
+        this.g.say("LIE ON THE COT TO SERVE YOUR TIME. OR WAIT");
+        break;
+      case "released":
+        this.g.sfx.open();
+        this.g.say("YOUR TIME IS SERVED. THE CELL IS OPEN");
+        break;
       case "dialogue":
         if (this.g.screens.is("play")) this.g.dialogueUi.open(e.npc, e.script, e.segment);
         break;

@@ -31,7 +31,7 @@ function sizeOf(h: Home): Size {
     case "cottage": return { w: Math.min(10, Math.max(8, b.w + 4)), h: 7, sleep: 3, walled: false };
     case "house": return { w: Math.max(11, b.w * 2), h: 8, sleep: two || b.w > 5 ? 4 : 3, walled: true };
     case "townhouse": return { w: b.w * 2 + 1, h: 9, sleep: 5, walled: true };
-    case "barracks": return { w: 16, h: 9, sleep: 8, walled: true };
+    case "barracks": return { w: 18, h: 9, sleep: 9, walled: true };
     case "barn": return { w: 17, h: 9, sleep: 4, walled: true };
   }
 }
@@ -100,12 +100,15 @@ export function buildHome(h: Home): AreaData {
   const n = h.people.length;
   if (h.kind === "barracks") {
     h.people.forEach((_, i) => {
-      const c = 0.3 + (i % 3) * 2.6, r = i < 3 ? 0.95 : 5;
-      bed(i, c, r, 1); Q("footlocker", c, r + 0.8);
+      const c = 0.1 + i * 1.5;
+      bed(i, c, 7.2, 1); Q("footlocker", c, 7.98);
+      // (they stand shoulder to shoulder: got into from the head, not from the side)
+      Object.assign(beds[i], { c, r: 5.45 });
     });
-    Q(lamp, 1.6, -1); Q(lamp, 4.2, -1); room.window(X(6.9), 1);
-    D("rushmat", 0.4, 3.3, 112, 14);
-    Q("washstand", 7, 6.6); placeAt("wash", "chore", "up", [7, 7.3]);
+    cell();
+    Q(lamp, 6.3, -1);
+    D("rushmat", 0.6, 4.05, 116, 12);
+    Q("washstand", 7.9, 0.1); placeAt("wash", "chore", "up", [7.9, 0.85]);
   } else if (n > 1 && h.kind === "townhouse" && h.archetypes[0] === h.archetypes[1]) {
     // a couple, in the one big bed
     const p = Q("doublebed", 1.3, 1.2, { v: roll(1) < 0.5 ? 0 : 1 });
@@ -232,6 +235,22 @@ export function buildHome(h: Home): AreaData {
   if (!oven && !h.rich && h.kind !== "barracks") { Q("barrel", far + out * 0, foot); if (Math.abs(far + out * 0.9 - dc) > 1.2) Q("sack", far + out * 0.9, foot); }
   // (books keep better in the bedchamber, away from the pot)
   if (h.rich) { Q("homebooks", 2.2, foot, { v: (roll(13) * 5) | 0 }); Q("planter", 0.6, foot, { v: (roll(14) * 4) | 0 }); }
+
+  /**
+   * The cell, in the corner by the beds (sim/justice.ts): under the window, behind a run of bars with a door in it. The
+   * door stands open while there is nobody to keep in. `cell.in`: where a prisoner is put; `cell.guard`: whoever minds it.
+   */
+  function cell() {
+    const foot2 = 3.2;
+    room.window(X(1.9), 1);
+    D("rushmat", 0.15, 0.75, 34, 16); spill("straw", 3.1, 1.6, 40, 20);
+    Q("cellcot", 0.5, 0.7); Q("slopbucket", 4.1, 0.05);
+    for (const c of [0, 1, 3.15, 4.15]) Q("cellbars", c, foot2);
+    Q("celldoor", 2.075, foot2, { open: true });
+    Q("cellrail", 4.78, foot2);
+    place("cell.in", "idle", 2.4, 1.5, "down");
+    place("cell.guard", "idle", 6.2, 3.1, "left");
+  }
 
   /** The working end of a barn. */
   function bay() {

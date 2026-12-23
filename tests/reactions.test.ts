@@ -15,6 +15,7 @@ import { REACTORS } from "../src/game/sim/reactors";
 import { COMMON_LINES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI, type Outcome, type ReactionStep, type Stimulus } from "../src/game/content/reactions";
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
+import { stopOf } from "../src/game/sim/justice";
 import { golemHp } from "../src/game/sim/combat";
 import { folkArtPose } from "../src/game/view/actors";
 import { T } from "../src/game/content/tiles";
@@ -268,8 +269,9 @@ test("told of somebody hurt, a guard comes for the golem from far off", () => {
     assert.ok(dist(a, g) <= REACT.tell + 2, "face to face");
     assert.ok(dist(g, t.pl) > REACTION_PROFILES.watch.sight.range, "from further off than they can see");
     assert.ok(said(t.w).some((e) => e.folk === a.id && e.to === g.id));
-    for (let i = 0; i < 60 * 30 && golemHp(t.pl) === GOLEM_MAX_HP; i++) frames(t.w, 1);
-    assert.ok(golemHp(t.pl) < GOLEM_MAX_HP, "and the guard got there");
+    for (let i = 0; i < 60 * 30 && !stopOf(t.w); i++) frames(t.w, 1);
+    assert.equal(stopOf(t.w)?.captor, g.id, "and the guard got there, and took it");
+    assert.equal(golemHp(t.pl), GOLEM_MAX_HP, "without a blow (sim/justice.ts)");
   });
 });
 

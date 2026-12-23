@@ -225,7 +225,7 @@ test("dialogue text, as wrapped for the box, uses font glyphs only and never ove
         for (const sc of screens) {
           assert.ok(sc.lines.length >= 1 && sc.lines.length <= DIALOGUE_LINES, `${where}: ${sc.lines.length} lines on one screen`);
           for (const l of sc.lines) {
-            ok(l, where);
+            ok(l.replace(/\{[A-Z]+\}/g, ""), where); // ({NAMES} are filled in as it is said: sim/talkTerms.ts)
             assert.ok(l.length <= DIALOGUE_COLS, `${where}: "${l}" is ${l.length} chars`);
             // glyphs + the 1 px shadow stay inside the inset text area
             assert.ok(textWidth(l) + 1 <= DIALOGUE_BOX.textW, `${where}: "${l}" overflows the window`);
@@ -256,7 +256,7 @@ function asV4(w: World, chestOpened: boolean) {
 }
 
 test("v4 -> v5: a save without the core gets a dormant guardian who still gives it", () => {
-  assert.equal(SAVE_VERSION, 44); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 45); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w0 = newWorld(11), pl0 = player(w0);
   addItems(w0, pl0, "chisel", 1);
   pl0.x = 56 * TS; pl0.y = 7 * TS;

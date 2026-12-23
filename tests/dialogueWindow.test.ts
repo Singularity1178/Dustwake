@@ -78,12 +78,12 @@ test("a script branches by what is picked: an answer can do something, lead back
     const pl = player(w), T = "npc.tester";
     assert.equal(dialogueBeat(w, pl, T, "ask", "giveCore"), false, "no beat of its own");
     assert.equal(playSegment(w, pl, T, ASK, Infinity, () => 2), null);
-    assert.ok(!hasFlag(w, ASK.done) && !isAwake(w, T), "walked out: it will ask again");
+    assert.ok(!hasFlag(w, ASK.done!) && !isAwake(w, T), "walked out: it will ask again");
     const seen: string[] = [];
     let asked = 0;
     playSegment(w, pl, T, ASK, Infinity, (_o, p) => { seen.push(p.text); return p.id === "q" && !asked++ ? 1 : 0; });
     assert.deepEqual(seen, ["WILL YOU?", "WILL YOU?", "GOOD."], "no, asked again, yes (and what goes on by itself is not answered)");
-    assert.ok(hasFlag(w, ASK.done) && isAwake(w, T), "done, and the answer's beat was fired");
+    assert.ok(hasFlag(w, ASK.done!) && isAwake(w, T), "done, and the answer's beat was fired");
   });
 });
 
@@ -175,8 +175,8 @@ test("the window grows upward for more answers, never into what is said, and a l
 /** The golem presses E on whoever is in front of it, and waits for the window. */
 function comeUpTo(g: Game) { press(g, "e"); for (let i = 0; i < 90 && !g.dialogueUi.dlg; i++) tick(g); assert.ok(g.dialogueUi.dlg && g.screens.is("dialogue"), "the dialogue window"); return g.dialogueUi.dlg; }
 
-test("townsfolk, guard golems and shopkeepers answer it in the dialogue window, not in a bubble; silence is all it can say, and that is the end of it", () => {
-  for (const who of ["resident", "watch", "guard_golem", "keeper"]) {
+test("townsfolk and shopkeepers answer it in the dialogue window, not in a bubble; silence is all it can say, and that is the end of it", () => {
+  for (const who of ["resident", "watch", "keeper"]) {
     const t = stage();
     let a = who === "keeper" ? null : t.add(who, 14, 0, "right");
     if (!a) { // (the stage is set at noon, when most of the other shops are shut for lunch)

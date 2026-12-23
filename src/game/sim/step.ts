@@ -37,6 +37,11 @@ import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
 import { golemDead } from "./combat";
 import { tickEnergy } from "./energy";
+import { inWay, pressOn, tickBodies } from "./bodies";
+import { interluding, tickInterlude } from "./interlude";
+import { tickJustice } from "./justice";
+import { tickRenown } from "./renown";
+import { BODIES_RULES } from "../content/bodies";
 
 export interface PlayerInput {
   ix: number; iy: number; use: boolean;
@@ -65,6 +70,8 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   const area = areaOf(w, pl);
   // a fallen golem does nothing (the host shows its fall and asks for a save)
   if (golemDead(pl)) { pl.sprinting = false; return { target: null, ui: null }; }
+  // the picture is going dark on it (sim/interlude.ts): nothing it does now counts
+  if (interluding(w)) { pl.sprinting = false; pl.moving = false; pl.vx = 0; pl.vy = 0; return { target: null, ui: null }; }
   if (input.toggleScan) toggleScan(pl);
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || input.core)) cancelJob(w, pl);
   // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
@@ -183,6 +190,12 @@ export function stepWorld(w: World, dt: number) {
   tickSkeletons(w, dt);
   // deer graze and run, wolf packs hunt them (sim/wildlife.ts)
   tickWildlife(w, dt);
+  // and nobody ends up standing in anybody else (sim/bodies.ts)
+  tickBodies(w, dt);
+  // word of the golem goes round (sim/renown.ts), and the watch deal with it (sim/justice.ts)
+  tickRenown(w);
+  tickJustice(w, dt);
+  tickInterlude(w, dt);
   // the golem's core gains energy, and absorbs what it was fed (sim/energy.ts)
   if (pl) tickEnergy(pl, dt);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
@@ -234,6 +247,9 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   const x0 = pl.x, y0 = pl.y;
   const mag = Math.hypot(ix, iy);
   if (mag > 0) { ix /= mag; iy /= mag; pl.facing = pl.stride = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? "right" : "left") : iy > 0 ? "down" : "up"; }
+  // people and creatures stop it too, unless it is at a run and they are lighter than it: then it shoulders through (sim/bodies.ts)
+  const others = noclip ? null : inWay(w, pl, sprint);
+  if (others?.barging) base *= BODIES_RULES.barge;
   const limp = sprint ? 1 : 0.55 + 0.6 * Math.abs(Math.sin(pl.phase));
   const tx = ix * base * limp, ty = iy * base * limp;
   const acc = mag > 0 ? 7 : 10;
@@ -241,11 +257,11 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   pl.vy += (ty - pl.vy) * Math.min(1, acc * dt);
   const sp = Math.hypot(pl.vx, pl.vy);
   pl.moving = sp > 4;
-  // Other actors' bodies (NPCs) block like props do.
+  // Workers' and the Guardian's bodies block like props do.
   const bodies = actorBoxes(w, area.id, pl.id);
   const boxFree = noclip
     ? (a: Area, x: number, y: number) => x > 2 && y > 6 && x < a.w * TS - 2 && y < a.h * TS - 1
-    : (a: Area, x: number, y: number) => boxFreeAt(a, x, y, bodies, actorDef(pl).body.box);
+    : (a: Area, x: number, y: number) => boxFreeAt(a, x, y, bodies, actorDef(pl).body.box) && others!.free(x, y);
   const nx = pl.x + pl.vx * dt;
   if (boxFree(area, nx, pl.y)) pl.x = nx;
   else {
@@ -264,6 +280,8 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
     }
     pl.vy *= 0.3;
   }
+  const met = mag > 0 ? others?.hit() : null;
+  if (met) pressOn(w, met, ix, iy, dt);
   if (pl.moving) {
     const before = Math.sin(pl.phase);
     // a sprint's legs are geared to the ground actually covered, slowed by SPRINT.cadence (content/sprint.ts)

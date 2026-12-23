@@ -1,7 +1,7 @@
 // What townsfolk say to each other, and what they make of the golem (data). Pure; no DOM, no World.
 //
-// The golem cannot speak and everybody knows that golems cannot. Someone it walks up to (E) is puzzled by it: a line of
-// PUZZLED, or of their own (content/folk.ts: the `golem` lines of archetypes and traits, ACTIVITY_GOLEM), shown in the
+// The golem is a maintainer: it cannot speak to people, and nobody it meets knows that (they come to: sim/renown.ts, and
+// then their lines are content/reputation.ts: AWARE). Someone it walks up to (E) is puzzled by it: a line of PUZZLED, or of their own (content/folk.ts: the `golem` lines of archetypes and traits, ACTIVITY_GOLEM), shown in the
 // dialogue window with "..." as the only answer. `golemLines` puts them together.
 //
 // Among themselves people talk in
@@ -26,7 +26,7 @@ export const LINE_MAX = 44;
 export const PEER_MAX = 50;
 
 /** Where a conversation happens. Deals (over a counter, with the keeper) are `deal.<name>` (content/shops.ts: VisitStep.deal). */
-export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | "home" | `deal.${string}`;
+export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | "word" | "wordAsk" | "home" | `deal.${string}`;
 
 /** Who may take a side: any of these archetypes, any of these traits, none of those. */
 export interface Who { arch?: string[]; trait?: string[]; not?: string[] }
@@ -81,6 +81,12 @@ export const EXCHANGES: ExchangeDef[] = [
   X("under_the_hill", STREET, [["a", "THERE'S A KEEP UNDER THE HILL, THEY SAY."], ["b", "THEY SAY ALL SORTS."]], { a: { arch: ["elder"] } }),
   X("the_statue", STREET, [["a", "THAT STATUE CAME UP FROM THE OLD STONES."], ["b", "AND NOBODY KNOWS WHO IT IS."]], { a: { arch: ["elder"] } }),
   // ---- the golem has been up to something, and one of them at least knows of it (sim/memory.ts, sim/folk.ts: stirred)
+  // ---- word of the golem: `a` has heard that it cannot speak and `b` has not (`word`), or the other way about (`wordAsk`)
+  X("wd_mute", ["word"], [["a", "THAT GOLEM CAN'T SPEAK, YOU KNOW."], ["b", "I TOLD IT GOOD MORNING FOR A WEEK."], ["a", "IT HEARD YOU."]]),
+  X("wd_mender", ["word"], [["a", "IT MENDS GOLEMS. THAT'S ALL IT IS."], ["b", "THEN WHAT'S IT WANT WITH ME?"], ["a", "NOBODY KNOWS. IT CAN'T SAY."]]),
+  X("wd_watch", ["word"], [["a", "THE WATCH SAY IT UNDERSTANDS US."], ["b", "ALL OF IT? EVEN WHAT I SAID?"], ["a", "ESPECIALLY THAT."]]),
+  X("wd_ask", ["wordAsk"], [["a", "THAT GOLEM JUST STARED AT ME."], ["b", "IT CAN'T TALK. ONLY TO OTHER GOLEMS."], ["a", "IT COULD HAVE NODDED."]]),
+  X("wd_lost", ["wordAsk"], [["a", "WHOSE IS THAT GOLEM? IS IT LOST?"], ["b", "IT'S A MENDER. IT JUST CAN'T SAY SO."], ["a", "OH. WELL. NOW I FEEL BAD."]]),
   X("up_seen", ["uproar"], [["a", "DID YOU SEE IT? THE GOLEM?"], ["b", "THE WHOLE STREET SAW IT."]], { weight: 2 }),
   X("up_never", ["uproar"], [["a", "IT WENT FOR SOMEONE. I SAW IT."], ["b", "NEVER!"], ["a", "ON MY LIFE."]], { weight: 2 }),
   X("up_watch", ["uproar"], [["a", "THE WATCH ARE OUT AFTER IT."], ["b", "ABOUT TIME, TOO."]], { weight: 2, a: { not: ["watch"] }, b: { not: ["watch"] } }),
@@ -258,7 +264,7 @@ export const PUZZLED = {
   habit: 3,
 } as const;
 
-/** What the golem may get out of someone it has already come up to `talks` times. A guard golem has only its own few words. */
+/** What the golem may get out of someone it has already come up to `talks` times. A guard golem it can speak with (content/dialogue.ts). */
 export function golemLines(archetype: string, traits: string[], act: Activity, talks: number): readonly string[] {
   const arch = ARCHETYPES[archetype];
   if (arch?.construct) return arch.golem;

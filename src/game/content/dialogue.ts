@@ -16,8 +16,18 @@
 // Answers: a page may list `options` for the player to pick from. An option can
 // need something (`when`), do something (a beat) and lead somewhere (`to`: another
 // page, END or LEAVE); a page can lead somewhere itself, so branches can join up
-// again. The golem cannot speak, so what it answers is SILENCE ("...") unless a
+// again. The golem is a maintainer: it can speak to golems that can speak (the
+// guard golems) and not to people, so what it answers is SILENCE ("...") unless a
 // page says otherwise: the last page of anything said to it always offers that.
+//
+// `if` on a page or an option names a TERM (sim/talkTerms.ts): a question put to
+// the world that flags cannot answer (is this the one it told? is there a fine to
+// pay?), "!" before it for its opposite. An option that is `barred` by a term is
+// shown and cannot be picked, with the reason beside it. {NAMES} in a page's text
+// are filled in from the same place.
+//
+// A segment with no `done` is never over: it is what talking to them is, every
+// time (a guard golem's questions and answers).
 //
 // Text: each page is one plain paragraph, uppercase, using only glyphs the
 // bitmap font has. Don't hand-break lines: the dialogue screen word-wraps the
@@ -43,6 +53,10 @@ export interface DialogueOption {
   text: string;
   /** Offered only if met. */
   when?: Requirement;
+  /** Offered only if this term holds (see above). */
+  if?: string;
+  /** Shown, but not to be picked, while the term `by` holds: `why` is said beside it. */
+  barred?: { by: string; why: string };
   /** Fired when it is picked, before the page's own `then`. */
   beat?: BeatId;
   /** Where it leads: the `id` of a page of this segment, END or LEAVE. Absent: on, as the page would go by itself. */
@@ -70,6 +84,7 @@ export interface DialoguePage {
   then?: BeatId;
   /** Optional page: shown only if met when the segment is played (flavour; never branch the story on it). */
   when?: Requirement;
+  if?: string;
 }
 
 export interface DialogueSegment {
@@ -77,7 +92,7 @@ export interface DialogueSegment {
   /** When this segment is available (same shape as interaction rule requirements). */
   when?: Requirement;
   /** Set when the segment has been played through (or by one of its beats). Completed segments never replay. */
-  done: string;
+  done?: string;
   pages: DialoguePage[];
 }
 
@@ -102,6 +117,14 @@ export const BEATS: Record<BeatId, (c: BeatCtx) => Effect | null> = {
   repairEye: () => ({ op: "repairEye" }),
   /** The Treasury Guardian hands over the aether core, once. */
   giveCore: ({ npc }) => ({ op: "npcGive", npc, item: "core", once: npcFlag(npc, "coreGiven") }),
+  /** The golem says what it cannot do; whoever it told will pass it on (sim/renown.ts). */
+  tellVoiceless: () => ({ op: "tell", fact: "voiceless" }),
+  /** What it does about being arrested (sim/justice.ts). */
+  payFine: () => ({ op: "arrest", answer: "fine" }),
+  goToJail: () => ({ op: "arrest", answer: "jail" }),
+  resistArrest: () => ({ op: "arrest", answer: "resist" }),
+  /** It has nothing to say to a person who is arresting it, and is taken at that. */
+  goQuietly: () => ({ op: "arrest", answer: "quiet" }),
 };
 
 const G = "npc.guardian";
@@ -159,6 +182,83 @@ export const DIALOGUE: Record<string, DialogueScript> = {
           { gesture: "bow", text: "I CANNOT FOLLOW. MY DAMAGE IS TOO GREAT." },
           { text: "GO WELL, MAINTAINER." },
           { gesture: "salute", then: "goDormant", text: "IF YOU MEND THIS PLACE, TELL IT I HELD THE DOOR." },
+        ],
+      },
+    ],
+  },
+  /**
+   * A guard golem (content/folk.ts: ArchetypeDef.dialogue). It is a golem, so the maintainer can speak to it, core to
+   * core. It knows its orders, its bounds and what is written down; it has no opinions, or is not aware of having any.
+   */
+  guard_golem: {
+    idle: "IT IS ON DUTY.",
+    segments: [{
+      id: "talk",
+      pages: [
+        { id: "hub", text: "{GREET}", options: [
+          { text: "WHERE IS THIS?", to: "where" },
+          { text: "WHAT ARE YOU?", to: "what" },
+          { text: "WHAT'S BEYOND HERE?", to: "beyond" },
+          { text: "I CAN'T SPEAK WITH HUMANS.", if: "!heard.voiceless", beat: "tellVoiceless", to: "voice" },
+          { text: "WHO KNOWS THAT I CAN'T SPEAK?", if: "heard.voiceless", to: "word" },
+          { text: "NOTHING. CARRY ON.", to: END },
+        ] },
+        { id: "more", text: "ANYTHING FURTHER, MAINTAINER?", options: [
+          { text: "WHERE IS THIS?", to: "where" },
+          { text: "WHAT ARE YOU?", to: "what" },
+          { text: "WHAT'S BEYOND HERE?", to: "beyond" },
+          { text: "I CAN'T SPEAK WITH HUMANS.", if: "!heard.voiceless", beat: "tellVoiceless", to: "voice" },
+          { text: "WHO KNOWS THAT I CAN'T SPEAK?", if: "heard.voiceless", to: "word" },
+          { text: "NOTHING. CARRY ON.", to: END },
+        ] },
+        { id: "where", text: "{WHERE}", to: "more" },
+        { id: "what", text: "{ME}. GUARD GOLEM. {POST} I DO NOT SLEEP, AND I DO NOT TAKE BRIBES. NOBODY HAS OFFERED ONE." },
+        { text: "I HAVE A VOICE BECAUSE A GUARD MUST GIVE ORDERS. THE WORKERS HAVE NONE. NOR, I THINK, DO YOU, WHERE PEOPLE ARE CONCERNED.", to: "more" },
+        { id: "beyond", text: "{BEYOND}", to: "more" },
+        { id: "voice", text: "...UNDERSTOOD. YOU ARE A MAINTAINER. YOU WERE MADE TO TALK TO US, NOT TO THEM." },
+        { text: "THEY WILL HAVE WONDERED WHY YOU ONLY STARE. I WILL INFORM THE WATCH AND THE OTHER UNITS. THE WATCH WILL INFORM EVERYONE. THEY ALWAYS DO.", to: "more" },
+        { id: "word", text: "{WORD}", to: "more" },
+      ],
+    }],
+  },
+  /**
+   * Being arrested (sim/justice.ts plays it, on whoever does the talking). To a golem it can answer; to a person it
+   * cannot, and what it might have said is there to be seen and not to be picked. (It is meant to speak one day: then
+   * the term `mute` stops holding, and these are answers like any other.)
+   */
+  arrest: {
+    idle: "THEY HAVE NOTHING MORE TO SAY.",
+    segments: [
+      {
+        id: "arrest.golem",
+        pages: [
+          { text: "MAINTAINER. YOU ARE CHARGED WITH {CHARGE}. THE WATCH OF {PLACE} HOLDS YOU." },
+          { id: "terms", text: "THE PENALTY IS {FINE} SILVER, OR {HOURS} HOURS IN THE CELL. STATE YOUR CHOICE.", options: [
+            { text: "I'LL PAY THE FINE.", barred: { by: "!canPay", why: "NO COIN" }, beat: "payFine", to: "paid" },
+            { text: "TAKE ME TO THE CELL.", beat: "goToJail", to: "jail" },
+            { text: "NO. (RESIST ARREST)", beat: "resistArrest", to: "resist" },
+            { text: "I CAN'T SPEAK WITH HUMANS.", if: "!heard.voiceless", beat: "tellVoiceless", to: "voice" },
+          ] },
+          { id: "voice", text: "...NOTED. I WILL SEE THAT THEY KNOW. IT EXPLAINS YOUR SILENCE. IT DOES NOT EXCUSE THE REST.", to: "terms" },
+          { id: "paid", text: "PAID IN FULL. DO NOT REPEAT IT.", to: END, options: [SILENCE] },
+          { id: "jail", text: "SENSIBLE. WALK AHEAD OF ME.", to: END, options: [SILENCE] },
+          { id: "resist", text: "REFUSAL LOGGED. DEFEND YOURSELF.", to: END, options: [SILENCE] },
+        ],
+      },
+      {
+        id: "arrest.human",
+        pages: [
+          { text: "THAT'S FAR ENOUGH, GOLEM. YOU'RE HELD FOR {CHARGE}." },
+          { text: "IT'S {FINE} SILVER, OR {HOURS} HOURS IN THE CELL. WELL? WHICH IS IT?", options: [
+            { text: "I'LL PAY THE FINE.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "payFine", to: "paid" },
+            { text: "TAKE ME TO THE CELL.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "goToJail", to: "jail" },
+            { text: "NO. (RESIST ARREST)", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "resistArrest", to: "resist" },
+            { text: SILENCE.text, beat: "goQuietly", to: "quiet" },
+          ] },
+          { id: "quiet", text: "NOTHING TO SAY? THEN IT'S THE CELL. COME QUIETLY, NOW.", to: END, options: [SILENCE] },
+          { id: "paid", text: "THAT'S THE LOT. OFF WITH YOU.", to: END, options: [SILENCE] },
+          { id: "jail", text: "WELL, THAT'S A FIRST. AFTER YOU.", to: END, options: [SILENCE] },
+          { id: "resist", text: "HAVE IT YOUR WAY!", to: END, options: [SILENCE] },
         ],
       },
     ],

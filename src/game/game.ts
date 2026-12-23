@@ -87,6 +87,8 @@ import { WorldRenderer } from "./view/worldRenderer";
 import { BuildSites } from "./view/buildSites";
 import { EventReactions } from "./view/reactions";
 import { Interpolator } from "./view/interp";
+import { InterludeView } from "./view/interlude";
+import { excused, hoursLeft } from "./sim/justice";
 import { TimeFx } from "./view/timeFx";
 import { HiHud } from "./view/hudHi";
 import { HUD_LEFT } from "./view/menuRail";
@@ -228,6 +230,8 @@ export class Game {
   arriveFade = 0;
   /** Stepping through a doorway or along a road into the next area: a short fade up from dark. */
   doorFade = 0;
+  /** The dark between two moments (sim/interlude.ts). */
+  readonly interlude = new InterludeView();
   hideGolem = false;
   /** Blows being shown, by actor id: the golem's and NPCs' (view/hitFx.ts). */
   hits = new Map<string, Hit>();
@@ -412,7 +416,7 @@ export class Game {
     this.shudder = null;
     this.uiTimers = [];
     this.rumbleT = 45 + Math.random() * 30;
-    this.note = null; this.arriveFade = 0; this.doorFade = 0; this.hideGolem = false; this.runeAnim = null; this.runeDud = null; this.gaze = null; this.skyT = 3;
+    this.note = null; this.arriveFade = 0; this.doorFade = 0; this.interlude.reset(); this.hideGolem = false; this.runeAnim = null; this.runeDud = null; this.gaze = null; this.skyT = 3;
     this.crossingFx.reset();
     this.monologue.reset();
     this.bars = { v: 0, to: 0 };
@@ -865,6 +869,12 @@ export class Game {
   updatePlay(dt: number) {
     const w = this.world, pl = this.pl, lk = this.look;
     if (golemDead(pl)) return this.updateDeath(dt);
+    // gone dark, with a word on what goes on meanwhile: the world waits, and so do the keys
+    if (this.interlude.active) {
+      const held = this.interlude.holding;
+      this.interlude.update(dt, held && (this.hit("e", "enter", " ", "escape") || this.mouse.pressed));
+      if (held) { this.latch = emptyLatch(); return this.presentFrame(dt); }
+    }
     // save / load: the quick slot, and Continue (the newest save: world/saveStore.ts)
     // Typing in the build menu's search (view/buildUi.ts), a zone field (view/zoneUi.ts) or a work list's or schedule's name (view/workUi.ts, view/scheduleUi.ts): the keyboard is the field's, so no key moves the golem or does anything else.
     const field = this.hud.build.typing ? this.hud.build : this.hud.zones.typing ? this.hud.zones : this.hud.work.typing ? this.hud.work : this.hud.schedule.typing ? this.hud.schedule : null, typing = !!field;
@@ -1257,7 +1267,7 @@ export class Game {
     // short-hop arrival
     if (this.arriveFade > 0) this.arriveFade = Math.max(0, this.arriveFade - dt * 2.2);
     if (this.doorFade > 0) this.doorFade = Math.max(0, this.doorFade - dt * 2.8);
-    if (this.note) { this.note.t += dt; if (this.note.t > 3) this.note = null; }
+    if (this.note && !this.interlude.holding) { this.note.t += dt; if (this.note.t > 3) this.note = null; }
     this.stepMonologue(dt);
     // drifting leaves on the wind
     if (area.base.outdoor) for (let n = this.rolls(1.5); n > 0; n--)
@@ -1321,7 +1331,7 @@ export class Game {
     }
     if (this.debugMsg) { this.debugMsg.t += dt; if (this.debugMsg.t > 2) this.debugMsg = null; }
     // toast
-    if (this.toast) { this.toast.t += dt; if (this.toast.t > 3) this.toast = null; }
+    if (this.toast && !this.interlude.holding) { this.toast.t += dt; if (this.toast.t > 3) this.toast = null; }
     // vision mode: follows the sim's mode; the lock-on reticle sits on whatever E would act on
     const focus = this.screens.is("play") && this.target ? visionId(this.target) : null;
     for (const c of this.vision.update(dt, this.world, pl, gl, focus, this.visionArt())) this.onVisionCue(c);
@@ -1618,7 +1628,9 @@ export class Game {
     const ctx = this.fctx, ui = this.ctx, e = edge();
     const alive = !golemDead(this.pl);
     // the health bar, top left: on the play screen, under talk, and behind the death prompt (not over a cutscene's letterbox)
-    const showHealth = (this.screens.is("play") || this.screens.is("dialogue") || this.screens.is("death")) && this.hudIn > 0;
+    // while a few words stand for what goes on meanwhile (view/interlude.ts) there is nothing else to read: notes wait for the picture
+    const dark = this.interlude.holding;
+    const showHealth = !dark && (this.screens.is("play") || this.screens.is("dialogue") || this.screens.is("death")) && this.hudIn > 0;
     // interaction marker (world space: drawn on the world layer)
     if (this.screens.is("play") && this.target && alive) {
       const ctx = this.wctx;
@@ -1636,9 +1648,9 @@ export class Game {
     this.renderBars();
     // below the letterbox while it is up; as control is handed over it glides to its resting place with the HUD
     const rest = showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : MONO.y;
-    drawMonologue(ctx, this.monologue, this.t, Math.round(CINEMA_TOP + (rest - CINEMA_TOP) * this.hudReveal));
+    if (!dark) drawMonologue(ctx, this.monologue, this.t, Math.round(CINEMA_TOP + (rest - CINEMA_TOP) * this.hudReveal));
     if (showHealth) this.drawHealth();
-    if (this.screens.is("play")) { this.renderTip(); this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); this.renderTrespass(); }
+    if (this.screens.is("play") && !dark) { this.renderTip(); this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); this.renderTrespass(); }
     // debug message
     if (this.debugMsg) {
       ui.globalAlpha = clamp(2 - this.debugMsg.t, 0, 1);
@@ -1656,8 +1668,9 @@ export class Game {
       const left = this.screens.is("play") ? e.l + (HUD_LEFT * e.r) / this.hiLayout().lw : e.l + 4;
       lines.forEach((l, i) => labelS(ui, l, left, e.b - 20 - (lines.length - 1 - i) * 7, "#ff9a5a", "left", "#000"));
     }
+    this.interlude.draw(ctx, W, H);
     // toast (the dialogue box draws it above itself)
-    if (!this.screens.is("schem") && !this.screens.is("dialogue")) this.renderToast(e.b - 26);
+    if (!dark && !this.screens.is("schem") && !this.screens.is("dialogue")) this.renderToast(e.b - 26);
   }
 
   /**
@@ -1669,6 +1682,7 @@ export class Game {
   renderTrespass() {
     const H = this.house;
     if (!H.area) return;
+    if (excused(this.world)) { this.renderCustody(); return; }
     const ctx = this.ctx, e = edge(), text = "TRESPASSING", w = labelW(text) + 18, x = Math.round(e.r - 2 - w), y = e.b - 38 + Math.round((1 - this.hudReveal) * 30), on = H.seen;
     ctx.globalAlpha = clamp(H.t / 0.4, 0, 1);
     ctx.fillStyle = on > 0.5 ? "rgba(44,8,10,0.78)" : "rgba(6,5,9,0.6)"; ctx.fillRect(x, y - 2, w, 11);
@@ -1677,6 +1691,17 @@ export class Game {
     else px(eye, [[0, 3], [1, 4], [2, 4, 5, 1], [7, 4], [8, 3], [2, 6], [4, 6], [6, 6]]);
     label(ctx, text, x + 15, y + 1, on > 0.5 ? "#ff9a7a" : "#b0a8a0");
     ctx.globalAlpha = 1;
+  }
+
+  /** Locked up: how long there is to go, in the same place. A barred square, open once it is over. */
+  private renderCustody() {
+    const C = this.world.custody!, left = Math.ceil(hoursLeft(this.world) * 60), text = C.free ? "FREE TO GO" : `IN CUSTODY ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    const ctx = this.ctx, e = edge(), w = labelW(text) + 18, x = Math.round(e.r - 2 - w), y = e.b - 38 + Math.round((1 - this.hudReveal) * 30);
+    ctx.fillStyle = C.free ? "rgba(6,5,9,0.6)" : "rgba(44,8,10,0.78)"; ctx.fillRect(x, y - 2, w, 11);
+    ctx.fillStyle = C.free ? "#8ab068" : "#ff7a5a";
+    ctx.fillRect(x + 3, y, 9, 1); ctx.fillRect(x + 3, y + 6, 9, 1);
+    for (const i of C.free ? [0, 8] : [0, 2, 4, 6, 8]) ctx.fillRect(x + 3 + i, y, 1, 7);
+    label(ctx, text, x + 15, y + 1, C.free ? "#b8d8a0" : "#ff9a7a");
   }
 
   renderClock() {

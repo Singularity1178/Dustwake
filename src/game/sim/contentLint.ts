@@ -12,6 +12,8 @@ import { RECIPES } from "../content/build";
 import { CRAFT_RECIPES, STATIONS } from "../content/crafting";
 import { THOUGHTS } from "../content/monologue";
 import { DIALOGUE } from "../content/dialogue";
+import { CAPTIONS, CHARGES, JAILER_TALK, JUSTICE_LINES } from "../content/justice";
+import { ACCOUNTS, AWARE, FACTS, HAILS } from "../content/reputation";
 import { EXCHANGES, PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, PUZZLED } from "../content/talk";
 import { SHOPS, VISITS } from "../content/shops";
 import { HARVEST } from "../content/harvest";
@@ -57,7 +59,8 @@ const rows = (t: unknown): [string, unknown][] => (Array.isArray(t) ? t.map((r, 
 /** The content tables shown in the bitmap font, by name. */
 const FONT1_TABLES: Record<string, unknown> = { ITEMS, PROPS, RECIPES, CRAFT_RECIPES, STATIONS, THOUGHTS, DIALOGUE, EXCHANGES, SHOPS, VISITS, LEARNED_TEXT, ACTORS, ARCHETYPES, TRAITS };
 /** Tables that are plain lines (no keys) in the bitmap font. */
-const LINE_TABLES: Record<string, unknown> = { PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, ACTIVITY_LINES, ACTIVITY_GOLEM, PUZZLED: [...PUZZLED.first, ...PUZZLED.any, ...PUZZLED.again] };
+const LINE_TABLES: Record<string, unknown> = { PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, ACTIVITY_LINES, ACTIVITY_GOLEM, FACT_LINES: Object.values(FACTS).flatMap((f) => [f.told, ...Object.values(f.tell).flat(), ...Object.values(f.hear).flat()]), AWARE: Object.values(AWARE).flat(), HAILS: [...HAILS],
+  ACCOUNTS: Object.values(ACCOUNTS).flatMap((a) => [a.name, a.where, a.beyond]), JUSTICE_LINES: Object.values(JUSTICE_LINES).flatMap((l) => Object.values(l).flat()), JAILER_TALK: [...JAILER_TALK], CAPTIONS: Object.values(CAPTIONS).flat(), CHARGES: Object.values(CHARGES), PUZZLED: [...PUZZLED.first, ...PUZZLED.any, ...PUZZLED.again] };
 
 type Rule = { id: string; run: () => LintIssue[] };
 

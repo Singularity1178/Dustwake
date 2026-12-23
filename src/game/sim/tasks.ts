@@ -14,8 +14,11 @@ import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
-import { PUNCH } from "../content/combat";
+import { PUNCH, golemBlow } from "../content/combat";
 import { witness } from "./reactions";
+import { answerArrest, rattled, serveTime, struckOut } from "./justice";
+import { tell } from "./renown";
+import { strikeSturdy, sturdyReach } from "./sturdy";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
@@ -357,6 +360,13 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
     case "keeperTalk":
       keeperTalk(w, a, target?.actorId);
       break;
+    case "tell": {
+      const to = target?.actorId ? actorById(w, target.actorId) : undefined;
+      if (to) tell(w, to, e.fact);
+      break;
+    }
+    case "arrest": answerArrest(w, a, e.answer); break;
+    case "serveTime": serveTime(w, a); break;
     case "talk": case "npcAwake": case "repairEye": case "npcGive": case "segmentDone":
       applyDialogueEffect(w, a, e, target);
       break;
@@ -381,10 +391,13 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const skeletons = skeletonReach(w, area.id, p.x, p.y, radius);
   const animals = wildReach(w, area.id, p.x, p.y, radius);
   const struck = radius + PUNCH.body;
+  const sturdy = sturdyReach(area, p, radius);
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
-  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0);
+  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0 || !!sturdy);
+  if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
+  if (people && a.id === w.playerId) struckOut(w);
   for (const s of slimes) strikeSlime(w, a, s);
   for (const s of skeletons) strikeSkeleton(w, a, s);
   for (const b of animals) strikeAnimal(w, a, b);

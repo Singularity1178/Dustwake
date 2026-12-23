@@ -9,4 +9,6 @@ Cheap, mass-produced golems that guard around the clock. They are townsfolk acto
 - **Against the watch:** slower (speed 13 / 19), more health (220-260 / 89-120), heavier blows (30 blunt, long wind-up; `content/combat.ts: fightOf`), keener senses (sight 264 px at 170 degrees / 192 at 150, hearing 1.6 / 1.2; `content/reactions.ts: guard_golem`).
 - **Attacks:** on a clear approach a guard golem steps into an 18-damage punch. At close range it plants its feet for a slower 30-damage slam. Both deal blunt damage.
 - **Art:** `golemGuardArt.ts` draws a tall slate body with blue shoulder plates, a crested helm and heavy gauntlets. The punch draws one arm back while the feet keep moving. For the slam, both fists pause overhead and land together.
+- **Talk:** they can speak, and hear the golem, which people cannot ([the conversation](dialogue.md#talking-to-a-guard-golem)). They do the talking at an [arrest](justice.md#who-does-the-talking).
+- **Weight:** nothing the golem has moves one, running or not ([bodies](bodies.md)).
 - **Saves:** v39. An older save gains them on load (`world/save.ts`); a destroyed one stays destroyed.

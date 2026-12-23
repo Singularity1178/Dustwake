@@ -23,6 +23,7 @@ import { actorById, emit, getArea, player, type Actor, type World } from "../wor
 import { doorstep } from "./doors";
 import { STALE, blocksOf, claimed, dial, isFolk, shiftOf, type FolkPose } from "./folk";
 import { consider, hear, seesGolem } from "./reactions";
+import { excused } from "./justice";
 import { REACTORS } from "./reactors";
 import { clearLine } from "./senses";
 
@@ -270,7 +271,7 @@ export function tickHomes(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
   let v = visits.get(w);
-  if (!isHome(pl.area)) { if (v) visits.delete(w); return; }
+  if (!isHome(pl.area) || excused(w)) { if (v) visits.delete(w); return; }
   const area = getArea(w, pl.area), arrived = v?.area !== pl.area;
   if (arrived) visits.set(w, (v = { area: pl.area, at: w.time, ears: 0, mumbled: new Set() }));
   const go = Math.hypot(pl.vx, pl.vy) > 6 && pl.moving, E = HOME_EARS, tread = !go ? 0 : pl.sprinting ? E.run : E.walk;
@@ -304,7 +305,8 @@ export function tickHomes(w: World, dt: number) {
  * it has no business in: what they do about it is their profile's `trespass` row.
  */
 export function finds(w: World, a: Actor) {
-  if (isHome(a.area) && a.area === player(w).area) consider(w, a, ["trespass"]);
+  // (unless it was put there: sim/justice.ts)
+  if (isHome(a.area) && a.area === player(w).area && !excused(w)) consider(w, a, ["trespass"]);
 }
 
 /** Does anyone in this house know the golem is in it: telling it so, running from it, or after it? */

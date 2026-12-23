@@ -34,7 +34,7 @@ export function actorBoxes(w: World, areaId: string, except?: string): Box[] {
 }
 
 /** Does this prop currently block movement / placement? (A blueprint does once it has been begun; until then it is walked over.) */
-export const propBlocks = (p: PropInst) => !!p.box && !(p.taken && HARVEST[p.kind]?.clearBox) && !(propDef(p.kind).openBox && !p.open) && !isBarePlan(p);
+export const propBlocks = (p: PropInst) => !!p.box && !(p.taken && HARVEST[p.kind]?.clearBox) && !(propDef(p.kind).openBox && !p.open) && !(propDef(p.kind).shutBox && p.open) && !isBarePlan(p);
 
 /** Is a golem-sized box (10x5 px, feet at x,y) free of solid tiles, props and the given actor bodies? */
 export function boxFree(area: Area, x: number, y: number, bodies: readonly Box[] = [], size: readonly [number, number] = [10, 5]) {

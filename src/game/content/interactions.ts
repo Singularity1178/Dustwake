@@ -64,6 +64,8 @@ export const RULES: Record<string, Rule[]> = {
   // ---- surface
   // Trees, rocks and logs have no row: they aren't interactables. The golem harvests them with the attack (SLAM_RULES' note below).
   examine: [{ task: { kind: "reach", dur: 0.4, effect: { op: "examine" } } }],
+  /** The cot in the cell: lie down on it, and let the sentence go by (sim/justice.ts). */
+  cot: [{ task: { kind: "reach", dur: 0.5, effect: { op: "serveTime" } } }],
   // ---- digging (content/digging.ts): the row is picked by the material of the layer reached. A stroke is the
   // harvesting blow driven into the ground; without the tool the golem only learns what it would take.
   digDirt: [

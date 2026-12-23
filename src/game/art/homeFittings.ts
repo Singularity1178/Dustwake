@@ -410,7 +410,61 @@ const broom: PropArt = (_v, _alt, M) => M(8, 28, (p) => {
   p.r(1, 18, 6, 9, OUT); p.r(0, 22, 8, 5, OUT); p.r(2, 19, 4, 7, STRAW.l); p.r(1, 23, 6, 3, STRAW.m); p.r(2, 19, 1, 7, STRAW.g); p.r(2, 20, 4, 1, "#a8303a");
 });
 
+// ---------------------------------------------------------------------------------------------------- the cell
+/** An iron bar, lit down its near side. */
+const bar = (p: Pen, x: number, y: number, h: number) => { p.r(x, y, 3, h, OUT); p.r(x + 1, y, 1, h, IRON.g); p.r(x + 2, y, 1, h, IRON.m); };
+/** A flat iron rail, riveted where the bars go through it. */
+function rail(p: Pen, x: number, y: number, w: number, rivets: readonly number[]) {
+  p.r(x, y, w, 4, OUT); p.r(x, y + 1, w, 2, IRON.l); p.r(x, y + 1, w, 1, IRON.h);
+  for (const i of rivets) p.p(i, y + 1, STEEL);
+}
+/** One tile of the front of the cell. They run on from one to the next. */
+const cellbars: PropArt = (_v, _alt, M) => M(16, 34, (p) => {
+  p.r(0, 32, 16, 2, "rgba(0,0,0,0.34)");
+  for (const x of [1, 6, 11]) bar(p, x, 0, 33);
+  rail(p, 0, 2, 16, [2, 7, 12]); rail(p, 0, 28, 16, [2, 7, 12]);
+});
+/** The side of it, seen end on: one bar behind another. */
+const cellrail: PropArt = (_v, _alt, M) => M(4, 84, (p) => {
+  p.r(0, 0, 4, 84, OUT); p.r(1, 0, 1, 83, IRON.h); p.r(2, 0, 1, 83, IRON.m);
+  for (let y = 3; y < 82; y += 7) { p.r(1, y, 2, 2, IRON.l); p.p(1, y, STEEL); }
+});
+/** Shut: two uprights, a lock plate as big as a hand. Open (`alt`): swung in against the bars, edge on. */
+const celldoor: PropArt = (_v, alt, M) => M(20, 36, (p) => {
+  const posts = () => { for (const x of [0, 17]) { p.r(x, 0, 3, 36, OUT); p.r(x + 1, 1, 1, 34, IRON.g); p.r(x, 0, 3, 2, OUT); } };
+  if (alt) {
+    p.r(0, 0, 20, 4, OUT); p.r(1, 1, 18, 2, IRON.l); p.r(1, 1, 18, 1, IRON.h);
+    posts();
+    p.r(3, 5, 4, 28, OUT); p.r(4, 6, 1, 26, IRON.h); p.r(5, 6, 1, 26, IRON.m);
+    for (const y of [8, 19, 29]) p.r(3, y, 4, 2, IRON.l);
+    p.r(6, 17, 3, 6, OUT); p.r(6, 18, 2, 4, GOLD.l); p.p(6, 18, GOLD.g);
+    return;
+  }
+  p.r(0, 34, 20, 2, "rgba(0,0,0,0.36)");
+  for (const x of [4, 8, 12]) bar(p, x, 2, 32);
+  p.r(0, 0, 20, 4, OUT); p.r(1, 1, 18, 2, IRON.l); p.r(1, 1, 18, 1, IRON.h);
+  rail(p, 2, 9, 16, [5, 9, 13]); rail(p, 2, 29, 16, [5, 9, 13]);
+  posts();
+  p.r(10, 16, 8, 9, OUT); p.r(11, 17, 6, 7, IRON.h); p.r(11, 17, 6, 1, IRON.g); p.r(11, 23, 6, 1, IRON.d); p.r(13, 19, 2, 3, OUT); p.p(13, 19, GOLD.g); p.p(14, 19, GOLD.l);
+});
+/** A plank hung from two chains, a straw pallet, and a blanket somebody has given up on. */
+const cellcot: PropArt = (_v, _alt, M) => M(30, 20, (p) => {
+  p.r(1, 18, 28, 2, "rgba(0,0,0,0.36)");
+  for (const x of [1, 26]) for (let y = 0; y < 8; y += 2) { p.r(x, y, 3, 2, OUT); p.p(x + 1, y, IRON.g); }
+  p.r(0, 7, 30, 11, OUT); p.r(1, 8, 28, 6, STRAW.m);
+  for (let i = 0; i < 28; i++) for (let j = 0; j < 6; j++) if (hash2(i, j, 951) < 0.42) p.p(1 + i, 8 + j, hash2(i, j, 952) < 0.5 ? STRAW.l : STRAW.d);
+  p.r(2, 8, 7, 5, LINEN_D); p.r(2, 8, 7, 1, LINEN); p.r(8, 9, 1, 4, "#a89e86");
+  p.r(12, 8, 17, 6, "#5c5a52"); p.r(12, 8, 17, 1, "#7c7a70"); p.r(12, 11, 17, 1, "#48463f"); p.r(12, 8, 1, 6, "#8a887c");
+  p.r(1, 14, 28, 3, DARKWOOD.l); p.r(1, 14, 28, 1, DARKWOOD.g); p.r(1, 16, 28, 1, DARKWOOD.d);
+});
+const slopbucket: PropArt = (_v, _alt, M) => M(11, 13, (p) => {
+  p.r(0, 11, 11, 2, "rgba(0,0,0,0.34)");
+  p.r(1, 3, 9, 9, OUT); p.r(2, 4, 7, 7, WOOD.l); p.r(2, 4, 1, 7, WOOD.g); p.r(8, 4, 1, 7, WOOD.d); p.r(5, 4, 1, 7, WOOD.m);
+  p.r(2, 5, 7, 1, IRON.h); p.r(2, 9, 7, 1, IRON.h); p.r(2, 3, 7, 1, "#2a2620"); p.r(1, 0, 1, 4, OUT); p.r(9, 0, 1, 4, OUT); p.r(2, 0, 7, 1, IRON.l);
+});
+
 export const HOME_ART: Record<string, PropArt> = {
+  cellbars, cellrail, celldoor, cellcot, slopbucket,
   homebed, doublebed, nightstand, washstand, wardrobe, trunk, worktop, dresser, hometable, homechair, rocker, logbasket, homehearth, firepan, bakeoven,
   doughtrough, breadrack, spinwheel, lambpen, shavehorse, tradepegs, keepshelf, dutyboard, homebooks, homedesk, cat, boots, broom,
 };

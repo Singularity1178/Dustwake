@@ -35,6 +35,10 @@
 // lose it) and anyone reacting to it (`Actor.reaction`: sim/reactions.ts) are stepped wherever they are, through doors
 // and out of the golem's sight, until it is over. What it leaves behind (sim/memory.ts) shows in their ordinary day:
 // they keep off it, will not talk to it, and tell their neighbours.
+import { JAILER_TALK, JUSTICE, chargeOf } from "../content/justice";
+import { applyDialogueEffect } from "./dialogue";
+import { arrestStep, arrestable, excused } from "./justice";
+import { awareLines, shareFacts, wordBetween } from "./renown";
 import {
   ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, WATCH,
   type Activity, type ArchetypeDef, type CensusRow, type ChatIcon, type PlaceQuery, type RoutineBlock, type TraitDef,
@@ -56,6 +60,7 @@ import { registerReactor, type Lead, type Reactor } from "./reactors";
 import { COMMON_LINES, REACT, STIMULI } from "../content/reactions";
 import { findPath, localPath, navGrid, planPath, smooth, sweptFree } from "./navigation";
 import { nearestFree } from "./collision";
+import { bodied, pressedBy, touching } from "./bodies";
 import { portalArrival, portalsOf } from "./portals";
 import { doorstep } from "./doors";
 import { BOARD, TRIP } from "../content/shops";
@@ -155,6 +160,8 @@ export interface Life {
 interface Fight extends Hunt {
   swing: number; cool: number; struck: boolean; told: string[]; shout: number;
   advance: { x: number; y: number } | null;
+  /** They mean to take it, not to fight it (sim/justice.ts), and what for. */
+  arrest?: boolean; charge?: string;
 }
 
 export const FOLK_KIND = "folk";
@@ -418,6 +425,8 @@ export function claimed(w: World, a: Actor, area: string): Set<string> {
 
 /** A place one person holds at a time: a stool, an anvil, a bedroll, a blind (content/folk.ts: EXCLUSIVE_KINDS, EXCLUSIVE_IDS). */
 export const isExclusive = (s: Spot) => EXCLUSIVE_KINDS.includes(s.kind) || EXCLUSIVE_IDS.some((p) => s.id.startsWith(p));
+
+const isExclusiveAt = (area: Area, id: string, zone?: string) => { const s = spotById(area, id, zone); return !s || isExclusive(s); };
 
 /**
  * Choose a place for a query: by hash per person, day and visit, not the one they hold (they move on) and not one
@@ -729,6 +738,8 @@ function tickFight(w: World, a: Actor, dt: number) {
     if (!on) standDown(w, a, F, "gaveup");
     return;
   }
+  // to be taken, not run through: nobody strikes (sim/justice.ts)
+  if (F.arrest) { arrestStep(w, a, (to) => { L.dawdled = true; folkReactor.run(w, a, to, dt); }); return; }
   if (F.cool <= 0 && d > how.reach) {
     const aim = { x: dx / d, y: dy / d }, rush = how.advance;
     const retreat = Math.max(0, pl.vx * aim.x + pl.vy * aim.y);
@@ -818,8 +829,14 @@ const folkReactor: Reactor = {
     L.pose = "stand"; L.state = "do"; L.wait = 2.5; L.spot = null; L.goal = null; L.path = []; L.home = undefined; L.stir = 0; L.head = null;
     if (at) a.facing = faceTo(at.x - a.x, at.y - a.y);
   },
-  attack: turnHostile,
-  escalate(a, level) { const F = a.life!.fight; if (F) F.level = Math.max(F.level, level); },
+  attack(w, a, lead, level) {
+    const why = a.reaction?.stimulus;
+    turnHostile(w, a, lead, level);
+    // (they go to take it, if it is a thing it can be taken for)
+    const F = a.life!.fight;
+    if (F && arrestable(w, a, F.level)) { F.arrest = true; F.charge = why && why !== "chase" && why !== "noise" ? chargeOf(why, F.level) : undefined; }
+  },
+  escalate(a, level) { const F = a.life!.fight; if (F) { F.level = Math.max(F.level, level); if (F.level >= JUSTICE.grave) F.arrest = false; } },
   covers: (w, a, at, level) => !outOfBounds(w, a, level, at),
   posted: (a) => !!a.life!.post,
   hunting: (a) => !!a.life!.fight && a.life!.fight.unseen <= PURSUIT.hot,
@@ -910,7 +927,7 @@ export function tickFolk(w: World, dt: number) {
       // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
       // there the first time they are stepped again.
       const tier = w.lod ? lodTier(w, a, pl) : "active";
-      if (tier === "far") { w.lod!.counts.far++; continue; }
+      if (tier === "far" && !unplaced(w, a)) { w.lod!.counts.far++; continue; }
       if (adrift(w, a)) settle(w, a);
       L.seen = w.time;
       if (a.area === here) {
@@ -943,7 +960,7 @@ export function folkCatchUp(w: World, area: { id: string }) {
   const pl = player(w);
   for (const a of actorsIn(w, area.id)) {
     if (!isFolk(a) || a.area !== area.id || a.task || (a.job && a.job.status !== "done")) continue;
-    if (w.lod && pl && lodTier(w, a, pl) === "far") continue; // asleep: nobody is near their part of it
+    if (w.lod && pl && lodTier(w, a, pl) === "far" && !unplaced(w, a)) continue; // asleep: nobody is near their part of it
     if (adrift(w, a)) { settle(w, a); a.life!.seen = w.time; }
   }
 }
@@ -988,6 +1005,12 @@ function stepOut(w: World, a: Actor) {
   resetLeg(L); L.spot = null; L.state = "idle"; L.seen = w.time;
 }
 
+/** Put somebody down somewhere else, wherever they were and whatever they were at (sim/justice.ts). */
+export function setDown(w: World, a: Actor, area: string, x: number, y: number) {
+  leavePlace(w, a);
+  if (a.reaction) a.reaction = null;
+  moveTo(w, a, area, x, y); calm(a); a.life!.seen = w.time;
+}
 function moveTo(w: World, a: Actor, area: string, x: number, y: number) {
   getArea(w, area);
   if (a.area !== area) presenceChanged();
@@ -1005,7 +1028,9 @@ function goBehind(w: World, a: Actor, home: string) {
 /** A home this world has not built, and need not yet: the golem is not in it. */
 const unbuilt = (w: World, area: string) => isHome(area) && !w.areas.has(area) && player(w)?.area !== area;
 /** Nobody has stepped them lately, or they are in a room only now walked into: the hour says where they are. */
-const adrift = (w: World, a: Actor) => w.time - a.life!.seen > STALE || (a.life!.home === UNSEEN && isHome(a.area) && w.areas.has(a.area));
+const adrift = (w: World, a: Actor) => w.time - a.life!.seen > STALE || unplaced(w, a);
+/** In a room only now walked into. (They are not "far" in it, wherever that leaves them: until they are set down, their x and y are still the street's.) */
+const unplaced = (w: World, a: Actor) => a.life!.home === UNSEEN && isHome(a.area) && w.areas.has(a.area);
 function resetLeg(L: Life) { L.path = []; L.goal = null; L.chat = null; L.attend = 0; L.wait = 0; L.dawdled = false; L.carry = false; L.relieving = null; }
 
 /**
@@ -1295,6 +1320,11 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   const g = L.goal;
   if (!g) return "arrived";
   if (Math.hypot(g.x - a.x, g.y - a.y) < 1.5) { a.x = g.x; a.y = g.y; return "arrived"; }
+  // somebody is standing where they are going: beside them is near enough (not for a gate, a door or a chase)
+  if (L.act !== "post" && !L.fight && !a.reaction && L.spot && !L.on && Math.hypot(g.x - a.x, g.y - a.y) < 13) {
+    const b = actorsIn(w, a.area).find((o) => o !== a && o.area === a.area && !o.moving && Math.hypot(o.x - g.x, o.y - g.y) < 6 && bodied(o) && touching(a, o));
+    if (b && !isExclusiveAt(area, L.spot, zoneFor(a, area))) { L.goal = { x: a.x, y: a.y, facing: g.facing }; L.path = []; return "arrived"; }
+  }
   const grid = navGrid(area, a);
   if (!L.path.length) {
     // A stale waypoint or an off-centre aisle can defeat the tile route.
@@ -1399,13 +1429,15 @@ function makeWay(w: World, a: Actor, area: Area, dt: number) {
   if (L.state === "walk" || L.state === "aside" || L.pose === "lie" || SEATED.has(L.pose)) return;
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || isFolk(b)) continue;
-    const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy), v = Math.hypot(b.vx, b.vy);
-    if (d > 16 || v < 6 || (dx * b.vx + dy * b.vy) <= 0) continue;
-    const ux = b.vx / v, uy = b.vy / v, side = dx * -uy + dy * ux >= 0 ? 1 : -1;
+    // (stopped short against them it is hardly moving, but it is plain enough where it means to go: sim/bodies.ts)
+    const lean = b.id === w.playerId ? pressedBy(w, a) : null, bx = lean ? lean.dx * 40 : b.vx, by = lean ? lean.dy * 40 : b.vy;
+    const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy), v = Math.hypot(bx, by);
+    if (d > 16 || v < 6 || (dx * bx + dy * by) <= 0) continue;
+    const ux = bx / v, uy = by / v, side = dx * -uy + dy * ux >= 0 ? 1 : -1;
     for (const k of [side, -side]) {
       const tx = a.x + -uy * k * 16, ty = a.y + ux * k * 16;
       const f = nearestFree(area, tx, ty, [], [8, 4]);
-      if (f && Math.hypot(f.x - b.x - b.vx * 0.3, f.y - b.y - b.vy * 0.3) > 12) {
+      if (f && Math.hypot(f.x - b.x - bx * 0.3, f.y - b.y - by * 0.3) > (lean ? 9 : 12)) {
         if (L.chat) endChat(w, a);
         const keep = L.goal;
         L.path = [{ x: f.x, y: f.y }]; L.state = "aside";
@@ -1468,7 +1500,7 @@ function seekChat(w: World, a: Actor, plan: Plan) {
     if (roll(w, a) > p) { L.chatCool = 3 + roll(w, a) * 4; return; }
     // what they say: an exchange for where they are and who they are (content/talk.ts), never the one either had last;
     // with none that fits, the old talk in pictograms
-    const ex = pickExchange(w, a, b, stirred(w, a, b) ? "uproar" : talkContext(a, b));
+    const ex = pickExchange(w, a, b, stirred(w, a, b) ? "uproar" : (!home && wordBetween(w, a, b)) || talkContext(a, b));
     const len = ex ? 90 : (4 + roll(w, a) * 6) * Math.sqrt(dial(a.person!, "chatty") * dial(b.person!, "chatty"));
     for (const [x, y, sp] of [[a, b, true], [b, a, false]] as [Actor, Actor, boolean][]) {
       const X = x.life!;
@@ -1511,6 +1543,7 @@ const stirred = (w: World, a: Actor, b: Actor) => (grudge(w, a) > 0 || grudge(w,
 function gossip(w: World, a: Actor, b: Actor) {
   if (grudge(w, a) && !grudge(w, b)) bear(w, b, "told");
   else if (grudge(w, b) && !grudge(w, a)) bear(w, a, "told");
+  shareFacts(w, a, b);
 }
 
 function endChat(w: World, a: Actor) {
@@ -1715,15 +1748,23 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const L = a.life!;
   if (L.fight || a.reaction) return; // mid-fight, or busy with what the golem just did: nothing to say
   // spoken to in somebody's kitchen, or in their sleep: that is how they find out it is there
-  if (isHome(a.area)) { if (L.pose === "lie") wake(w, a, by); else faceToward(a, by.x, by.y); finds(w, a); return; }
+  if (isHome(a.area) && !excused(w)) { if (L.pose === "lie") wake(w, a, by); else faceToward(a, by.x, by.y); finds(w, a); return; }
   if (L.chat) endChat(w, a);
   const arch = archetypeOf(a), held = grudge(w, a), M = a.recall;
+  // one that has a voice for it: a talk, not a remark (content/dialogue.ts)
+  if (arch.dialogue) {
+    L.talks++; L.attend = ATTEND.civil; L.glance = 0; L.cool = 12;
+    faceToward(a, by.x, by.y); a.moving = false; L.pose = "stand";
+    applyDialogueEffect(w, by, { op: "talk" }, { kind: "folk", x: a.x, y: a.y, actorId: a.id });
+    return;
+  }
   const watchful = arch.reactions === "watch" || arch.construct ? w.time < Math.max(M?.waryUntil ?? 0, M?.warnedUntil ?? 0) : false;
   const own = natureOf(a)?.lines;
   // what it did has not been forgotten: a guard tells it to move along, anyone else wants nothing to do with it
   const cold = watchful ? own?.shadow ?? COMMON_LINES.shadow : held >= 2 ? own?.refuse ?? COMMON_LINES.refuse : undefined;
   if (cold && !watchful) a.recall = { ...M, level: STIMULI.dread.severity, until: w.time + ATTEND.cold }; // (they say it, and then they go)
-  const pool = cold ?? golemLines(a.person!.archetype, a.person!.traits, L.act, L.talks), order = H(w, a.id, 5000);
+  const jailer = excused(w) && L.duty?.label === "jailer";
+  const pool = cold ?? (jailer ? JAILER_TALK : awareLines(w, a)) ?? golemLines(a.person!.archetype, a.person!.traits, L.act, L.talks), order = H(w, a.id, 5000);
   let line = pool[inTurn(pool.length, order, L.talks)];
   // (what they are doing changes what there is to say: still never the same thing twice running)
   if (line === L.lastSay) line = pool[inTurn(pool.length, order, L.talks + 1)];

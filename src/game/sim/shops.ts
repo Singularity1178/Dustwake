@@ -17,6 +17,7 @@
 //
 // Seams: `keeper.with` / keeperServe is where a real sale will happen; keeperTalk is where a shop screen or the
 // guild's contract desk opens; a keeper's art is KEEPER_ART (keeperArt.ts).
+import { awareLines } from "./renown";
 import { sayFor, tickReaction } from "./reactions";
 import { registerReactor } from "./reactors";
 import { grudge } from "./memory";
@@ -316,7 +317,7 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
 export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a) || a.reaction) return;
-  const K = a.keeper!, cold = grudge(w, a) >= 2, lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : SHOPS[K.shop as Establishment].keeper.greet;
+  const K = a.keeper!, cold = grudge(w, a) >= 2, lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : awareLines(w, a) ?? SHOPS[K.shop as Establishment].keeper.greet;
   const line = lines[inTurn(lines.length, hash01(`${w.seed}:${a.id}`, 5000), K.talks++)];
   K.attend = ATTEND.civil; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });

@@ -25,6 +25,7 @@ import { actorsIn } from "../world/presence";
 import { nearestFree } from "./collision";
 import { golemDead } from "./combat";
 import { doorstep, farSide, goThrough, wayOut } from "./doors";
+import { inCell } from "./justice";
 import { bear, gravityOf, lastSaw } from "./memory";
 import { portalById } from "./portals";
 import { clearLine, inSight } from "./senses";
@@ -172,7 +173,7 @@ export interface GolemDeed {
  */
 export function witness(w: World, area: Area, deed: GolemDeed) {
   const pl = player(w);
-  if (golemDead(pl)) return;
+  if (golemDead(pl) || inCell(w)) return; // (in the cell its jailer sees to it: sim/justice.ts)
   // everyone out here can be hit and makes a crowd; only the alert among them take anything in
   const people = actorsIn(w, area.id).filter((a) => a.area === area.id && !!REACTORS.get(a.kind)?.present(w, a));
   const at = deed.strike;

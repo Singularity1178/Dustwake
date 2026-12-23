@@ -209,6 +209,8 @@ function dots(ctx: Ctx, x: number, y: number, t: number, lit: boolean, col: stri
 
 export interface Answers {
   options: readonly DialogueOption[];
+  /** Why each of them cannot be given, if it cannot: it is drawn gray, with that beside it. */
+  barred: readonly (string | null)[];
   sel: number;
   /** Seconds since they could be picked: they come up one after another. */
   t: number;
@@ -238,6 +240,9 @@ export interface WindowView {
 }
 export interface WindowSpots { options: { i: number; x: number; y: number; w: number; h: number }[]; leave: HintRect[] }
 
+/** An answer that cannot be given, and the reason beside it. */
+const BARRED = "#57505f", BARRED_WHY = "#7a4a48";
+
 /** Draw it all. Returns where the answers and "Esc Leave" landed (fixed-layer px), for the mouse. */
 export function drawWindow(ctx: Ctx, v: WindowView): WindowSpots {
   const was = ctx.globalAlpha, top = v.top, x0 = B.x + B.textX, right = x0 + B.textW, out: WindowSpots = { options: [], leave: [] };
@@ -265,7 +270,7 @@ export function drawWindow(ctx: Ctx, v: WindowView): WindowSpots {
     ctx.globalAlpha = alpha * Math.min(1, A.t * 8);
     for (let x = x0; x < right; x += 3) { ctx.fillStyle = x > right - 60 ? "#2a2430" : "#4a4050"; ctx.fillRect(x, ry, 1, 1); }
     for (let row = 0; row < rows; row++) {
-      const i = first + row, o = A.options[i], y = top + answerTop(v.h, row, rows), on = i === A.sel, k = Math.max(0, Math.min(1, A.t * 9 - row * 0.7));
+      const i = first + row, o = A.options[i], y = top + answerTop(v.h, row, rows), no = A.barred[i] ?? null, on = i === A.sel && !no, k = Math.max(0, Math.min(1, A.t * 9 - row * 0.7));
       if (k <= 0) continue;
       ctx.globalAlpha = alpha * k;
       const slide = Math.round((1 - k) * 4), x = x0 - slide, tx = x + (many ? OPTION_X.many : OPTION_X.one), silent = o.text === SILENCE.text;
@@ -279,10 +284,11 @@ export function drawWindow(ctx: Ctx, v: WindowView): WindowSpots {
         ctx.fillStyle = GOLEM.eye; ctx.fillRect(x - 5, y, 1, B.answerH - 1);
         eye(ctx, x, y + 2, v.t);
       }
-      if (many) hints(ctx, [[String(i + 1), ""]], x + 9, y + 2, GOLEM.text, "left", Infinity, on ? { cap: "#1f4a54", rim: "#3a8492", lip: "#0c2026", key: GOLEM.lit } : { key: GOLEM.dim, cap: "#201c26", rim: "#322c3a" });
-      const col = on ? GOLEM.lit : many ? GOLEM.dim : GOLEM.text;
+      if (many) hints(ctx, [[String(i + 1), ""]], x + 9, y + 2, GOLEM.text, "left", Infinity, on ? { cap: "#1f4a54", rim: "#3a8492", lip: "#0c2026", key: GOLEM.lit } : { key: no ? BARRED : GOLEM.dim, cap: "#201c26", rim: "#322c3a" });
+      const col = no ? BARRED : on ? GOLEM.lit : many ? GOLEM.dim : GOLEM.text;
       if (silent) dots(ctx, tx, y + 2, v.t, on, col); else drawTextS(ctx, text, tx, y + 2, col, 1, "left", INK);
       let end = tx + tw;
+      if (no) { drawTextS(ctx, `(${no})`, end + 8, y + 2, BARRED_WHY, 1, "left", INK); end += 8 + textWidth(`(${no})`); }
       if (on) { const e = hints(ctx, [["E", ""]], end + 6, y + 2, GOLEM.text, "left"); end += e.length ? 6 + e[0].w : 6; }
       out.options.push({ i, x: x0 - 6, y, w: Math.max(80, end - x0 + 12), h: B.answerH });
       if (row === rows - 1) clear = end + 8;

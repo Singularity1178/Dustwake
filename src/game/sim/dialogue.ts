@@ -8,12 +8,14 @@
 // the commands below at the right moments; every state change goes through
 // Effects applied here, so tests drive whole encounters headlessly.
 import { DIALOGUE, BEATS, END, LEAVE, SILENCE, type DialogueOption, type DialoguePage, type DialogueScript, type DialogueSegment } from "../content/dialogue";
+import { ARCHETYPES } from "../content/folk";
 import { npcDef } from "../content/npcs";
 import { FLAGS, NPC_AWAKE, npcFlag } from "../content/flags";
 import type { Effect, Target } from "../content/tasks";
 import { emit, hasFlag, setFlag, clearFlag, actorById, type Actor, type World } from "../world/world";
 import { meets } from "./requirements";
 import { giveItem } from "./inventory";
+import { SCRIPTS, filled, holds } from "./talkTerms";
 import { applyEffect } from "./tasks";
 
 /** An NPC's reversible awake state (flag npc.<id>.awake; absent = dormant). */
@@ -25,10 +27,21 @@ export function npcActor(w: World, npcActorId: string): Actor | undefined {
   return a && a.kind === "npc" && npcDef(a.npc) ? a : undefined;
 }
 
-/** Script id of an NPC actor (from its NpcDef). */
+/** Anybody there is a script for: an NPC, or one of the townsfolk whose kind the golem can speak with (content/folk.ts: ArchetypeDef.dialogue). */
+export function speaker(w: World, id: string): Actor | undefined {
+  const a = actorById(w, id);
+  return a && scriptsOf(w, a).length ? a : undefined;
+}
+/** The scripts somebody may be spoken to by now: what has come up (sim/talkTerms.ts: SCRIPTS), then their own. */
+function scriptsOf(w: World, a: Actor): string[] {
+  const own = a.kind === "npc" ? npcDef(a.npc)?.dialogue : a.person ? ARCHETYPES[a.person.archetype]?.dialogue : undefined;
+  return [...SCRIPTS.map((f) => f(w, a)), own].filter((s): s is string => !!s && !!DIALOGUE[s]);
+}
+
+/** Script id of whoever this is (its own: an NpcDef's, an archetype's). */
 export function scriptIdOf(w: World, npcActorId: string): string | undefined {
-  const a = npcActor(w, npcActorId);
-  return a ? npcDef(a.npc)!.dialogue : undefined;
+  const a = speaker(w, npcActorId);
+  return a ? scriptsOf(w, a).pop() : undefined;
 }
 
 export function scriptOf(w: World, npcActorId: string): DialogueScript | undefined {
@@ -38,12 +51,12 @@ export function scriptOf(w: World, npcActorId: string): DialogueScript | undefin
 
 /** The segment talking would play now: the first available, uncompleted one. */
 export function currentSegment(w: World, listener: Actor, script: DialogueScript): DialogueSegment | null {
-  return script.segments.find((s) => !hasFlag(w, s.done) && meets(w, listener, s.when)) ?? null;
+  return script.segments.find((s) => !(s.done && hasFlag(w, s.done)) && meets(w, listener, s.when)) ?? null;
 }
 
 /** A segment's pages as they would be shown now (optional pages filtered by their requirement). */
-export function segmentPages(w: World, listener: Actor, seg: DialogueSegment): DialoguePage[] {
-  return seg.pages.filter((p) => meets(w, listener, p.when));
+export function segmentPages(w: World, listener: Actor, seg: DialogueSegment, who?: Actor): DialoguePage[] {
+  return seg.pages.filter((p) => meets(w, listener, p.when) && holds(w, listener, who, p.if)).map((p) => (p.text.includes("{") ? { ...p, text: filled(w, listener, who, p.text) } : p));
 }
 
 /**
@@ -59,9 +72,12 @@ export function pageAfter(pages: readonly DialoguePage[], i: number, option?: Di
   return i + 1 < pages.length ? i + 1 : END;
 }
 
+/** Why an answer that is on offer cannot be given. Null: it can. */
+export const barredBy = (w: World, listener: Actor, who: Actor | undefined, o: DialogueOption): string | null => (o.barred && holds(w, listener, who, o.barred.by) ? o.barred.why : null);
+
 /** What the golem can answer on page `i` of `pages` now. Empty: nothing to pick, the speaker has more to say. */
-export function pageOptions(w: World, listener: Actor, pages: readonly DialoguePage[], i: number): DialogueOption[] {
-  const own = (pages[i].options ?? []).filter((o) => meets(w, listener, o.when));
+export function pageOptions(w: World, listener: Actor, pages: readonly DialoguePage[], i: number, who?: Actor): DialogueOption[] {
+  const own = (pages[i].options ?? []).filter((o) => meets(w, listener, o.when) && holds(w, listener, who, o.if));
   if (own.length) return own;
   return pages[i].options || typeof pageAfter(pages, i) !== "number" ? [SILENCE] : [];
 }
@@ -72,9 +88,9 @@ const npcTarget = (a: Actor): Target => ({ kind: "npc", x: a.x, y: a.y, actorId:
 export function applyDialogueEffect(w: World, a: Actor, e: Effect, target?: Target) {
   switch (e.op) {
     case "talk": {
-      const npc = target?.actorId ? npcActor(w, target.actorId) : undefined;
+      const npc = target?.actorId ? speaker(w, target.actorId) : undefined;
       if (!npc || npc.area !== a.area) break;
-      const scriptId = npcDef(npc.npc)!.dialogue;
+      const scriptId = scriptIdOf(w, npc.id)!;
       const script = DIALOGUE[scriptId];
       if (!script) break;
       const seg = currentSegment(w, a, script);
@@ -109,9 +125,9 @@ export function applyDialogueEffect(w: World, a: Actor, e: Effect, target?: Targ
 
 /** The segment `segId` of an NPC's script, if `listener` may play it now (NPC present, requirement met). */
 function playable(w: World, listener: Actor, npcActorId: string, segId: string) {
-  const npc = npcActor(w, npcActorId);
+  const npc = speaker(w, npcActorId);
   if (!npc || npc.area !== listener.area) return null;
-  const script = DIALOGUE[npcDef(npc.npc)!.dialogue];
+  const script = scriptsOf(w, npc).map((id) => DIALOGUE[id]).find((d) => d.segments.some((s) => s.id === segId));
   const seg = script?.segments.find((s) => s.id === segId);
   if (!script || !seg || !meets(w, listener, seg.when)) return null;
   return { npc, script, seg };
@@ -123,7 +139,7 @@ function playable(w: World, listener: Actor, npcActorId: string, segId: string) 
 
 /** Talk to an NPC right now (the interaction path does the same via a `talk` task). Returns the segment that opens, if any. */
 export function talkTo(w: World, a: Actor, npcActorId: string): DialogueSegment | null {
-  const npc = npcActor(w, npcActorId);
+  const npc = speaker(w, npcActorId);
   if (!npc) return null;
   applyEffect(w, a, { op: "talk" }, npcTarget(npc));
   const script = scriptOf(w, npcActorId)!;
@@ -133,7 +149,7 @@ export function talkTo(w: World, a: Actor, npcActorId: string): DialogueSegment 
 /** Fire a beat that belongs to segment `segId` of the NPC's script. Returns false if not allowed. */
 export function dialogueBeat(w: World, a: Actor, npcActorId: string, segId: string, beat: string): boolean {
   const c = playable(w, a, npcActorId, segId);
-  if (!c || !c.seg.pages.some((p) => p.beat === beat || p.then === beat || p.options?.some((o) => o.beat === beat))) return false;
+  if (!c || !c.seg.pages.some((p) => p.beat === beat || p.then === beat || p.options?.some((o) => o.beat === beat && holds(w, a, c.npc, o.if) && !barredBy(w, a, c.npc, o)))) return false;
   const h = BEATS[beat];
   if (!h) return false;
   const e = h({ npc: npcActorId });
@@ -145,6 +161,7 @@ export function dialogueBeat(w: World, a: Actor, npcActorId: string, segId: stri
 export function finishSegment(w: World, a: Actor, npcActorId: string, segId: string): DialogueSegment | null {
   const c = playable(w, a, npcActorId, segId);
   if (!c) return null;
+  if (!c.seg.done) return null; // (one that is never over: it is there again next time)
   applyEffect(w, a, { op: "segmentDone", npc: npcActorId, segment: segId, flag: c.seg.done }, npcTarget(c.npc));
   return currentSegment(w, a, c.script);
 }
@@ -155,13 +172,13 @@ export function finishSegment(w: World, a: Actor, npcActorId: string, segId: str
  * page offers (the first, unless told). Used by tests and handy for debugging.
  */
 export function playSegment(w: World, a: Actor, npcActorId: string, seg: DialogueSegment, upto = Infinity, pick: (options: readonly DialogueOption[], page: DialoguePage) => number = () => 0): DialogueSegment | null {
-  const pages = segmentPages(w, a, seg);
+  const who = actorById(w, npcActorId), pages = segmentPages(w, a, seg, who);
   // (a script may lead back to an earlier page: a run that never picks its way out of a loop is stopped)
   for (let i = 0, turns = 0; i < pages.length && turns < 500; turns++) {
     const p = pages[i];
     if (p.beat) dialogueBeat(w, a, npcActorId, seg.id, p.beat);
     if (i >= upto) return null;
-    const options = pageOptions(w, a, pages, i), picked = options.length ? options[pick(options, p)] : undefined;
+    const options = pageOptions(w, a, pages, i, who), picked = [options[options.length ? pick(options, p) : 0], ...options].find((o) => o && !barredBy(w, a, who, o));
     if (picked?.beat) dialogueBeat(w, a, npcActorId, seg.id, picked.beat);
     if (p.then) dialogueBeat(w, a, npcActorId, seg.id, p.then);
     const next = pageAfter(pages, i, picked);

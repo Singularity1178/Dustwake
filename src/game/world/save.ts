@@ -183,7 +183,7 @@ import { rleEncode, rleDecode } from "./rle";
  *      world flag `<id>.slain`. MIGRATIONS[40] only bumps the version: deserialize makes them.
  * v42: the villages rebuilt and the rooms' walls two tiles high (docs/art/villages.md). No field changed shape, but new
  *      solid scenery and furniture stands where there was none, and fittings hang higher. MIGRATIONS[41] raises the wall
- *      torches and banners built in a room to that height; deserialize then makes room round the rest (toRebuiltVillages):
+ *      torches and banners built in a room to that height; deserialize then makes room round the rest (toRebuiltRooms):
  *      what the player built stays and the authored thing in its way goes, and a body or a dropped stack left inside
  *      something solid is set down beside it.
  * v43: blueprints (sim/construct.ts). A thing to be built is a prop of kind `blueprint` or `blueprint_wall` naming its
@@ -196,8 +196,11 @@ import { rleEncode, rleDecode } from "./rle";
  *      of the evening they are at). Nobody has to be moved: one saved on their doorstep goes in on their first tick
  *      (sim/folk.ts: tickPerson). And five people have taken the last empty houses of Westwake (V44_TENANTS), so
  *      MIGRATIONS[43] only bumps the version: deserialize enlists them for a save that already has the town's people.
+ * v45: what each settlement knows of the golem and has written down of it (`renown`: sim/renown.ts), and being locked up
+ *      (`custody`: sim/justice.ts). MIGRATIONS[44] starts both empty. The watch house at Westwake's gate has been laid
+ *      out again round a cell, so whoever was in it is found a place to stand (toRebuiltRooms).
  */
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -225,7 +228,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 44;
+  version: 45;
   seed: number;
   rng: number;
   time: number;
@@ -248,6 +251,9 @@ export interface SaveData {
   work: WorkListsSave;
   /** v30: the schedules (world/schedules.ts). */
   schedules: SchedulesSave;
+  /** v45: what each settlement knows of the golem, and its being locked up. */
+  renown: World["renown"];
+  custody: World["custody"];
 }
 
 type Migration = (s: any) => any;
@@ -522,7 +528,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   39: (s) => ({ ...s, version: 40 }),
   // v41: skeletons are made on load (see deserialize); nothing saved needs rewriting.
   40: (s) => ({ ...s, version: 41 }),
-  // v42: what was built on a room's wall goes up with the wall's own fittings (and see toRebuiltVillages).
+  // v42: what was built on a room's wall goes up with the wall's own fittings (and see toRebuiltRooms).
   41: (s) => ({
     ...s, version: 42,
     areas: Object.fromEntries(Object.entries(s.areas ?? {}).map(([id, d]: [string, any]) => [id, !V42_ROOMS.includes(id) ? d : {
@@ -541,9 +547,13 @@ export const MIGRATIONS: Record<number, Migration> = {
   },
   // v44: homes: only the version (see above; the new tenants are enlisted by deserialize)
   43: (s) => ({ ...s, version: 44 }),
+  // v45: nobody knows anything of the golem yet, and it is not locked up
+  44: (s) => ({ ...s, version: 45, renown: s.renown ?? {}, custody: s.custody ?? null }),
 };
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
+/** v45: the watch house, laid out again round a cell. */
+const V45_ROOMS = ["home_westwake_watch"];
 const V42_ROOMS = ["town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_tavern", "town_guild", "bracken_honey", "dale_wool", "marshend_eels"];
 const V42_VILLAGES = ["bracken", "dale", "marshend"];
 const V42_HUNG = ["torch", "banner"];
@@ -1031,7 +1041,7 @@ export function serialize(w: World): SaveData {
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
-    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules),
+    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, custody: w.custody,
   } as SaveData);
 }
 
@@ -1045,6 +1055,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
+    renown: clone(s.renown ?? {}), custody: s.custody ? clone(s.custody) : null,
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)
@@ -1060,7 +1071,8 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateSlimes(w, id);
   for (const id of w.areas.keys()) populateSkeletons(w, id);
   for (const id of w.areas.keys()) populateWildlife(w, id);
-  if (((raw as { version?: number }).version ?? version) < 42) toRebuiltVillages(w);
+  if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
+  if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
   // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
   for (const a of w.actors) {
     if (a.life && (a.life.fight || a.reaction)) calm(a);
@@ -1200,7 +1212,7 @@ function inMasonry(a: Area, x: number, y: number): boolean {
 /** Is that box clear of solid tiles and of prop boxes? The rule of sim/collision.ts boxFree, kept local: world does not import sim. */
 function standable(a: Area, x: number, y: number): boolean {
   const x0 = x - 5, x1 = x + 5, y0 = y - 5, y1 = y;
-  return !inMasonry(a, x, y) && !a.props.some((p) => p.box && !p.taken && !(propDef(p.kind).openBox && !p.open) && !isBarePlan(p) && x1 > p.box[0] && x0 < p.box[2] && y1 > p.box[1] && y0 < p.box[3]);
+  return !inMasonry(a, x, y) && !a.props.some((p) => p.box && !p.taken && !(propDef(p.kind).openBox && !p.open) && !(propDef(p.kind).shutBox && p.open) && !isBarePlan(p) && x1 > p.box[0] && x0 < p.box[2] && y1 > p.box[1] && y0 < p.box[3]);
 }
 
 /** The nearest place to (x, y) a golem-sized body can stand, searched in rings 8 px apart. */
@@ -1215,9 +1227,9 @@ function standableNear(a: Area, x: number, y: number): { x: number; y: number } 
  * areas as they stand rather than a frozen list of footprints (a migration cannot: there are some two hundred, and it
  * has to know what the player built), so it runs after they are restored and only for a save from before v42.
  */
-function toRebuiltVillages(w: World) {
+function toRebuiltRooms(w: World, rooms: readonly string[], villages: readonly string[]) {
   for (const [id, area] of w.areas) {
-    const room = V42_ROOMS.includes(id), zones = area.base.zones?.filter((z) => V42_VILLAGES.includes(z.id)) ?? [];
+    const room = rooms.includes(id), zones = area.base.zones?.filter((z) => villages.includes(z.id)) ?? [];
     if (!room && !zones.length) continue;
     const here = (o: { x: number; y: number }) => room || zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
     // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes

@@ -25,7 +25,7 @@ import { nav, type UiHost } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
 import { DIALOGUE, END, LEAVE, type DialogueOption, type DialoguePage, type DialogueSegment } from "../content/dialogue";
 import type { FolkMood } from "../content/talk";
-import { dialogueBeat, finishSegment, isAwake, pageAfter, pageOptions, segmentPages } from "../sim/dialogue";
+import { barredBy, dialogueBeat, finishSegment, isAwake, pageAfter, pageOptions, segmentPages } from "../sim/dialogue";
 import { actorById } from "../world/world";
 import { tendedAt } from "../world/zones";
 import { worldHour } from "../sim/daytime";
@@ -89,7 +89,7 @@ export class DialogueUi {
   /** Play a script's segment, and those that follow on from it. */
   open(npc: string, script: string, segment: string) {
     const seg = DIALOGUE[script]?.segments.find((s) => s.id === segment);
-    if (seg) this.begin(npc, seg, true, "puzzled");
+    if (seg) this.begin(npc, seg, true, script === "arrest" ? "stern" : "puzzled");
   }
 
   /** Somebody says something that is no part of a script (its beats would do nothing). `mood`: the look on their face. */
@@ -110,7 +110,7 @@ export class DialogueUi {
   private startSegment(seg: DialogueSegment) {
     const d = this.dlg!;
     d.seg = seg;
-    d.authored = segmentPages(this.g.world, this.g.pl, seg);
+    d.authored = segmentPages(this.g.world, this.g.pl, seg, this.speaker());
     d.pages = layoutDialogue(d.authored);
     if (!d.pages.length) { this.advanceSegment(); return; }
     this.startPage(0);
@@ -130,6 +130,9 @@ export class DialogueUi {
     if (!d.script) return;
     dialogueBeat(g.world, g.pl, d.npc, d.seg.id, beat);
     g.drainEvents();
+    // (what is said may turn on it: the words are filled in again, unless it changed which pages there are)
+    const now = segmentPages(g.world, g.pl, d.seg, this.speaker());
+    if (now.length === d.authored.length) { d.authored = now; d.pages = layoutDialogue(now); }
   }
 
   private advanceSegment() {
@@ -147,10 +150,14 @@ export class DialogueUi {
     if (this.zoomHint) { this.zoomHint = false; this.g.say("(SCROLL TO ZOOM)"); }
   }
 
+  private speaker() { return actorById(this.g.world, this.dlg!.npc); }
+  /** Why each answer cannot be given, if it cannot. */
+  private barred(options: readonly DialogueOption[]) { return options.map((o) => barredBy(this.g.world, this.g.pl, this.speaker(), o)); }
+
   /** What the golem can answer this page with (to be picked once all of it is said). Empty: it only goes on. */
   get options(): DialogueOption[] {
     const d = this.dlg, p = d?.pages[d.page];
-    return d && p?.last ? pageOptions(this.g.world, this.g.pl, d.authored, p.source) : [];
+    return d && p?.last ? pageOptions(this.g.world, this.g.pl, d.authored, p.source, this.speaker()) : [];
   }
 
   /** Done with this screen: the rest of the page, or wherever the page (or the answer given to it) leads. */
@@ -168,13 +175,17 @@ export class DialogueUi {
   private pick(i: number) {
     const o = this.options[i];
     if (!o) return;
+    if (this.barred([o])[0]) { this.g.sfx.tone(98, 0.08, "sine", 0.04, 82); return; } // (it tries, and nothing comes)
     this.g.sfx.tone(196, 0.09, "sine", 0.05, 147); // the golem's answer: a low hum of its core
     this.goOn(o);
   }
 
   private move(step: number, wrap: boolean) {
-    const d = this.dlg!, n = this.options.length, to = wrap ? (d.sel + step + n) % n : Math.max(0, Math.min(n - 1, d.sel + step));
-    if (to === d.sel) return;
+    const d = this.dlg!, no = this.barred(this.options), n = no.length, turn = (i: number) => (wrap ? (i + n) % n : Math.max(0, Math.min(n - 1, i)));
+    let to = turn(d.sel + step);
+    // (past what cannot be answered, to the next that can)
+    for (let k = 0; k < n && no[to]; k++) to = turn(to + Math.sign(step));
+    if (to === d.sel || no[to]) return;
     d.sel = to;
     this.g.sfx.tone(520, 0.03, "triangle", 0.02);
   }
@@ -196,6 +207,7 @@ export class DialogueUi {
     const total = length(d.pages[d.page]), options = this.options;
     if (d.chars < total) this.type(d, dt, total);
     else {
+      if (!d.ready) d.sel = Math.max(0, this.barred(options).findIndex((no) => !no));
       d.ready += dt;
       if (options.length > 1) this.choose(d, options.length);
     }
@@ -255,7 +267,7 @@ export class DialogueUi {
     const p = d.pages[d.page], said = p.lines.join(""), at = Math.floor(d.chars), typing = d.hold <= 0 && at > 0 && at < said.length && d.rest <= 0;
     const ch = typing ? said[at - (at % 4)] : ".";
     // the Guardian: its visor catches as it wakes, and burns brighter on the beat of its words
-    const awake = d.script && isAwake(this.g.world, d.npc), waking = p.beat === "wake" && d.hold > 0;
+    const awake = this.speaker()?.kind === "npc" ? d.script && isAwake(this.g.world, d.npc) : true, waking = p.beat === "wake" && d.hold > 0;
     return {
       mood: d.mood, mouth: "AO".includes(ch) ? 2 : /[A-Z]/.test(ch) && !"MBP".includes(ch) ? 1 : 0, blink: blinks(d.npc, this.g.t),
       light: !awake || (waking && (d.hold > 1 || (d.hold > 0.6 && Math.floor(d.hold * 12) % 2 === 0))) ? 0 : typing && Math.floor(at / 5) % 2 === 0 ? 2 : 1,
@@ -282,7 +294,7 @@ export class DialogueUi {
       h, top, shown, lines: p.lines, chars: d.chars,
       // (all there is to a remark: in the middle of the room there is for it. A script's lines start where the last did)
       textY: BOX.textY + (!d.script && d.pages.length === 1 && options.length < 2 ? (DIALOGUE_LINES - p.lines.length) * (BOX.lineH >> 1) : 0),
-      answers: said ? { options, sel: d.sel, t: d.ready } : null,
+      answers: said ? { options, barred: this.barred(options), sel: d.sel, t: d.ready } : null,
       // (a remark's one answer already ends it)
       leave: d.script || options.length > 1, t: g.t,
     });

@@ -2,6 +2,8 @@
 // reaches its fire point it applies one Effect to the world. Tasks and effects
 // are plain data (no closures) so in-progress work can be saved, queued and
 // performed by any actor — today only the golem, later NPCs and animals.
+import type { ArrestAnswer } from "./justice";
+import type { FactId } from "./reputation";
 import type { GearSlot, ItemId } from "./items";
 
 export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "slam" | "craft" | "scan";
@@ -158,7 +160,13 @@ export type Effect =
   /** An NPC gives the actor an item, at most once (guarded by the `once` flag). Overflow lands on the ground. */
   | { op: "npcGive"; npc: string; item: ItemId; once: string }
   /** A dialogue segment has been played through: set its completion flag. */
-  | { op: "segmentDone"; npc: string; segment: string; flag: string };
+  | { op: "segmentDone"; npc: string; segment: string; flag: string }
+  /** The actor tells whoever it is speaking to (target.actorId) something about itself (sim/renown.ts: tell). */
+  | { op: "tell"; fact: FactId }
+  /** The actor's answer to being arrested (sim/justice.ts: answerArrest). */
+  | { op: "arrest"; answer: ArrestAnswer }
+  /** Lie down on the cell's cot and let the sentence go by (sim/justice.ts: serveTime). */
+  | { op: "serveTime" };
 
 /** What a task is aimed at. Plain data so it serialises. */
 export interface Target {

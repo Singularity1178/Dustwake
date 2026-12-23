@@ -97,6 +97,11 @@ export interface ArchetypeDef {
    * its garb. Its census row gives its name, and its post or its round.
    */
   construct?: true;
+  /**
+   * The script it is spoken to by (content/dialogue.ts), if the golem can speak with it: it can with other golems that
+   * have a voice, and with nobody else. Without one it only gets a remark out of them (`golem`, above).
+   */
+  dialogue?: string;
 }
 
 export type ChatIcon = "heart" | "note" | "mug" | "coin" | "sword" | "bang" | "ask" | "sun" | "moon" | "bread" | "deer" | "leaf" | "stone" | "laugh" | "skull" | "hammer";
@@ -293,10 +298,10 @@ export const ARCHETYPES: Record<string, ArchetypeDef> = {
     golem: ["NO MARK ON IT. NO MASTER WITH IT. ODD.", "NOBODY REPORTED A GOLEM MISSING.", "IS SOMEBODY MINDING THIS?", "IT'S NOT DOING ANYTHING. THAT'S WHAT BOTHERS ME."],
   },
   guard_golem: {
-    reactions: "guard_golem", construct: true,
+    reactions: "guard_golem", construct: true, dialogue: "guard_golem",
     id: "guard_golem", title: "GUARD GOLEM", habitat: "town", garb: "watch", speed: 13, routines: ["golem_post", "golem_patrol"], age: "adult",
     topics: ["stone"],
-    // (it has no small talk for anyone, and one golem is nothing to another but a mark that is not on its list)
+    // (it has no small talk for anyone. What it says to the golem is a conversation: `dialogue`; these are what it says about one)
     lines: [],
     golem: ["UNIT NOT ON ROSTER.", "DESIGNATION? ...NO REPLY.", "NO MARK. NO OWNER ON RECORD.", "ON DUTY. DO NOT OBSTRUCT."],
   },

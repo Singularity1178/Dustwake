@@ -13,6 +13,7 @@ import { ENERGY } from "../src/game/content/energy";
 import { REACT } from "../src/game/content/reactions";
 import { golemHp, golemDead, damageGolem } from "../src/game/sim/combat";
 import { isFolk, archetypeOf, folkPresent } from "../src/game/sim/folk";
+import { ledgerOf, settlementOf } from "../src/game/sim/renown";
 import { serialize, deserialize } from "../src/game/world/save";
 import { events, frames, newWorld } from "./helpers";
 
@@ -29,6 +30,7 @@ function besideGuard(w: World): Actor {
   assert.ok(guard, "a sentry is on a gate");
   pl.x = guard.x - 20; pl.y = guard.y; pl.facing = "right";
   frames(w, 2);
+  ledgerOf(w, settlementOf(guard)!).resisting = w.day + 1; // (these are about the fight: it has already refused to be arrested, sim/justice.ts)
   events(w);
   return guard;
 }

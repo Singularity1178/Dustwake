@@ -88,7 +88,7 @@ export class HiHud {
   }
 
   render() {
-    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl), menu = g.menuOverPlay() && !g.hudPutAway();
+    const g = this.g, play = g.screens.is("play") && !golemDead(g.pl) && !g.interlude.holding, menu = g.menuOverPlay() && !g.hudPutAway();
     if (play) this.worldMarks();
     // Behind a station or the Esc menu the persistent HUD stays in view, out of reach (Gui.inert): the speed
     // bar, the notices, the readout and the rail's icons (its window would lie over the menu, so it waits).

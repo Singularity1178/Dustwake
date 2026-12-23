@@ -145,7 +145,7 @@ export class Area {
   private instProp(p: PropDef, dyn = false): PropInst {
     // (`openBox`: a footprint that only blocks once the prop is open; sim/collision.ts: propBlocks decides.
     // A blueprint claims the footprint of the thing it is a plan of.)
-    const shape = propDef(planOf(p)?.prop ?? p.kind), bx = shape.box ?? shape.openBox;
+    const shape = propDef(planOf(p)?.prop ?? p.kind), bx = shape.box ?? shape.openBox ?? shape.shutBox;
     const inst: PropInst = { ...p, open: !!p.open, taken: false, dmg: 0, box: bx ? [p.x - bx[0] / 2, p.y - bx[1], p.x + bx[0] / 2, p.y] : null };
     const storage = propDef(p.kind).storage;
     if (storage) {

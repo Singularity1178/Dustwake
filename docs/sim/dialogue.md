@@ -24,9 +24,21 @@
 { id: "yes", text: "GOOD.", to: END },
 ```
 
-Nothing in the game offers more than "..." yet: that is what the golem has to say. The Guardian's "WHO ARE YOU?" is answered with it, which is how it learns what it is talking to. To see a choice in the running game: `Ctrl+0` > `WORLD` > `TEST DIALOGUE` (`sim/debug.ts: SAMPLE_TALK`: it branches, comes back, and has a list longer than the window shows).
+### Answers that cannot be given
 
-**Remarks.** Townsfolk, guard golems and shopkeepers have no script. `folkTalk` (`sim/folk.ts`) and `keeperTalk` (`sim/shops.ts`) turn them to the golem and emit `folkSpoke` `{actor, folk, line, mood}`; the host opens the same window on that one line (`DialogueUi.say`), and "..." closes it. In their own house they are not puzzled but intruded on: `folkTalk` hands over to `finds` ([homes](../world/homes.md)) and no window opens. What the lines may say is a rule of the world, held by `tests/dialogueWindow.test.ts`: golems do not talk and everybody knows it, and this one is nobody's that they know of and has come from nowhere. So they are puzzled ("..?", "WHAT IS IT?", "WHOSE GOLEM IS THIS?"), they talk *about* it, never *to* it (no YOU), and nobody knows of the keep it came from. Only the Guardian, which is from there itself, does.
+`barred: { by, why }` leaves an answer on the list, gray, with the reason beside it: the player sees what they could have said. The cursor skips it and `playSegment` cannot pick it. `by` names a **term** (`sim/talkTerms.ts: TERMS`), a yes-or-no question about the listener and the speaker, "!" for its opposite. `if` on a page or an answer hides it by the same terms. A system registers its own (`mute`, `heard.voiceless`, `canPay`), as it does the **words** (`WORDS`) that fill `{PLACE}` or `{CHARGE}` in a page's text.
+
+`mute` holds until the flag `golem.voice` is set. Nothing sets it yet: whatever gives the golem a voice only has to do that, and every answer barred for want of one opens.
+
+### Talking to a guard golem
+
+The golem is a maintainer: it speaks to golems, not to people. Workers have no voice. Guard golems have one, so an archetype may name a script (`ArchetypeDef.dialogue`), and theirs is `guard_golem`: where this is, what it is, what lies beyond, and "I CAN'T SPEAK WITH HUMANS." ([what comes of that](reputation.md)). Its segment has no `done`, so it can be had again any time. The other script a person may open is `arrest` ([justice](justice.md)), which their being in the middle of one puts ahead of their own (`SCRIPTS`).
+
+### What it says to people
+
+To people it still has only "...": that is all the golem has to say. The Guardian's "WHO ARE YOU?" is answered with it, which is how it learns what it is talking to. To see a choice in the running game: `Ctrl+0` > `WORLD` > `TEST DIALOGUE` (`sim/debug.ts: SAMPLE_TALK`: it branches, comes back, and has a list longer than the window shows).
+
+**Remarks.** Townsfolk and shopkeepers have no script. `folkTalk` (`sim/folk.ts`) and `keeperTalk` (`sim/shops.ts`) turn them to the golem and emit `folkSpoke` `{actor, folk, line, mood}`; the host opens the same window on that one line (`DialogueUi.say`), and "..." closes it. In their own house they are not puzzled but intruded on: `folkTalk` hands over to `finds` ([homes](../world/homes.md)) and no window opens. What the lines may say is a rule of the world, held by `tests/dialogueWindow.test.ts`: golems do not talk and everybody knows it, and this one is nobody's that they know of and has come from nowhere. So they are puzzled ("..?", "WHAT IS IT?", "WHOSE GOLEM IS THIS?"), they talk *about* it, never *to* it (no YOU), and nobody knows of the keep it came from. Somebody who has [heard what it is](reputation.md) does say YOU. Only the Guardian, which is from there itself, does.
 - The first time it comes up to someone: `PUZZLED.first` (`content/talk.ts`). After that `golemLines` adds what is their own: the `golem` lines of their archetype and traits (`content/folk.ts`), of what they are doing (`ACTIVITY_GOLEM`), and `PUZZLED.again` once it makes a habit of it. `inTurn` goes through all of them before any comes round again. A keeper's are `SHOPS[..].keeper.greet`.
 - Whoever holds something against it (`sim/memory.ts`) wants it gone instead (`refuse`, and the watch's `shadow`), and `mood` puts it on their face.
 - What people say to *each other* (`lines`, `ACTIVITY_LINES`, `PEER_LINES`, `EXCHANGES`), and what they call out at something the golem does, is still in bubbles over their heads.

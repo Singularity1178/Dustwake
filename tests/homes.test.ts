@@ -23,6 +23,7 @@ import { teleportTo } from "../src/game/sim/debug";
 import { doorstep } from "../src/game/sim/doors";
 import { blocksOf, folkTalk, isFolk, planAt, turnHostile } from "../src/game/sim/folk";
 import { UNSEEN, barred, boltDoor, fireOf, homeLabel, homeRoom, homeStepAt, lampsOf, stretchesOf } from "../src/game/sim/homes";
+import { enableLod } from "../src/game/sim/lod";
 import { findPath } from "../src/game/sim/navigation";
 import { knownAreas } from "../src/game/sim/orders";
 import { portalById } from "../src/game/sim/portals";
@@ -459,3 +460,13 @@ for (let part = 0; part < 4; part++) {
     assert.ok(got.has("left") || got.has("fought") || got.has("told"), `the watch came at least once (${[...got]})`);
   });
 }
+
+test("walking in on them with LOD on, as the game runs, finds them in their beds and not at the street's coordinates", () => {
+  const w = createWorld(7), s = (getArea(w, OVER), townStart(w));
+  enableLod(w); teleportTo(w, player(w), OVER, s.x, s.y); advanceDayTo(w, 2); frames(w, 3);
+  const asleep = w.actors.filter((a) => isFolk(a) && a.area === WATCH && a.life!.home === UNSEEN);
+  assert.ok(asleep.length > 0);
+  const at = getArea(w, WATCH).start;
+  enterArea(w, player(w), WATCH, at.x, at.y); frames(w, 2);
+  for (const a of asleep) { assert.notEqual(a.life!.home, UNSEEN); assert.ok(Math.abs(a.x - at.x) < 400 && Math.abs(a.y - at.y) < 300, a.id); }
+});

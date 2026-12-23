@@ -23,6 +23,7 @@ import { golemDead } from "./combat";
 import { doorstep } from "./doors";
 import { isHome } from "../content/homes";
 import { finds, homeRoom } from "./homes";
+import { inCell } from "./justice";
 import { grudge, noteDoor, noteSighting } from "./memory";
 import { followOut } from "./pursuit";
 import { PURSUIT } from "../content/combat";
@@ -54,7 +55,8 @@ export function tickAwareness(w: World) {
   if (looked.get(w) === beat) return;
   looked.set(w, beat);
   const pl = player(w);
-  if (!pl || golemDead(pl)) return;
+  // (behind bars there is nothing it can do that anyone need mind)
+  if (!pl || golemDead(pl) || inCell(w)) return;
   const people = actorsIn(w, pl.area).filter((a) => {
     const r = REACTORS.get(a.kind);
     return a.area === pl.area && !!r && r.present(w, a) && (r.live?.(w, a) ?? true);
