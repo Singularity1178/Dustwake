@@ -26,7 +26,7 @@ export interface NpcDef {
   dialogue: string;
   /** Unified actor definition (content/actors.ts). */
   actor: string;
-  /** What it says, in a bubble, when the golem strikes it, and when it breaks things close by (sim/rebuke.ts). */
+  /** What it calls out, in a bubble, when the golem strikes it, and when it breaks things close by (sim/rebuke.ts). */
   struck?: string[];
   disturbed?: string[];
 }
@@ -35,7 +35,7 @@ export const NPCS: Record<string, NpcDef> = {
   guardian: {
     name: "TREASURY GUARDIAN", type: "special", dialogue: "guardian", actor: "guardian",
     struck: ["STAY YOUR HAND, MAINTAINER.", "YOU WERE MADE TO MEND, NOT TO BREAK.", "I HAVE STOOD UNDER WORSE THAN YOU."],
-    disturbed: ["SOFTLY. THESE WALLS ARE OLDER THAN US.", "WHAT IS IT YOU STRIKE AT?"],
+    disturbed: ["SOFTLY. THESE WALLS ARE OLDER THAN US.", "LEAVE THE STONE BE. ENOUGH HAS FALLEN."],
   },
 };
 

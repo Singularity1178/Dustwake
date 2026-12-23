@@ -167,8 +167,11 @@ export class Sfx {
     this.noise(0.25, 0.015, "highpass", 6000, 1, 0.12);
   }
 
-  /** Dialogue typewriter: one soft, low blip per character (a weary voice: low and a little uneven). */
-  blip() { this.tone(300 + Math.random() * 50, 0.045, "triangle", 0.03, 260); }
+  /**
+   * Dialogue typewriter: one soft blip every other character, a little uneven. `pitch` 1 is the Treasury Guardian's low,
+   * weary voice; everyone else has their own (ui/speaker.ts), and a guard golem's has a hard edge (`wave`).
+   */
+  blip(pitch = 1, wave: "triangle" | "square" = "triangle") { this.tone((300 + Math.random() * 50) * pitch, 0.045, wave, wave === "square" ? 0.01 : 0.03 / Math.sqrt(pitch), 260 * pitch); }
   /** The golem's eye is mended: an electrical crackle that resolves into a clear rising chime. */
   eyeRepair() {
     for (let i = 0; i < 12; i++) this.noise(0.02 + Math.random() * 0.04, 0.08, "highpass", 2500 + Math.random() * 5000, 1, i * 0.045 + Math.random() * 0.03);

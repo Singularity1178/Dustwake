@@ -21,7 +21,7 @@ import { golemHp } from "../src/game/sim/combat";
 import { advanceDayTo } from "../src/game/sim/daytime";
 import { teleportTo } from "../src/game/sim/debug";
 import { doorstep } from "../src/game/sim/doors";
-import { blocksOf, isFolk, planAt, turnHostile } from "../src/game/sim/folk";
+import { blocksOf, folkTalk, isFolk, planAt, turnHostile } from "../src/game/sim/folk";
 import { UNSEEN, barred, boltDoor, fireOf, homeLabel, homeRoom, homeStepAt, lampsOf, stretchesOf } from "../src/game/sim/homes";
 import { findPath } from "../src/game/sim/navigation";
 import { knownAreas } from "../src/game/sim/orders";
@@ -263,6 +263,16 @@ test("everyone who lives in a house has something to say to a golem in it, and t
     assert.ok(p.on.trespass?.length, t);
     if (p.authority) assert.deepEqual(p.on.trespass!.map((o) => o.steps), [["warn", "seeout"]]);
     else for (const o of p.on.trespass!) assert.ok(!o.steps.includes("attack"), t);
+  }
+});
+
+test("spoken to in their own house they do not stop to wonder at it: they react to an intruder, and no talk opens", () => {
+  for (const hour of [2, 20]) {
+    const w = inside(COTTAGE, hour), a = folkIn(w, COTTAGE)[0];
+    a.reaction = null;
+    folkTalk(w, player(w), a.id);
+    assert.ok(!w.events.some((e) => e.t === "folkSpoke"), `${hour}:00`);
+    assert.ok(until(w, 4, () => !!a.reaction), `${hour}:00: found it there`);
   }
 });
 

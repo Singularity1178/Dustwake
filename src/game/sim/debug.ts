@@ -10,6 +10,7 @@ import { RUNE_NODES } from "../content/runes";
 import { AREA_NAMES } from "../content/geography";
 import { HOMES } from "../content/homes";
 import { npcDef } from "../content/npcs";
+import { END, type DialoguePage } from "../content/dialogue";
 import { TS } from "../content/tiles";
 import { AREAS } from "../world/areas";
 import { zoneAt, zonesOf } from "../world/zones";
@@ -17,6 +18,23 @@ import { player, setActorFlag, setFlag, clearFlag, hasFlag, enterArea, getArea, 
 import { countItem, giveItem, addItems, removeItems, heldItems, dropSpot, spawnLoose, tossFrom } from "./inventory";
 import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
+
+/**
+ * A conversation with answers to pick from, for trying the dialogue window (debug menu, WORLD): nothing in the game gives
+ * the golem more to answer with than "..." yet. It branches, comes back, and has a list longer than the window shows.
+ */
+export const SAMPLE_TALK: DialoguePage[] = [
+  {
+    id: "ask", text: "A TEST OF THE DIALOGUE WINDOW. W AND S MOVE, E ANSWERS. SO DO THE NUMBERS AND THE MOUSE.",
+    options: [{ text: "(NOD)", to: "yes" }, { text: "(SHAKE HEAD)", to: "no" }, { text: "(ASK FOR A LONGER LIST)", to: "list" }, { text: "...", to: END }],
+  },
+  { id: "yes", text: "THAT ANSWER LED HERE.", to: "ask" },
+  { id: "no", text: "THAT ONE LED TO A PAGE OF ITS OWN. BOTH LEAD BACK.", to: "ask" },
+  {
+    id: "list", text: "SEVEN ANSWERS. FIVE ARE SHOWN AT ONCE.", to: "ask",
+    options: ["THE FIRST", "THE SECOND", "THE THIRD", "THE FOURTH", "THE FIFTH", "THE SIXTH", "THE SEVENTH"].map((text) => ({ text })),
+  },
+];
 
 /** What the gear kit tops the pack up to (wood and stone, the crafted materials, the chisel for carving). */
 import type { Requirement } from "../content/interactions";

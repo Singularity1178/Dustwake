@@ -247,6 +247,7 @@ test("the world keeps its own voice: speech stays in the capital font, only the 
     d.open(npc!.id, "guardian", "intro");
     assert.ok(d.dlg, "the guardian speaks");
     Object.assign(d.dlg!, { chars: 1e9, hold: 0 });
+    sh.host.screens.top!.t = 1; // the window is up
     sh.host.t = 0;
     const b = sh.draw();
     const spoken = b.filter((x) => !x.v2).map((x) => x.text);

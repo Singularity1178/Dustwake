@@ -7,7 +7,8 @@
 // and runs them; folkArt.ts draws them. Adding to the world is adding rows:
 //
 //   - an archetype: an ARCHETYPES row (garb + routine ids + talk lines); its
-//     garb can reuse an existing one in folkArt.ts or add a draw entry there.
+//     garb can reuse an existing one in folkArt.ts or add a draw entry there
+//     (and in portraitArt.ts, for its portrait in the dialogue window).
 //   - a trait: a TRAITS row. Every field is a dial the routine runner reads.
 //   - a routine: a ROUTINES row (blocks of the day, each an activity and a
 //     place query). New activities need a case in sim/folk.ts.
@@ -69,7 +70,7 @@ export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "residen
 
 export interface ArchetypeDef {
   id: string;
-  /** Shown in the scan readout and the talk note. */
+  /** Shown in the scan readout and beside their name in the dialogue window. */
   title: string;
   habitat: FolkHabitat;
   garb: Garb;
@@ -83,8 +84,14 @@ export interface ArchetypeDef {
   age: "young" | "adult" | "old";
   /** Topics they chat about (folkArt.ts draws each as a pictogram in a speech bubble). */
   topics: ChatIcon[];
-  /** What they say when the golem talks to them (one picked per talk). */
+  /** What they say to their neighbours (content/talk.ts: peerLines). The golem only ever overhears these. */
   lines: string[];
+  /**
+   * What the golem walking up to them gets out of them, besides what it gets out of anyone (content/talk.ts: PUZZLED).
+   * To them it is a golem like any other, that has turned up from nowhere, and golems do not talk: they wonder at it, or
+   * about whose it is. They never put a question to it, make conversation with it, or know anything of where it is from.
+   */
+  golem: string[];
   /**
    * Not a person but a made thing: no traits, no small talk, no sleep, and painted by golemGuardArt.ts instead of from
    * its garb. Its census row gives its name, and its post or its round.
@@ -117,24 +124,25 @@ export interface TraitDef {
   roam?: "wide" | "near";
   /** Idle flourish (folkArt.ts / the host): whistles (notes), sighs (a puff), hums, sways (a drink too many). */
   quirk?: "whistle" | "sigh" | "sway" | "stretch" | "wave";
-  /** Lines added to their talk. */
+  /** Lines added to their talk with neighbours, and to what they make of the golem. */
   lines?: string[];
+  golem?: string[];
 }
 
 export const TRAITS: Record<string, TraitDef> = {
   early_riser: { id: "early_riser", label: "EARLY RISER", group: "clock", shift: -1.2, linger: 0.9, lines: ["UP BEFORE THE ROOSTER, AS EVER."] },
-  night_owl: { id: "night_owl", label: "NIGHT OWL", group: "clock", shift: 1.2, extend: { gather: 0.6, tavern: 1 }, lines: ["THE NIGHT'S WHEN A BODY CAN THINK."] },
-  sociable: { id: "sociable", label: "SOCIABLE", group: "social", chatty: 2.2, linger: 1.2, quirk: "wave", lines: ["HAVE YOU MET EVERYONE YET? YOU SHOULD."] },
-  reserved: { id: "reserved", label: "RESERVED", group: "social", chatty: 0.35, linger: 0.8, notice: { range: 46, react: "wary" }, lines: ["...", "I KEEP TO MYSELF."] },
-  curious: { id: "curious", label: "CURIOUS", group: "notice", notice: { range: 96, react: "approach" }, lines: ["WHAT ARE YOU MADE OF? CAN I LOOK?", "DO YOU DREAM, STONE ONE?"] },
-  wary: { id: "wary", label: "WARY", group: "notice", notice: { range: 64, react: "wary" }, dawdle: 0.6, lines: ["STAY BACK A PACE, IF IT PLEASES YOU."] },
-  brisk: { id: "brisk", label: "BRISK", group: "pace", speed: 1.3, linger: 0.6, dawdle: 0.3, lines: ["CAN'T STOP. TIME IS COIN."] },
-  idler: { id: "idler", label: "IDLER", group: "pace", speed: 0.8, linger: 1.6, dawdle: 2.2, quirk: "stretch", lines: ["NO HURRY. THE DAY ISN'T GOING ANYWHERE."] },
-  cheerful: { id: "cheerful", label: "CHEERFUL", group: "mood", chatty: 1.3, quirk: "whistle", lines: ["FINE DAY! EVERY DAY'S A FINE DAY."] },
-  grumpy: { id: "grumpy", label: "GRUMPY", group: "mood", chatty: 0.6, quirk: "sigh", lines: ["HMPH.", "WHAT NOW?"] },
-  restless: { id: "restless", label: "RESTLESS", group: "roam", roam: "wide", dawdle: 0.8, lines: ["I'D WALK TO THE CAPITAL IF THE ROAD WENT THAT WAY."] },
-  homebody: { id: "homebody", label: "HOMEBODY", group: "roam", roam: "near", lines: ["I'VE NEVER BEEN PAST THE EAST GATE. NEVER NEEDED TO."] },
-  thirsty: { id: "thirsty", label: "FOND OF ALE", group: "vice", extend: { gather: 1, tavern: 1.5 }, quirk: "sway", lines: ["FIRST ROUND'S ON YOU, CLAY-FOOT."] },
+  night_owl: { id: "night_owl", label: "NIGHT OWL", group: "clock", shift: 1.2, extend: { gather: 0.6, tavern: 1 }, lines: ["THE NIGHT'S WHEN A BODY CAN THINK."], golem: ["...AM I STILL ASLEEP?"] },
+  sociable: { id: "sociable", label: "SOCIABLE", group: "social", chatty: 2.2, linger: 1.2, quirk: "wave", golem: ["I'D ASK IT TO SUPPER, IF IT ATE."] },
+  reserved: { id: "reserved", label: "RESERVED", group: "social", chatty: 0.35, linger: 0.8, notice: { range: 46, react: "wary" }, lines: ["...", "I KEEP TO MYSELF."], golem: ["...", "...?"] },
+  curious: { id: "curious", label: "CURIOUS", group: "notice", notice: { range: 96, react: "approach" }, golem: ["WHAT'S IT MADE OF, I WONDER?", "I WONDER IF THEY DREAM."] },
+  wary: { id: "wary", label: "WARY", group: "notice", notice: { range: 64, react: "wary" }, dawdle: 0.6, golem: ["WHY IS IT LOOKING AT ME?", "I DON'T LIKE THIS. I DON'T LIKE IT AT ALL."] },
+  brisk: { id: "brisk", label: "BRISK", group: "pace", speed: 1.3, linger: 0.6, dawdle: 0.3, lines: ["CAN'T STOP. TIME IS COIN."], golem: ["WHAT? NO. I HAVEN'T THE TIME."] },
+  idler: { id: "idler", label: "IDLER", group: "pace", speed: 0.8, linger: 1.6, dawdle: 2.2, quirk: "stretch", lines: ["NO HURRY. THE DAY ISN'T GOING ANYWHERE."], golem: ["...IT'S IN NO HURRY EITHER, IS IT."] },
+  cheerful: { id: "cheerful", label: "CHEERFUL", group: "mood", chatty: 1.3, quirk: "whistle", lines: ["FINE DAY! EVERY DAY'S A FINE DAY."], golem: ["HA! LOOK AT THE FACE ON IT."] },
+  grumpy: { id: "grumpy", label: "GRUMPY", group: "mood", chatty: 0.6, quirk: "sigh", lines: ["HMPH.", "WHAT NOW?"], golem: ["HMPH. WHAT NOW?", "WHOEVER OWNS THIS CAN COME AND GET IT."] },
+  restless: { id: "restless", label: "RESTLESS", group: "roam", roam: "wide", dawdle: 0.8, lines: ["I'D WALK TO THE CAPITAL IF THE ROAD WENT THERE."], golem: ["EVEN THE GOLEMS GET ABOUT MORE THAN I DO."] },
+  homebody: { id: "homebody", label: "HOMEBODY", group: "roam", roam: "near", lines: ["NEVER BEEN PAST THE EAST GATE. NEVER NEEDED TO."], golem: ["A STRANGE GOLEM. I SHOULD HAVE STAYED IN."] },
+  thirsty: { id: "thirsty", label: "FOND OF ALE", group: "vice", extend: { gather: 1, tavern: 1.5 }, quirk: "sway", lines: ["FIRST ROUND'S ON YOU."], golem: ["HOW MANY HAVE I HAD?"] },
 };
 
 const Q = (kinds: Spot["kind"][], prefix?: string[], nearHome?: number): PlaceQuery => ({ kinds, prefix, nearHome });
@@ -249,92 +257,97 @@ export const ROUTINES: Record<string, RoutineDef> = {
   ] },
 };
 
-function trade(id: string, title: string, garb: Garb, speed: number, lines: string[]): ArchetypeDef {
-  return { id, title, garb, speed, lines, habitat: "village", routines: [id], reactions: "villager", age: "adult", topics: ["sun", "coin", "leaf", "bread", "laugh"] };
+function trade(id: string, title: string, garb: Garb, speed: number, lines: string[], golem: string[]): ArchetypeDef {
+  return { id, title, garb, speed, lines, golem, habitat: "village", routines: [id], reactions: "villager", age: "adult", topics: ["sun", "coin", "leaf", "bread", "laugh"] };
 }
 
 export const ARCHETYPES: Record<string, ArchetypeDef> = {
   coaler: trade("coaler", "CHARCOAL BURNER", "soot", 17, [
     "BLUE SMOKE. NEARLY DONE.", "I SLEEP BY THE CLAMP WHEN THE WIND TURNS.", "OAK FOR THE SMITH. WILLOW FOR THE SCRIBE.",
-    "THE HILL KINGS SELL US RUBIES. WE SELL THEM GOLEMS. I RECKON THEY HAVE THE BETTER END OF IT.",
-  ]),
+  ], ["WHO SENT A GOLEM UP TO THE CLAMPS?", "IF IT'S HERE FOR CHARCOAL, SOMEBODY FORGOT THE CART.", "WELL. IT WON'T CATCH FIRE, AT LEAST."]),
   apiarist: trade("apiarist", "BEEKEEPER", "beekeeper", 16, [
     "THE BEES TOOK TO THE NEW QUEEN.", "A LID OF WAX KEEPS THE HONEY IN.", "THE CLOVER'S NEARLY OVER.",
-    "STAND STILL, STONE ONE. THERE'S A SWARM ON THE MOVE AND THEY LIKE A WARM ROOF.",
-  ]),
+    "THERE'S A SWARM ON THE MOVE.",
+  ], ["WHO LEFT A GOLEM BY THE HIVES?", "THE BEES DON'T MIND IT. HUH.", "IT DOESN'T EVEN BLINK. NOT WITH A BEE ON IT."]),
   shepherd: trade("shepherd", "SHEPHERD", "fleece", 20, [
     "THREE TIMES I COUNTED. SAME ONE MISSING.", "THE OLD EWE KNOWS THE WAY TO MARKET.", "WOLVES WON'T CROSS THE OPEN DOWNS BY DAY.",
-    "STEP SOFTLY BY THE FOLD. LAST TIME A GOLEM CAME THROUGH, WE FETCHED TWO EWES OUT OF THE BAKERY.",
-  ]),
+  ], ["IT'S NOT ONE OF MINE. MINE HAVE WOOL.", "THE EWES DON'T LIKE THE LOOK OF IT.", "LAST TIME A GOLEM CAME THROUGH, WE FETCHED TWO EWES OUT OF THE BAKERY."]),
   wool: trade("wool", "WOOL SORTER", "fleece", 16, [
     "KEEP THE BELLY WOOL APART.", "BLUE THREAD FOR THE SELHAVEN BALES.", "FINE ENOUGH FOR A BABY'S CAP.",
-    "A FLEECE CAN GO ALL THE WAY TO THE COAST AND BACK BEFORE IT'S A COAT IN WESTWAKE.",
-  ]),
+  ], ["IS IT HERE FOR THE BALES? NOBODY TOLD ME.", "NOW THERE'S GRIT IN THE FLEECE.", "IT'S LOOKING AT THE WOOL. WHY IS IT LOOKING AT THE WOOL?"]),
   mutton: trade("mutton", "BUTCHER", "labourer", 17, [
     "NECK FOR STEW. LEG FOR THE SPIT.", "THE CROWN TAKES TWO SIDES EACH MARKET.", "OUT OF SALT AGAIN.",
-    "NO APPETITE? A SHAME. DALE MUTTON IS WORTH THE WALK.",
-  ]),
+    "DALE MUTTON IS WORTH THE WALK.",
+  ], ["WELL, IT'S NOT HERE FOR THE CHOPS.", "WHO SENDS A GOLEM TO THE BUTCHER?", "NO APPETITE ON THESE THINGS. A SHAME."]),
   eeler: trade("eeler", "EEL FISHER", "fen", 18, [
     "LIFT THE POTS BEFORE THE HERON DOES.", "TWO SLIPPED THE NET THIS MORNING.", "ALDER SMOKE SWEETENS THE CATCH.",
-    "IF THE PLANKS CREAK, WALK DOWN THE MIDDLE. IF THEY STOP CREAKING, SWIM.",
-  ]),
+  ], ["IT'LL GO STRAIGHT THROUGH THE PLANKS.", "IF IT FALLS IN, I'M NOT FISHING IT OUT.", "DOES IT FLOAT? I'D BET IT DOESN'T FLOAT."]),
   reed: trade("reed", "THATCHER", "forager", 18, [
     "A DRY ROOF STARTS WITH WET FEET.", "CUT THE REEDS BELOW THE KNOT.", "GOOD FOR TWENTY WINTERS, THAT RIDGE.",
-    "THAT BRIDGE ON THE WAY IN? WE HAD TO LAY IT TWICE. THE FIRST ONE'S IN THE SEL SOMEWHERE.",
-  ]),
+  ], ["SOMEBODY'S LOST A GOLEM.", "IT CAME OVER THE BRIDGE? AND THE BRIDGE HELD?", "IF IT LEANS ON THAT WALL, THE ROOF COMES DOWN."]),
   watch: {
     reactions: "watch",
     id: "watch", title: "TOWN WATCH", habitat: "town", garb: "watch", speed: 19, routines: ["watch_day", "watch_night"], age: "adult",
     topics: ["bang", "sword", "moon", "mug", "ask"],
-    lines: ["MOVE ALONG. NOTHING TO SEE.", "THE CHARTER STONE NEVER SLEEPS, AND NEITHER DO WE. MOSTLY.", "YOU'RE ONE OF THE OLD ONES, AREN'T YOU? FROM THE KEEP?", "KEEP TO THE STREETS AFTER DARK. THE WOODS AREN'T OURS."],
+    lines: ["MOVE ALONG. NOTHING TO SEE.", "THE WOODS AREN'T OURS AFTER DARK."],
+    golem: ["NO MARK ON IT. NO MASTER WITH IT. ODD.", "NOBODY REPORTED A GOLEM MISSING.", "IS SOMEBODY MINDING THIS?", "IT'S NOT DOING ANYTHING. THAT'S WHAT BOTHERS ME."],
   },
   guard_golem: {
     reactions: "guard_golem", construct: true,
     id: "guard_golem", title: "GUARD GOLEM", habitat: "town", garb: "watch", speed: 13, routines: ["golem_post", "golem_patrol"], age: "adult",
     topics: ["stone"],
-    lines: ["ON DUTY.", "THIS UNIT DOES NOT TIRE.", "PROCEED, CITIZEN.", "NO THREATS TO REPORT."],
+    // (it has no small talk for anyone, and one golem is nothing to another but a mark that is not on its list)
+    lines: [],
+    golem: ["UNIT NOT ON ROSTER.", "DESIGNATION? ...NO REPLY.", "NO MARK. NO OWNER ON RECORD.", "ON DUTY. DO NOT OBSTRUCT."],
   },
   labourer: {
     reactions: "labourer",
     id: "labourer", title: "LABOURER", habitat: "town", garb: "labourer", speed: 17, routines: ["labourer"], age: "adult",
     topics: ["stone", "mug", "coin", "laugh", "sun"],
-    lines: ["YOU COULD LIFT A WAGON, YOU. WANT WORK IN THE YARD?", "THE HAULING GOLEMS NEVER TALK BACK. YOU, THOUGH...", "ACHE IN MY BACK SAYS RAIN.", "STONE DON'T CARRY ITSELF. WELL. YOURS MIGHT."],
+    lines: ["THE HAULING GOLEMS NEVER TALK BACK.", "ACHE IN MY BACK SAYS RAIN.", "STONE DON'T CARRY ITSELF."],
+    golem: ["IS THIS ONE OF THE YARD'S? NO. WRONG MAKE.", "THE HAULING GOLEMS DON'T STARE LIKE THAT.", "IF IT'S HERE FOR THE STONE, NOBODY TOLD ME.", "WHOEVER LEFT THIS HERE, IT'S IN THE WAY."],
   },
   apprentice: {
     reactions: "apprentice",
     id: "apprentice", title: "APPRENTICE", habitat: "town", garb: "apprentice", speed: 23, routines: ["apprentice"], age: "young",
     topics: ["hammer", "laugh", "ask", "coin", "heart"],
-    lines: ["MASTER SAYS I'LL STRIKE MY OWN BLADE BY WINTER!", "ARE YOU A GOLEM? A REAL ONE? WHO MADE YOU?", "DON'T TELL ANYONE YOU SAW ME HERE.", "I COULD FIX THAT ARM OF YOURS. PROBABLY."],
+    lines: ["MASTER SAYS I'LL STRIKE MY OWN BLADE BY WINTER!", "DON'T TELL ANYONE YOU SAW ME HERE."],
+    golem: ["WHOA. IT CAME RIGHT UP TO ME.", "MASTER? THERE'S A GOLEM LOOKING AT ME.", "IS IT BROKEN? IT LOOKS A BIT BROKEN.", "I DIDN'T TOUCH IT! IT WAS LIKE THAT!"],
   },
   adventurer: {
     reactions: "adventurer",
     id: "adventurer", title: "ADVENTURER", habitat: "town", garb: "adventurer", speed: 20, routines: ["adventurer"], age: "adult",
     topics: ["sword", "coin", "skull", "mug", "laugh"],
-    lines: ["NOTHING ON THE GUILD BOARD BUT RAT CELLARS AGAIN.", "BETWEEN CONTRACTS. IT'S A PROFESSION, I SWEAR.", "SAW RUINS EAST OF HERE ONCE. YOU WOULDN'T KNOW ANYTHING ABOUT THAT?", "IF YOU'RE FOR HIRE, THE GUILD PAYS IN SILVER."],
+    lines: ["NOTHING ON THE GUILD BOARD BUT RAT CELLARS AGAIN.", "BETWEEN CONTRACTS. IT'S A PROFESSION, I SWEAR.", "SAW RUINS EAST OF HERE ONCE. KEPT WALKING."],
+    golem: ["A LOOSE GOLEM. IS THERE COIN IN THAT?", "NOBODY PUT THIS ON THE BOARD.", "I'VE BEEN STARED AT BY WORSE.", "...IT BLINKED FIRST. I THINK."],
   },
   resident: {
     reactions: "villager",
     id: "resident", title: "RESIDENT", habitat: "town", garb: "resident", speed: 18, routines: ["resident"], age: "adult",
     topics: ["bread", "heart", "sun", "coin", "ask"],
-    lines: ["MIND THE WASHING, DEAR.", "THE BAKER'S LOAVES ARE SMALLER EVERY MARKET DAY.", "WESTWAKE'S QUIET. WE LIKE IT QUIET.", "MY GRANDMOTHER SAID THE KEEP'S STONE IS IN EVERY WALL HERE."],
+    lines: ["MIND THE WASHING, DEAR.", "THE BAKER'S LOAVES ARE SMALLER EVERY MARKET DAY.", "WESTWAKE'S QUIET. WE LIKE IT QUIET."],
+    golem: ["SHOO. GO ON. SHOO.", "OH! IT MADE ME JUMP.", "IS ANYBODY MISSING A GOLEM?", "IT'S NOT GOING TO FOLLOW ME HOME, IS IT?"],
   },
   elder: {
     reactions: "elder",
     id: "elder", title: "ELDER", habitat: "town", garb: "elder", speed: 11, routines: ["elder"], age: "old",
     topics: ["moon", "ask", "heart", "note", "sun"],
-    lines: ["I REMEMBER WHEN THE HIGH STREET WAS MUD.", "THERE WERE STORIES OF A KEEP UNDER THE HILL. I NEVER BELIEVED THEM. NOW, HERE YOU STAND.", "SIT A WHILE. NOBODY SITS ANY MORE.", "THE STATUE BY THE WELL CAME UP FROM THE OLD STONES. IT LOOKS A BIT LIKE YOU."],
+    lines: ["I REMEMBER WHEN THE HIGH STREET WAS MUD.", "SIT A WHILE. NOBODY SITS ANY MORE."],
+    golem: ["EH? SPEAK UP. ...OH. IT'S ONLY A GOLEM.", "WHEN DID THEY PUT A STATUE HERE?", "IN MY DAY THEY DIDN'T WANDER ABOUT BY THEMSELVES."],
   },
   hunter: {
     reactions: "woodsfolk",
     id: "hunter", title: "HUNTER", habitat: "forest", garb: "hunter", speed: 19, routines: ["hunter"], age: "adult",
     topics: ["deer", "moon", "leaf", "bang", "laugh"],
-    lines: ["QUIET. YOU'LL SPOOK THE DEER, STOMPING LIKE THAT.", "THE OLD CIRCLE IN THE CLEARING HUMS SOME NIGHTS. WE KEEP CLEAR.", "WESTWAKE'S A DAY'S WALK DOWN THE OLD ROAD. WE SELL PELTS THERE.", "SIT BY THE FIRE IF YOU LIKE. YOU DON'T FEEL THE COLD, I SUPPOSE."],
+    lines: ["QUIET. THE DEER ARE MOVING.", "THE OLD CIRCLE HUMS SOME NIGHTS. KEEP CLEAR OF IT.", "WESTWAKE'S A DAY'S WALK DOWN THE OLD ROAD."],
+    golem: ["A GOLEM? OUT HERE?", "NO TRACKS BUT ITS OWN. WHERE DID IT COME FROM?", "ONE MORE STEP FROM THAT AND THE DEER ARE GONE."],
   },
   forager: {
     reactions: "woodsfolk",
     id: "forager", title: "FORAGER", habitat: "forest", garb: "forager", speed: 17, routines: ["forager"], age: "adult",
     topics: ["leaf", "bread", "sun", "heart", "ask"],
-    lines: ["MUSHROOMS COME UP AFTER RAIN. NOT THE RED ONES. NEVER THE RED ONES.", "THESE WOODS FEED ANYONE WHO KNOWS WHERE TO LOOK.", "YOU'RE STEPPING ON THE SORREL.", "I'VE SEEN LIGHTS IN THE OLD STONES. GREEN ONES."],
+    lines: ["MUSHROOMS COME UP AFTER RAIN. NOT THE RED ONES.", "THESE WOODS FEED ANYONE WHO KNOWS WHERE TO LOOK.", "I'VE SEEN LIGHTS IN THE OLD STONES. GREEN ONES."],
+    golem: ["IT'S STANDING ON THE SORREL.", "A GOLEM, IN THE WOODS, ALL BY ITSELF.", "WELL, IT'S NOT AFTER MY MUSHROOMS."],
   },
 };
 
@@ -502,18 +515,31 @@ export const HABITAT_AREAS: Record<FolkHabitat, string[]> = {
 export const EXCLUSIVE_KINDS: Spot["kind"][] = ["seat", "bench", "work", "chore", "bed", "camp", "hunt", "forage", "stall", "customer", "keeper", "gather", "browse", "queue"];
 export const EXCLUSIVE_IDS: string[] = ["watch."];
 
-/** Lines by what they are doing when the golem talks to them (added to the archetype's and the traits'). */
+/** Said to a neighbour about what they are doing (added to the archetype's and the traits' lines). */
 export const ACTIVITY_LINES: Partial<Record<Activity, string[]>> = {
   work: ["CAN'T TALK LONG. WORK WON'T WAIT."],
   chore: ["THESE CHORES WON'T DO THEMSELVES."],
-  gather: ["COME FOR A DRINK? OH. YOU DON'T, DO YOU."],
-  tavern: ["PULL UP A STOOL. CAREFUL, THEY'RE NOT MADE FOR YOUR SORT."],
-  lamps: ["EVERY LAMP IN ITS TURN. THE RUNES LIGHT THEMSELVES. THESE DON'T."],
+  tavern: ["PULL UP A STOOL."],
+  lamps: ["THE RUNES LIGHT THEMSELVES. THESE DON'T."],
   patrol: ["ON MY ROUND. ALL QUIET."],
-  post: ["CAN'T LEAVE THE GATE UNTIL I'M RELIEVED.", "I'VE THE GATE. STATE YOUR BUSINESS."],
+  post: ["CAN'T LEAVE THE GATE UNTIL I'M RELIEVED."],
   sit: ["AH, THE SUN ON THESE OLD BONES."],
   hunt: ["SHH."],
-  camp: ["WARM YOURSELF. OR WHATEVER IT IS YOU DO."],
-  shop: ["JUST LOOKING. SAME AS YOU, I'D GUESS.", "MIND THE SHELVES, BIG ONE."],
-  board: ["READING THE BOARD. NOTHING FOR YOUR SORT. YET."],
+  camp: ["SIT. WARM YOURSELF."],
+};
+
+/** What they make of the golem coming up to them in the middle of it (added to ArchetypeDef.golem and TraitDef.golem). */
+export const ACTIVITY_GOLEM: Partial<Record<Activity, string[]>> = {
+  work: ["NOT NOW. ...WHOSE IS THIS? IT'S IN THE WAY."],
+  chore: ["IT CAN'T STAND THERE. I'VE JUST SWEPT."],
+  gather: ["IT'S NOT COMING IN FOR A DRINK, IS IT?"],
+  tavern: ["WHO LET THAT IN?", "IF IT SITS DOWN, WE'RE A STOOL SHORT."],
+  lamps: ["IT'S STANDING IN MY LIGHT. WHAT THERE IS OF IT."],
+  patrol: ["TROUBLE? ...NO. ONLY A GOLEM."],
+  post: ["HALT! ...OH. A GOLEM. ON ITS OWN?", "NOBODY TOLD THE GATE ABOUT A GOLEM."],
+  sit: ["IT'S STOOD RIGHT IN MY SUN."],
+  hunt: ["SHH! ...CAN THEY EVEN HEAR?"],
+  camp: ["DO GOLEMS FEEL THE COLD?"],
+  shop: ["IS IT... SHOPPING?"],
+  board: ["IT CAN'T READ THAT. CAN IT?"],
 };

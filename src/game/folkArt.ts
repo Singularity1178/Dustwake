@@ -16,8 +16,9 @@ import { Sculpt, drawRuns, ramp, OUTLINE, type Ramp } from "./art/sculpt";
 
 const OUT = OUTLINE;
 const BW = 44, BH = 54, OX = 22, OY = 48;
-const SKIN = ["#f0c9a6", "#e0ae86", "#c48e66", "#a4724c", "#85583a", "#62402c"];
-const HAIR = ["#35262a", "#56321f", "#7a4a28", "#a8602a", "#d3a24e", "#c4662c", "#8e8b8a", "#e2ddd2"];
+/** Skin and hair by the look's picks, and the outfit's colours: the portraits (portraitArt.ts) are painted from the same ones. */
+export const SKIN = ["#f0c9a6", "#e0ae86", "#c48e66", "#a4724c", "#85583a", "#62402c"];
+export const HAIR = ["#35262a", "#56321f", "#7a4a28", "#a8602a", "#d3a24e", "#c4662c", "#8e8b8a", "#e2ddd2"];
 const EYE = "#2a1a1c";
 const WOOD = "#7a5230", WOOD_D = "#4e341e", IRON = "#a2adb8", IRON_D = "#636b76", STEEL = "#e2e9f0";
 const GLOW = { hot: "#fff0b0", mid: "#ffc060", low: "#ff8a30" };
@@ -25,9 +26,9 @@ const GLOW = { hot: "#fff0b0", mid: "#ffc060", low: "#ff8a30" };
 /** What a person can be dressed as: a townsperson's garb, or a shopkeeper's (keeperArt.ts). */
 export type Outfit = Garb | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
 
-interface Garbs { body: string; body2: string; legs: string; shoe: string; trim: string; cloak?: string; apron?: string; sleeve?: string }
+export interface Garbs { body: string; body2: string; legs: string; shoe: string; trim: string; cloak?: string; apron?: string; sleeve?: string }
 /** Outfit colours by garb and the look's cloth / trim picks: muted, so a crowd reads as one town. */
-function colours(garb: Outfit, l: FolkLook): Garbs {
+export function colours(garb: Outfit, l: FolkLook): Garbs {
   const pick = <T,>(a: T[], i: number) => a[i % a.length];
   switch (garb) {
     case "fleece": return { body: pick(["#815a43", "#6b7745", "#876837", "#56796b"], l.cloth), body2: "#614129", legs: "#504534", shoe: "#392719", trim: "#e4d8b2" };
@@ -645,8 +646,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   gd.finish();
 }
 
-type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "none";
-function hatKind(garb: Outfit, l: FolkLook): HatKind {
+export type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "none";
+export function hatKind(garb: Outfit, l: FolkLook): HatKind {
   switch (garb) {
     case "watch": return "helm";
     case "hunter": return "hood";
@@ -778,7 +779,7 @@ const PAPER = "#f2ead6", INK = "#2a2024";
 /** Where a speech bubble went (px), so the next one does not cover it. */
 export interface SpeechRect { x: number; y: number; w: number; h: number }
 
-/** A line said to the golem, in a bubble over the speaker's head (`x`: their middle, `y`: the bubble's foot). */
+/** Something called out or said to a neighbour, in a bubble over the speaker's head (`x`: their middle, `y`: the bubble's foot). */
 export function drawSpeech(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, viewW: number, placed: SpeechRect[] = []) {
   const lines = wrapText(text, 22).slice(0, 4);
   const w = Math.max(...lines.map((l) => textWidth(l))) + 8, h = lines.length * 7 + 5;

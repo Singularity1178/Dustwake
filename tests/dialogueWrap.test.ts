@@ -60,6 +60,7 @@ test("layout: a long page spills over screens; beat on its first screen, then on
   assert.deepEqual(s.map((p) => p.source), [0, 1, 1, 1, 1, 1, 2]);
   assert.deepEqual(s.map((p) => p.beat ?? "-"), ["pause", "wake", "-", "-", "-", "-", "-"]);
   assert.deepEqual(s.map((p) => p.then ?? "-"), ["-", "-", "-", "-", "-", "goDormant", "goDormant"]);
+  assert.deepEqual(s.map((p) => p.last), [true, false, false, false, false, true, true].map((v, i) => (i === 0 ? s[0].lines.length === 2 : v)), "the page is answered on its last screen");
   assert.ok(s.slice(1, 6).every((p) => p.speaker === "ECHO") && !s[0].speaker);
   // a page that fits keeps both beats on its single screen
   const one = layoutDialogue([{ text: "SHORT.", beat: "wake", then: "goDormant" }]);
@@ -68,30 +69,31 @@ test("layout: a long page spills over screens; beat on its first screen, then on
 });
 
 // ------------------------------------------------------------------ the real box
-test("box capacity is derived from its geometry: 68 characters x 4 lines", () => {
-  const B = DIALOGUE_BOX, inner = B.w - 2 * B.padX;
-  assert.equal(DIALOGUE_COLS, 68);
-  assert.equal(DIALOGUE_LINES, 4);
+test("the window's capacity is derived from its geometry: 56 characters x 3 lines beside the portrait, over the row for the answer", () => {
+  const B = DIALOGUE_BOX, inner = B.textW;
+  assert.equal(DIALOGUE_COLS, 56);
+  assert.equal(DIALOGUE_LINES, 3);
+  assert.ok(B.textX >= B.portrait.x + B.portrait.w && B.textX + B.textW <= B.w - 8, "between the portrait's frame and the window's");
   // a full line plus its 1 px shadow fits the inset text area; one more character doesn't
   assert.ok(textWidth("X".repeat(DIALOGUE_COLS)) + 1 <= inner);
   assert.ok(textWidth("X".repeat(DIALOGUE_COLS + 1)) + 1 > inner);
-  // the last line (5 px glyph + shadow) clears the footer row; one more line wouldn't
+  // the last line (5 px glyph + shadow) clears the rule over the bottom row; one more line wouldn't
   const bottom = (n: number) => B.textY + (n - 1) * B.lineH + 5;
-  assert.ok(bottom(DIALOGUE_LINES) < B.footerY - 1);
-  assert.ok(bottom(DIALOGUE_LINES + 1) >= B.footerY);
+  assert.ok(bottom(DIALOGUE_LINES) < B.answerY - 2);
+  assert.ok(bottom(DIALOGUE_LINES + 1) >= B.answerY - 2);
 });
 
 test("rendered: every guardian screen stays inside the box, and long pages use its width", () => {
   (globalThis as any).document = { createElement: () => new RCanvas() };
   const w = createWorld(7);
   setFlag(w, FLAGS.golemArm); // the optional arm page too
-  const B = DIALOGUE_BOX, x0 = B.x + B.padX, x1 = B.x + B.w - B.padX, y0 = B.y + B.textY, y1 = B.y + B.footerY - 1;
+  const B = DIALOGUE_BOX, x0 = B.x + B.textX, x1 = x0 + B.textW, y0 = B.y + B.textY, y1 = B.y + B.answerY - 1;
   let screens = 0, widest = 0;
   renderDialogueScreens(w, "npc.guardian", "guardian", (name, c) => {
     screens++;
     for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
       const i = (y * c.width + x) * 4;
-      if (c.data[i] !== 0xe8 || c.data[i + 1] !== 0xdc || c.data[i + 2] !== 0xc0) continue; // body text colour
+      if (c.data[i] !== 0xe8 || c.data[i + 1] !== 0xdc || c.data[i + 2] !== 0xc0) continue; // body text colour (ui/dialogueBox.ts: SPEECH)
       // the pixel and its shadow (+1, +1) are inside the text area, above the footer
       assert.ok(x >= x0 && x + 1 < x1 && y >= y0 && y + 1 < y1, `${name}: text pixel at ${x},${y} outside ${x0}..${x1} x ${y0}..${y1}`);
       widest = Math.max(widest, x);

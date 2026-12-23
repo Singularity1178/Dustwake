@@ -23,11 +23,15 @@ export type VisitPose = "stand" | "browse" | "point" | "read" | "note" | "nod" |
 export interface ShopHours { open: number; close: number; lunch?: [number, number] }
 
 export interface KeeperDef {
-  /** Shown in the scan readout and the talk note: "EDDA MARSH - SMITH". */
+  /** Shown in the scan readout, and beside their name in the dialogue window: "EDDA MARSH - SMITH". */
   title: string;
-  /** Said when the golem speaks to them (E). Placeholder lines: the next task hangs a shop or the contract desk here. */
+  /**
+   * What the golem coming up to the counter (E) gets out of them, in the dialogue window. It cannot speak and they know
+   * it: they are puzzled by it, not serving it (content/talk.ts: PUZZLED says how). The next task hangs a shop or the
+   * contract desk here.
+   */
   greet: string[];
-  /** Said once when the golem walks in. */
+  /** What comes out when a golem walks into the shop by itself (once, in a bubble). */
   welcome: string[];
   /** Said to a customer coming through the door. */
   hello: string[];
@@ -56,8 +60,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "smithy", hours: { open: 7, close: 18, lunch: [12, 13] }, wares: "hammer",
     keeper: {
       title: "SMITH",
-      greet: ["THE BLACK ANVIL. NAILS TO PLOUGHSHARES. I DON'T MEND GOLEMS. YET.", "YOU'RE GOOD IRON UNDER THAT STONE. I CAN TELL.", "STAND CLEAR OF THE FORGE. YOU'D CRACK."],
-      welcome: ["MIND THE SPARKS.", "DUCK. LOW BEAM."],
+      greet: ["HM? WHAT IS IT?", "I DIDN'T SEND FOR A GOLEM.", "IF SOMEBODY SENT IT TO BE MENDED, THEY FORGOT THE NOTE.", "KEEP IT BACK FROM THE FORGE. IT'LL CRACK."],
+      welcome: ["WHO LET A GOLEM IN?", "MIND THE BEAM. ...OR DON'T."],
       hello: ["WHAT'LL IT BE?", "MIND THE SPARKS.", "BE WITH YOU."],
       closing: ["FIRE'S BANKED. OUT YOU GO."],
     },
@@ -68,8 +72,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "armory", hours: { open: 9, close: 18, lunch: [12.5, 13.5] }, wares: "sword",
     keeper: {
       title: "ARMOURER",
-      greet: ["THE GILDED BUCKLER. FINISHED ARMS FOR THOSE WITH COIN. HAVE YOU COIN?", "NOTHING HERE IN YOUR SIZE, I FEAR.", "PLEASE DON'T LEAN ON THE STANDS."],
-      welcome: ["LOOK WITH YOUR EYES.", "WELCOME. MIND THE STANDS."],
+      greet: ["YES? ...OH.", "IS IT WITH SOMEBODY? ...NO?", "NOTHING IN HERE WOULD FIT IT.", "IF IT LEANS ON THAT STAND, SOMEBODY IS PAYING."],
+      welcome: ["WHOSE IS THAT?", "OH NO. THE STANDS."],
       hello: ["SOMETHING WITH AN EDGE?", "WELCOME BACK.", "LOOK WITH YOUR EYES."],
       closing: ["WE CLOSE AT SIX. IT IS SIX."],
     },
@@ -80,8 +84,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "jeweler", hours: { open: 10, close: 17, lunch: [13, 14] }, wares: "coin",
     keeper: {
       title: "JEWELLER",
-      greet: ["THE BRIGHT FACET. STONES SET, STONES SOLD. IS THAT A RUBY IN YOUR CHEST?", "I WOULD PAY WELL FOR ONE OF YOUR EYES. NO? PITY.", "TOUCH NOTHING, PLEASE."],
-      welcome: ["OH. OH MY.", "MIND THE GLASS. PLEASE."],
+      greet: ["..?", "IS THAT A RUBY IN ITS CHEST?", "SOMEBODY HAS LOST A GOLEM. IN MY SHOP.", "NOT NEAR THE GLASS. PLEASE. NOT NEAR THE GLASS."],
+      welcome: ["OH. OH MY.", "THE GLASS. SOMEBODY MIND THE GLASS."],
       hello: ["DO COME IN.", "SOMETHING THAT SPARKLES?", "MIND THE GLASS."],
       closing: ["THE CASES ARE LOCKED. GOOD EVENING."],
     },
@@ -92,8 +96,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "tailor", hours: { open: 8.5, close: 18, lunch: [12, 13] }, wares: "heart",
     keeper: {
       title: "TAILOR",
-      greet: ["THE SILVER NEEDLE. I COULD CUT YOU A CLOAK. IT WOULD TAKE A SAIL.", "STAND STILL. NO, I'M ONLY LOOKING. WHAT SHOULDERS.", "MIND THE BOLTS, DEAR. YOU SHED GRIT."],
-      welcome: ["GOODNESS. WIPE YOUR FEET.", "MIND THE BOLTS."],
+      greet: ["WHAT IS IT?", "WHAT SHOULDERS. ...WHAT IS IT DOING IN HERE?", "A CLOAK FOR THAT WOULD TAKE A SAIL.", "IT'S SHEDDING GRIT ON THE BOLTS."],
+      welcome: ["GOODNESS. MY CLEAN FLOOR.", "NOT NEAR THE SILK."],
       hello: ["COME FOR A FITTING?", "NEW CLOTH IN FROM THE COAST.", "BE RIGHT WITH YOU."],
       closing: ["PINS DOWN. WE'RE CLOSED."],
     },
@@ -104,8 +108,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "tavern", hours: { open: 10, close: 26 }, wares: "mug",
     keeper: {
       title: "INNKEEPER",
-      greet: ["THE SUNKEN CROWN. ALE, STEW, A BED. NONE OF IT MUCH USE TO YOU.", "THE CELLAR HATCH WAS CUT FOR ONE OF YOUR SORT. WANT WORK?", "SIT IF YOU LIKE. NOT ON THE STOOLS."],
-      welcome: ["MIND THE DOOR FRAME.", "WELL. THERE'S A SIGHT."],
+      greet: ["WHAT?", "NO ALE, NO STEW, NO BED. SO WHAT DOES IT WANT?", "IF IT'S FOR THE CELLAR, NOBODY TOLD ME.", "NOT ON THE STOOLS. SOMEBODY KEEP IT OFF THE STOOLS."],
+      welcome: ["MIND THE DOOR FRAME. ...TOO LATE.", "WELL. THERE'S A SIGHT."],
       hello: ["THE USUAL?", "FIND A STOOL.", "STEW'S ON."],
       closing: ["DRINK UP. BEDS OR THE STREET."],
     },
@@ -116,8 +120,8 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "guild", hours: { open: 7, close: 21 }, wares: "sword",
     keeper: {
       title: "GUILD CLERK",
-      greet: ["ADVENTURERS' GUILD, WESTWAKE CHAPTER. THE BOARD IS BY THE WEST WALL.", "CONTRACTS ARE FOR MEMBERS. I'LL NEED TO ASK ABOUT GOLEMS.", "ONE SHEET'S GONE YELLOW UP THERE. THE SUNKEN KEEP. KNOW IT?"],
-      welcome: ["BOARD'S ON THE LEFT.", "NAME AND BUSINESS? ...OH."],
+      greet: ["..?", "NAME? ...NO. OF COURSE NOT.", "THERE IS NO FORM FOR THIS.", "DID ONE OF THE MEMBERS LEAVE THIS HERE?"],
+      welcome: ["IS SOMEBODY WITH THAT?", "NAME AND BUSINESS? ...OH."],
       hello: ["BOARD'S ON THE LEFT.", "SIGN THE BOOK.", "NOTHING NEW SINCE MORNING."],
       closing: ["THE HALL CLOSES AT NINE. OUT."],
     },

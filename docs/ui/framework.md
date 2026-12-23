@@ -10,7 +10,7 @@ Layers, bottom to top, all stretched to one display rect (`App.tsx`):
 | Layer | Size | Carries |
 | --- | --- | --- |
 | world | W x H times the zoom | the pixel-perfect world |
-| fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue box, the letterbox, the title, the monologue |
+| fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue window, the letterbox, the title, the monologue |
 | UI (`Game.ctx`) | 320x180 (Large), 427x240 (Normal), 640x360 (Compact) UI px, drawn 1:1 | the HUD (notice, item toast, clock, scan readout) and the pack, storage, transfer, orders, crafting, build and debug screens, with their frames and sprites |
 | hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, management rail, feed, tooltips, selection and inspector, context menus, the system menu). It takes the mouse |
 
@@ -19,7 +19,7 @@ A **UI px** is the unit screens are laid out in. A font pixel is a constant 2/3 
 Placing things:
 - The overlay screens are laid out as a 320x180 box. `Game.render` draws the ones in `FRAMED_SCREENS` through `inFrame` (ui/text.ts), which centres the box on the UI canvas; `shade` still covers the whole canvas. The build screen frames its menu itself.
 - Anything anchored to the screen's own edges (the HUD, the build and remove tools' top bar) asks `edge()` for `l, t, r, b, cx, cy` in the coordinates it is drawing in: the whole canvas on the HUD, the box inside a frame. Never use 320 or 180 for these.
-- A notice shown above the dialogue box (a fixed-layer position) goes through `Game.fromFixedY`.
+- A notice shown above the dialogue window (a fixed-layer position) goes through `Game.fromFixedY`.
 - Screens that are not interface (cutscenes, dialogue) draw on `g.fctx`, never on `g.ctx`.
 
 ## Mouse
@@ -52,10 +52,10 @@ Anything new that a key does on a screen should get a spot or a button too. `tes
 
 | Capitals (`font.ts`), on the base or world canvas | v2 face, on the hi-res layer |
 | --- | --- |
-| Dialogue lines and the speaker's tag | The HUD: notices (`say`), the item toast, the clock, the scan readout |
+| Dialogue lines, the speaker's name and the golem's answers | The HUD: notices (`say`), the item toast, the clock, the scan readout |
 | The golem's monologue | Pack, storage, transfer, worker orders, crafting, the build menu and its tool bars |
 | Speech bubbles, sleepers' Zs, the CLOSED card | The debug menu, book pages, the title and chapter cards' prompts |
-| The schematic (drafted lettering), the DUSTWAKE title | Every key hint, including the ones under a dialogue box |
+| The schematic (drafted lettering), the DUSTWAKE title | Every key hint, including the ones in the dialogue window, and the trade beside the speaker's name |
 
 Speech is a voice, and the fixed-width capitals are that voice (the typewriter, the monologue's scramble and the bubbles on the world's pixel grid all rely on it). Anything a player reads to decide something is interface, and gets the face that is quicker to read.
 

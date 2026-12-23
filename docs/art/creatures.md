@@ -30,3 +30,12 @@ The Guardian remembers Westwake as a village. Its armour belongs to the sunken k
 `npcArt.ts` uses pixel maps like the maintainer's, with the halls' material ramps. Both boots stay planted. The torn leads move with the broken shoulder; the surviving hand braces, mends the maintainer's eye, cups the gift, then rests over the seal on "I held the door". Unlike the silent maintainer, the Guardian has a voice grille that lights with its speech.
 
 `node scripts/preview.mjs guardian` shows wake, speech, repair, gift and farewell in `.preview/guardian.png`, first in plain colour and then in the dark. In play, `Ctrl+0` > `TELEPORT` > `TREASURY GUARDIAN` puts the maintainer in front of it. Tests: `node scripts/test.mjs guardianArt guardian zoom`.
+
+## Portraits
+Everyone who can be talked to has a portrait in the dialogue window (`portraitArt.ts`, 42 x 54 px), made from what they already are:
+
+- **People** are sculpted head and shoulders with the same `Sculpt`, light and ramps as their sprite, from the same look (`FolkLook`: skin, hair, style, beard, build), outfit colours (`folkArt.ts: colours`) and hat (`hatKind`). A new garb gets a plain coat in its own colours until it has a case in `clothes`; a new hat needs one in `hatOn`.
+- **The Treasury Guardian** is sculpted too (`paintGuardian`), in its sprite's inks and at the portrait's own pixel: its sprite enlarged put pixels of two sizes in one picture. Its visor catches as it wakes and burns brighter, with its voice grille, on the beat of its words; dark or bowed, the helm hangs forward. Change the sprite's design (`npcArt.ts`) and this wants changing with it.
+- **A guard golem** is its own sprite brought up close: `closeUp` takes what a painter draws through a `Pen`, crops it and doubles it, rounding the steps off its diagonals (Scale2x). Its slit burns brighter as it speaks.
+- **A face** (`Face`) is a mood (puzzled, stern, afraid: mostly brows and how open the eyes are), a mouth that follows the letters as they are typed, and a blink. Pictures are cached by everything that changes a pixel.
+- Behind them (`ui/dialogueBox.ts: scene`) is where they are standing: the sky of the hour over roofs or trees, a lit room, or the dark of the halls.

@@ -150,6 +150,7 @@ export function renderDialogueScreens(w: World, npc: string, script: string, sho
     const d: any = new DialogueUi(host);
     d.open(npc, script, seg.id);
     if (!d.dlg) continue;
+    d.screen.t = 1; // the window is up
     d.dlg.pages.forEach((_: unknown, i: number) => {
       Object.assign(d.dlg, { page: i, chars: 1e9, hold: 0 });
       ui.data.fill(0);
