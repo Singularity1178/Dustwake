@@ -9,6 +9,7 @@ import { drawTownDecal, townDecalExtent } from "./town";
 import { soilColor } from "./fall";
 import { drawHallDecal, hallDecalExtent } from "./halls/decals";
 import { vn } from "./halls/noise";
+import { drawHomeDecal, homeDecalExtent } from "./homeFittings";
 
 /**
  * Pixel bounds [left, top, right, bottom] of a decal relative to its (x, y),
@@ -21,6 +22,8 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
   if (town) return town;
   const hall = hallDecalExtent(dc);
   if (hall) return hall;
+  const home = homeDecalExtent(dc.kind, w, h);
+  if (home) return home;
   switch (dc.kind) {
     case "tuft": return [-4, -5, 4, 1];
     case "flowers": return [-6, -4, 5, 4];
@@ -122,6 +125,8 @@ export function drawDecal(p: Pen, dc: DecalDef) {
   if (drawTownDecal(p, dc, r)) return;
   // the old halls' inlays, ruin and litter (art/halls/decals.ts)
   if (drawHallDecal(p, dc, x, y, r)) return;
+  // rag rugs, sheepskins and rush mats, in people's houses (art/homeFittings.ts)
+  if (drawHomeDecal(p, dc.kind, x, y, dc.w ?? 0, dc.h ?? 0, dc.v)) return;
   switch (dc.kind) {
     case "tuft": {
       const cols = ["#4e7a3a", "#628e44", "#3a5e2c"];

@@ -29,6 +29,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Save format and migrations](world/saves.md)
 - [Breaking the halls' fallen stone](world/fallen-stone.md)
 - [Westwake, day and night, the crossing](world/town.md)
+- [People's homes (v44)](world/homes.md)
 
 ### Simulation
 
@@ -85,7 +86,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 ### Testing
 
 - [Testing](testing/index.md)
-- [Soak tests and the content linter (0.8)](testing/soak.md)
+- [Soak tests and the content linter (0.8)](testing/soak.md), and [what to make of a time budget that fails](testing/soak.md#when-a-time-budget-fails)
 
 ### How to add...
 

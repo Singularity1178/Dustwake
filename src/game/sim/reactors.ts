@@ -37,6 +37,10 @@ export interface Reactor {
   run(w: World, a: Actor, to: Point, dt: number): "arrived" | "moving" | "stuck";
   /** Over, with nothing more to do: back to their day. `moved`: they left where they were. */
   end(w: World, a: Actor, moved: boolean): void;
+  /** On their feet, if they were sitting down or in bed. */
+  rise?(w: World, a: Actor): void;
+  /** Woken by something at `at`: up and beside the bed, looking that way. */
+  rouseFrom?(w: World, a: Actor, at?: Point): void;
   /** Strike a pose that says something without words. Absent: they only turn. */
   gesture?(a: Actor, pose: Gesture): void;
   /**

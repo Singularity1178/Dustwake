@@ -124,8 +124,12 @@ export function clockText(hour: number): string {
  *   window  a lamp behind glass: lit when the house comes home, out when it
  *           goes to bed (some early, some very late), and a few are up again
  *           before dawn.
+ *   house   a candle or a lamp in somebody's home, and
+ *   hearth  the fire they cook on: kept by whoever is in and up. In play both go
+ *           by the people themselves (sim/homes.ts: lampsOf, fireOf); by the hour
+ *           alone they are what an ordinary house would be doing.
  */
-export type LightHabit = "rune" | "fire" | "window";
+export type LightHabit = "rune" | "fire" | "window" | "house" | "hearth";
 
 /** A stable 0..1 number for an id (FNV-1a): each lamp's own minute. */
 export function hash01(id: string, salt = 0): number {
@@ -150,6 +154,8 @@ export function litLevel(habit: LightHabit, id: string, hour: number): number {
     return smooth((edge + 0.06 - sunLevel(h)) / 0.12);
   }
   if (habit === "fire") return span(h, 19.5 + a * 1.2, 6.3 + b * 0.9, 0.08);
+  if (habit === "house") return Math.max(span(h, 18.6, 22.8, 0.06), span(h, 5, 6.8, 0.06));
+  if (habit === "hearth") return Math.max(span(h, 17.5, 22.8, 0.3), span(h, 5.2, 8.5, 0.3), span(h, 11.2, 13, 0.3));
   const evening = span(h, 19.2 + a * 1.5, 22 + b * 3.5, 0.06);
   const early = hash01(id, 3) < 0.4 ? span(h, 4.6 + a * 1.1, 6.4 + b * 0.8, 0.06) : 0;
   return Math.max(evening, early);

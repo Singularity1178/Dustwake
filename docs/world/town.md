@@ -33,7 +33,7 @@ West of the surface, where the Treasury Guardian said a village was. One outdoor
 
 **Adding to the town.** A house: one `BUILDINGS` row (the builder stamps, paints, lights and gives it a doorstep). A seventh shop: add it to `ESTABLISHMENTS`, give its building an `interior`, add a `ROOMS` layout and an `AREA_NAMES` row; the registry, portals and tests pick it up. A new prop: a `TOWN_PROPS` row and a `TOWN_PROP_ART` entry (keep sprites within 96 x 60 px, the renderer's culling margin).
 
-**Deferred.** Shopkeepers and shop screens; a second rune site in the town; interiors for ordinary houses. (The day/night cycle came with v13, people and their pathing over `spots` with v18.)
+**Deferred.** Shopkeepers and shop screens; a second rune site in the town; (Interiors for ordinary houses came with v44: [homes.md](homes.md).) (The day/night cycle came with v13, people and their pathing over `spots` with v18.)
 
 ### Day and night (v13)
 

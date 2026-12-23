@@ -27,11 +27,12 @@ import { propDef } from "../../src/game/content/props";
 import { decalBounds } from "../../src/game/art/decals";
 import { TS, T, FS, WS, isSolidT, isOpaqueT } from "../../src/game/content/tiles";
 import { VILLAGES } from "../../src/game/content/villages";
+import { HOMES } from "../../src/game/content/homes";
 import { BUILDINGS, DOOR, ESTABLISHMENTS, TOWN_ID, doorPx, interiorId } from "../../src/game/content/town";
 import { reachable, freeAt, cellFeet, type Box } from "../../src/game/sim/reach";
 import { propBlocks, boxFree } from "../../src/game/sim/collision";
 
-export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels", ...VILLAGES.map((v) => v.id)];
+export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels", ...VILLAGES.map((v) => v.id), ...Object.keys(HOMES)];
 
 /** Foliage the ground-cover pass scatters: it may brush against things. */
 const SOFT = new Set(["towntree", "tree", "bush", "tallgrass", "fern", "undergrowth", "fence", "fence_v", "drystone", "drystone_v"]);
@@ -42,7 +43,7 @@ const AFLOAT = new Set(["bulrush", "heron", "punt"]);
 /** Set down inside the land, not the edge of it: a tree at the rim of a village may lean out over the country round it. */
 const INLAND = new Set<string>(VILLAGES.map((v) => v.id));
 /** Furniture that belongs pushed together. */
-const TOGETHER = new Set(["bench+longtable", "longtable+bench", "cordwood+cordwood"]);
+const TOGETHER = new Set(["bench+longtable", "longtable+bench", "cordwood+cordwood", "hometable+homechair", "homechair+hometable"]);
 /** Things that stand on a roof or a wall by design. */
 const ON_ROOF = new Set(["chimney"]);
 

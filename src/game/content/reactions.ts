@@ -37,6 +37,8 @@ export type Stimulus =
   | "asked"        // one of the watch wants to know which way it went
   | "suspect"      // the watch: a golem they have warned or hunted, in view and doing nothing wrong
   | "rush"         // the golem sprinting past, close by
+  | "trespass"     // the golem, in somebody's house (content/homes.ts), and they have just seen it there
+  | "breakin"      // the golem going in at the door of a house, seen from the street
   | "noise";       // breaking or fighting heard but not seen
 
 /**
@@ -50,9 +52,11 @@ export const STIMULI: Record<Stimulus, { severity: number; fallback?: Stimulus }
   livestock: { severity: 3.2, fallback: "property" },
   property: { severity: 3.1, fallback: "harvest" },
   harvest: { severity: 3 },
+  trespass: { severity: 2.6 },
   disturbance: { severity: 2, fallback: "slam" },
   dread: { severity: 1.5 },
   slam: { severity: 1 },
+  breakin: { severity: 0.9 },
   asked: { severity: 0.5 },
   suspect: { severity: 0.4 },
   rush: { severity: 0.3 },
@@ -89,20 +93,41 @@ export type ReactionStep =
   | "listen"      // stop and turn towards a sound
   | "investigate" // walk to where it came from
   | "search"      // look about once there
-  | "question";   // found the golem there: ask it
+  | "question"    // found the golem there: ask it
+  // ---- a golem in the house
+  | "eject"    // stand up to it and tell it to get out, three times, louder each time. It goes: "seeoff", or the watch hears of it all the same. It does not: the next step
+  | "plead"    // the same, from as far off as the room allows, and with a "please"
+  | "defer"    // the watch are in the room and have it in hand: keep back, and leave the talking to them
+  | "seeoff"   // out onto the doorstep after it, for the last word; then back in, and the bolt shot
+  | "waitout"  // got out of their own house with the golem still in it: they stay out, by the door, until it is seen to
+  | "goin"     // through the door it went in by, after it
+  // ---- the watch, called to something nobody was hurt by (docs/sim/reactions.md: Called out)
+  | "attend"   // go to where it was reported, in at the door if that is where, and tell it to stop: not to fight it
+  | "caution"  // it has left off since: told, wherever they come across it, not to do it again
+  | "seeout"   // having told it to get out of a house, stand over it until it has. It does not: "attack"
+  | "comeout"; // done in somebody else's house: out by the door, and back to their round
 
 /** One way it can go. No steps: they take no notice. */
 export interface Outcome { weight: number; steps: ReactionStep[] }
 
 /** What is said at a step: `step.stimulus` first, else `step`. At most LINE_MAX characters (content/talk.ts). */
 export type ReactionLines = Partial<Record<
-  | ReactionStep | `${ReactionStep}.${Stimulus}` | "alarm" | "seen" | "heard"
+  | ReactionStep | `${ReactionStep}.${Stimulus}` | `call.${Stimulus}` | "alarm" | "seen" | "heard"
   /** The watch giving chase: the hue and cry, joining one, running to a call or a scream, losing the golem. */
   | "shout" | "join" | "rally" | "cry" | "lost"
   /** ...finding it again, giving it up, letting it go past the bounds of the town, knowing it on sight later on. */
   | "spotted" | "gaveup" | "beyond" | "again"
   /** Doors: going in after it, coming out after it, looking behind one on a search, nothing there, keeping the way out. */
   | "indoors" | "outdoors" | "room" | "clear" | "hold"
+  /** Telling the golem to get out of their house for the second time, and the last; and a noise behind them at home. */
+  | "eject.again" | "eject.last" | "plead.again" | "plead.last" | "whosthere"
+  /**
+   * The watch, told of something: nobody hurt ("call": they go to have a word) or somebody hurt ("arms": they go to
+   * fight). And over it: a second telling, it has gone, there is nothing there; and what the household says to that.
+   */
+  | "call" | "arms" | "seeout.again" | "seenoff" | "noshow" | "relief"
+  /** Somebody hurt points it out to one of the watch who came to the noise. */
+  | "accuse"
   /** Knocking at a house where somebody is in. */
   | "knock"
   /** Asking somebody (in the street, in a room), setting off on what they said, and no luck. */
@@ -135,11 +160,17 @@ export interface ReactionProfile {
    * golem has frightened badly tells them everything.
    */
   helpful?: number;
+  /** A golem that leaves their house when it is told to: how likely they are to let that be the end of it, 0 to 1. */
+  forgive?: number;
 }
 
 const o = (weight: number, ...steps: ReactionStep[]): Outcome => ({ weight, steps });
 
-/** The rules of engagement: the same for the watch and the guard golems. */
+/**
+ * The rules of engagement: the same for the watch and the guard golems. They hold for what they are told of as well as
+ * for what they see: a row that starts with a warning is answered, when it is reported, by going there to give one
+ * (sim/reactions.ts: answerTo); a row that attacks is answered by going there to attack.
+ */
 const WATCH_RULES: ReactionProfile["on"] = {
   struck: [o(1, "attack")],
   assault: [o(1, "attack")],
@@ -151,6 +182,8 @@ const WATCH_RULES: ReactionProfile["on"] = {
   slam: [o(1, "stare")],
   suspect: [o(1, "shadow")],
   rush: [o(4, "stare"), o(6)],
+  trespass: [o(1, "warn", "seeout")],
+  breakin: [o(1, "goin", "warn", "seeout")],
 };
 
 export const REACTION_PROFILES: Record<string, ReactionProfile> = {
@@ -160,7 +193,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 1,
     danger: 56,
     helpful: 0.75,
+    forgive: 0.5,
     on: {
+      trespass: [o(3.2, "eject", "report"), o(2.8, "plead", "report"), o(2.6, "flee", "report"), o(1.4, "report")],
+      breakin: [o(3, "stare"), o(2, "report"), o(5)],
       chase: [o(4, "flee", "recover"), o(1.5, "flee", "hide"), o(1.5, "flee", "report"), o(3, "stare")],
       slam: [o(7, "stare"), o(3)],
       struck: [o(3, "flee", "hide"), o(2.5, "flee", "recover"), o(3.5, "flee", "report"), o(1, "report")],
@@ -176,7 +212,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 0.9,
     danger: 36,
     helpful: 0.85,
+    forgive: 0.6,
     on: {
+      trespass: [o(6.5, "eject", "report"), o(2.5, "report"), o(1, "flee", "report")],
+      breakin: [o(3, "stare"), o(1.5, "report"), o(5.5)],
       chase: [o(5, "confront"), o(3, "stare"), o(2, "flee", "recover")],
       slam: [o(5, "stare"), o(5)],
       struck: [o(4, "confront", "report"), o(3, "report"), o(2, "flee", "report"), o(1, "flee", "recover")],
@@ -191,6 +230,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       "confront.property": ["THAT'S THE YARD'S GOLEM, THAT!", "OI! THAT COST MORE THAN I DO!"],
       "confront.chase": ["GET IT, LADS!", "THAT'S IT, RUN IT DOWN!"], "confront.dread": ["I SAW WHAT YOU DID.", "TRY IT WITH ME. GO ON."],
       "confront.rush": ["OI! MIND WHERE YOU'RE GOING!"],
+      eject: ["OI! THIS IS MY HOUSE! OUT!", "WRONG DOOR, ROCKHEAD. OUT."], "eject.again": ["YOU DEAF? THE DOOR'S BEHIND YOU!"],
       "tell.way": ["WENT {WAY}. BIG THING. CAN'T MISS IT.", "{WAY}. GO ON, YOU'LL CATCH IT."],
     },
   },
@@ -200,7 +240,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 1.1,
     danger: 64,
     helpful: 0.55,
+    forgive: 0.55,
     on: {
+      trespass: [o(4.2, "plead", "report"), o(4, "flee", "report"), o(1.8, "eject", "report")],
+      breakin: [o(5, "stare"), o(1.5, "report"), o(3.5)],
       chase: [o(4, "flee", "recover"), o(1, "flee", "hide"), o(3, "stare"), o(2, "flee", "report")],
       slam: [o(9, "stare"), o(1)],
       struck: [o(5, "flee", "hide"), o(1.5, "flee", "recover"), o(3.5, "flee", "report")],
@@ -212,6 +255,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     lines: {
       stare: ["WHOA...", "DID YOU SEE THAT?"], "stare.chase": ["THEY'LL NEVER CATCH IT!", "LOOK AT THEM GO!"], "stare.rush": ["LOOK AT IT RUN!", "DO THAT AGAIN!"],
       "confront.harvest": ["ARE YOU ALLOWED TO DO THAT?"], flee: ["MASTER! HELP!", "I DIDN'T DO ANYTHING!"], cower: ["I'M ONLY AN APPRENTICE!"],
+      plead: ["DON'T EAT ME! PLEASE GO!", "I HAVEN'T GOT ANYTHING! HONEST!"], "stare.breakin": ["DOES IT LIVE THERE?"],
       "tell.way": ["THAT WAY, SIR! {WAY}!", "{WAY}! IT WAS SO FAST!"], "tell.wont": ["ER... NO. NOTHING. HONEST."],
     },
   },
@@ -221,7 +265,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 1.1,
     danger: 28,
     helpful: 0.4,
+    forgive: 0.8,
     on: {
+      trespass: [o(8, "eject", "report"), o(2, "report")],
+      breakin: [o(3, "stare"), o(7)],
       chase: [o(7, "stare"), o(2, "confront"), o(1)],
       slam: [o(3, "stare"), o(7)],
       struck: [o(5, "confront"), o(3, "confront", "report"), o(2, "flee", "recover")],
@@ -243,7 +290,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 0.7,
     danger: 64,
     helpful: 0.9,
+    forgive: 0.4,
     on: {
+      trespass: [o(4.4, "plead", "report"), o(3.2, "eject", "report"), o(2.4, "flee", "report")],
+      breakin: [o(3, "stare"), o(3, "report"), o(4)],
       chase: [o(4, "flee", "recover"), o(2, "flee", "hide"), o(2, "flee", "report"), o(2, "stare")],
       slam: [o(6, "stare"), o(4)],
       struck: [o(3, "flee", "hide"), o(5, "flee", "report"), o(2, "report")],
@@ -255,6 +305,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     lines: {
       stare: ["WHAT WAS THAT RACKET?"], "confront.harvest": ["THAT TREE IS OLDER THAN I AM!"], flee: ["OH! OH, MY BONES!"],
       "confront.rush": ["SLOW DOWN! SOME OF US ARE OLD!"], cower: ["HAVE PITY! I'M AN OLD SOUL!"],
+      eject: ["OUT! OUT, OR I'LL FETCH MY STICK!"], "eject.again": ["I BURIED TWO HUSBANDS. OUT!", "I'M NOT TOO OLD TO THROW A POT!"],
+      plead: ["OH! OH, PLEASE. PLEASE GO.", "I'VE NOTHING WORTH TAKING, DEAR."],
       "tell.way": ["MY EYES ARE BAD. {WAY}, I THINK.", "{WAY}. IN MY DAY WE'D HAVE HAD IT."],
     },
   },
@@ -264,7 +316,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     hearing: 1.3,
     danger: 56,
     helpful: 0.6,
+    forgive: 0.9,
     on: {
+      trespass: [o(6, "eject"), o(4, "flee", "recover")],
       chase: [o(7, "flee", "recover"), o(3, "stare")],
       slam: [o(6, "stare"), o(4)],
       struck: [o(7, "flee", "recover"), o(3, "confront", "flee")],
@@ -289,6 +343,10 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       "warn.property": ["HANDS OFF! THAT'S TOWN PROPERTY.", "YOU BREAK IT, YOU ANSWER FOR IT."],
       "warn.livestock": ["LEAVE THE FLOCK ALONE!"],
       "warn.disturbance": ["STOP THAT! THERE ARE PEOPLE HERE.", "ENOUGH! PUT THOSE FISTS DOWN."],
+      "warn.trespass": ["OUT OF THIS HOUSE. NOW.", "PEOPLE LIVE HERE, GOLEM. OUT."], "warn.breakin": ["COME OUT OF THERE, GOLEM!"],
+      goin: ["OI! THAT'S NOT YOUR DOOR!", "YOU! OUT OF THAT HOUSE!"], "attack.trespass": ["RIGHT. YOU HAD YOUR CHANCE."],
+      "caution.trespass": ["STAY OUT OF PEOPLE'S HOUSES.", "NEXT TIME YOU KNOCK. LAST WARNING."], "caution.breakin": ["STAY OUT OF PEOPLE'S HOUSES."],
+      caution: ["I'VE HAD COMPLAINTS ABOUT YOU.", "WE'LL HAVE NO MORE OF THAT."],
       attack: ["THAT'S IT! YOU WERE WARNED!", "HALT, GOLEM!"],
       "attack.struck": ["HALT, GOLEM!"],
       "attack.assault": ["HALT! LEAVE THEM BE!"],
@@ -306,6 +364,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       stare: ["OBSERVING."], "stare.rush": ["EXCESSIVE SPEED NOTED."], confront: ["CEASE."],
       "warn.harvest": ["CEASE. TOWN PROPERTY."], "warn.property": ["CEASE. TOWN PROPERTY."], "warn.livestock": ["CEASE. LIVESTOCK IS PROTECTED."],
       "warn.disturbance": ["CEASE. CITIZENS PRESENT."],
+      "warn.trespass": ["PRIVATE DWELLING. LEAVE."], "warn.breakin": ["PRIVATE DWELLING. LEAVE."], goin: ["UNLAWFUL ENTRY. ENTERING."],
+      caution: ["COMPLAINT LOGGED. DO NOT REPEAT."], call: ["ACKNOWLEDGED. ISSUING ORDER."], arms: ["ASSAULT REPORTED. ENGAGING."],
+      "seeout.again": ["LEAVE. FINAL NOTICE."], seenoff: ["COMPLIANCE NOTED."], noshow: ["SUBJECT ABSENT."],
       attack: ["THREAT CONFIRMED."], "attack.chase": ["ASSISTING."],
       shout: ["HALT."], join: ["ASSISTING."], rally: ["RESPONDING."], cry: ["CITIZEN IN DISTRESS. RESPONDING."], lost: ["TARGET LOST."],
       spotted: ["TARGET FOUND."], again: ["KNOWN OFFENDER. HALT."], gaveup: ["RESUMING DUTY."], beyond: ["TARGET HAS LEFT THE BOUNDS."],
@@ -347,7 +408,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
 export const CHORUS = new Set([
   "alarm", "shout", "join", "rally", "cry", "lost", "spotted", "again", "gaveup", "beyond", "pursuit", "panic",
   "indoors", "outdoors", "room", "clear", "knock", "onit", "recover", "hide", "callwatch",
-  "listen", "investigate", "search", "question", "stare", "confront", "attack", "flee",
+  "listen", "investigate", "search", "question", "stare", "confront", "attack", "flee", "goin", "whosthere",
+  "call", "arms", "seeout.again", "seenoff", "noshow", "relief", "accuse",
 ]);
 
 /** What anyone says, where their profile has no line of its own. {WAY}: a point of the compass; {PLACE}: a shop's name. */
@@ -413,6 +475,31 @@ export const COMMON_LINES: ReactionLines = {
   refuse: ["GET AWAY FROM ME!", "I'VE NOTHING TO SAY TO YOU.", "HELP! IT'S TALKING TO ME!"],
   shadow: ["I'VE GOT MY EYE ON YOU.", "MOVE ALONG, GOLEM.", "NO MORE TROUBLE, NOW."],
   trespass: ["OTHER SIDE OF THE COUNTER, YOU!", "OUT FROM BEHIND THERE!"],
+  /** A golem in the house: told to go, told again, and the last time so that the street can hear. Then: gone, and good riddance. */
+  eject: ["GET OUT OF MY HOUSE!", "WHAT ARE YOU DOING IN HERE?! OUT!", "WHO LET YOU IN? OUT!"],
+  "eject.again": ["OUT, I SAID! OUT!", "THE DOOR'S THAT WAY!", "I WON'T ASK AGAIN!"],
+  "eject.last": ["WATCH! WATCH! IN HERE!", "THAT'S IT! WATCH!"],
+  plead: ["PLEASE! JUST GO!", "WH-WHAT DO YOU WANT? GET OUT!", "DON'T HURT ME! PLEASE GO!"],
+  "plead.again": ["PLEASE... THE DOOR'S RIGHT THERE.", "I WON'T TELL ANYONE. JUST GO!"],
+  "plead.last": ["HELP! SOMEBODY HELP!", "HELP! IT WON'T LEAVE!"],
+  seeoff: ["AND STAY OUT!", "I'M BOLTING THIS DOOR!", "NEXT TIME, KNOCK! NO. DON'T."],
+  goin: ["HEY! THAT'S MY HOUSE!"],
+  /** The watch called to a house (or a tree), and called to a fight: nobody should have to guess which of the two is coming. */
+  call: ["I'LL HAVE A WORD WITH IT.", "IS IT, NOW. I'LL SEE TO IT."],
+  "call.trespass": ["IN A HOUSE? I'LL SEE IT OUT.", "STAY BACK. I'LL TURN IT OUT."],
+  "call.breakin": ["IN A HOUSE? I'LL SEE IT OUT."],
+  arms: ["IT HURT SOMEBODY? TO ARMS!", "SPEARS! AFTER IT!"],
+  "seeout.again": ["THE DOOR. NOW.", "I'M STILL WAITING, GOLEM."],
+  seenoff: ["AND KEEP WALKING.", "THAT'S BETTER. OFF YOU GO."],
+  noshow: ["GONE ALREADY, HAS IT?", "NOTHING HERE NOW."],
+  relief: ["THANK THE STARS FOR THE WATCH.", "THANK YOU, OFFICER."],
+  accuse: ["THAT'S IT! IT HIT ME!", "THERE! THAT'S THE ONE!"],
+  whosthere: ["HELLO? WHO'S THERE?", "IS SOMEBODY THERE?", "THAT HAD BETTER BE THE CAT."],
+  "flee.trespass": ["AAH! IT'S IN THE HOUSE!", "HELP! THERE'S A GOLEM IN HERE!"],
+  "report.trespass": ["THERE'S A GOLEM IN MY HOUSE!", "IT WALKED RIGHT INTO MY KITCHEN!"],
+  "report.breakin": ["THE GOLEM'S GONE INTO A HOUSE!", "IT WENT IN AT SOMEBODY'S DOOR!"],
+  "stare.breakin": ["THAT'S NOT ITS HOUSE.", "DID IT JUST WALK IN THERE?"],
+  "recover.trespass": ["IS IT GONE? IS IT REALLY GONE?", "IN MY OWN HOUSE..."],
   /** The watch's answer to news of something they saw for themselves. */
   seen: ["I SAW. I'VE WARNED IT."],
   /** Sounds: wondering, going to look, finding nothing, finding the golem, telling the watch and its answer. */
@@ -430,7 +517,7 @@ export const COMMON_LINES: ReactionLines = {
  * How many of the watch a report sends to the spot, by what was reported (anything else: one). A death: REACT.grave.
  * Only those not standing a gate can be taken along, so a company rarely has more than four to spare.
  */
-export const RESPONSE: Partial<Record<Stimulus, number>> = { struck: 3, assault: 3, chase: 2 };
+export const RESPONSE: Partial<Record<Stimulus, number>> = { struck: 3, assault: 3, chase: 2, trespass: 2 };
 
 /** Zones whose trees and stone belong to the people there. Harvesting anywhere else offends nobody. */
 export const OWNED_ZONES: string[] = [ZONE.westwake];
@@ -445,7 +532,7 @@ export const REACT = {
   /** px from where the fists land past which a slam is not worth a look. */
   notice: 144,
   /** Seconds a stop to look, to ask, or to warn lasts. */
-  stare: 2.6, confront: 3, warn: 3, question: 3,
+  stare: 2.6, confront: 3, warn: 3, caution: 3, question: 3,
   /**
    * Hearing, as shares of how far a sound carries to someone. Within `close` they go to look at once. Further off they
    * wonder what it was; once they have heard it `persist` times, those within `walk` go themselves and those beyond it
@@ -507,13 +594,43 @@ export const REACT = {
   /** Keeping an eye on it: how near it has to be to start (px), how far off they stay, for how long, and how often (s). */
   shadowFrom: 120, shadowAt: 64, shadow: 11, shadowEvery: 36,
   /** What somebody holds against the golem (0: nothing. sim/memory.ts), by how they came by it: how bad, and for how long (s). */
-  grudge: { struck: [3, 300], grave: [3, 300], assault: [2, 220], chase: [1, 90], told: [1, 110] } as Record<"struck" | "grave" | "assault" | "chase" | "told", [number, number]>,
+  grudge: { struck: [3, 300], grave: [3, 300], assault: [2, 220], chase: [1, 90], told: [1, 110], trespass: [1, 220] } as Record<"struck" | "grave" | "assault" | "chase" | "told" | "trespass", [number, number]>,
   /** How near the golem has to come (px) to frighten someone, by how much they hold against it. */
   dread: [0, 0, 64, 104],
   /** The golem sprinting past this close (px) turns heads. */
   rush: 44,
   /** What a cry inside a room comes to in the street outside its door (share of its reach). */
   outside: 0.9,
+  /**
+   * A golem in the house. Told to go, it is told again at each of `orders` seconds, and has until `leave` to do it (so
+   * does one the watch have warned). The timid say it from at least `berth` px off. Gone within `prompt` seconds, it is
+   * the likelier to be let off (by `quick`); then the door is bolted against it for `bolted`.
+   */
+  orders: [3, 6.2], leave: 9, berth: 46, prompt: 3.5, quick: 0.2, bolted: 45,
+  /**
+   * The watch called to something nobody was hurt by: pace over walking pace (brisk, and plainly not a charge), the
+   * longest they take to get there (s), how near it they come before they speak (px), and when a golem told to leave a
+   * house is told again (s after the first).
+   */
+  stride: 1.55, attendMax: 60, speak: 104, remind: 5,
+  /** Kept out of their own house by it: how far from the door they wait (px), and for how long at the most (s). */
+  waitAt: 52, waitMax: 60,
+};
+
+/** What a stone golem sounds like from the next room, and how soundly people sleep (sim/homes.ts). Distances in px, times in seconds. */
+export const HOME_EARS = {
+  /** How far the latch, its walk and its run carry to someone awake with their back turned; standing still it makes no sound at all. */
+  latch: 84, walk: 62, run: 170,
+  /** Seconds between one footfall somebody might turn round for and the next. */
+  every: 0.7,
+  /**
+   * Seconds of it walking right beside the bed that it takes to wake someone (least, most: a different night, a different
+   * sleep). At a run each counts for `runs`; the latch alone is worth `latchStir`; and left in peace they settle again at
+   * `settle` a second. Half way there they mumble.
+   */
+  wake: [2.4, 5.5] as [number, number], runs: 2.6, latchStir: 0.9, settle: 0.22,
+  /** ...times this, by archetype and trait. */
+  sleeps: { elder: 0.7, wary: 0.7, watch: 0.8, thirsty: 1.6, labourer: 1.3, apprentice: 1.4, idler: 1.3 } as Record<string, number>,
 };
 
 /** The watch asking people where the golem went, and people calling it out (sim/asking.ts). Distances in px, times in seconds. */

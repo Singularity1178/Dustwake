@@ -3,6 +3,7 @@ import { ALL_BUILDINGS, VILLAGES, type TilePoint, type Village, villageRoad } fr
 import { COUNTRY_ORIGIN, SITE_AT } from "./content/places";
 import { chimneyPx, doorPx, DOOR, FRONT_H, WIN } from "./content/town";
 import { hash2, mulberry } from "./core/rng";
+import { roomBehind } from "./content/homes";
 import type { AreaData, Spot, Trail } from "./map";
 import { fbm, vnoise } from "./surface";
 import { areaKit } from "./town";
@@ -62,6 +63,10 @@ function villageKit(village: Village) {
       kit.D("doormat", door.x, door.y + 5);
       kit.portals.push({ id: `door.${house.id}`, dir: "up", door: true, x: door.x - half + 1, y: door.y + 3, w: half * 2 - 2, h: 9,
         to: { area: house.interior, portal: "door" }, arrive: { x: door.x, y: door.y + 9 }, label: village.name });
+    } else {
+      // somebody's front door (content/homes.ts)
+      const home = roomBehind(house, id), half = DOOR[door.kind].w / 2;
+      if (home) kit.portals.push({ id: `door.${house.id}`, dir: "up", door: true, x: door.x - half + 1, y: door.y + 3, w: half * 2 - 2, h: 9, to: { area: home, portal: "door" }, arrive: { x: door.x, y: door.y + 9 } });
     }
     kit.spot(`door.${house.id}`, "door", door.x, door.y + 10, "up");
     const step = (door.x - 8) / TS, row = door.y / TS;

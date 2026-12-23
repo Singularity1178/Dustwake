@@ -23,7 +23,7 @@ export const LINE_MAX = 44;
 export const PEER_MAX = 50;
 
 /** Where a conversation happens. Deals (over a counter, with the keeper) are `deal.<name>` (content/shops.ts: VisitStep.deal). */
-export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | `deal.${string}`;
+export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | "home" | `deal.${string}`;
 
 /** Who may take a side: any of these archetypes, any of these traits, none of those. */
 export interface Who { arch?: string[]; trait?: string[]; not?: string[] }
@@ -81,6 +81,18 @@ export const EXCHANGES: ExchangeDef[] = [
   X("up_report", ["uproar"], [["a", "ANY SIGN OF IT, WATCH?"], ["b", "KEEP YOUR EYES OPEN. AND SHOUT."]], { b: { arch: ["watch"] }, weight: 4 }),
   X("up_guards", ["uproar"], [["a", "WHICH WAY DID IT GO, YOU THINK?"], ["b", "WHICHEVER WAY WE WEREN'T."]], { a: { arch: ["watch"] }, b: { arch: ["watch"] }, weight: 4 }),
   X("up_kind", ["uproar"], [["a", "MAYBE SOMEONE HURT IT FIRST."], ["b", "TELL THAT TO WHOEVER IT HIT."]], { a: { trait: ["curious", "cheerful"] } }),
+  X("up_kitchen", ["uproar"], [["a", "IT WALKED INTO SOMEONE'S KITCHEN."], ["b", "WHAT DID IT WANT?"], ["a", "IT JUST STOOD THERE."]]),
+  X("up_bolts", ["uproar"], [["a", "I'VE PUT ON A SECOND BOLT."], ["b", "IT'S A GOLEM, {a}."], ["a", "...A THIRD, THEN."]]),
+  // ---- at home, over supper or across the fire (content/homes.ts)
+  X("home_supper", ["home"], [["a", "SUPPER'S NEARLY DONE."], ["b", "WHAT IS IT?"], ["a", "SUPPER."]], { weight: 2 }),
+  X("home_salt", ["home"], [["a", "PASS THE SALT."], ["b", "YOU'VE NOT TASTED IT YET."], ["a", "I'VE TASTED IT BEFORE."]], { weight: 2 }),
+  X("home_bolt", ["home"], [["a", "DID YOU BOLT THE DOOR?"], ["b", "DID YOU?"]]),
+  X("home_candle", ["home"], [["a", "YOU'VE TWO CANDLES BURNING."], ["b", "I'VE TWO EYES."]]),
+  X("home_roof", ["home"], [["a", "ROOF'S DRIPPING AGAIN."], ["b", "MOVE THE BUCKET."], ["a", "WE'RE OUT OF BUCKETS."]]),
+  X("home_early", ["home"], [["a", "EARLY START TOMORROW."], ["b", "YOU SAY THAT EVERY NIGHT."]]),
+  X("home_snore", ["home"], [["a", "YOU SNORE, YOU KNOW."], ["b", "I'VE NEVER HEARD IT."]], { weight: 2 }),
+  X("home_quiet", ["home"], [["a", "LISTEN."], ["b", "TO WHAT?"], ["a", "NOTHING. ISN'T IT LOVELY."]]),
+  X("home_keys", ["home"], [["a", "WHO'S GOT THE KEYS?"], ["b", "THEY'RE ON THE HOOK."], ["a", "THEY ARE NOT ON THE HOOK."]], { a: { arch: ["watch"] }, b: { arch: ["watch"] }, weight: 5 }),
   // ---- a nod to the watch
   X("watch_quiet", ["watch"], [["a", "ALL QUIET, WATCH?"], ["b", "ALL QUIET. KEEP IT SO."]], { b: { arch: ["watch"] }, weight: 2 }),
   X("watch_hail", ["watch", "pass"], [["a", "{hail}, WATCH."], ["b", "CITIZEN."]], { b: { arch: ["watch"] }, weight: 2 }),
@@ -188,6 +200,16 @@ export const MUTTERS: Record<string, string[]> = {
   // the changing of the guard
   relief_off: ["ALL YOURS. NOTHING TO REPORT.", "ABOUT TIME. MY LEGS ARE DONE.", "QUIET ROAD. IT'S YOURS."],
   relief_on: ["I RELIEVE YOU.", "GO STRETCH YOUR LEGS.", "I HAVE THE GATE."],
+  // at home, to nobody (content/homes.ts: HOME_DEEDS); and asleep, turning over
+  home_wash: ["BRR. COLD.", "THAT'S BETTER."],
+  home_cook: ["WANTS SALT.", "NEARLY.", "DON'T YOU DARE BOIL OVER."],
+  home_eat: ["MM.", "COULD BE WORSE.", "GOOD BREAD, THIS."],
+  home_boots: ["WHERE'S THE OTHER ONE?", "RIGHT. OFF WE GO."],
+  home_mend: ["WHO TIES A KNOT LIKE THAT?", "THAT'LL HOLD."],
+  home_read: ["HM. WELL, I NEVER.", "NOBODY TALKS LIKE THAT."],
+  home_sweep: ["WHERE DOES IT ALL COME FROM?", "CLEAN ENOUGH."],
+  home_window: ["QUIET OUT.", "WHOSE CAT IS THAT?"],
+  home_stir: ["MMF...", "...FIVE MORE MINUTES...", "...NOT THE BEES...", "HM? ...ZZ."],
   board: ["RATS. AGAIN.", "HM. FOUR SILVER.", "NOT FOR ME.", "WHO PINNED THIS?", "STILL NO TAKERS."],
 };
 

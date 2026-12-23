@@ -13,6 +13,38 @@
 
 `npm run test:all` runs a 300-actor, 60-second soak (`tests/soak.test.ts`; it is a slow test, so `npm test` skips it). Longer runs: `node scripts/soak.mjs --residents 300 --days 1 --walk` (prints the report, exits non-zero on any violation).
 
+## When a time budget fails
+
+**A time budget that fails is not by itself a bug, and needs no report.** The figure depends on the machine and on what else it is doing, so the same code passes in one run and fails in the next. Two tests have one:
+
+| Test | Budget |
+| --- | --- |
+| `tests/soak.test.ts`, the 300-actor soak | mean 4 ms a tick, p95 12 ms |
+| `tests/shops.test.ts`, "performance holds with shops in use" | 4 ms a tick |
+
+What moves it:
+
+- **In a batch or alone.** Beside other test files the shops test has read 5.9 ms and failed; alone, the same build reads 2.0 to 2.1 ms. `soak` is in `ALONE` and runs after the rest, but the processor may still be hot and clocked down.
+- **The machine.** A laptop on a balanced power plan, or with a browser or a paint program open, can miss 4 ms every time.
+
+Reference, one at a time on an otherwise quiet Ryzen 5 7535HS laptop (balanced plan), December 2026:
+
+| | Before homes (v43) | With homes (v44) |
+| --- | --- | --- |
+| Soak, mean ms a tick (two runs) | 5.78, 5.98 | 5.03, 4.90 |
+| Soak, p95 | 8.2, 8.6 | 7.3, 7.2 |
+| Shops, the town (two runs) | 2.01, 1.96 | 2.13, 2.04 |
+
+So on that machine the soak's budget is missed by both, alone or not. That is known, and is not a regression.
+
+**It is a regression only if the change made it slower.** To find out:
+
+1. Run it alone: `npm test -- shops`, or `npm run test:all -- soak`.
+2. If it still fails, run the same thing on `main` (a `git worktree`), on the same machine, one after the other, twice each.
+3. Report it only if the change is slower than `main` by more than the runs differ among themselves (about 10%). Give both figures.
+
+Any other violation the soak reports (stuck, items, place, roundTrip) does not depend on the machine and is always real.
+
 ## The content linter
 `lintContent()` runs every rule in `RULES` over every content row:
 - `font1`: display text (names, descriptions, lines, notes: any string under a display key, talk templates' `{slots}` and `@table` references stripped) fits the bitmap font it is drawn in;

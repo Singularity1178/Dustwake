@@ -4,6 +4,7 @@ import { buildDungeon, type AreaData } from "../map";
 import { buildOverworld } from "../overworld";
 import { OVERWORLD_ID } from "../content/places";
 import { INTERIOR_BUILDERS } from "../townInteriors";
+import { HOME_BUILDERS } from "../homeInteriors";
 
 export const AREAS: Record<string, () => AreaData> = {
   dungeon: buildDungeon,
@@ -12,4 +13,6 @@ export const AREAS: Record<string, () => AreaData> = {
   [OVERWORLD_ID]: buildOverworld,
   // The six rooms behind Westwake's shop doors: under a roof, so areas of their own.
   ...INTERIOR_BUILDERS,
+  // Every house somebody lives in, one room each (content/homes.ts says which; homeInteriors.ts lays them out).
+  ...HOME_BUILDERS,
 };

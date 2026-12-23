@@ -30,6 +30,7 @@ import { propBlocks, boxFree } from "../src/game/sim/collision";
 import { portalArrival, portalById, portalsOf } from "../src/game/sim/portals";
 import { createWorld, getArea, player, enterArea, type World } from "../src/game/world/world";
 import { CENSUS } from "../src/game/content/folk";
+import { isHome } from "../src/game/content/homes";
 import { isFolk } from "../src/game/sim/folk";
 import { actorDef, capable } from "../src/game/content/actors";
 import { serialize, deserialize } from "../src/game/world/save";
@@ -143,7 +144,7 @@ test("portals pair up both ways and let out onto free, reachable ground", () => 
       assert.ok(standNear(a, r, p.x + p.w / 2, p.y + p.h / 2, Math.max(p.w, p.h) / 2), `${id}.${p.id}: its box can be walked into`);
     }
   }
-  assert.equal(portalsOf(areaOf(TOWN_ID)).length, ESTABLISHMENTS.length + 1, "six doors and the road");
+  assert.equal(portalsOf(areaOf(TOWN_ID)).filter((p) => !isHome(p.to.area)).length, ESTABLISHMENTS.length + 1, "six shop doors and the road (people's own front doors: tests/homes.test.ts)");
 });
 
 test("walking: from the hunters' camp down the old road into Westwake with nothing crossed, in and out of all six doors", () => {

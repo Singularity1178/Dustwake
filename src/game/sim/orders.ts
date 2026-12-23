@@ -6,6 +6,7 @@
 // commands.ts: giveWorkerOrder. (What a craft order may name: sim/stations.ts.)
 import { actorDef, capable } from "../content/actors";
 import { AREA_NAMES } from "../content/geography";
+import { HOMES, isHome } from "../content/homes";
 import { HARVEST, harvestDefOf } from "../content/harvest";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { JOB_KINDS } from "../content/jobs";
@@ -29,7 +30,7 @@ import { workType } from "../content/work";
 import { workListOr } from "../world/workLists";
 import { zoneHolds, zoneLabel, zoneMiddle, zoneWithId } from "./places";
 
-export const areaName = (id: string) => AREA_NAMES[id] ?? id.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+export const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? id.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
 
 /** Does this body have what an order kind needs (JOB_KINDS capabilities)? */
 export const canTake = (a: Actor, kind: string) => !!JOB_KINDS[kind] && JOB_KINDS[kind].capabilities.every((c) => capable(a, c));
@@ -47,7 +48,8 @@ const exists = (w: World, id: string) => !!AREAS[id] || !!w.specs?.has(id);
  *
  * "A place it has been" is the zone the door stands in, not the area: the overworld is one area, and Westwake's
  * shop doors are on it, but they are Westwake's, and nobody who has not walked into Westwake has read their signs.
- * (That an area is loaded says nothing: a worker walking into a room, or a route planned through it, loads it.)
+ * (That an area is loaded says nothing: a worker walking into a room, or a route planned through it, loads it.) Behind a
+ * front door is somebody's house (content/homes.ts), and that is no place to send anyone: it is never named.
  */
 export function knownAreas(w: World): string[] {
   const out = new Set<string>();
@@ -55,7 +57,7 @@ export function knownAreas(w: World): string[] {
     out.add(id);
     const area = w.areas.get(id);
     if (!area) continue;
-    for (const p of portalsOf(area)) if (exists(w, p.to.area) && portalOpen(w, p) && knownAt(w, area, p.x + p.w / 2, p.y + p.h / 2)) out.add(p.to.area);
+    for (const p of portalsOf(area)) if (exists(w, p.to.area) && !isHome(p.to.area) && portalOpen(w, p) && knownAt(w, area, p.x + p.w / 2, p.y + p.h / 2)) out.add(p.to.area);
   }
   return [...out].sort();
 }

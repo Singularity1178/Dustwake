@@ -93,7 +93,7 @@ test("a save from before slimes gains them", () => {
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 32;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "slime");
-  assert.equal((migrate(old) as { version: number }).version, 43);
+  assert.equal((migrate(old) as { version: number }).version, 44);
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
 });
 

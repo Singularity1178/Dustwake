@@ -26,6 +26,7 @@
 // Cost: a set lookup per question, one comparison per tick for the player
 // (sim/step.ts: trackZone already knows the zone). Nothing here walks a list of
 // zones, so it does not care how many places the overworld has.
+import { isHome } from "../content/homes";
 import type { AreaData } from "../map";
 import { zoneAt } from "./zones";
 
@@ -40,6 +41,7 @@ const baseOf = (a: HasBase): AreaData => ("base" in a ? a.base : a);
  * way anything becomes known: walking in (sim/step.ts), arriving (world.ts: enterArea), or content saying so.
  */
 export function discover(w: HasDiscovered, area: string, zone?: string | null): boolean {
+  if (isHome(area)) return false; // (somebody's house is not a place to send a worker, so no order ever names one)
   let zones = w.discovered.get(area), fresh = false;
   if (!zones) { w.discovered.set(area, (zones = new Set())); fresh = true; }
   if (zone && !zones.has(zone)) { zones.add(zone); fresh = true; }

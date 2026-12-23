@@ -425,7 +425,7 @@ test("two neighbours talk in words, in turn, each in their own voice; the next t
   const w = at(10); run(w, DT);
   const s = spotById(getArea(w, OVER), "wander.sq.2")!, chatty = (a: Actor) => a.person!.traits.reduce((m, t) => m * (TRAITS[t].chatty ?? 1), 1);
   const [a, b] = folkOf(w).filter((x) => x.person!.zone === WESTWAKE).sort((x, y) => chatty(y) - chatty(x) || (x.id < y.id ? -1 : 1));
-  for (const x of [a, b]) x.area = OVER;
+  for (const x of [a, b]) Object.assign(x, { area: OVER, x: s.x, y: s.y + 24 }); // (wherever they were: in a shop, or at home)
   assignDuty(a, { act: "socialize", area: OVER, x: s.x - 6, y: s.y, facing: "right", until: w.day + 0.4 });
   assignDuty(b, { act: "socialize", area: OVER, x: s.x + 6, y: s.y, facing: "left", until: w.day + 0.4 });
   const talks: { ex: string; lines: { who: string; line: string }[] }[] = [];
@@ -475,7 +475,7 @@ test("the guild board is looked at, not used: a duty sends someone to read it (t
 
 // ------------------------------------------------------------------ saves, determinism, timing
 test("saves: v18 loads with a keeper for every shop room it had visited; a save mid-visit carries on exactly; the same seed gives the same afternoon", () => {
-  assert.equal(SAVE_VERSION, 43);
+  assert.equal(SAVE_VERSION, 44);
   const w = at(12.4, "town_tavern", 6); run(w, 6);
   assert.ok(folkOf(w).some((a) => a.area === "town_tavern" && a.life!.act === "shop"), "customers in the middle of a visit");
   // an older save: no keepers, version 18
@@ -483,7 +483,7 @@ test("saves: v18 loads with a keeper for every shop room it had visited; a save 
   old.actors = old.actors.filter((x: any) => x.kind !== "keeper");
   for (const x of old.actors) if (x.life) { delete x.life.step; delete x.life.beat; delete x.life.dealt; delete x.life.lastEx; delete x.life.lastSay; }
   assert.deepEqual(MIGRATIONS[18](old), { ...old, version: 19 }, "nothing older is rewritten");
-  assert.equal((migrate(old) as { version: number }).version, 43);
+  assert.equal((migrate(old) as { version: number }).version, 44);
   const up = deserialize(old);
   for (const id of up.areas.keys()) if (id.startsWith("town_")) assert.equal(up.actors.filter((x) => isKeeper(x) && x.area === id).length, 1, `${id}: its keeper, once`);
   assert.ok(keeperOf(up, "town_tavern"), "the tavern's keeper is made on load");
@@ -499,6 +499,7 @@ test("saves: v18 loads with a keeper for every shop room it had visited; a save 
   assert.deepEqual(JSON.parse(JSON.stringify(serialize(a).actors)), JSON.parse(JSON.stringify(serialize(b).actors)), "deterministic");
 });
 
+// (milliseconds: it depends on the machine and on what runs beside it. docs/testing/soak.md, "When a time budget fails")
 test("performance holds with shops in use: a tick of the town and of a busy room stays far inside a frame", () => {
   const time = (w: World, n: number) => { run(w, 2); const t0 = performance.now(); for (let i = 0; i < n; i++) { stepWorld(w, 1 / 60); w.events = []; } return (performance.now() - t0) / n; };
   const town = time(at(11, "town", 7), 3000), guild = time(at(11, "town_guild", 7), 3000), tavern = time(at(21, "town_tavern", 7), 3000);
@@ -534,5 +535,5 @@ test("the new poses paint in every garb and facing (coin in the hand that pays);
     seen.add(JSON.stringify(rects));
   }
   assert.equal(seen.size, ESTABLISHMENTS.length, "each trade dresses its own way");
-  assert.equal(CENSUS.filter((r) => r.zone === WESTWAKE).length, 32, "keepers are not census rows");
+  assert.equal(CENSUS.filter((r) => r.zone === WESTWAKE).length, 37, "keepers are not census rows");
 });

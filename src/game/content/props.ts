@@ -147,6 +147,41 @@ const FOLK_PROPS: Record<string, PropKindDef> = {
   seatlog: { box: [20, 4] },
 };
 
+/**
+ * What people have at home (homeInteriors.ts; art/homeFittings.ts). Nothing here can be built, used or taken: it is
+ * somebody's. Beds are drawn flat, so that whoever is in one lies on top of it. Lamps and fires carry the `house` and
+ * `hearth` habits: they burn while somebody is in and up (sim/homes.ts).
+ */
+const CANDLE: PropLightDef = { dx: 0, dy: -8, rad: 74, col: FIRE_COL, int: 0.66, flick: 0.13, when: "always" };
+const HEARTH_COL: [number, number, number] = [1, 0.56, 0.26];
+const HOME_PROPS: Record<string, PropKindDef> = {
+  homebed: { flat: true, box: [16, 27] }, doublebed: { flat: true, box: [28, 28] },
+  nightstand: { box: [10, 5], habit: "house", light: { ...CANDLE, rad: 58, int: 0.56 } },
+  washstand: { box: [12, 5] }, trunk: { box: [18, 7] }, homechair: { box: [8, 5] },
+  wardrobe: { box: [22, 7], examine: "SUNDAY CLOTHES, AND SOMETHING FOLDED VERY SMALL AT THE BACK. IT SMELLS OF LAVENDER. YOU CLOSE IT AGAIN." },
+  worktop: { box: [32, 8], examine: "TOMORROW'S SUPPER, HALF CHOPPED. THE KNIFE IS SHARPER THAN ANYTHING THE GATE WATCH CARRIES." },
+  dresser: { box: [30, 7], examine: "THE GOOD PLATES. NOBODY EATS OFF THEM. THEY ARE FOR LOOKING AT." },
+  hometable: { box: [32, 10], habit: "house", light: CANDLE },
+  rocker: { box: [12, 5], examine: "A ROCKING CHAIR. THE FLOOR UNDER IT IS WORN IN TWO SHORT GROOVES. IT IS STILL WARM." },
+  homehearth: { box: [38, 8], alt: "lit", habit: "hearth", light: { dx: 0, dy: 4, rad: 156, col: HEARTH_COL, int: 0.92, flick: 0.24, when: "lit" } },
+  firepan: { box: [20, 8], alt: "lit", habit: "hearth", light: { dx: 0, dy: 2, rad: 116, col: HEARTH_COL, int: 0.84, flick: 0.22, when: "lit" }, examine: "NO CHIMNEY, SO NO WOOD: A PAN OF BRACKEN CHARCOAL AND A POT ON THREE LEGS. IT BUBBLES AT YOU." },
+  bakeoven: { box: [40, 12], alt: "lit", habit: "hearth", light: { dx: 0, dy: 2, rad: 148, col: [1, 0.5, 0.22], int: 0.95, flick: 0.2, when: "lit" }, examine: "THE BREAD OVEN. IT WAS BUILT FIRST AND THE HOUSE WAS BUILT ROUND IT. HANDS WOULD BE NO USE IN THERE. YOURS MIGHT." },
+  logbasket: { box: [12, 5] },
+  homelamp: { art: "lantern", wallMounted: true, habit: "house", light: { dx: 0, dy: 8, rad: 92, col: FIRE_COL, int: 0.8, flick: 0.14, when: "always" } },
+  homerune: { art: "rune_sconce", wallMounted: true, habit: "house", light: { dx: 0, dy: 8, rad: 118, col: RUNE_COL, int: 0.86, flick: 0, when: "always" } },
+  tradepegs: { wallMounted: true }, keepshelf: { wallMounted: true, examine: "KEEPSAKES. A WREN CARVED FROM A SPOON. A TOOTH. TWO FINGERS OF A STONE HAND, DUG UP WITH THE TURNIPS." },
+  dutyboard: { wallMounted: true, examine: "THE ROTA. DAY COMPANY, NIGHT COMPANY. SOMEONE HAS WRITTEN YOUR DESCRIPTION AT THE BOTTOM: LARGE. STONE. UNFAILINGLY POLITE. WATCH IT." },
+  homebooks: { box: [22, 7], examine: "A HISTORY OF THE THRONE IN NINE VOLUMES. THE KEEP UNDER THE HILL HAS ONE LINE, IN THE FOURTH. IT IS WRONG." },
+  homedesk: { box: [28, 8], habit: "house", light: { ...CANDLE, dx: 9 }, examine: "LETTERS, TIED IN RIBBON. THE TOP ONE BEGINS: MY DEAREST. YOU LEARN NOTHING BY READING ON, AND DO NOT." },
+  // ---- the corner of the room that is work
+  doughtrough: { box: [32, 8] }, breadrack: { box: [24, 6], examine: "LOAVES, COOLING. ONE FOR EVERY DOOR ON OLD LANE, AND ONE WITH A BITE OUT OF IT." },
+  spinwheel: { box: [18, 6], examine: "A SPINNING WHEEL. THE TREADLE IS WORN TO THE SHAPE OF ONE PARTICULAR FOOT." },
+  lambpen: { box: [30, 12], examine: "A LAMB, BROUGHT IN OUT OF THE COLD. IT REGARDS YOU AS IT WOULD ANY OTHER BOULDER." },
+  shavehorse: { box: [28, 7], examine: "A SHAVING HORSE, A HALF-MADE CASK, AND A DRIFT OF CURLS UNDERNEATH THAT NOBODY HAS EVER SWEPT." },
+  cat: { flat: true, examine: "A CAT. IT HAS SEEN YOU. IT IS NOT GOING TO TELL ANYONE." },
+  boots: { flat: true }, broom: {},
+};
+
 export const PROPS: Record<string, PropKindDef> = {
   bookshelf: { box: [16, 8] }, shelfrow: { box: [16, 10] }, shelf_fallen: { box: [28, 10] }, table: { box: [28, 10] },
   lectern: { box: [10, 6] }, chair: { box: [8, 5] }, bed: { box: [14, 26] }, footlocker: { box: [12, 6] },
@@ -285,6 +320,7 @@ export const PROPS: Record<string, PropKindDef> = {
   punt: { box: [34, 8], examine: "A FLAT BOTTOM AND A LONG POLE. TWO BOOT PRINTS IN THE MUD INSIDE. NOT RATED FOR STONE." },
   ...TOWN_PROPS,
   ...FOLK_PROPS,
+  ...HOME_PROPS,
 };
 
 const NONE: PropKindDef = {};
