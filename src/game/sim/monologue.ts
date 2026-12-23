@@ -8,6 +8,7 @@
 //                          stepWorld and by the host just before it drains
 //                          events, so events emitted by paused-world commands
 //                          (reading a book, the pack) are seen too.
+import { isHome } from "../content/homes";
 import { THOUGHTS, thoughtTriggers, type ThoughtLine } from "../content/monologue";
 import type { Target } from "../content/tasks";
 import { actorDef } from "../content/actors";
@@ -39,6 +40,13 @@ export function thoughtSubject(c: ThoughtContext): Actor | undefined {
 export const THOUGHT_CONDITIONS: Record<string, ThoughtCondition> = {
   /** The thinker stands under the open sky. */
   underSky: (c) => !!c.w.areas.get(c.a.area)?.base.outdoor,
+  /** The thinker is in somebody's house (content/homes.ts). */
+  inHouse: (c) => isHome(c.a.area),
+  /** Whoever has just spoken is telling the golem to get out of their house. */
+  toldOut: (c) => {
+    const s = c.event?.t === "folkSay" ? actorById(c.w, c.event.folk) : undefined, step = s?.reaction?.steps[0];
+    return step === "eject" || step === "plead";
+  },
   /** The subject has a body that needs power and no core in it. */
   subjectNoPower: (c) => { const s = thoughtSubject(c); return !!s && !!actorDef(s).power && !s.powerCore; },
   /** The subject holds a core of its family that is too weak for its body. */

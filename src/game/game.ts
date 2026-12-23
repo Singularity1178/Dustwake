@@ -64,8 +64,10 @@ import { VisionView, type VisionCue, type VisionArt } from "./view/vision";
 import type { Target } from "./content/tasks";
 import { isAwake } from "./sim/dialogue";
 import type { Actor } from "./world/world";
+import { isHome } from "./content/homes";
+import { fireOf, knownIn, lampsOf } from "./sim/homes";
 import { tendedAt } from "./world/zones";
-import { archetypeOf, folkPresent } from "./sim/folk";
+import { archetypeOf, folkPresent, SEATED } from "./sim/folk";
 import { profileOf, seesGolem } from "./sim/reactions";
 import { sightOutline } from "./sim/senses";
 import { keeperPresent } from "./sim/shops";
@@ -803,6 +805,7 @@ export class Game {
     if (this.hudPutAway() || !this.menuOverPlay() || golemDead(this.pl) || this.hudIn <= 0) return;
     this.drawHealth();
     this.renderClock();
+    this.renderTrespass();
   }
 
   /** The health bar, top left; it drops in from above the screen's edge as the HUD arrives. */
@@ -1021,7 +1024,23 @@ export class Game {
   tendedLevel(p: PropInst, hour = worldHour(this.world)): number {
     if (p.dyn || !tendedAt(this.area, p.x, p.y)) return 1;
     const habit = propDef(p.kind).habit;
+    if (habit === "house" || habit === "hearth") return habit === "house" ? this.house.lamp : this.house.fire;
     return habit ? litLevel(habit, p.id, hour) : 1;
+  }
+
+  /**
+   * The house the golem is in (content/homes.ts): how far up its candles and its fire are, 0 to 1. They go by whoever is
+   * in and up (sim/homes.ts), eased here so that a candle is blown out and a fire dies down, instead of both being
+   * switched off. `seen`: somebody in there knows it is there (the HUD's eye), and how long the word has been up.
+   */
+  house = { area: "", lamp: 0, fire: 0, seen: 0, t: 0 };
+  private updateHouse(dt: number) {
+    const H = this.house, w = this.world, id = this.area.id;
+    if (!isHome(id)) { H.area = ""; return; }
+    const lamp = +lampsOf(w, id), fire = +fireOf(w, id), seen = +knownIn(w, id);
+    if (H.area !== id) { Object.assign(H, { area: id, lamp, fire, seen, t: 0 }); return; }
+    const ease = (v: number, to: number, k: number) => (v < to ? Math.min(to, v + dt * k) : Math.max(to, v - dt * k));
+    H.lamp = ease(H.lamp, lamp, 3.2); H.fire = ease(H.fire, fire, 0.8); H.seen = ease(H.seen, seen, 5); H.t += dt;
   }
 
   /** Debug menu: move the clock on to the next mark of the day. Returns what it now reads. */
@@ -1159,6 +1178,7 @@ export class Game {
     this.sites.step(edt);
     // NPCs: eased pose and eye, eye light through the light registry
     this.updateNpcLooks(dt);
+    this.updateHouse(dt);
     // light flicker, and the hour: tended lamps are lit and put out with the day, sky light takes the sky's colour
     const hour = worldHour(this.world), sun = sunLevel(hour);
     // (only the lights that can reach the view, and a little beyond it: the rest are not drawn this frame, and are
@@ -1166,7 +1186,9 @@ export class Game {
     for (const L of this.view.lightsNear(this.cam.x - 96, this.cam.y - 96, this.cam.x + VW + 96, this.cam.y + VH + 96)) {
       const n = Math.sin(et * 9 + L.seed) * 0.5 + Math.sin(et * 23.7 + L.seed * 2) * 0.3 + Math.sin(et * 3.3 + L.seed) * 0.2;
       L.cur = L.int * (1 - L.flick * gfx.flicker * (0.5 + 0.5 * n));
-      if (L.habit) L.day = litLevel(L.habit, L.owner!, hour);
+      if (L.habit === "house") L.day = this.house.lamp;
+      else if (L.habit === "hearth") L.day = 0.16 + 0.84 * this.house.fire; // (embers still show)
+      else if (L.habit) L.day = litLevel(L.habit, L.owner!, hour);
       else if (L.sky) { const s = skyLight(L.sky, hour); L.r = s.col[0]; L.g = s.col[1]; L.b = s.col[2]; L.day = s.gain; }
     }
     // rune
@@ -1538,7 +1560,7 @@ export class Game {
       }
       const b = this.bubbles.get(a.id);
       if (!b) continue;
-      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : a.life?.pose === "sit" ? 27 : a.kind === "keeper" ? 26 : 30);
+      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : a.life && SEATED.has(a.life.pose) ? 27 : a.kind === "keeper" ? 26 : 30);
       ctx.globalAlpha = fade;
       if (b.text) drawSpeech(ctx, b.text, x, top, this.vw, placed);
       else if (b.icon) drawChatIcon(ctx, b.icon, x + 3, top - Math.round((1 - fade) * 3));
@@ -1606,7 +1628,7 @@ export class Game {
     const rest = showHealth ? healthBarClearance(uiMetrics(this.settings.str("uiScale")).uh) : MONO.y;
     drawMonologue(ctx, this.monologue, this.t, Math.round(CINEMA_TOP + (rest - CINEMA_TOP) * this.hudReveal));
     if (showHealth) this.drawHealth();
-    if (this.screens.is("play")) { this.renderTip(); this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); }
+    if (this.screens.is("play")) { this.renderTip(); this.renderNote(); this.vision.drawHud(ui, e.r); this.renderClock(); this.renderTrespass(); }
     // debug message
     if (this.debugMsg) {
       ui.globalAlpha = clamp(2 - this.debugMsg.t, 0, 1);
@@ -1633,6 +1655,20 @@ export class Game {
    * clear of it): the sun, the moon, or the sun on the horizon, and the clock. Shown under the open sky, and
    * anywhere once the golem has been up to see it (it keeps count from then on; before that it has no way to know).
    */
+  /** In somebody's house: that it is trespass, and whether anyone in there has noticed. An open eye is one that is on the golem. */
+  renderTrespass() {
+    const H = this.house;
+    if (!H.area) return;
+    const ctx = this.ctx, e = edge(), text = "TRESPASSING", w = labelW(text) + 18, x = Math.round(e.r - 2 - w), y = e.b - 38 + Math.round((1 - this.hudReveal) * 30), on = H.seen;
+    ctx.globalAlpha = clamp(H.t / 0.4, 0, 1);
+    ctx.fillStyle = on > 0.5 ? "rgba(44,8,10,0.78)" : "rgba(6,5,9,0.6)"; ctx.fillRect(x, y - 2, w, 11);
+    const eye = on > 0.5 ? "#ff7a5a" : "#8a8494", px = (c: string, cells: number[][]) => { ctx.fillStyle = c; for (const [cx, cy, cw = 1, ch = 1] of cells) ctx.fillRect(x + 3 + cx, y + cy, cw, ch); };
+    if (on > 0.5) { px(eye, [[2, 1, 5, 1], [1, 2], [7, 2], [0, 3], [8, 3], [1, 4], [7, 4], [2, 5, 5, 1]]); px("#ffe0b0", [[3, 2, 3, 3]]); px("#2c080a", [[4, 3]]); }
+    else px(eye, [[0, 3], [1, 4], [2, 4, 5, 1], [7, 4], [8, 3], [2, 6], [4, 6], [6, 6]]);
+    label(ctx, text, x + 15, y + 1, on > 0.5 ? "#ff9a7a" : "#b0a8a0");
+    ctx.globalAlpha = 1;
+  }
+
   renderClock() {
     if (!this.area.base.outdoor && !hasFlag(this.world, FLAGS.tutorialDone)) return;
     const ctx = this.ctx, hour = worldHour(this.world), ph = phaseAt(hour), e = edge(), x = e.r - 35, y = e.b - 25 + Math.round((1 - this.hudReveal) * 30);

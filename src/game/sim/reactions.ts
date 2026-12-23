@@ -17,6 +17,7 @@ import {
 } from "../content/reactions";
 import { hash01 } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
+import type { Portal } from "../map";
 import type { Area } from "../world/area";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
 import { zoneAt } from "../world/zones";
@@ -27,6 +28,8 @@ import { doorstep, farSide, goThrough, wayOut } from "./doors";
 import { bear, gravityOf, lastSaw } from "./memory";
 import { portalById } from "./portals";
 import { clearLine, inSight } from "./senses";
+import { isHome } from "../content/homes";
+import { atHome, boltDoor, homeRoom, wake, wakeAll } from "./homes";
 import { LISTENERS, REACTORS, type Lead } from "./reactors";
 
 type Point = { x: number; y: number };
@@ -66,6 +69,10 @@ export interface ReactionState {
   tried?: string[];
   /** Answering: they have said what they know. */
   told?: boolean;
+  /** Telling it to get out of their house: how many times they have said so. It has gone since, and they know it. */
+  said?: number; left?: boolean;
+  /** The watch: sent here by a report of something nobody was hurt by, to put a stop to it (`attend`, and looking about once there). */
+  called?: boolean;
   /** They have run from it, and how many times they have had to run again. */
   fled?: boolean; again?: number;
   /** Keeping an eye on it: seconds since they had it in view. */
@@ -184,6 +191,9 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
   if (deed.broke) sounds.push("breaking");
   if (hurt) sounds.push("cry");
   const loud = Math.max(0, ...sounds.map((s) => SOUNDS[s]));
+  // nobody sleeps through a blow, or through a crash in their own house
+  for (const a of hit) wake(w, a, at);
+  if (source) wakeAll(w, area, source, loud);
   for (const a of people) {
     if (!profileOf(w, a)) continue;
     const seen: Stimulus[] = [];
@@ -225,19 +235,115 @@ function cryOut(w: World, area: Area, people: Actor[], killed: boolean) {
   const door = wayOut(w, area), way = door && farSide(w, door);
   if (!caller || !door || !way) return;
   sayFor(w, caller, "callwatch");
-  const at = doorstep(way), street = door.to.area;
+  want -= people.filter((g) => !!REACTORS.get(g.kind)?.lead?.(g)).length;
+  summon(w, door.to.area, way, want, SOUNDS.cry * REACT.outside, "assault", killed);
+}
+
+/** Those of the watch in the street `street` who are within `reach` px of the door `way`, to ordinary ears, come in by it: the nearest `want` of them, to do what `stimulus` calls for (answerTo). */
+function summon(w: World, street: string, way: Portal, want: number, reach: number, stimulus: Stimulus, grave = false, since = w.time) {
+  const at = doorstep(way);
   const free: Actor[] = [];
   for (const g of [...actorsIn(w, street)]) {
     const r = REACTORS.get(g.kind), p = natureOf(g);
     if (!r || !p?.authority) continue;
     if (r.lead?.(g)) { if (g.life?.fight?.door === way.id) want--; continue; }
+    if (onCall(g, way.id)) { want--; continue; }
     r.rouse?.(w, g);
-    const far = r.posted?.(g) ? REACT.sentry : SOUNDS.cry * REACT.outside * p.hearing;
+    const far = r.posted?.(g) ? REACT.sentry : reach * p.hearing;
     if (g.area === street && r.alert(w, g) && dist(g, at) <= far) free.push(g);
   }
-  want -= people.filter((g) => !!REACTORS.get(g.kind)?.lead?.(g)).length;
   const party = free.sort((x, y) => dist(x, at) - dist(y, at) || (x.id < y.id ? -1 : 1)).slice(0, Math.max(0, want));
-  party.forEach((g, slot) => REACTORS.get(g.kind)!.attack?.(w, g, { x: at.x, y: at.y, door: way.id, slot, party: party.length, level: gravityOf("assault", killed) }));
+  send(w, party, { x: at.x, y: at.y, door: way.id, level: gravityOf(stimulus, grave) }, stimulus, grave, since);
+}
+
+// ---------------------------------------------------------------- the watch: to have a word, or to fight
+/** On their way to, or looking about, the place behind the door `door`, on a call (not after the golem). */
+const onCall = (g: Actor, door: string | undefined) => !!g.reaction?.called && !!door && g.reaction.inside === door;
+
+/** One of the watch in `area` dealing with a golem in a house there: they have told it to go, or have come in to. */
+export const inHand = (w: World, area: string, not?: Actor): Actor | undefined =>
+  !isHome(area) ? undefined : actorsIn(w, area).find((g) => {
+    const R = g === not || g.area !== area || g.life?.fight || !natureOf(g)?.authority ? null : g.reaction;
+    return !!R && (!!R.called || R.steps[0] === "seeout" || (R.steps[0] === "warn" && R.steps.includes("seeout")));
+  });
+
+/** Has this one a warning to it, still remembered, that is for something before `since`? (Not one it is still being given the time to obey.) */
+const defied = (w: World, g: Actor, stimulus: Stimulus, since: number) => {
+  const M = g.recall;
+  if (M?.warnedUntil === undefined || w.time >= M.warnedUntil || M.warnedAt! >= since - 1e-6) return false;
+  return !(stimulus === "trespass" || stimulus === "breakin") || w.time - M.warnedAt! >= REACT.leave;
+};
+
+/**
+ * What one of the watch does about a thing they are told of: just what they would if they had seen it. Somebody hurt,
+ * a warning ignored, or a golem they already want: "attack". Anything they would only warn it for: "call". They go
+ * there, and it is told to stop (or to get out), and has the same chance to do it as if they had been standing by.
+ */
+function answerTo(w: World, g: Actor, stimulus: Stimulus, grave: boolean, since: number): "attack" | "call" {
+  const p = natureOf(g), row = p && rowFor(p, stimulus);
+  if (grave || !row?.some((o) => o.steps.includes("warn"))) return "attack";
+  if (g.recall?.wantedUntil !== undefined && w.time < g.recall.wantedUntil) return "attack";
+  return defied(w, g, stimulus, since) ? "attack" : "call";
+}
+
+/** Off they go to `at`, each to do what it calls for. If it comes to a fight for one of them it does for them all. */
+function send(w: World, party: Actor[], at: Lead, stimulus: Stimulus, grave: boolean, since: number): "attack" | "call" {
+  const how = party.some((g) => answerTo(w, g, stimulus, grave, since) === "attack") ? "attack" : "call";
+  party.forEach((g, slot) => {
+    if (how === "attack") { REACTORS.get(g.kind)!.attack?.(w, g, { ...at, slot, party: party.length }); return; }
+    start(w, g, stimulus, ["attend"], undefined, at, at.door);
+    Object.assign(g.reaction!, { called: true, since });
+  });
+  return how;
+}
+
+/** Everyone of the watch in earshot of a warning counts it as theirs: it is told once, and has one length of time to do as it is told. */
+function warned(w: World, a: Actor) {
+  const M = { warnedAt: w.time, warnedUntil: w.time + REACT.warnMemory };
+  a.recall = { ...a.recall, ...M };
+  for (const g of actorsIn(w, a.area)) {
+    if (g !== a && g.area === a.area && natureOf(g)?.authority && !!profileOf(w, g) && dist(g, a) <= REACT.chorus) g.recall = { ...g.recall, ...M };
+  }
+  // (nobody in the house sleeps through it, either)
+  wakeAll(w, getArea(w, a.area), a, SOUNDS.shout);
+  // those sent to the same house with them, and not in at the door yet, are only the second of two
+  const out = isHome(a.area) ? wayOut(w, getArea(w, a.area)) : undefined, door = out && farSide(w, out)?.id;
+  if (door) for (const g of actorsIn(w, out.to.area)) if (onCall(g, door)) g.recall = { ...g.recall, ...M };
+}
+
+/** Told to get out of this house, and still being given the time to. */
+const ordered = (w: World, a: Actor) => isHome(a.area) && a.recall?.warnedAt !== undefined && w.time - a.recall.warnedAt < REACT.leave;
+
+/** Called to something, and there is the golem. */
+function onScene(w: World, a: Actor) {
+  const R = a.reaction!, pl = player(w);
+  R.called = false; R.eye = { x: pl.x, y: pl.y };
+  if (isHome(a.area)) {
+    R.stimulus = "trespass";
+    R.steps = a.recall?.warnedUntil !== undefined && w.time < a.recall.warnedUntil && !ordered(w, a) ? ["attack"] : ["warn", "seeout"];
+  } else if (a.recall?.warnedAt !== undefined && a.recall.warnedAt >= R.since) R.steps = ["shadow"]; // (it has had its warning for this from somebody)
+  else R.steps = [!R.inside && R.from && dist(pl, R.from) <= REACT.covered && R.stimulus !== "trespass" && R.stimulus !== "breakin" ? "warn" : "caution"];
+  enter(w, a);
+}
+
+/** Is the thing this one has to tell of already being dealt with: one of the watch in the house, or on the way in at its door? */
+function dealtWith(w: World, a: Actor): boolean {
+  const R = a.reaction!;
+  if (R.stimulus !== "trespass" && R.stimulus !== "breakin") return false;
+  const room = R.inside ? portalById(getArea(w, a.area), R.inside)?.to.area : isHome(a.area) ? a.area : homeRoom(a);
+  return !!(room && inHand(w, room)) || actorsIn(w, a.area).some((g) => onCall(g, R.inside));
+}
+
+/** One of the watch come to a noise finds the golem there, and somebody it has just hurt: they are told what the noise was. */
+function accused(w: World, a: Actor): boolean {
+  if (!natureOf(a)?.authority) return false;
+  const pl = player(w);
+  const by = actorsIn(w, a.area).find((b) => b !== a && b.area === a.area && !!b.reaction && (b.reaction.stimulus === "struck" || b.reaction.stimulus === "assault") && !b.reaction.threat
+    && dist(b, a) <= SOUNDS.shout && dist(b, pl) <= REACT.notice);
+  if (!by) return false;
+  sayFor(w, by, "accuse", undefined, a);
+  start(w, a, "assault", ["attack"]);
+  return true;
 }
 
 /** The row a profile answers a stimulus with: its own, or the one it falls back on. */
@@ -252,8 +358,8 @@ function choose(w: World, a: Actor, row: Outcome[]): Outcome {
   return row[row.length - 1];
 }
 
-/** Decide what `a` does about what they have just taken in (`seen`: any order). */
-export function consider(w: World, a: Actor, seen: Stimulus[]) {
+/** Decide what `a` does about what they have just taken in (`seen`: any order). `from`: where it was, if that is not where the golem is now; `inside`: the door it is behind. */
+export function consider(w: World, a: Actor, seen: Stimulus[], from?: Point, inside?: string) {
   const p = profileOf(w, a);
   if (!p) return;
   const stimulus = [...seen].sort((x, y) => STIMULI[y].severity - STIMULI[x].severity).find((s) => rowFor(p, s));
@@ -261,25 +367,31 @@ export function consider(w: World, a: Actor, seen: Stimulus[]) {
   const row = rowFor(p, stimulus)!, level = STIMULI[stimulus].severity, M = a.recall;
   // warned already, and it carries on: whatever else they were doing, that is the end of their patience
   if (row.some((o) => o.steps.includes("warn")) && M?.warnedUntil !== undefined && w.time < M.warnedUntil) {
-    if (w.time - M.warnedAt! >= REACT.warnGrace) start(w, a, stimulus, ["attack"]);
+    // (told to get out of a house, it is given the time it takes to walk out of one)
+    if (w.time - M.warnedAt! >= (stimulus === "trespass" ? REACT.leave : REACT.warnGrace)) start(w, a, stimulus, ["attack"], undefined, from, inside);
+    // (a comrade has told it: they stand over it together)
+    else if (stimulus === "trespass" && (!a.reaction || STIMULI[a.reaction.stimulus].severity < level)) start(w, a, stimulus, ["seeout"]);
     return;
   }
   const now = a.reaction;
   if (now && level <= STIMULI[now.stimulus].severity) return;
-  if (!now && M?.until !== undefined && w.time < M.until && level <= (M.level ?? 0)) return;
+  // (nobody shrugs off a golem in their house because they have only just got rid of it)
+  if (!now && stimulus !== "trespass" && M?.until !== undefined && w.time < M.until && level <= (M.level ?? 0)) return;
   if (stimulus === "chase" && !p.authority) bear(w, a, "chase");
-  const steps = [...choose(w, a, row).steps];
+  if (stimulus === "trespass" && !p.authority) bear(w, a, "trespass");
+  // the watch are here and seeing to it: there is nobody to throw out, and nobody to fetch
+  const steps = stimulus === "trespass" && !p.authority && inHand(w, a.area) ? ["defer" as const] : [...choose(w, a, row).steps] as ReactionStep[];
   if (!steps.length) { if (!now) a.recall = { ...a.recall, level, until: w.time + REACT.shrug }; return; }
   // on the way to tell someone and then hit: they still mean to tell
   if (now && now.stimulus !== "noise" && now.steps.includes("report") && !steps.includes("report") && !steps.includes("attack")) steps.push("report");
-  start(w, a, stimulus, steps);
+  start(w, a, stimulus, steps, undefined, from, inside);
 }
 
-export function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[], at?: Point) {
+export function start(w: World, a: Actor, stimulus: Stimulus, steps: ReactionStep[], at?: Point, from?: Point, inside?: string) {
   const r = REACTORS.get(a.kind)!;
   if (!a.reaction) r.begin(w, a);
   const pl = player(w);
-  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false, ...(at ? { at: { x: at.x, y: at.y } } : { from: { x: pl.x, y: pl.y } }) };
+  a.reaction = { stimulus, steps, t: 0, since: w.time, moved: a.reaction?.moved ?? false, ...(at ? { at: { x: at.x, y: at.y } } : { from: from ? { x: from.x, y: from.y } : { x: pl.x, y: pl.y } }), ...(inside ? { inside } : {}) };
   enter(w, a);
 }
 
@@ -353,12 +465,24 @@ function enter(w: World, a: Actor) {
     case "confront":
       r.face(a, eye.x, eye.y); icon(w, a, "ask"); sayFor(w, a, step, R.stimulus);
       break;
-    case "warn":
+    case "warn": case "caution":
+      if (step === "warn" && ordered(w, a)) { next(w, a); break; } // (a comrade got the words out first)
+      r.rise?.(w, a);
       r.face(a, eye.x, eye.y); icon(w, a, "bang"); sayFor(w, a, step, R.stimulus);
-      a.recall = { ...a.recall, warnedAt: w.time, warnedUntil: w.time + REACT.warnMemory };
+      warned(w, a);
+      break;
+    case "attend": case "comeout": case "waitout":
+      R.said = 0; R.moved = true; r.rise?.(w, a);
+      break;
+    case "seeout":
+      R.moved = true; R.said = 0; r.rise?.(w, a); r.face(a, eye.x, eye.y);
+      break;
+    case "defer":
+      r.rise?.(w, a); r.face(a, eye.x, eye.y); icon(w, a, "bang");
       break;
     case "flee":
-      R.moved = true; R.fled = true; icon(w, a, "bang"); sayFor(w, a, step, R.stimulus);
+      // (what they shout about a golem in the house is for in the house)
+      R.moved = true; R.fled = true; icon(w, a, "bang"); sayFor(w, a, step, R.stimulus === "trespass" && !isHome(a.area) ? undefined : R.stimulus);
       break;
     case "cower":
       r.face(a, eye.x, eye.y); r.gesture?.(a, "crouch"); icon(w, a, "bang"); sayFor(w, a, step);
@@ -381,11 +505,11 @@ function enter(w: World, a: Actor) {
     case "listen":
       r.face(a, R.at!.x, R.at!.y); icon(w, a, "ask");
       // (a close one sets them straight off, with a word about that instead)
-      if (!R.steps.includes("investigate")) sayFor(w, a, step);
+      if (!R.steps.includes("investigate")) sayFor(w, a, isHome(a.area) ? "whosthere" : step);
       break;
     case "investigate":
       R.moved = true;
-      if (!R.urgent && !R.sweeping) sayFor(w, a, step); // (a call has had its own word)
+      if (!R.urgent && !R.sweeping) sayFor(w, a, isHome(a.area) ? "whosthere" : step); // (a call has had its own word)
       break;
     case "search":
       icon(w, a, "ask");
@@ -393,25 +517,52 @@ function enter(w: World, a: Actor) {
     case "question":
       r.face(a, eye.x, eye.y); icon(w, a, "ask"); sayFor(w, a, step);
       break;
+    case "eject": case "plead":
+      r.rise?.(w, a); R.said = 0;
+      r.face(a, eye.x, eye.y); icon(w, a, "bang"); sayFor(w, a, step);
+      wakeAll(w, getArea(w, a.area), a, SOUNDS.shout);
+      break;
+    case "seeoff":
+      R.moved = true; R.said = 0;
+      break;
+    case "goin":
+      R.moved = true; r.rise?.(w, a); sayFor(w, a, step);
+      break;
     case "attack":
       if (!r.attack) { next(w, a); break; }
       sayFor(w, a, step, R.stimulus);
-      r.attack(w, a, undefined, gravityOf(R.stimulus, R.grave)); // (takes the reaction over: nothing of it is left to run)
+      // (gone in at a door before they could turn on it: what they are after is behind that)
+      r.attack(w, a, R.inside && player(w).area !== a.area && R.from ? { ...R.from, door: R.inside, level: gravityOf(R.stimulus, R.grave) } : undefined, gravityOf(R.stimulus, R.grave)); // (takes the reaction over: nothing of it is left to run)
       break;
   }
 }
 
 function next(w: World, a: Actor) {
   const R = a.reaction!;
-  R.steps.shift();
+  const done = R.steps.shift();
+  if (!R.steps.length && done !== "waitout" && keptOut(w, a)) R.steps.push("waitout");
   if (R.steps.length) enter(w, a);
   else endReaction(w, a);
+}
+
+/** Out in the street, and the last they knew the golem was in their house: nobody goes home to that. */
+function keptOut(w: World, a: Actor): boolean {
+  const R = a.reaction!;
+  if (!R.inside || R.left || natureOf(a)?.authority || isHome(a.area)) return false;
+  return portalById(getArea(w, a.area), R.inside)?.to.area === homeRoom(a);
 }
 
 /** Drop whatever they were doing about the golem and send them back to their day. */
 export function endReaction(w: World, a: Actor) {
   const R = a.reaction;
   if (!R) return;
+  // one of the watch, or a neighbour, in somebody else's house: they walk out of it
+  if (isHome(a.area) && !atHome(a) && R.steps[0] !== "comeout" && !golemDead(player(w)) && !REACTORS.get(a.kind)?.rooted) {
+    if (R.stimulus !== "noise") a.recall = { ...a.recall, level: STIMULI[R.stimulus].severity, until: w.time + REACT.shrug };
+    a.reaction = { stimulus: "noise", steps: ["comeout"], t: 0, since: w.time, moved: true, at: { x: a.x, y: a.y } };
+    enter(w, a);
+    return;
+  }
   a.reaction = null;
   if (R.stimulus !== "noise" && R.stimulus !== "asked") a.recall = { ...a.recall, level: STIMULI[R.stimulus].severity, until: w.time + REACT.shrug };
   REACTORS.get(a.kind)?.end(w, a, R.moved);
@@ -424,16 +575,26 @@ export function tickReaction(w: World, a: Actor, dt: number) {
   const pl = player(w), here = pl.area === a.area;
   if (golemDead(pl)) { endReaction(w, a); return; }
   R.t += dt;
+  // the watch have come in, and are dealing with it: whoever was throwing it out, or off to fetch them, leaves it to them
+  if (here && (R.stimulus === "trespass" || R.stimulus === "breakin") && DEFERS.has(R.steps[0]) && !natureOf(a)?.authority && inHand(w, a.area)) {
+    R.stimulus = "trespass"; R.steps = ["defer"];
+    enter(w, a);
+    return;
+  }
+  // called to it, and there it is
+  if (here && R.called && dist(a, pl) <= (isHome(a.area) ? Infinity : REACT.speak) && seesGolem(w, a)) { onScene(w, a); return; }
   // on the way to a noise and there is the golem: that will be what it was
   if (here && (R.steps[0] === "investigate" || R.steps[0] === "search") && dist(a, pl) <= REACT.found && seesGolem(w, a)) {
     // with the watch on its heels there is nothing to ask
     if (chaseOn(w, pl)) consider(w, a, ["chase"]);
+    else if (accused(w, a)) return;
+    else if (isHome(a.area)) consider(w, a, ["trespass"]); // (and here there is only the one thing to ask it)
     else { R.eye = { x: pl.x, y: pl.y }; R.steps = ["question"]; enter(w, a); }
     return;
   }
   const eye = follow(w, a);
   switch (R.steps[0]) {
-    case "stare": case "confront": case "warn":
+    case "stare": case "confront": case "warn": case "caution":
       r.face(a, eye.x, eye.y);
       if (R.t >= REACT[R.steps[0]]) next(w, a);
       break;
@@ -460,7 +621,86 @@ export function tickReaction(w: World, a: Actor, dt: number) {
       r.face(a, a.x + dx, a.y + dy);
       if (R.t < REACT.search) break;
       if (R.sweeps) sweep(w, a);
-      else { sayFor(w, a, "search"); settled(w, a); next(w, a); }
+      else {
+        sayFor(w, a, R.called ? "noshow" : "search"); settled(w, a);
+        // (they know what it was about, and will have an eye on it when they do see it)
+        if (R.called) a.recall = { ...a.recall, waryUntil: Math.max(a.recall?.waryUntil ?? 0, w.time + REACT.wary) };
+        next(w, a);
+      }
+      break;
+    }
+    case "attend": {
+      const area = getArea(w, a.area), p = R.inside ? portalById(area, R.inside) : undefined;
+      if (R.t >= REACT.attendMax) { next(w, a); break; }
+      // in sight already, out here: over to it, wherever the trouble was
+      const see = here && !isHome(a.area) && seesGolem(w, a);
+      if (see || !p) {
+        const to = see ? pl : R.from ?? a;
+        if (!R.to || dist(R.to, to) > 24) R.to = nearestFree(area, to.x, to.y, [], [8, 4]) ?? { x: to.x, y: to.y };
+        if (r.run(w, a, R.to, dt) === "moving") break;
+        if (see) { R.to = null; break; }
+      } else {
+        const went = goThrough(w, a, p, (to) => r.run(w, a, to, dt));
+        if (went === "moving") break;
+        R.inside = undefined;
+      }
+      // there, and it is not: a look round, in the other room or behind the trees
+      R.at = { x: a.x, y: a.y }; R.steps = ["search"]; R.sweeps = REACT.sweeps;
+      enter(w, a);
+      break;
+    }
+    case "seeout": {
+      // gone, as it was told: nothing more comes of it
+      if (!here) {
+        sayFor(w, a, "seenoff");
+        a.recall = { ...a.recall, waryUntil: Math.max(a.recall?.waryUntil ?? 0, w.time + REACT.wary) };
+        next(w, a);
+        break;
+      }
+      const told = w.time - (a.recall?.warnedAt ?? R.since), seen = seesGolem(w, a);
+      if (told >= REACT.leave) { start(w, a, "trespass", ["attack"]); break; }
+      if (!R.said && told >= REACT.remind) { R.said = 1; sayFor(w, a, "seeout.again"); }
+      // (it is kept in view: into the other room after it, if that is where it goes)
+      if (seen && dist(a, pl) <= REACT.berth * 1.5) { R.to = null; r.face(a, eye.x, eye.y); r.gesture?.(a, "point"); break; }
+      if (!R.to || dist(R.to, eye) > 24) R.to = nearestFree(getArea(w, a.area), eye.x, eye.y, [], [8, 4]) ?? null;
+      if (!R.to || r.run(w, a, R.to, dt) !== "moving") { R.to = null; r.face(a, eye.x, eye.y); }
+      break;
+    }
+    case "waitout": {
+      const area = getArea(w, a.area), p = R.inside ? portalById(area, R.inside) : undefined, room = p?.to.area;
+      if (!p || !room || R.t >= REACT.waitMax) { next(w, a); break; }
+      // seen to: it has come out by, or whoever went in after it has
+      const busy = actorsIn(w, a.area).some((g) => onCall(g, p.id)) || actorsIn(w, room).some((g) => g.area === room && !!natureOf(g)?.authority && (!!g.reaction || !!g.life?.fight));
+      if (busy) R.said = 1;
+      const s = lastSaw(w, a), out = !!s && s.area === a.area && !s.door && s.t > w.time - R.t;
+      if (out ? dist(a, pl) > REACT.tooClose && !busy : !!R.said && !busy) {
+        if (pl.area !== room) boltDoor(w, room, REACT.bolted);
+        sayFor(w, a, R.said ? "relief" : "recover", R.said ? undefined : "trespass");
+        next(w, a);
+        break;
+      }
+      // back a little way from the door, and not so near that they meet it coming out
+      const at = doorstep(p), d = dist(a, at);
+      if (here && dist(a, pl) <= REACT.tooClose && seesGolem(w, a)) R.to = awayFrom(area, a, pl);
+      else if (d < REACT.waitAt - 12 || d > REACT.waitAt + 40) R.to ??= nearestFree(area, at.x + (a.x < at.x ? -1 : 1) * REACT.waitAt, at.y + 22, [], [8, 4]) ?? null;
+      if (!R.to || r.run(w, a, R.to, dt) !== "moving") { R.to = null; r.face(a, at.x, at.y - 8); }
+      break;
+    }
+    case "comeout":
+      if (!outOfDoors(w, a, dt, null)) next(w, a);
+      break;
+    case "defer": {
+      if (!here) {
+        // seen out: the bolt goes across, and that is that
+        if (atHome(a)) boltDoor(w, a.area, REACT.bolted);
+        sayFor(w, a, "relief");
+        next(w, a);
+        break;
+      }
+      // (nobody seeing to it after all: they are back where they were, with a golem in the house)
+      if (!inHand(w, a.area)) { endReaction(w, a); break; }
+      const off = dist(a, pl) < REACT.berth ? (R.to ??= awayFrom(getArea(w, a.area), a, pl)) : null;
+      if (!off || r.run(w, a, off, dt) !== "moving") { R.to = null; r.face(a, eye.x, eye.y); }
       break;
     }
     case "flee": {
@@ -510,6 +750,39 @@ export function tickReaction(w: World, a: Actor, dt: number) {
       r.shelter?.(w, a, at, secs);
       break;
     }
+    case "eject": case "plead": {
+      const step = R.steps[0];
+      if (!here) { itHasGone(w, a, step); break; }
+      // the timid say it from across the room
+      const off = step === "plead" && dist(a, pl) < REACT.berth ? (R.to ??= awayFrom(getArea(w, a.area), a, pl)) : null;
+      if (off && r.run(w, a, off, dt) !== "moving") R.to = null;
+      if (!off) { R.to = null; r.face(a, eye.x, eye.y); }
+      const n = R.said ?? 0;
+      if (n < REACT.orders.length && R.t >= REACT.orders[n]) {
+        R.said = n + 1;
+        r.face(a, eye.x, eye.y);
+        sayFor(w, a, `${step}.${n === REACT.orders.length - 1 ? "last" : "again"}`);
+        // the last of it is meant for the street
+        if (n === REACT.orders.length - 1) { const door = wayOut(w, getArea(w, a.area)), way = door && farSide(w, door); if (door && way) summon(w, door.to.area, way, RESPONSE.trespass ?? 1, SOUNDS.scream, "trespass", false, R.since); }
+      }
+      if (R.t >= REACT.leave) next(w, a);
+      break;
+    }
+    case "seeoff": {
+      if (R.out !== null && outOfDoors(w, a, dt, null)) break;
+      if (here) r.face(a, pl.x, pl.y);
+      if (!R.said) { R.said = 1; R.t = 0; if (here && dist(a, pl) <= SOUNDS.shout) { r.gesture?.(a, "point"); sayFor(w, a, "seeoff"); } }
+      if (R.t >= REACT.stare) next(w, a);
+      break;
+    }
+    case "goin": {
+      const p = R.inside ? portalById(getArea(w, a.area), R.inside) : undefined, went = p && R.t < REACT.investigateMax ? goThrough(w, a, p, (to) => r.run(w, a, to, dt)) : "stuck";
+      if (went === "moving") break;
+      // in: and if it is not in front of them, look for it
+      if (went === "through" && !seesGolem(w, a)) { R.stimulus = "noise"; R.steps = ["search"]; R.at = { x: a.x, y: a.y }; enter(w, a); break; }
+      if (went === "through") { R.eye = { x: pl.x, y: pl.y }; next(w, a); } else endReaction(w, a);
+      break;
+    }
     case "shadow": {
       const seen = seesGolem(w, a), d = dist(a, eye);
       R.lost = seen ? 0 : (R.lost ?? 0) + dt;
@@ -529,6 +802,7 @@ export function tickReaction(w: World, a: Actor, dt: number) {
     }
     case "report": {
       if (R.t >= REACT.reportMax) { next(w, a); break; }
+      if (dealtWith(w, a)) { R.steps = ["recover"]; enter(w, a); break; }
       const noise = R.stimulus === "noise";
       let guard = R.guard ? actorById(w, R.guard) : undefined;
       if (!guard || !takesReports(w, guard, a)) {
@@ -592,9 +866,22 @@ function outOfDoors(w: World, a: Actor, dt: number, from: Point | null): boolean
   if (went === "stuck") { R.t = 0; return false; }
   // out in the street: what they are running from, and what they have to tell of, is behind that door
   const way = farSide(w, p);
-  if (way) { const at = doorstep(way); R.inside = way.id; R.from = at; R.eye = { x: at.x, y: at.y - 8 }; }
+  // (unless they have watched it go, and it is the street they have come to look for it in)
+  if (way) { const at = doorstep(way); R.inside = R.left ? undefined : way.id; R.from = at; R.eye = { x: at.x, y: at.y - 8 }; }
   if (R.steps[0] === "flee") R.t = Math.max(0, REACT.fleeMax - 2);
   return true;
+}
+
+/**
+ * It has left the house, as it was told to. That may be the end of it: they see it off, or sit down until their heart
+ * stops, and the bolt goes across. Or it may not, and the watch hears about it anyway.
+ */
+function itHasGone(w: World, a: Actor, step: "eject" | "plead") {
+  const R = a.reaction!, quick = R.t <= REACT.prompt ? REACT.quick : 0;
+  R.left = true;
+  if (roll(w, a, "forgive") < (natureOf(a)?.forgive ?? 0.5) + quick) { boltDoor(w, a.area, REACT.bolted); R.steps = [step === "eject" ? "seeoff" : "recover"]; }
+  else R.steps = ["report"];
+  enter(w, a);
 }
 
 /** Nothing at the spot itself: on to another place near it. */
@@ -606,6 +893,9 @@ function sweep(w: World, a: Actor) {
   R.steps = ["investigate", "search"];
   enter(w, a);
 }
+
+/** What somebody is doing about a golem in a house that they give up as soon as the watch are in there doing it. */
+const DEFERS: ReadonlySet<ReactionStep> = new Set<ReactionStep>(["eject", "plead", "flee", "report"]);
 
 const LOOKS: [number, number][] = [[-16, 0], [0, 16], [16, 0], [0, -16]];
 
@@ -697,31 +987,35 @@ function tell(w: World, a: Actor, guard: Actor) {
   }
   // one who was after it, and had lost it
   if (after(guard)) { sayFor(w, guard, "onit"); REACTORS.get(guard.kind)!.inform?.(w, guard, wordOf(w, a)); return; }
-  const seen = guard.recall?.warnedAt !== undefined && guard.recall.warnedAt >= R.since - 1e-6;
-  if (seen) { sayFor(w, guard, "seen"); return; }
+  const G = guard.reaction, seen = guard.recall?.warnedAt !== undefined && guard.recall.warnedAt >= R.since - 1e-6;
+  if ((seen || G?.steps[0] === "seeout") && !R.grave && gravityOf(R.stimulus) < 2 && R.stimulus !== "chase") { sayFor(w, guard, "seen"); return; }
   dispatch(w, a, guard);
 }
 
 /**
  * Send the watch to the spot that was reported (not to wherever the golem has got to since): the one told and, the
- * worse the news, more of those nearby.
+ * worse the news, more of those nearby. What they go there to do is `answerTo`'s to say.
  */
 function dispatch(w: World, a: Actor, guard: Actor) {
-  const R = a.reaction!, at = wordOf(w, a);
-  const want = R.grave ? REACT.grave : RESPONSE[R.stimulus] ?? 1;
+  const R = a.reaction!, at = wordOf(w, a), grave = !!R.grave, how = answerTo(w, guard, R.stimulus, grave, R.since);
+  const want = grave ? REACT.grave : RESPONSE[R.stimulus] ?? 1;
   const busy = w.actors.filter((g) => {
     const l = REACTORS.get(g.kind)?.lead?.(g);
-    if (!l) return false;
+    // (somebody on the way to have a word with it is answer enough to a complaint, and none to somebody hurt)
+    if (!l) return how === "call" && !!g.reaction?.called && (at.door ? onCall(g, at.door) : !!g.reaction.from && g.area === a.area && dist(g.reaction.from, at) <= REACT.covered);
     return at.door ? l.door === at.door || g.area === portalById(getArea(w, a.area), at.door)?.to.area : g.area === a.area && Math.hypot(l.x - at.x, l.y - at.y) <= REACT.covered;
   }).length;
-  if (busy >= want) { sayFor(w, guard, "covered"); return; }
+  const taken = how === "call" && !!guard.reaction && STIMULI[guard.reaction.stimulus].severity > STIMULI[R.stimulus].severity;
+  if (busy >= want || taken) { sayFor(w, guard, "covered"); return; }
   const near = (g: Actor) => Math.hypot(g.x - guard.x, g.y - guard.y);
   const others = actorsIn(w, a.area)
-    .filter((g) => g !== guard && takesReports(w, g, a) && !after(g) && !REACTORS.get(g.kind)!.posted?.(g) && near(g) <= REACT.muster)
+    .filter((g) => g !== guard && takesReports(w, g, a) && !after(g) && !g.reaction?.called && !REACTORS.get(g.kind)!.posted?.(g) && near(g) <= REACT.muster)
     .sort((x, y) => near(x) - near(y) || (x.id < y.id ? -1 : 1));
-  const party = [guard, ...others.slice(0, want - busy - 1)];
-  sayFor(w, guard, party.length > 1 ? "muster" : "heard");
-  party.forEach((g, slot) => REACTORS.get(g.kind)!.attack?.(w, g, { ...at, slot, party: party.length }));
+  // (a gate is not left to go and have a word with it, if there is anyone else to send)
+  const party = how === "call" && REACTORS.get(guard.kind)!.posted?.(guard) && others.length ? others.slice(0, want - busy) : [guard, ...others.slice(0, want - busy - 1)];
+  const sent = send(w, party, at, R.stimulus, grave, R.since);
+  if (sent === "call") sayFor(w, guard, "call", R.stimulus);
+  else sayFor(w, guard, gravityOf(R.stimulus, grave) >= 2 ? "arms" : party.length > 1 ? "muster" : "heard");
 }
 
 /**

@@ -21,6 +21,8 @@ import { actorsIn } from "../world/presence";
 import { callAfter } from "./asking";
 import { golemDead } from "./combat";
 import { doorstep } from "./doors";
+import { isHome } from "../content/homes";
+import { finds, homeRoom } from "./homes";
 import { grudge, noteDoor, noteSighting } from "./memory";
 import { followOut } from "./pursuit";
 import { PURSUIT } from "../content/combat";
@@ -63,6 +65,8 @@ export function tickAwareness(w: World) {
     if (!profileOf(w, a)) continue;
     const seen = seesGolem(w, a);
     if (seen) noteSighting(w, a);
+    // in somebody's house that is all it takes (sim/homes.ts)
+    if (seen) finds(w, a);
     if (stir) perceive(w, a, pl, chasers, runners, seen);
     if (seen && profileOf(w, a)) mind(w, a, pl);
   }
@@ -198,6 +202,19 @@ export function sawItLeave(w: World, area: Area, door: Portal, at: Point) {
     if (H) {
       const saw = H.unseen <= PURSUIT.grip ? dist(a, at) <= p.sight.range && clearLine(area, a.x, a.y, at.x, at.y) : inSight(area, a, r.gaze(a), p.sight, at.x, at.y);
       if (saw) followOut(w, a, H, door);
-    } else if (r.alert(w, a) && inSight(area, a, r.gaze(a), p.sight, at.x, at.y)) noteDoor(w, a, area.id, door.id, doorstep(door));
+    } else if (r.alert(w, a) && inSight(area, a, r.gaze(a), p.sight, at.x, at.y)) {
+      noteDoor(w, a, area.id, door.id, doorstep(door));
+      if (isHome(door.to.area)) sawItGoIn(w, a, door);
+    }
   }
+}
+
+/** ...and it was somebody's front door. It may be their own; one of the watch goes in after it; a neighbour may or may not think it any of theirs. */
+function sawItGoIn(w: World, a: Actor, door: Portal) {
+  const own = homeRoom(a) === door.to.area, step = doorstep(door);
+  if (natureOf(a)!.authority && REACTORS.get(a.kind)!.posted?.(a)) return; // (a gate is not left for it)
+  if (own && !natureOf(a)!.authority) start(w, a, "trespass", ["goin", "eject", "report"], undefined, step, door.id);
+  else consider(w, a, ["breakin"], step, door.id);
+  const R = a.reaction;
+  if (R && (R.stimulus === "breakin" || own)) { R.inside = door.id; R.eye = { x: step.x, y: step.y - 8 }; }
 }

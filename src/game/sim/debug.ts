@@ -8,6 +8,7 @@ import { ITEMS, ITEM_IDS, glyphItem, type ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
 import { RUNE_NODES } from "../content/runes";
 import { AREA_NAMES } from "../content/geography";
+import { HOMES } from "../content/homes";
 import { npcDef } from "../content/npcs";
 import { TS } from "../content/tiles";
 import { AREAS } from "../world/areas";
@@ -177,7 +178,7 @@ export function debugFlags(w: World): DebugFlag[] {
 export interface DebugPlace { label: string; group: string; area: string; x: number; y: number }
 
 const startCache = new Map<string, { x: number; y: number }>();
-const areaName = (id: string) => AREA_NAMES[id] ?? id.toUpperCase();
+const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? id.toUpperCase();
 
 /**
  * Every place worth jumping to: each area's start, its rooms, the rune sites

@@ -12,7 +12,7 @@ import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
-import { populateFolk, recruitWatch, calm } from "../sim/folk";
+import { populateFolk, recruitWatch, enlist, calm } from "../sim/folk";
 import { populateHaulers } from "../sim/haulers";
 import { populateSlimes } from "../sim/slimes";
 import { populateSkeletons } from "../sim/skeletons";
@@ -191,8 +191,13 @@ import { rleEncode, rleDecode } from "./rle";
  *      carry the site it is at (`site`, `fetch`, `carry`). Building is no longer one task that takes its materials as it
  *      ends, so MIGRATIONS[42] drops one that was under way (nothing had been consumed). And Constructing is work that
  *      Auto-Work does now: a priority list still exactly as a new world's was gains it, as a new world's has.
+ * v44: people's houses can be walked into (content/homes.ts). Someone at home is in a room of their own instead of out
+ *      of sight on their doorstep: a person's `life` may carry `on` (the bed or chair they are in) and `home` (the step
+ *      of the evening they are at). Nobody has to be moved: one saved on their doorstep goes in on their first tick
+ *      (sim/folk.ts: tickPerson). And five people have taken the last empty houses of Westwake (V44_TENANTS), so
+ *      MIGRATIONS[43] only bumps the version: deserialize enlists them for a save that already has the town's people.
  */
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -220,7 +225,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 43;
+  version: 44;
   seed: number;
   rng: number;
   time: number;
@@ -534,6 +539,8 @@ export const MIGRATIONS: Record<number, Migration> = {
       ...(s.work?.lists ? { work: { ...s.work, lists: s.work.lists.map((l: any) => (untouched(l) ? { ...l, priorities: { ...l.priorities, constructing: 5 } } : l)) } } : {}),
     };
   },
+  // v44: homes: only the version (see above; the new tenants are enlisted by deserialize)
+  43: (s) => ({ ...s, version: 44 }),
 };
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
@@ -1012,6 +1019,9 @@ function toHallFalls(s: any): any {
   return { ...s, version: 27, areas: { ...s.areas, dungeon: { ...d, tiles } } };
 }
 
+/** v44: who moved into Westwake's last empty houses (frozen). */
+const V44_TENANTS: readonly string[] = ["folk.res.6", "folk.res.7", "folk.eld.3", "folk.res.8", "folk.lab.4"];
+
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 export function serialize(w: World): SaveData {
@@ -1043,6 +1053,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateFolk(w, id);
   if (((raw as { version?: number }).version ?? version) < 31) recruitWatch(w);
   if (((raw as { version?: number }).version ?? version) < 39) recruitWatch(w, "guard_golem");
+  if (((raw as { version?: number }).version ?? version) < 44) enlist(w, V44_TENANTS);
   // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
   for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);

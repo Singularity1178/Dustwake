@@ -68,12 +68,13 @@ export function askSomeone(w: World, a: Actor, H: Hunt, back: Phase): boolean {
   return true;
 }
 
-/** Having knocked at `who`'s door: they open it, and are asked on the step. Nothing comes of it if they do not. */
-export function askAt(w: World, H: Hunt, who: string) {
+/** Having knocked at `who`'s door: they open it, and are asked on the step. False: they do not come to it. */
+export function askAt(w: World, H: Hunt, who: string): boolean {
   const b = actorById(w, who);
-  if (!b || !REACTORS.get(b.kind)?.openDoor?.(w, b)) return;
+  if (!b || !REACTORS.get(b.kind)?.openDoor?.(w, b)) return false;
   H.ask = { who, t: 0, asked: false, answered: false, lead: null, back: "search" };
   H.phase = "ask"; H.to = null; H.t = 0;
+  return true;
 }
 
 /** Stand and look at them. */

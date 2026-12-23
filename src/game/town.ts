@@ -24,6 +24,7 @@ import { mulberry } from "./core/rng";
 import { TS, T, FS, WS, TV } from "./content/tiles";
 import { propDef } from "./content/props";
 import { BUILDINGS, DOOR, FRONT_H, SIGNS, STREETS, TOWN_H, TOWN_ID, TOWN_NAME, TOWN_W, UPWIN, WIN, chimneyPx, doorPx, dormerPx, type Building } from "./content/town";
+import { roomBehind } from "./content/homes";
 import { vnoise } from "./surface";
 import type { AreaData, DecalDef, LightDef, LooseItem, Portal, PropDef, Room, Spot } from "./map";
 
@@ -159,6 +160,10 @@ export function buildTown(): AreaData {
         to: { area: b.interior, portal: "door" }, arrive: { x: d.x, y: foot + 9 }, label: STREET_OF[b.id],
       });
       D("doormat", d.x, foot + 5);
+    } else {
+      // somebody's front door (content/homes.ts): the same way in as a shop's, and no mat put out for you
+      const home = roomBehind(b, "westwake");
+      if (home) k.portals.push({ id: `door.${b.id}`, x: d.x - half + 1, y: foot + 3, w: half * 2 - 2, h: 9, dir: "up", door: true, to: { area: home, portal: "door" }, arrive: { x: d.x, y: foot + 9 } });
     }
   };
   BUILDINGS.forEach(stamp);

@@ -6,7 +6,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 
 ## Pieces
 
-- **Data (`content/reactions.ts`).** `REACTION_PROFILES`: how a kind of NPC sees, and for each stimulus a weighted list of outcomes, each a chain of steps (`stare`, `confront`, `warn`, `flee`, `report`, `attack`; an empty chain is taking no notice). Lines, `OWNED_ZONES` and every distance and time (`REACT`) are here too. A townsperson's archetype names its profile (`ArchetypeDef.reactions`).
+- **Data (`content/reactions.ts`).** `REACTION_PROFILES`: how a kind of NPC sees, and for each stimulus a weighted list of outcomes, each a chain of steps (`stare`, `confront`, `warn`, `flee`, `report`, `attack` and the rest of `ReactionStep`; an empty chain is taking no notice). Lines, `OWNED_ZONES` and every distance and time (`REACT`) are here too. A townsperson's archetype names its profile (`ArchetypeDef.reactions`).
 - **Sight (`sim/senses.ts`).** A cone down the way the head points (`range`, `fov`) plus a small circle all round (`near`). Walls, building fronts, rock and thicket block it; trees and furniture do not.
 - **Hearing (`sim/reactions.ts: hear`).** A circle all round, sized by the sound and the listener's ears. See below.
 - **Looking around (`sim/awareness.ts`).** What NPCs notice of each other: a chase, a guard's shout, someone running. See below.
@@ -21,6 +21,8 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 | `struck` | within `REACT.struck` of where the fists land | no (it is felt; a wall still blocks it) |
 | `assault` | someone else was struck | yes |
 | `chase` | the golem is in view with a guard giving chase within `REACT.chase` of it | yes |
+| `trespass` | the golem is in somebody's house and they see it there ([homes.md](../world/homes.md)) | yes |
+| `breakin` | the golem goes in at the door of a house, seen from the street | yes |
 | `harvest` | a tree or rock in an owned zone (Westwake) took a blow | yes |
 | `disturbance` | a slam with somebody within `REACT.crowd` of it | yes |
 | `slam` | a slam with nobody that close | yes |
@@ -81,15 +83,38 @@ A hostile guard reads the golem's position only while they can see it. Otherwise
 - **Searching as one** (`sim/search.ts`). Guards whose leads are within `share` px search as a team. It lays `spotsEach` spots per guard (at least `spotsMin`, at most `spotsMax`), `spacing` apart in rings round a point a little ahead of the golem's way, so more guards cover more ground. The spots are cut into wedges round that point, one to each guard, whoever is best placed for it; they are shared out again when the team changes or someone finishes early. Spots that are a long walk round are left out. A guard arriving where a team is already at work takes a share at once, only one runs on after the golem, and comrades who came on a call and are standing about join in.
 - Found at any point, the chase is on again, with no warning.
 - **How bad it was** (`sim/memory.ts: gravityOf`): 1 a trespass on what is the town's, or a warning ignored; 2 somebody hurt; 3 somebody dead. It sets how long they search (`patience`: 38, 55, 80 s), how far past their own town they follow (`leash`: 420, 560, 960 px) and how often a search that has looked everywhere widens (`waves`: 0, 1, 2). It goes with every word passed on, rises if the golem hurts or kills somebody mid-chase, and is remembered while it is wanted.
-- **Severity** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.
-- **Noise reports** are not a chase: the guard told goes to the spot, checks `REACT.sweeps` places near it and goes back.
+- **How many go** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase or a trespass two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.
+- **Noise reports** are not a chase either: the guard told goes to the spot, checks `REACT.sweeps` places near it and goes back.
 - A golem that leaves the area ends it. Nothing is remembered afterwards beyond the warning below.
+
+## Called out
+
+**A guard told of something does what they would have done had they seen it.** `answerTo` reads their own profile's row for what was reported:
+
+| What they are told of | What they go to do | What they say on being told |
+| --- | --- | --- |
+| trespass, a break-in, harvesting, damaged property, livestock, a disturbance | **have a word** ("call"): walk there briskly, spear down, and warn it | "I'LL TURN IT OUT" |
+| somebody hurt or killed, a chase | **fight** ("arms"): go in hostile | the call to arms |
+| any of the first row, when the golem is already wanted or has ignored a warning | **fight** | the call to arms |
+
+If it is a fight for one of those sent, it is a fight for all of them. A sentry told of a lesser thing sends somebody else if there is anybody. "I am in the house" shouted from a window goes through the same rule (`summon`).
+
+**Having a word** (`attend`):
+
+1. They go to the spot, in at the door if it was a house, and say it once. **One warning is everybody's** (`warned`): all of the watch in earshot, and those still on their way in, count it as theirs and as given at the same moment.
+2. In a house they stand over it (`seeout`), remind it once, and it has `REACT.leave` seconds from the first order. It goes: they see it off and walk back out. It does not: they fight.
+3. If it had already left off, whoever comes across it tells it not to do it again (`caution`). If it is nowhere to be found they say so and go back to their round.
+4. Told of something worse on the way, or shown it on the spot by whoever was hurt (`accused`), they stop talking and fight.
+
+**The household leaves it to them.** With one of the watch in the room dealing with it (`inHand`), those who live there stop ordering it out, running or reporting, and stand back (`defer`). Somebody who got out while the golem is still inside waits by the door (`waitout`) and does not walk back in to it.
+
+The rule to keep when adding to this: nobody should be told to leave by one person and attacked for the same thing by another. Give a new stimulus a `warn` in `WATCH_RULES` if it deserves a chance, and reports of it follow.
 
 ## Rules
 
 - A reaction under way gives way only to something worse. Afterwards, nothing as mild stirs them for `REACT.shrug` seconds.
 - **Warnings.** `warn` is remembered for `REACT.warnMemory` seconds. Anything that would earn another warning in that time is `attack` instead (a blow in the first `REACT.warnGrace` seconds is let off).
-- **Reporting.** The reporter runs to the nearest guard of their own town who is out, awake and not already after the golem. The guard turns hostile and makes for the spot the golem was at when the reporter saw it, not for the golem. A guard who saw the same thing and has already warned the golem holds to the warning. With nobody to find (the woods, indoors) the step is dropped.
+- **Reporting.** The reporter runs to the nearest guard of their own town who is out, awake and not already after the golem. The guard makes for the spot the golem was at when the reporter saw it, not for the golem; whether to warn it or to fight it is as under [Called out](#called-out). A guard who saw the same thing and has already warned the golem holds to the warning. With nobody to find (the woods, indoors) the step is dropped.
 - **Passing it on.** A hostile guard still on the way to the golem tells guards within `REACT.hearing` what they know; each gets one chance (`REACT.spread`) per chase.
 - Townsfolk watch, and run from, where they last saw the golem themselves.
 - Reactions end if the golem falls or leaves the area. None of it survives a load.
@@ -102,4 +127,4 @@ A hostile guard reads the golem's position only while they can see it. Otherwise
 
 ## Testing
 
-`tests/reactions.test.ts`. In play, the debug menu's WORLD tab has **NPC SIGHT**: each NPC's view is outlined in yellow, red while they can see the golem.
+`tests/reactions.test.ts`, and `tests/homes.test.ts` for the golem in a house (its slow sweep goes into homes all over the town at every hour and checks that obeying never ends in a fight, and that a fight never comes before an order). In play, the debug menu's WORLD tab has **NPC SIGHT**: each NPC's view is outlined in yellow, red while they can see the golem.

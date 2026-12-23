@@ -28,6 +28,6 @@
    ```
 
    If the system has no quick test yet, add one beside the slow one, so `npm test` still covers it. `npm test` lists any test over 8 s that is not declared slow.
-6. **If its result depends on how busy the machine is** (a time budget, or the real host at high game speed, which drops ticks), add the file to `ALONE` in `scripts/test-groups.mjs`.
+6. **If its result depends on how busy the machine is** (a time budget, or the real host at high game speed, which drops ticks), add the file to `ALONE` in `scripts/test-groups.mjs`. See [When a time budget fails](../testing/soak.md#when-a-time-budget-fails).
 
 **Check it**: `npm test -- <file>`, then `npm run test:all` before pushing. To run one test by itself: `TEST_SLOW=1 node --test --test-name-pattern="part of its name" .test-out/tests/<file>.test.js`.

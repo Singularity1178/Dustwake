@@ -10,6 +10,8 @@ import { isStation } from "../content/crafting";
 import { reactToEvents, playerThinks } from "../sim/monologue";
 import { learnedText } from "../content/flags";
 import { portalById } from "../sim/portals";
+import { isHome } from "../content/homes";
+import { homeLabel } from "../sim/homes";
 import { itemIcon } from "../art/items";
 import { SLAM_HIT } from "../content/tasks";
 import { SURGE_DUR } from "./coreSocket";
@@ -483,7 +485,9 @@ export class EventReactions {
         const dest = this.g.world.areas.get(e.toArea), out = dest && portalById(dest, e.to);
         this.g.doorFade = 1; this.g.particles = [];
         if (out?.door) this.g.sfx.open(); else this.g.sfx.step(true);
-        if (out?.label) this.g.say(out.label);
+        // (somebody's front door says whose it is, and that this is not a shop: content/homes.ts)
+        if (isHome(e.toArea)) this.g.say(`${homeLabel(this.g.world, e.toArea)}. NOBODY ASKED YOU IN`);
+        else if (out?.label) this.g.say(out.label);
         break;
       }
       case "dialogue":

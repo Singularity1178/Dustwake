@@ -39,7 +39,7 @@ class TCanvas extends RCanvas {
     return ctx;
   }
 }
-const canvas = (w: number, h: number) => { const c = new TCanvas(w, h); c.getContext(); return c; };
+export const canvas = (w: number, h: number) => { const c = new TCanvas(w, h); c.getContext(); return c; };
 /** Stand in for the browser's document, so sprites and bakes can be made in Node. */
 export function installDom() { (globalThis as any).document = { createElement: () => new TCanvas() }; }
 

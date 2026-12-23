@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { RUNE_NODES, runeDestinations } from "../src/game/content/runes";
 import { ENTRANCES } from "../src/game/content/geography";
 import { AREAS } from "../src/game/world/areas";
+import { HOMES } from "../src/game/content/homes";
 import { actorById, currentArea, enterArea, getArea, hasFlag, makeActor, player, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { checkRune, placeGlyph } from "../src/game/sim/ritual";
@@ -119,7 +120,7 @@ test("a broken circle below severs the surface rune: it stays lit but carries no
 });
 
 test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, and an order stopped for want of a route keeps its reason", () => {
-  assert.equal(SAVE_VERSION, 43);
+  assert.equal(SAVE_VERSION, 44);
   const { w } = crossed();
   breakCircle(w);
   const wk = withWorker(w);
@@ -134,7 +135,7 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   const pre = preOverworld(now); // (as a save from before the overworld held it: tests/support/preOverworld.ts)
   const v16 = { ...pre, version: 16, flags: [...pre.flags, "rune.dungeon.active"], actors: pre.actors.map((a: { id: string; job: object }) => (a.id === WORKER ? { ...a, job: { ...a.job, reason: "noRuneRoute" } } : a)) };
   const up = migrate(v16) as typeof now;
-  assert.equal(up.version, 43);
+  assert.equal(up.version, 44);
   assert.ok(!up.flags.includes("rune.dungeon.active") && up.flags.includes("rune.surface.active"));
   assert.deepEqual(up, now, "and nothing else moved");
   const w2 = deserialize(v16);
@@ -219,7 +220,7 @@ test("every road, door and stair can be stood in by a worker's body and walked t
       assert.ok(portalsOf(getArea(w, p.to.area)).some((q) => q.id === p.to.portal), `${id}.${p.id}: its far side exists`);
     }
   }
-  assert.equal(n, 20, "the stair, six shops and three workshops, both ways");
+  assert.equal(n, 20 + 2 * Object.keys(HOMES).length, "the stair, six shops, three workshops and everybody's front door, both ways");
   // a box that is blocked whole has nowhere to stand
   assert.equal(portalStand(portalsOf(getArea(w, "surface"))[0], () => false), null);
 });

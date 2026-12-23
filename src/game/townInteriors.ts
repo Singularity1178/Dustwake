@@ -53,9 +53,17 @@ interface Room {
   w: number; h: number;
 }
 
-function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
-  const k = areaKit(INTERIOR_W, INTERIOR_H);
-  const rx = (INTERIOR_W - s.w) >> 1, ry = (INTERIOR_H - s.h) >> 1, rich = b.light === "rune";
+/** What a room is before anything is put in it. */
+export interface ShellSpec { zone: string; building: Building; w: number; h: number; floor: number; wall: number; door: number; doorW: number; label?: string }
+
+/**
+ * The empty shell of a room behind `building`'s door: floor, walls, the way out and the portal that pairs it with the
+ * street, in the middle of an area of solid wall. `rx`, `ry`: the floor's north-west tile. A home (homeInteriors.ts) is
+ * laid out in the same shell a shop is.
+ */
+export function roomShell(s: ShellSpec) {
+  const k = areaKit(INTERIOR_W, INTERIOR_H), b = s.building;
+  const rx = (INTERIOR_W - s.w) >> 1, ry = (INTERIOR_H - s.h) >> 1;
   // (the shell, a tile thick all round; then the north wall's face: T.FRONT by the floor, so lamps light it to the ceiling)
   k.rect(rx - 1, ry - 3, s.w + 2, s.h + 4, T.WALL, s.wall);
   k.rect(rx, ry - 1, s.w, 1, T.FRONT, s.wall);
@@ -66,7 +74,7 @@ function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
   k.D("threshold", dx * TS, dy * TS, 0, s.doorW * TS);
   k.portals.push({
     id: "door", x: dx * TS + 1, y: dy * TS + 6, w: s.doorW * TS - 2, h: 11, dir: "down", door: true,
-    to: { area: OVERWORLD_ID, portal: zoneRef(zone, `door.${b.id}`) }, arrive: { x: mid, y: dy * TS - 3 }, label: b.name,
+    to: { area: OVERWORLD_ID, portal: zoneRef(s.zone, `door.${b.id}`) }, arrive: { x: mid, y: dy * TS - 3 }, label: s.label,
   });
   // the sky outside leaks a little way in over the sill: the night as authored, daylight by day (`sky`)
   k.lights.push({ x: mid, y: dy * TS + 10, rad: 44, col: [0.5, 0.6, 0.95], int: 0.3, flick: 0, sky: true });
@@ -89,6 +97,11 @@ function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
     hearth: (cx) => { k.Pt("chimneybreast", rx + cx, ry - 1.25); k.Pt("fireplace", rx + cx, ry + 0.55); },
   };
   room.spot("door", "door", s.door + s.doorW / 2 - 0.5, s.h - 0.9, "up");
+  return { k, rx, ry, mid, dy, room };
+}
+
+function buildRoom(zone: string, b: Building, s: RoomSpec): AreaData {
+  const { k, rx, ry, mid, dy, room } = roomShell({ ...s, zone, building: b, label: b.name }), rich = b.light === "rune";
   s.dress(room);
   return {
     id: b.interior!, w: INTERIOR_W, h: INTERIOR_H, grid: k.grid, plan: k.grid.slice(), style: k.style, tvar: k.tvar,

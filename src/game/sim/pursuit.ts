@@ -287,10 +287,11 @@ function searchOn(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => W
   H.spent += dt;
   if (H.looking > 0) {
     if (!lookAbout(a, H, dt) && a.area === team.area) {
-      const who = H.spot?.knock;
+      const who = H.spot?.knock, house = H.spot?.house;
       if (H.spot) H.spot.done = true;
       H.spot = null; H.to = null; H.t = 0;
-      if (who) askAt(w, H, who); // the door opens, if they are going to open it
+      // the door opens, if they are going to open it; if nobody comes and there is a way in, he lifts the latch and looks
+      if (who !== undefined && !(who && askAt(w, H, who)) && house) { sayFor(w, a, "room"); H.door = house; }
     }
     return true;
   }
@@ -316,7 +317,7 @@ function searchOn(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => W
   H.to ??= H.spot;
   if (run(H.to) === "moving" && H.t < PURSUIT.placeMax) return true;
   startLook(area, a, H, PURSUIT.look);
-  if (H.spot.knock) {
+  if (H.spot.knock !== undefined) {
     H.looking = H.lookFor = PURSUIT.knock; H.looks = ["up"];
     sayFor(w, a, "knock");
     emit(w, { t: "knock", folk: a.id, x: a.x, y: a.y });

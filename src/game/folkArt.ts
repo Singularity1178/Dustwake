@@ -11,7 +11,7 @@ import type { Facing } from "./golem";
 import type { ChatIcon, Garb } from "./content/folk";
 import { drawText, textWidth } from "./font";
 import { wrapText } from "./ui/textWrap";
-import { naturalHead, type FolkLook, type FolkPose } from "./sim/folk";
+import { naturalHead, SEATED, type FolkLook, type FolkPose } from "./sim/folk";
 import { Sculpt, drawRuns, ramp, OUTLINE, type Ramp } from "./art/sculpt";
 
 const OUT = OUTLINE;
@@ -69,11 +69,13 @@ export interface FolkArtPose {
   lantern: boolean;
   /** The lamplighter's pole instead of the spear. */
   pole: boolean;
+  /** At home (the watch): the spear is on its hook. */
+  offDuty?: boolean;
   blink: boolean;
 }
 
 /** Motions drawn in four frames (there and back through a middle), so the swing reads. */
-export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm"]);
+export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm", "eat", "mend", "stir", "knead"]);
 export const WALK_FRAMES = 8;
 
 /** A foot's place in a walk, `k` 0..1 round the cycle: [how far ahead, how high]. */
@@ -107,7 +109,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const mix = (a: number, b: number) => Math.round(a + (b - a) * k);
   const bob = running ? [0, 1, 0, -1][gait % 4] : walking && gait % 4 === 1 ? -1 : 0;
   const breath = (pose === "stand" || pose === "sit" || pose === "lean") && f ? 1 : 0;
-  const sitting = pose === "sit", crouching = pose === "crouch";
+  const sitting = SEATED.has(pose), crouching = pose === "crouch";
   const lower = sitting ? 3 : crouching ? 3 : 0;
   const hips = -legH - 2 + lower + bob; // the torso's bottom row
   const tb = hips, tt = tb - torsoH + 1 + breath; // torso top row
@@ -383,6 +385,13 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "wave": off = far(0, dn); main = near(mix(-2, -5), -8); break;
       case "chat": off = far(0, dn); main = near(-5, mix(2, -1)); break;
       case "drink": off = far(0, dn); main = near(-5, f ? -3 : 3); break;
+      // at home: a cup or a spoon lifted from the table, a needle drawn, a book held up, the pot and the dough
+      case "sup": off = far(-4, 3); main = near(-5, f ? -3 : 3); break;
+      case "eat": off = far(-5, 3); main = near(mix(-6, -5), mix(3, -2)); break;
+      case "mend": off = far(-5, 2); main = near(mix(-6, -3), mix(2, -1)); break;
+      case "book": off = far(-5, 1); main = near(-5, 2); break;
+      case "stir": off = far(-1, 4); main = near(mix(-7, -5), mix(3, 1)); break;
+      case "knead": off = far(-5, mix(3, 5)); main = near(-5, mix(5, 3)); break;
       case "feed": off = far(-2, 4); main = near(-6, mix(1, 3)); break;
       case "draw": off = far(-5, mix(3, 1)); main = near(-5, mix(5, 2)); break;
       case "browse": off = far(-4, 3); main = near(-4, 4); break;
@@ -410,6 +419,12 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "wave": off = L_(0, dn); main = R_(mix(1, 4), -8); break;
       case "chat": off = L_(0, dn); main = R_(mix(-2, -4), mix(3, 0)); break;
       case "drink": off = L_(0, dn); main = R_(-3, f ? -3 : 4); break;
+      case "sup": off = L_(2, 4); main = R_(-3, f ? -3 : 4); break;
+      case "eat": off = L_(3, 4); main = R_(mix(-2, -4), mix(4, -2)); break;
+      case "mend": off = L_(3, 3); main = R_(mix(-3, 1), mix(3, 0)); break;
+      case "book": off = L_(3, 2); main = R_(-3, 2); break;
+      case "stir": off = L_(1, dn); main = R_(mix(-4, -1), mix(2, 3)); break;
+      case "knead": off = L_(3, mix(3, 5)); main = R_(-3, mix(5, 3)); break;
       case "feed": off = L_(2, 4); main = R_(mix(2, 4), mix(4, 1)); break;
       case "draw": off = L_(4, mix(3, 1)); main = R_(-4, mix(2, 4)); break;
       case "browse": off = L_(3, 4); main = R_(-3, 4); break;
@@ -504,13 +519,19 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "rope": gd.line(m.x, m.y, m.x + (side ? -2 : -1), m.y + 6, "#bc9a68"); break;
       case "coin": { const cx = m.x + (side ? -2 : 2); gd.px(cx, m.y - 1, "#e8b830", false); gd.px(cx, m.y - 2, "#fff0a0", false); break; }
       case "slate": gd.block(o.x - 2, o.y - 3, 4, 4, ramp("#ece4cc")); gd.px(o.x - 1, o.y - 2, "#8a8478"); gd.px(o.x, o.y - 1, "#8a8478"); gd.px(m.x, m.y - 2, "#3a3028", false); break;
+      // a spoon and the bowl it goes to; linen and a bright needle; an open book; a long ladle; dough
+      case "spoon": gd.block(o.x - 2, o.y - 1, 5, 2, ramp("#b0683e")); gd.rect(o.x - 1, o.y - 2, 3, 1, "#c8963e"); gd.px(m.x, m.y - 2, STEEL); gd.px(m.x - (side ? 1 : 0), m.y - 3, IRON); break;
+      case "linen": { const x0 = Math.min(m.x, o.x) - 1; gd.block(x0, Math.max(m.y, o.y), 6, 4, ramp("#d8ccb0")); gd.px(x0 + 1, Math.max(m.y, o.y) + 2, "#a83a34"); gd.px(m.x, m.y - 2, STEEL); break; }
+      case "tome": { const x0 = side ? o.x - 3 : -3, y0 = Math.min(m.y, o.y) - 3; gd.block(x0, y0, side ? 4 : 7, 4, ramp("#7a2a30")); gd.rect(x0 + (side ? 0 : 1), y0, side ? 3 : 5, 3, "#efe8d6"); gd.px(x0 + (side ? 1 : 3), y0 + 1, "#a89e88"); if (!side) gd.px(x0 + 1, y0 + 1, "#8a8478"); break; }
+      case "ladle": gd.line(m.x, m.y - 3, m.x + (side ? -2 : 0), m.y + 4, WOOD, true); gd.px(m.x + (side ? -3 : 0), m.y + 5, IRON); break;
+      case "dough": gd.block(Math.min(m.x, o.x) - (side ? 2 : 0), Math.max(m.y, o.y), side ? 4 : Math.abs(m.x - o.x) + 1, 3, ramp("#ece0c4")); break;
       case "quill": gd.px(m.x, m.y - 2, "#f4f0e0"); gd.px(m.x + 1, m.y - 3, "#f4f0e0"); gd.px(m.x + 2, m.y - 4, "#d8d0c0"); break;
     }
   };
 
   // what each garb carries, by pose
   const held: string[] = [];
-  if (garb === "watch") held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
+  if (garb === "watch" && !p.offDuty) held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
   if (p.lantern) held.push("lantern");
   if (garb === "elder" && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("cane");
   if (garb === "resident" && l.acc === 0 && (pose === "walk" || pose === "browse" || pose === "stand")) held.push("basket");
@@ -522,7 +543,12 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     case "hoe": held.push("hoe"); break;
     case "dig": held.push("dig"); break;
     case "sweep": held.push("broom"); break;
-    case "drink": held.push("mug"); break;
+    case "drink": case "sup": held.push("mug"); break;
+    case "eat": held.push("spoon"); break;
+    case "mend": held.push("linen"); break;
+    case "book": held.push("tome"); break;
+    case "stir": held.push("ladle"); break;
+    case "knead": held.push("dough"); break;
     case "hang": held.push("cloth"); break;
     case "feed": held.push("grain"); break;
     case "draw": held.push("rope"); break;
@@ -531,7 +557,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     case "warm": if (garb === "innkeeper") held.push("rag"); break;
   }
   // the watch's spear rests in the off hand while the main hand works or waves
-  const swap = garb === "watch" && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
+  const swap = garb === "watch" && !p.offDuty && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
   if (swap) { const t = main; main = off; off = t; }
   for (const h of held) tool(h);
   if (swap) { const t = main; main = off; off = t; }
@@ -548,7 +574,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const HL = (y: number, rows: [number, number][], m: Ramp, o: { group?: number; bias?: number } = { group: 50 }) =>
     gd.loft(y, rows.map(([a, b]) => (headRight ? [M(b), M(a)] : [M(a), M(b)]) as [number, number]), m, o);
   // (a nod dips the head, taking a note bows it, reading a board lifts it now and then)
-  const dip = (pose === "browse" || pose === "crouch" || pose === "note" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
+  const dip = (pose === "browse" || pose === "crouch" || pose === "note" || pose === "mend" || pose === "book" || pose === "stir" || pose === "knead" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
   const hb = tt - 1 + stoop + dip; // the chin's row
   const y = hb - 7;                // the crown's row
   const hat = hatKind(garb, l);
@@ -728,7 +754,7 @@ const lookKey = (l: FolkLook) => `${l.skin}${l.hair}${l.style}${l.beard}${l.buil
 
 export function folkSprite(garb: Outfit, age: "young" | "adult" | "old", l: FolkLook, p: FolkArtPose): Sprite {
   p = { ...p, head: naturalHead(p.facing, p.head) }; // one sprite (and cache entry) for every head that draws the same
-  const key = `${garb}|${age}|${lookKey(l)}|${p.facing}|${p.head ?? "-"}|${p.pose}|${p.frame}|${p.runFrame ?? "-"}|${+p.carry}${+p.lantern}${+p.pole}${+p.blink}`;
+  const key = `${garb}|${age}|${lookKey(l)}|${p.facing}|${p.head ?? "-"}|${p.pose}|${p.frame}|${p.runFrame ?? "-"}|${+p.carry}${+p.lantern}${+p.pole}${+p.blink}${+!!p.offDuty}`;
   let s = cache.get(key);
   if (s) return s;
   if (cache.size > 6000) cache.clear();
@@ -744,6 +770,7 @@ export function folkSprite(garb: Outfit, age: "young" | "adult" | "old", l: Folk
 export const POSE_RATE: Partial<Record<FolkPose, number>> = {
   stand: 1.1, sit: 0.8, lean: 0.9, hammer: 2.4, chop: 1.6, hoe: 1.3, dig: 1.4, sweep: 2.6, hang: 0.9, feed: 1.6, draw: 1.1, chat: 2.6, wave: 4, crouch: 0.8, warm: 0.6, browse: 0.4,
   pay: 1.6, point: 0.9, note: 3.2, nod: 2.8, shake: 3.2, read: 0.45,
+  eat: 0.75, mend: 0.9, stir: 1, knead: 1.7, book: 0.3,
 };
 
 // ---------------------------------------------------------------- speech bubbles (drawn by the host on the world layer)

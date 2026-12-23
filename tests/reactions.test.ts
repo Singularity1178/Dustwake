@@ -251,16 +251,15 @@ test("hitting someone where a guard can see it, or hitting the guard, needs no w
 });
 
 // ------------------------------------------------------------------ reporting
-test("a villager who goes to report runs to a guard, who then comes for the golem from far off", () => {
-  fixed("villager", "harvest", ["report"], () => {
+test("told of somebody hurt, a guard comes for the golem from far off", () => {
+  fixed("villager", "assault", ["report"], () => {
     const t = stage();
-    atTree(t);
     const a = t.add("resident", -60, 0, "right");
     // further west than the golem can be shaken off, and facing away
     const g = t.add("watch", -280, 0, "left");
     assert.ok(!seesGolem(t.w, g));
     events(t.w);
-    punchAt(t.w);
+    consider(t.w, a, ["assault"]); // (without the scream, which would fetch them by itself)
     assert.equal(a.reaction?.steps[0], "report");
     assert.ok(!g.life!.fight);
     let told = false;
@@ -272,6 +271,63 @@ test("a villager who goes to report runs to a guard, who then comes for the gole
     for (let i = 0; i < 60 * 30 && golemHp(t.pl) === GOLEM_MAX_HP; i++) frames(t.w, 1);
     assert.ok(golemHp(t.pl) < GOLEM_MAX_HP, "and the guard got there");
   });
+});
+
+test("told of a felled tree, a guard comes to say what one who saw it would have said, and fights only if that is ignored", () => {
+  fixed("villager", "harvest", ["report"], () => {
+    const t = stage();
+    atTree(t);
+    t.add("resident", -60, 0, "right");
+    const g = t.add("watch", -280, 0, "left");
+    events(t.w);
+    punchAt(t.w);
+    assert.ok(until(t, 20, () => !!g.reaction?.called), "the news arrived");
+    assert.deepEqual(g.reaction?.steps, ["attend"]);
+    assert.ok(said(t.w).some((e) => e.folk === g.id && COMMON_LINES.call!.includes(e.line)));
+    assert.ok(until(t, 30, () => g.reaction?.steps[0] === "warn"), "came, and warned it");
+    assert.ok(dist(g, t.pl) <= REACT.speak + 2);
+    assert.ok(!g.life!.fight && golemHp(t.pl) === GOLEM_MAX_HP);
+    frames(t.w, 60 * 2);
+    punchAt(t.w);
+    assert.ok(until(t, 5, () => !!g.life!.fight), "warned, and it carried on");
+  });
+});
+
+test("told of a felled tree by the time the golem is somewhere else, a guard who comes across it cautions it", () => {
+  fixed("villager", "harvest", ["report"], () => {
+    const t = stage();
+    const a = t.add("resident", -200, 0, "right"), g = t.add("watch", -230, 0, "right");
+    // (it was at a tree a good way off, and is now in the street in front of them)
+    const at = { x: t.pl.x - 60, y: t.pl.y }, tree = { x: t.pl.x + 160, y: t.pl.y };
+    consider(t.w, a, ["harvest"], tree);
+    t.put(at.x, at.y);
+    assert.ok(until(t, 20, () => g.reaction?.steps[0] === "caution"));
+    frames(t.w, 60 * 5);
+    assert.ok(!g.life!.fight && golemHp(t.pl) === GOLEM_MAX_HP);
+    assert.ok(g.recall!.warnedUntil! > t.w.time, "and it counts as a warning");
+  });
+});
+
+test("one warning from the watch does for all in earshot of it, and one chance to heed it", () => {
+  const t = stage();
+  atTree(t);
+  const a = t.add("watch", -60, 0, "right"), b = t.add("watch", -80, 10, "right");
+  events(t.w);
+  punchAt(t.w);
+  assert.equal(said(t.w).filter((e) => REACTION_PROFILES.watch.lines!["warn.harvest"]!.includes(e.line)).length, 1, "said once");
+  frames(t.w, 60 * 4);
+  assert.ok(!a.life!.fight && !b.life!.fight);
+  punchAt(t.w);
+  assert.ok(until(t, 2, () => !!a.life!.fight && !!b.life!.fight), "and both know it was ignored");
+});
+
+test("a guard come to a scream finds the golem with whoever it hit: they point, and nobody asks it about the noise", () => {
+  const t = stage();
+  const victim = t.add("resident", 30, 0, "right"), g = t.add("watch", -60, 0, "right");
+  consider(t.w, victim, ["struck"]);
+  hear(t.w, g, victim, SOUNDS.cry, true);
+  assert.ok(until(t, 3, () => !!g.life!.fight));
+  assert.equal(g.life!.fight!.level, 2);
 });
 
 test("fleeing first, then reporting; with no guard to find they give it up", () => {
@@ -740,14 +796,15 @@ test("told of an assault, several go to the spot reported, though the golem has 
       const spot = { x: t.pl.x, y: t.pl.y };
       fixed("villager", stimulus, ["report"], () => consider(t.w, a, [stimulus]));
       vanish(t);
-      assert.ok(until(t, 20, () => guards.some((g) => !!g.life!.fight)), "told");
-      const out = guards.filter((g) => !!g.life!.fight);
-      for (const g of out) assert.ok(dist(g.life!.fight!.at, spot) < 2, "the spot, not the golem");
+      assert.ok(until(t, 20, () => guards.some((g) => !!g.life!.fight || !!g.reaction?.called)), "told");
+      const out = guards.filter((g) => !!g.life!.fight || !!g.reaction?.called);
+      for (const g of out) assert.equal(!!g.life!.fight, stimulus === "struck");
+      for (const g of out) assert.ok(dist(g.life!.fight?.at ?? g.reaction!.from!, spot) < 2, "the spot, not the golem");
       return out.length;
     } finally { REACT.look = look; REACT.spread = spread; }
   };
-  assert.equal(run("struck"), RESPONSE.struck);
-  assert.equal(run("harvest"), 1);
+  assert.equal(run("struck"), RESPONSE.struck, "to fight");
+  assert.equal(run("harvest"), 1, "to have a word");
 });
 
 test("someone who cannot see the golem does not know where it has gone", () => {

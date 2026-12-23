@@ -10,7 +10,8 @@ import { isFolk } from "../src/game/sim/folk";
 import { ITEMS } from "../src/game/content/items";
 import { slow } from "./support/slow";
 
-/** Mean simulation time per tick allowed (ms): a quarter of a 60 Hz frame, the rest is the renderer's. */
+/** Mean simulation time per tick allowed (ms): a quarter of a 60 Hz frame, the rest is the renderer's.
+ *  Missed by some machines, and by any that is busy: docs/testing/soak.md, "When a time budget fails", before calling it a regression. */
 const BUDGET_MS = 4;
 
 slow("acceptance (0.2 / 0.8): a 300-actor soak holds the frame budget and every invariant (stuck, items, places, round trip)", () => {

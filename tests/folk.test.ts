@@ -27,6 +27,7 @@ import { folkArtPose } from "../src/game/view/actors";
 import { FolkGrid, paintFolk } from "../src/game/folkArt";
 import { TS, isSolidT } from "../src/game/content/tiles";
 import type { Facing } from "../src/game/golem";
+import { UNSEEN, homeRoom, homeStepAt } from "../src/game/sim/homes";
 import { frame } from "./helpers";
 import { slow } from "./support/slow";
 
@@ -171,7 +172,9 @@ test("the plan is the routine at the person's own hour (traits and a daily jitte
         return;
       }
       assert.equal(p.act, p.trip ? "shop" : b.act, a.id);
-      assert.equal(desiredArea(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].area : b.act === "tavern" ? "town_tavern" : a.person!.origin, `${a.id} ${b.act}`);
+      // (v44) at home is in their own house, if it is one with a room behind its door (tests/homes.test.ts)
+      const home = b.act === "sleep" || b.act === "indoors" ? homeRoom(a) : null;
+      assert.equal(desiredArea(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].area : b.act === "tavern" ? "town_tavern" : home ?? a.person!.origin, `${a.id} ${b.act}`);
     });
   }
 });
@@ -179,11 +182,14 @@ test("the plan is the routine at the person's own hour (traits and a daily jitte
 test("arriving at an hour finds people where it says: at 02:00 the town is abed indoors, the night watch out, the camp asleep on its bedrolls", () => {
   const w = at(2); run(w, DT);
   let abed = 0;
-  for (const a of folkOf(w).filter((x) => inTown(x))) {
+  for (const a of folkOf(w).filter((x) => fromTown(x))) {
     const act = planAt(w, a).act;
     if (act !== "sleep" && act !== "indoors") continue;
     abed++;
-    assert.equal(a.life!.state, "indoors", a.id); assert.ok(!folkPresent(a), a.id);
+    // (v44) in bed in their own houses (tests/homes.test.ts); over a shop, out of sight as they always were
+    // (a room nobody has walked into is not built, so what they do in there is what the clock says)
+    if (homeRoom(a)) assert.ok(a.area === homeRoom(a) && a.life!.home === UNSEEN && homeStepAt(w, a)?.deed === "sleep", `${a.id}: ${a.area} ${homeStepAt(w, a)?.deed}`);
+    else { assert.equal(a.life!.state, "indoors", a.id); assert.ok(!folkPresent(a), a.id); }
     assert.ok(!npcInteractables(w, getArea(w, OVER)).some((i) => i.actorId === a.id), `${a.id}: nobody to talk to`);
     assert.ok(!visionTargets(w, getArea(w, OVER)).some((t) => t.id === a.id), `${a.id}: nothing to scan`);
     assert.equal(folkTalk(w, player(w), a.id), undefined); assert.equal(w.events.length, 0, `${a.id} does not answer from indoors`);
@@ -273,7 +279,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 43);
+  assert.equal((migrate(v17) as { version: number }).version, 44);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");

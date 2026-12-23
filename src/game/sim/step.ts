@@ -30,6 +30,7 @@ import { tickSlimes } from "./slimes";
 import { skeletonsFollow, tickSkeletons } from "./skeletons";
 import { tickWildlife } from "./wildlife";
 import { sawItLeave, tickAwareness } from "./awareness";
+import { barred, tickHomes, tryDoor } from "./homes";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
@@ -88,7 +89,9 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (!pl.task && (input.ix || input.iy)) {
     const way = portalAt(area, pl.x, pl.y, input.ix, input.iy, (p) => portalOpen(w, p));
     const from = { x: pl.x, y: pl.y };
-    if (way && walkThrough(w, pl, area, way)) {
+    // (a house's door may be bolted against it: sim/homes.ts)
+    if (way && barred(w, way)) tryDoor(w, pl);
+    else if (way && walkThrough(w, pl, area, way)) {
       sawItLeave(w, area, way, from); // whoever was looking knows which way it went
       skeletonsFollow(w, area, way, from);
       reactToEvents(w);
@@ -168,6 +171,8 @@ export function stepWorld(w: World, dt: number) {
   tickFolk(w, dt);
   // shopkeepers keep their counters and their hours (sim/shops.ts): stepped in the room the golem is in
   tickKeepers(w, dt);
+  // in somebody's house: who hears it, and who it wakes (sim/homes.ts)
+  tickHomes(w, dt);
   // what they notice: where the golem is, a chase in the street, a guard's shout, someone running (sim/awareness.ts)
   tickAwareness(w);
   // the labour golems haul by day and stand by night (sim/haulers.ts)

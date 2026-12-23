@@ -92,5 +92,9 @@ THOUGHTS["cross.arrived"] = { text: "ANCHOR SET. ARRIVAL CONFIRMED." };
 THOUGHTS["cross.observed"] = { text: "ON RECORD: THE UPPER HALLS. OBSERVED: FOREST." };
 THOUGHTS["cross.light"] = { text: "LIGHT LEVEL RISING.", tone: "void", pace: 0.7 };
 
+// ---- people's houses (content/homes.ts). The first one it walks into, and the first time it is told to walk out again.
+THOUGHTS["home.first"] = { text: "THIS IS WHERE THEY ARE KEPT AT NIGHT. NO LOCKS. NOTED.", on: { event: "portal" }, if: ["inHouse"] };
+THOUGHTS["home.told"] = { text: "RESIDENT DISTRESSED. CAUSE: PRESENCE.", tone: "warn", on: { event: "folkSay" }, if: ["inHouse", "toldOut"] };
+
 // ---- the sky. The first dusk the golem stands under (the first dawn is the crossing's).
 THOUGHTS["sky.dusk"] = { text: "LIGHT LEVEL FALLING. NIGHT CYCLE.", on: { event: "dayPhase", match: { phase: "dusk" } }, if: ["underSky"] };

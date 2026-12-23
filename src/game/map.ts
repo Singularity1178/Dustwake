@@ -101,6 +101,11 @@ export interface Spot {
   facing: "down" | "up" | "left" | "right";
   /** The zone this place belongs to, in an area made of sites (world/compose.ts). Spot ids are unique within a zone. */
   zone?: string;
+  /**
+   * Where the body goes once it has got here: into the bed, onto the chair (homeInteriors.ts). It is inside the thing's
+   * own footprint, so nobody walks to it: they walk to the place beside it and get in (sim/folk.ts: takePlace).
+   */
+  on?: { x: number; y: number };
 }
 
 /**

@@ -15,6 +15,7 @@ import { runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
 import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
 import { archetypeOf, folkPresent, naturalHead, isRunning } from "../sim/folk";
+import { atHome } from "../sim/homes";
 import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
@@ -156,12 +157,13 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
   const n = SMOOTH.has(L.pose) ? 2 : 1;
   let frame = L.pose === "walk" ? Math.floor(L.phase * 2) % WALK_FRAMES : rate ? Math.floor((t * rate + off) * n) % (2 * n) : 0;
   if (L.pose === "strike" || charge) frame = strikeFrame(L);
-  if (L.pose === "drink") frame = (t + off) % 5 < 1.3 ? 1 : 0;
+  if (L.pose === "drink" || L.pose === "sup") frame = (t + off) % 5 < 1.3 ? 1 : 0;
   return {
     // a shake of the head is the head turning a quarter turn each way in turn
     facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: charge ? "strike" : L.pose, frame, carry: L.carry,
     runFrame: sprint ? Math.floor(L.phase * 1.3) % WALK_FRAMES : undefined,
     lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
+    ...(archetypeOf(a).garb === "watch" && atHome(a) && !L.fight ? { offDuty: true } : {}),
   };
 }
 

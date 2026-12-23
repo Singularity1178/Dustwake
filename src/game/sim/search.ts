@@ -14,13 +14,18 @@ import { doorstep } from "./doors";
 import { findPath, navGrid } from "./navigation";
 import { portalOpen, portalStand, portalsOf } from "./portals";
 import { REACTORS } from "./reactors";
+import { isHome } from "../content/homes";
+import { answersAt } from "./homes";
 import { clearLine } from "./senses";
 import type { Hunt } from "./pursuit";
 
 type Point = { x: number; y: number };
 
-/** `door`: a door to look behind (a portal of the team's area), standing at it. `knock`: a house to knock at, and who is in. */
-export interface Spot extends Point { done: boolean; by: string; door?: string; knock?: string }
+/**
+ * `door`: a door to look behind (a portal of the team's area), standing at it. `knock`: a house to knock at, and who is in
+ * and up ("": nobody, or they are abed). `house`: its door, to look behind if nobody comes to it.
+ */
+export interface Spot extends Point { done: boolean; by: string; door?: string; knock?: string; house?: string }
 
 export interface Team {
   /** The area they are searching. (One looking behind a door is out of it for a while.) */
@@ -80,7 +85,7 @@ export function enlist(w: World, a: Actor, H: Hunt) {
 function layDoors(w: World, a: Actor, area: Area, team: Team) {
   const free = navGrid(area, a).free;
   const doors = portalsOf(area)
-    .filter((p) => p.door && portalOpen(w, p) && !team.checked.includes(p.id) && dist(doorstep(p), team.at) <= PURSUIT.doorsWithin)
+    .filter((p) => p.door && !isHome(p.to.area) && portalOpen(w, p) && !team.checked.includes(p.id) && dist(doorstep(p), team.at) <= PURSUIT.doorsWithin)
     .sort((p, q) => dist(doorstep(p), team.at) - dist(doorstep(q), team.at) || (p.id < q.id ? -1 : 1));
   for (const p of doors.slice(0, PURSUIT.doors)) {
     const at = portalStand(p, free) ?? doorstep(p);
@@ -89,17 +94,23 @@ function layDoors(w: World, a: Actor, area: Area, team: Team) {
   }
 }
 
-/** Houses near by with somebody up and in: they may have seen it from the window, or be in there because of it. */
+/** Houses near by: whoever is in may have seen it from the window, or be in there because of it; or it is, and nobody is. */
 function layKnocks(w: World, area: Area, team: Team) {
-  const doors: { who: string; at: Point }[] = [];
+  const doors: { who: string; at: Point; house?: string }[] = [];
   for (const b of actorsIn(w, area.id)) {
     const at = b.area === area.id ? REACTORS.get(b.kind)?.behindDoor?.(b) : null;
     if (at && dist(at, team.at) <= PURSUIT.knockWithin && !doors.some((d) => dist(d.at, at) < 12)) doors.push({ who: b.id, at });
   }
+  for (const p of portalsOf(area)) {
+    const at = doorstep(p);
+    if (!p.door || !isHome(p.to.area) || team.checked.includes(p.id) || dist(at, team.at) > PURSUIT.knockWithin || doors.some((d) => dist(d.at, at) < 20)) continue;
+    doors.push({ who: answersAt(w, p.to.area)?.id ?? "", at, house: p.id });
+  }
   doors.sort((p, q) => dist(p.at, team.at) - dist(q.at, team.at) || (p.who < q.who ? -1 : 1));
-  for (const { who, at } of doors.slice(0, PURSUIT.knocks)) {
+  for (const { who, at, house } of doors.slice(0, PURSUIT.knocks)) {
     const p = open(area, at.x, at.y + 14);
-    if (p) team.spots.push({ x: p.x, y: p.y, done: false, by: "", knock: who });
+    if (house) team.checked.push(house);
+    if (p) team.spots.push({ x: p.x, y: p.y, done: false, by: "", knock: who, ...(house ? { house } : {}) });
   }
 }
 
@@ -120,7 +131,7 @@ function lay(w: World, a: Actor, team: Team, want: number) {
   if (area.base.interior) { if (!team.spots.length) layRoom(area, team); return; }
   if (!team.spots.length) { layDoors(w, a, area, team); layKnocks(w, area, team); }
   const known = new Set(team.spots.map((s) => `${s.x},${s.y}`));
-  let laid = team.spots.filter((s) => !s.door && !s.knock).length;
+  let laid = team.spots.filter((s) => !s.door && s.knock === undefined).length;
   for (let ring = 1; ring <= PURSUIT.rings && laid < want; ring++) {
     const n = Math.round(TURN * ring), radius = ring * PURSUIT.spacing;
     const found: { p: Point; hidden: boolean }[] = [];
@@ -188,7 +199,7 @@ export function nextSpot(w: World, a: Actor, team: Team): Spot | "wait" | null {
   const H = a.life!.fight!;
   while (!left.length && team.waves < PURSUIT.waves[H.level] && H.spent < PURSUIT.patience[H.level]) {
     team.waves++;
-    lay(w, a, team, team.spots.filter((s) => !s.door && !s.knock).length + PURSUIT.spotsMin);
+    lay(w, a, team, team.spots.filter((s) => !s.door && s.knock === undefined).length + PURSUIT.spotsMin);
     share(team, crew);
     left = team.spots.filter((s) => !s.done);
   }

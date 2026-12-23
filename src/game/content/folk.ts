@@ -25,8 +25,8 @@ export type FolkHabitat = "town" | "forest" | "village";
 
 /** What someone is doing in a block of their day. Each has its own behaviour in sim/folk.ts. */
 export type Activity =
-  | "sleep"      // in bed: indoors at home (hidden), or on a bedroll at camp
-  | "indoors"    // at home, awake (hidden)
+  | "sleep"      // the night at home: supper, bed, breakfast (content/homes.ts), or on a bedroll at camp
+  | "indoors"    // at home, awake: cooking, eating, the evening by the fire (content/homes.ts)
   | "work"       // at a work place, working (the spot id names the motion: work.haul.*, chore.chop.*...)
   | "chore"      // household work near home
   | "errand"     // brisk walks between doors and the market
@@ -400,6 +400,12 @@ export const CENSUS: CensusRow[] = [
   { id: "folk.res.5", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "resident", home: "door.townhouse_h" },
   { id: "folk.eld.1", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "elder", home: "door.cot_old" },
   { id: "folk.eld.2", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "elder", home: "door.cot_well_e" },
+  // (v44: the last of the town's ordinary houses let, now that they can be walked into: world/save.ts enlists them for an older save)
+  { id: "folk.res.6", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "resident", home: "door.townhouse_w" },
+  { id: "folk.res.7", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "resident", home: "door.townhouse_w" },
+  { id: "folk.eld.3", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "elder", home: "door.townhouse_e" },
+  { id: "folk.res.8", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "resident", home: "door.townhouse_e" },
+  { id: "folk.lab.4", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "labourer", home: "door.cot_s4" },
   // ---- the hunters' camp in the north-west wood
   { id: "folk.hunt.1", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.1" },
   { id: "folk.hunt.2", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.2" },
