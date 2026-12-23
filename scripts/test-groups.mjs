@@ -18,7 +18,7 @@ export const GROUPS = {
   ],
   // screens, menus, input, text and settings
   ui: [
-    "debugMenu", "dialogueWrap", "golemMenu", "graphicsSettings", "host", "hostPhase0", "keyRepeat", "manageScreen", "menuRail",
+    "debugMenu", "dialogueWindow", "dialogueWrap", "golemMenu", "graphicsSettings", "host", "hostPhase0", "keyRepeat", "manageScreen", "menuRail",
     "mouseScreens", "pauseOnMenu", "storageScreen", "uiFramework", "uiText", "workerHost", "zoneScreen", "zoom",
   ],
   // sprites, lighting and effects

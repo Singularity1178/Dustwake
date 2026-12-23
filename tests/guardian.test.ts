@@ -228,7 +228,7 @@ test("dialogue text, as wrapped for the box, uses font glyphs only and never ove
             ok(l, where);
             assert.ok(l.length <= DIALOGUE_COLS, `${where}: "${l}" is ${l.length} chars`);
             // glyphs + the 1 px shadow stay inside the inset text area
-            assert.ok(textWidth(l) + 1 <= DIALOGUE_BOX.w - 2 * DIALOGUE_BOX.padX, `${where}: "${l}" overflows the box`);
+            assert.ok(textWidth(l) + 1 <= DIALOGUE_BOX.textW, `${where}: "${l}" overflows the window`);
           }
         }
         // wrapping only re-flows whitespace: nothing authored is lost or reordered

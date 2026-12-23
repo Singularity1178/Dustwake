@@ -15,6 +15,7 @@ import type { Slot } from "../content/inventory";
 export type { Slot } from "../content/inventory";
 import { START_HOUR, type DayPhase } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
+import type { FolkMood } from "../content/talk";
 import { populateFolk, type Person, type Life } from "../sim/folk";
 import type { ReactionState, Recall } from "../sim/reactions";
 import { populateHaulers, type Hauler } from "../sim/haulers";
@@ -191,13 +192,13 @@ export type SimEvent =
   | { t: "thought"; actor: string; line: string }
   /** The calendar clock crossed into another part of the day (sim/daytime.ts). `day`: the day count it happened on. */
   | { t: "dayPhase"; phase: DayPhase; day: number }
-  /** `actor` spoke to townsperson `folk`, who answered `line` (sim/folk.ts: folkTalk). */
-  | { t: "folkSpoke"; actor: string; folk: string; line: string }
+  /** `actor` came up to `folk` (a townsperson or a shopkeeper), who had `line` to say about it. Presentation: the dialogue window (sim/folk.ts: folkTalk, sim/shops.ts: keeperTalk). */
+  | { t: "folkSpoke"; actor: string; folk: string; line: string; mood: FolkMood }
   /** Townsperson `folk` said something about `icon` to whoever they are talking to (presentation: a speech bubble). */
   | { t: "folkChat"; folk: string; icon: ChatIcon }
   /**
    * `folk` (a townsperson or a shopkeeper) said `line` aloud: to `to` in a conversation of their own, or to nobody (a
-   * mutter). Presentation: a speech bubble over the speaker, never a dialogue screen (sim/folk.ts, sim/shops.ts).
+   * mutter). Presentation: a speech bubble over the speaker, never the dialogue window (sim/folk.ts, sim/shops.ts).
    */
   | { t: "folkSay"; folk: string; to?: string; line: string; /** A reaction to the golem: shown however full the street is of talk. */ urgent?: boolean }
   /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */

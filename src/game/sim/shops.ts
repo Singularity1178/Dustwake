@@ -25,10 +25,11 @@ import { SHOPS, SHOP_HABITS, TRIP, VISITS, type ShopDef, type VisitStep } from "
 import { BUILDINGS, ESTABLISHMENTS, interiorId, type Establishment } from "../content/town";
 import { OVERWORLD_ID } from "../content/places";
 import { NAMES, TRAITS, type RoutineBlock } from "../content/folk";
+import { inTurn } from "../content/talk";
 import { hash01, hourOf, wrapHour } from "../content/daycycle";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import type { Facing } from "../golem";
-import { isFolk, shiftOf, spotById, type Person } from "./folk";
+import { ATTEND, isFolk, shiftOf, spotById, type Person } from "./folk";
 import { slainFlag } from "./combat";
 
 // ---------------------------------------------------------------- hours
@@ -311,15 +312,15 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
   }
 }
 
-/** The `keeperTalk` effect (RULES.keeper): the keeper turns to the golem and says one of the shop's placeholder lines. */
+/** The `keeperTalk` effect (RULES.keeper): the keeper turns to the golem and wonders what it is doing in the shop (the host shows it in the dialogue window). */
 export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a) || a.reaction) return;
-  const K = a.keeper!, lines = grudge(w, a) >= 2 ? REACTION_PROFILES.keeper.lines!.refuse! : SHOPS[K.shop as Establishment].keeper.greet;
-  const line = lines[Math.floor(hash01(`${w.seed}:${a.id}`, 5000 + K.talks++) * lines.length)];
-  K.attend = 3.6; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
+  const K = a.keeper!, cold = grudge(w, a) >= 2, lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : SHOPS[K.shop as Establishment].keeper.greet;
+  const line = lines[inTurn(lines.length, hash01(`${w.seed}:${a.id}`, 5000), K.talks++)];
+  K.attend = ATTEND.civil; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
-  emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line });
+  emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line, mood: cold ? "stern" : "puzzled" });
 }
 
 // keepers take in what the golem does too: they look, they have their say, they stay behind the counter

@@ -84,9 +84,9 @@ export const RULES: Record<string, Rule[]> = {
   // ---- NPCs: any actor of kind "npc". The target carries its actor id and NpcDef id;
   // what is said comes from that NPC's dialogue script (content/dialogue.ts).
   npc: [{ task: { kind: "talk", dur: 0.3, effect: { op: "talk" } } }],
-  // ---- townsfolk (sim/folk.ts): they stop, turn and answer in a speech bubble; no dialogue screen
+  // ---- townsfolk (sim/folk.ts): they stop, turn to the golem and say a line, in the dialogue window; "..." is all it can answer
   folk: [{ task: { kind: "talk", dur: 0.3, effect: { op: "folkTalk" } } }],
-  // ---- shopkeepers (sim/shops.ts): a placeholder line in a bubble for now. The seam for a shop screen or the guild's contract desk.
+  // ---- shopkeepers (sim/shops.ts): the same, across the counter. The seam for a shop screen or the guild's contract desk.
   keeper: [{ task: { kind: "talk", dur: 0.3, effect: { op: "keeperTalk" } } }],
 };
 

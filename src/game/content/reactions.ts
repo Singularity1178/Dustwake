@@ -89,7 +89,7 @@ export type ReactionStep =
   | "listen"      // stop and turn towards a sound
   | "investigate" // walk to where it came from
   | "search"      // look about once there
-  | "question";   // found the golem there: ask it
+  | "question";   // found the golem there: so that was it
 
 /** One way it can go. No steps: they take no notice. */
 export interface Outcome { weight: number; steps: ReactionStep[] }
@@ -113,7 +113,7 @@ export type ReactionLines = Partial<Record<
   | "muster" | "covered"
   /** Onlookers who cannot see the golem: a guard tearing past, somebody running in fright (and the watch's answer). */
   | "pursuit" | "panic"
-  /** Somebody in a room calling the watch in off the street; the golem speaking to someone who wants nothing to do with it. */
+  /** Somebody in a room calling the watch in off the street; the golem coming up to someone who wants nothing to do with it. */
   | "callwatch" | "refuse"
   /** A keeper with the golem on the wrong side of the counter. */
   | "trespass",
@@ -186,7 +186,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       rush: [o(4, "confront"), o(6)],
     },
     lines: {
-      "confront.harvest": ["OI. THAT'S TOWN TIMBER.", "WHO TOLD YOU TO BREAK THAT?"], "confront.struck": ["WATCH IT, YOU GREAT LUMP!"],
+      "confront.harvest": ["OI. THAT'S TOWN TIMBER.", "WHO TOLD IT TO BREAK THAT?"], "confront.struck": ["WATCH IT, YOU GREAT LUMP!"],
       "confront.assault": ["OI! PICK ON SOMEONE YOUR OWN SIZE!", "LEAVE THEM ALONE!"],
       "confront.property": ["THAT'S THE YARD'S GOLEM, THAT!", "OI! THAT COST MORE THAN I DO!"],
       "confront.chase": ["GET IT, LADS!", "THAT'S IT, RUN IT DOWN!"], "confront.dread": ["I SAW WHAT YOU DID.", "TRY IT WITH ME. GO ON."],
@@ -211,7 +211,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     },
     lines: {
       stare: ["WHOA...", "DID YOU SEE THAT?"], "stare.chase": ["THEY'LL NEVER CATCH IT!", "LOOK AT THEM GO!"], "stare.rush": ["LOOK AT IT RUN!", "DO THAT AGAIN!"],
-      "confront.harvest": ["ARE YOU ALLOWED TO DO THAT?"], flee: ["MASTER! HELP!", "I DIDN'T DO ANYTHING!"], cower: ["I'M ONLY AN APPRENTICE!"],
+      "confront.harvest": ["IS IT ALLOWED TO DO THAT?"], flee: ["MASTER! HELP!", "I DIDN'T DO ANYTHING!"], cower: ["I'M ONLY AN APPRENTICE!"],
       "tell.way": ["THAT WAY, SIR! {WAY}!", "{WAY}! IT WAS SO FAST!"], "tell.wont": ["ER... NO. NOTHING. HONEST."],
     },
   },
@@ -231,9 +231,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       rush: [o(2, "stare"), o(8)],
     },
     lines: {
-      stare: ["SHOWING OFF, ARE WE?"], "stare.chase": ["TEN COPPERS ON THE GOLEM."], "stare.rush": ["SOMEBODY'S LATE."],
+      stare: ["SHOWING OFF, IS IT?"], "stare.chase": ["TEN COPPERS ON THE GOLEM."], "stare.rush": ["SOMEBODY'S LATE."],
       "confront.chase": ["RUN, STONE ONE, IF YOU CAN."], "confront.struck": ["TRY THAT AGAIN. GO ON."], "confront.harvest": ["THE WATCH WON'T LIKE THAT."],
-      "confront.assault": ["THAT'S ENOUGH, BIG ONE.", "THEY'D NO CHANCE. PROUD OF THAT?"], "confront.dread": ["THERE'S COIN ON YOUR HEAD SOON, I'D BET."],
+      "confront.assault": ["THAT'S ENOUGH, BIG ONE.", "THEY'D NO CHANCE AGAINST THAT."], "confront.dread": ["THERE'S COIN ON YOUR HEAD SOON, I'D BET."],
       "tell.way": ["{WAY}. YOU'RE WELCOME."], "tell.wont": ["WHAT'S IT WORTH TO YOU?", "GUILD RATES FOR THAT SORT OF THING."],
     },
   },
@@ -273,7 +273,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       rush: [o(5, "stare"), o(5)],
     },
     lines: {
-      stare: ["YOU'LL SCARE OFF THE GAME."], "stare.rush": ["THERE GOES EVERY DEER FOR A MILE."], "confront.struck": ["BACK OFF, STONE ONE!"],
+      stare: ["IT'LL SCARE OFF THE GAME."], "stare.rush": ["THERE GOES EVERY DEER FOR A MILE."], "confront.struck": ["BACK OFF, STONE ONE!"],
       "confront.dread": ["KEEP TO YOUR SIDE OF THE WOOD."], recover: ["THE WOODS WERE QUIETER BEFORE."],
     },
   },
@@ -313,7 +313,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       ask: ["CITIZEN. STATE THE GOLEM'S HEADING."], "ask.room": ["CITIZEN. IS THERE A GOLEM HERE?"], onit: ["ACKNOWLEDGED. PURSUING."], noluck: ["NOTED. REMAIN ALERT."],
       muster: ["RESPONDING."], covered: ["ALREADY RESPONDING."],
       pursuit: ["PURSUIT DETECTED."], panic: ["DISTRESS DETECTED."],
-      listen: ["SOUND DETECTED."], investigate: ["INVESTIGATING."], search: ["NO THREAT FOUND."], question: ["STATE THE CAUSE OF THE NOISE."],
+      listen: ["SOUND DETECTED."], investigate: ["INVESTIGATING."], search: ["NO THREAT FOUND."], question: ["SOURCE OF NOISE: ONE GOLEM."],
       heard: ["ACKNOWLEDGED."], seen: ["ACKNOWLEDGED. WARNING GIVEN."], alarm: ["THREAT. ASSIST."],
       shadow: ["MONITORING.", "YOU ARE BEING OBSERVED."], recover: ["TRAIL LOST. RECALIBRATING."], refuse: ["YOU ARE UNDER OBSERVATION."],
     },
@@ -336,9 +336,9 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       "confront.assault": ["NOT IN MY SHOP, YOU DON'T!"],
       "confront.disturbance": ["MIND THE STOCK!"],
       "confront.slam": ["MIND THE FLOORBOARDS!"],
-      "confront.dread": ["YOU'VE A NERVE, COMING BACK HERE.", "I WANT YOU OUT."],
+      "confront.dread": ["IT'S GOT A NERVE, COMING BACK HERE.", "I WANT THAT THING OUT."],
       "confront.rush": ["NO RUNNING IN THE SHOP!"],
-      refuse: ["NOT SERVING YOU. OUT.", "THE WATCH CAN DEAL WITH YOU."],
+      refuse: ["OUT. GET THAT THING OUT OF HERE.", "SOMEBODY FETCH THE WATCH."],
     },
   },
 };
@@ -354,12 +354,12 @@ export const CHORUS = new Set([
 export const COMMON_LINES: ReactionLines = {
   stare: ["...WHAT IS IT DOING?", "ODD THING.", "IS IT BROKEN?"],
   "stare.rush": ["WHERE'S THE FIRE?", "IT CAN RUN?!"],
-  "confront.harvest": ["WHAT ARE YOU DOING?!", "HEY! WHAT ARE YOU DOING TO THAT?"],
+  "confront.harvest": ["WHAT IS IT DOING?!", "HEY! WHAT'S IT DOING TO THAT?"],
   "confront.property": ["THAT ISN'T YOURS!", "HEY! SOMEBODY OWNS THAT!"],
   "confront.livestock": ["GET AWAY FROM THOSE SHEEP!", "THOSE ARE OUR EWES, YOU BRUTE!"],
   "confront.rush": ["WATCH WHERE YOU'RE GOING!"],
   "confront.dread": ["YOU KEEP AWAY FROM ME.", "WE ALL KNOW WHAT YOU DID."],
-  confront: ["WHAT ARE YOU DOING?!"],
+  confront: ["WHAT IS IT DOING?!"],
   flee: ["AAH! GET AWAY!", "IT'S GONE MAD!", "HELP!"],
   "flee.dread": ["NOT YOU AGAIN!", "IT'S BACK! IT'S BACK!", "STAY AWAY FROM ME!"],
   "flee.assault": ["IT HIT THEM! RUN!", "SOMEBODY FETCH THE WATCH!"],
@@ -410,7 +410,7 @@ export const COMMON_LINES: ReactionLines = {
   pursuit: ["WHERE ARE THEY OFF TO?", "SOMEBODY'S IN TROUBLE."],
   panic: ["WHAT'S GOT INTO THEM?", "WHAT ARE THEY RUNNING FROM?"],
   callwatch: ["WATCH! WATCH! IN HERE!", "HELP! SOMEBODY! THE GOLEM!"],
-  refuse: ["GET AWAY FROM ME!", "I'VE NOTHING TO SAY TO YOU.", "HELP! IT'S TALKING TO ME!"],
+  refuse: ["GET AWAY FROM ME!", "DON'T LET IT NEAR ME!", "HELP! IT'S COME FOR ME!"],
   shadow: ["I'VE GOT MY EYE ON YOU.", "MOVE ALONG, GOLEM.", "NO MORE TROUBLE, NOW."],
   trespass: ["OTHER SIDE OF THE COUNTER, YOU!", "OUT FROM BEHIND THERE!"],
   /** The watch's answer to news of something they saw for themselves. */
@@ -419,7 +419,7 @@ export const COMMON_LINES: ReactionLines = {
   listen: ["WHAT WAS THAT?", "DID YOU HEAR THAT?"],
   investigate: ["WHAT'S GOING ON OVER THERE?", "I'D BETTER TAKE A LOOK."],
   search: ["NOTHING NOW. HM.", "COULD HAVE SWORN..."],
-  question: ["WAS THAT YOU MAKING THAT NOISE?"],
+  question: ["SO THAT'S WHAT WAS MAKING THE NOISE."],
   "report.noise": ["THERE'S TROUBLE OVER THAT WAY!"],
   heard: ["I'LL GO AND SEE."],
   /** One of the watch passing the word to another on the way. */

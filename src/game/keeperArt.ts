@@ -66,11 +66,13 @@ function painter(outfit: Outfit): KeeperPainter {
   };
 }
 
-/** Painters by shop id; `default` is what a new shop falls back on until it has its own trade's dress. */
-export const KEEPER_ART: Record<string, KeeperPainter> = {
-  smithy: painter("smith"), armory: painter("armourer"), jeweler: painter("jeweller"),
-  tailor: painter("tailor"), tavern: painter("innkeeper"), guild: painter("clerk"), default: painter("clerk"),
-};
+/** What each shop's keeper wears, by shop id; `default` is what a new shop falls back on until it has its own trade's dress. */
+const DRESS: Record<string, Outfit> = { smithy: "smith", armory: "armourer", jeweler: "jeweller", tailor: "tailor", tavern: "innkeeper", guild: "clerk", default: "clerk" };
+/** A keeper as the portraits paint them (portraitArt.ts): their outfit, and the face their name gives. */
+export const keeperDress = (shop: string, name: string): { outfit: Outfit; look: FolkLook } => { const outfit = DRESS[shop] ?? DRESS.default; return { outfit, look: lookOf(name, outfit) }; };
+
+/** Painters by shop id. */
+export const KEEPER_ART: Record<string, KeeperPainter> = Object.fromEntries(Object.entries(DRESS).map(([shop, outfit]) => [shop, painter(outfit)]));
 export const keeperPainter = (shop: string): KeeperPainter => KEEPER_ART[shop] ?? KEEPER_ART.default;
 
 /** The card stood on a counter out of hours (drawn by the host on the world layer; `x`: its middle, `y`: its foot). */

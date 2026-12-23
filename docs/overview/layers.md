@@ -22,7 +22,7 @@ src/game/
     tasks.ts     performing work: Task -> Effect, queue, scheduler
     interact.ts  derived interactables, rule-driven interaction, starting the slam (attack)
     ritual.ts    translocation-circle puzzle
-    dialogue.ts  dialogue engine: segment choice, beats, NPC effects
+    dialogue.ts  dialogue engine: segment choice, answers and where they lead, beats, NPC effects
     monologue.ts inner monologue: when the golem thinks a line (event triggers, conditions, once/cooldown)
     gear.ts      worn gear by slot (helm, back, arms, core mount, runes): usable/locked slots, wear / take off with a fit check, rune effects (speed, glow)
     crafting.ts  crafting at a station: craft task + effect, tools carried, re-validation
@@ -41,7 +41,7 @@ src/game/
     shops.ts     shops: opening hours, each person's shop trips off the clock, the keepers behind the counters
     step.ts      stepPlayer / stepWorld, locomotion
   view/        Area presentation, actor drawing, event audience, vision overlay, browser persistence, zoom, the rune's glow by state (runeFx.ts)
-  ui/          screen stack, overlay kit + UiHost, text wrap, dialogue layout,
+  ui/          screen stack, overlay kit + UiHost, text wrap, the dialogue window (layout, drawing, who is speaking),
                monologue log, cutscene timeline (no DOM)
   screens/     overlay screens and cards, talking to the host only through UiHost
   game.ts      host: input, screen stack, camera, particles, audio, event reactions,
@@ -49,7 +49,7 @@ src/game/
   art/         procedural sprites by family: sculpt (the painter for people and creatures), palette, common (cache), tiles (bake +
                tile sprites), decals, props (+ propsSurface / propsDungeon), items,
                rocks (standing rock), stairs (the one stair's steps)
-  light.ts golem.ts npcArt.ts folkArt.ts keeperArt.ts wildlifeArt.ts slimeArt.ts skeletonArt.ts workerArt.ts circle.ts schematic.ts font.ts audio.ts   procedural art/audio (light.ts also applies the golem's glow;
+  light.ts golem.ts npcArt.ts folkArt.ts keeperArt.ts portraitArt.ts wildlifeArt.ts slimeArt.ts skeletonArt.ts workerArt.ts circle.ts schematic.ts font.ts audio.ts   procedural art/audio (light.ts also applies the golem's glow;
                workerArt.ts is BODY_ART: bodies with power and work, the worker golem; workerAnim.ts is its animation sequencer)
 tests/         headless sim tests (npm test)
 ```

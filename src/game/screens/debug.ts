@@ -6,7 +6,7 @@
 //   PLAYER     arm, eye, speed, noclip, gear slots, kits, pack tools
 //   FLAGS      every progression flag, rune site, plan and NPC state, toggled
 //   TELEPORT   any area, room, rune site or NPC
-//   WORLD      save / load / new game, the fixture, HUD, the touch button, zoom, the clock, unlock everything
+//   WORLD      save / load / new game, the fixture, HUD, the touch button, zoom, the clock, a test talk, unlock everything
 //
 // Mouse: click tabs, the search field and rows; double-click a row to apply it
 // (right-click steps SUPER SPEED back); wheel over the list to scroll, over the
@@ -56,6 +56,8 @@ export interface DebugHost extends UiHost {
   debugNewGame(): void;
   debugFoundations(): void;
   debugZoom(): void;
+  /** Have whoever is nearest say the sample conversation; false if nobody is about. */
+  debugTalk(): boolean;
   /** The calendar clock's speed (1: normal). */
   debugClock: number;
   /** Move the clock on to the next mark of the day; returns what it now reads. */
@@ -182,6 +184,7 @@ export class DebugUi {
       { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
       { key: "time", label: "TIME OF DAY", value: `${clockText(hourOf(w.day))} ${phaseAt(hourOf(w.day)).toUpperCase()}`, vcol: UI.amber, desc: "MOVE THE CLOCK ON TO THE NEXT MARK OF THE DAY: MIDNIGHT, DAWN, SIX, SUNRISE, NOON, DUSK, EIGHT, NIGHTFALL. THE CLOCK ONLY RUNS FORWARD." },
       { key: "clock", label: "CLOCK SPEED", value: `X${g.debugClock ?? 1}`, vcol: UI.amber, desc: "HOW FAST THE DAY RUNS: X1 (A DAY IN 24 MINUTES), X20 OR X60. FOR WATCHING THE TOWN LIGHT ITS LAMPS AND PUT THEM OUT." },
+      { key: "talk", label: "TEST DIALOGUE", desc: "WHOEVER IS NEAREST ASKS THE GOLEM SOMETHING, WITH ANSWERS TO PICK FROM. FOR TRYING THE DIALOGUE WINDOW'S OPTIONS." },
       { key: "unlock", label: "UNLOCK EVERYTHING", desc: "ARM, EYE, ALL SLOTS, ALL KNOWLEDGE AND PLANS, AND THE GEAR, BUILD AND STORY KITS. STORY, RUNE AND NPC FLAGS ARE LEFT ALONE." },
       { key: "save", label: "SAVE GAME", desc: "WRITE THE ONE LOCALSTORAGE SLOT (K ON THE PLAY SCREEN)." },
       { key: "load", label: "LOAD GAME", desc: "LOAD THE SAVED GAME AND RESUME (L ON THE PLAY SCREEN)." },
@@ -378,6 +381,7 @@ export class DebugUi {
       }
       case "save": g.saveGame(); return;
       case "load": if (!g.loadGame()) { this.tell("NO SAVED GAME", false); buzz(); } return;
+      case "talk": if (!g.debugTalk()) this.tell("NOBODY HERE TO TALK", false); return;
       case "new": g.debugNewGame(); return;
       case "fixture": g.debugFoundations(); return;
     }

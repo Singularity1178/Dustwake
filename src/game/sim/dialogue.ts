@@ -7,7 +7,7 @@
 // The presentation layer (the dialogue screen) only displays pages and calls
 // the commands below at the right moments; every state change goes through
 // Effects applied here, so tests drive whole encounters headlessly.
-import { DIALOGUE, BEATS, type DialoguePage, type DialogueScript, type DialogueSegment } from "../content/dialogue";
+import { DIALOGUE, BEATS, END, LEAVE, SILENCE, type DialogueOption, type DialoguePage, type DialogueScript, type DialogueSegment } from "../content/dialogue";
 import { npcDef } from "../content/npcs";
 import { FLAGS, NPC_AWAKE, npcFlag } from "../content/flags";
 import type { Effect, Target } from "../content/tasks";
@@ -44,6 +44,26 @@ export function currentSegment(w: World, listener: Actor, script: DialogueScript
 /** A segment's pages as they would be shown now (optional pages filtered by their requirement). */
 export function segmentPages(w: World, listener: Actor, seg: DialogueSegment): DialoguePage[] {
   return seg.pages.filter((p) => meets(w, listener, p.when));
+}
+
+/**
+ * What follows page `i` of `pages` once it is dismissed, with `option` picked if it offered any: the index of a page,
+ * END or LEAVE. A lead to a page that is not among them (an optional page whose requirement is not met) is no lead.
+ */
+export function pageAfter(pages: readonly DialoguePage[], i: number, option?: DialogueOption): number | typeof END | typeof LEAVE {
+  for (const to of [option?.to, pages[i].to]) {
+    if (to === END || to === LEAVE) return to;
+    const at = to === undefined ? -1 : pages.findIndex((p) => p.id === to);
+    if (at >= 0) return at;
+  }
+  return i + 1 < pages.length ? i + 1 : END;
+}
+
+/** What the golem can answer on page `i` of `pages` now. Empty: nothing to pick, the speaker has more to say. */
+export function pageOptions(w: World, listener: Actor, pages: readonly DialoguePage[], i: number): DialogueOption[] {
+  const own = (pages[i].options ?? []).filter((o) => meets(w, listener, o.when));
+  if (own.length) return own;
+  return pages[i].options || typeof pageAfter(pages, i) !== "number" ? [SILENCE] : [];
 }
 
 const npcTarget = (a: Actor): Target => ({ kind: "npc", x: a.x, y: a.y, actorId: a.id, npc: a.npc });
@@ -113,7 +133,7 @@ export function talkTo(w: World, a: Actor, npcActorId: string): DialogueSegment 
 /** Fire a beat that belongs to segment `segId` of the NPC's script. Returns false if not allowed. */
 export function dialogueBeat(w: World, a: Actor, npcActorId: string, segId: string, beat: string): boolean {
   const c = playable(w, a, npcActorId, segId);
-  if (!c || !c.seg.pages.some((p) => p.beat === beat || p.then === beat)) return false;
+  if (!c || !c.seg.pages.some((p) => p.beat === beat || p.then === beat || p.options?.some((o) => o.beat === beat))) return false;
   const h = BEATS[beat];
   if (!h) return false;
   const e = h({ npc: npcActorId });
@@ -130,17 +150,24 @@ export function finishSegment(w: World, a: Actor, npcActorId: string, segId: str
 }
 
 /**
- * Play a whole segment headlessly in screen order: show-beats, then dismiss
- * (then-beats), then finish. `upto` stops before dismissing that page index
- * (an interrupted dialogue). Used by tests and handy for debugging.
+ * Play a whole segment headlessly in screen order: show-beats, the answer (its beat), dismiss (then-beats), then
+ * finish. `upto` stops before dismissing that page index (an interrupted dialogue); `pick` chooses among the options a
+ * page offers (the first, unless told). Used by tests and handy for debugging.
  */
-export function playSegment(w: World, a: Actor, npcActorId: string, seg: DialogueSegment, upto = Infinity): DialogueSegment | null {
+export function playSegment(w: World, a: Actor, npcActorId: string, seg: DialogueSegment, upto = Infinity, pick: (options: readonly DialogueOption[], page: DialoguePage) => number = () => 0): DialogueSegment | null {
   const pages = segmentPages(w, a, seg);
-  for (let i = 0; i < pages.length; i++) {
+  // (a script may lead back to an earlier page: a run that never picks its way out of a loop is stopped)
+  for (let i = 0, turns = 0; i < pages.length && turns < 500; turns++) {
     const p = pages[i];
     if (p.beat) dialogueBeat(w, a, npcActorId, seg.id, p.beat);
     if (i >= upto) return null;
+    const options = pageOptions(w, a, pages, i), picked = options.length ? options[pick(options, p)] : undefined;
+    if (picked?.beat) dialogueBeat(w, a, npcActorId, seg.id, picked.beat);
     if (p.then) dialogueBeat(w, a, npcActorId, seg.id, p.then);
+    const next = pageAfter(pages, i, picked);
+    if (next === LEAVE) return null;
+    if (next === END) break;
+    i = next;
   }
   return finishSegment(w, a, npcActorId, seg.id);
 }

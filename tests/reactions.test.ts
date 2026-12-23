@@ -166,7 +166,7 @@ function atTree(t: Stage) {
   return tree;
 }
 
-test("harvesting a town tree: a villager who sees it asks what you are doing; one who does not, does not", () => {
+test("harvesting a town tree: a villager who sees it wants to know what it is doing; one who does not, does not", () => {
   fixed("villager", "harvest", ["confront"], () => {
     const t = stage(), tree = atTree(t);
     const sees = t.add("resident", -60, 0, "right");
@@ -176,7 +176,7 @@ test("harvesting a town tree: a villager who sees it asks what you are doing; on
     assert.ok(tree.dmg > 0, "the blow landed on the tree");
     assert.equal(sees.reaction?.stimulus, "harvest");
     assert.equal(blind.reaction?.stimulus, "noise", "heard, not seen");
-    assert.ok(said(t.w).some((e) => e.folk === sees.id && e.urgent && /WHAT ARE YOU DOING/.test(e.line)));
+    assert.ok(said(t.w).some((e) => e.folk === sees.id && e.urgent && /WHAT('S| IS) IT DOING/.test(e.line)));
   });
 });
 

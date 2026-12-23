@@ -22,8 +22,7 @@ import { eventAudience } from "./audience";
 import { npcActor } from "../sim/dialogue";
 import type { Actor } from "../world/world";
 import { tendedAt, zoneById } from "../world/zones";
-import { folkLabel, sayTime } from "../sim/folk";
-import { keeperLabel } from "../sim/shops";
+import { sayTime } from "../sim/folk";
 import { type DayPhase } from "../content/daycycle";
 import type { Game } from "../game";
 import { hitFrom } from "./hitFx";
@@ -102,15 +101,16 @@ export class EventReactions {
         break;
       case "packFull": this.g.say("YOUR PACK IS FULL"); this.g.sfx.tone(180, 0.1, "square", 0.04); break;
       case "message": this.g.say(e.text); break;
-      case "folkSpoke": {
-        const a = actorById(this.g.world, e.folk);
-        const label = a?.person ? folkLabel(a) : a?.keeper ? keeperLabel(a) : null;
-        if (a && label) { this.g.bubbles.set(a.id, { text: e.line, t: 0, dur: 2.4 + e.line.length * 0.055 }); this.g.say(label); this.g.sfx.tone(520, 0.05, "triangle", 0.03); }
+      case "folkSpoke":
+        // The golem came up to somebody: what they have to say about it, in the dialogue window. (Bubbles are for what
+        // is said round about: folkSay.) Whatever they were in the middle of saying is broken off.
+        if (!this.g.screens.is("play")) break;
+        this.g.bubbles.delete(e.folk);
+        this.g.dialogueUi.say(e.folk, [{ text: e.line }], e.mood);
         break;
-      }
       case "folkSay": {
         // Their own talk (to each other, to a keeper, to themselves): the words in a bubble when it is near and the
-        // street is not already full of words; otherwise the pictogram from `folkChat` stands. Never a dialogue screen.
+        // street is not already full of words; otherwise the pictogram from `folkChat` stands. Never the dialogue window.
         const a = actorById(this.g.world, e.folk);
         if (!a || a.area !== this.g.pl.area) break;
         const cur = this.g.bubbles.get(a.id);
@@ -118,7 +118,6 @@ export class EventReactions {
           this.g.bubbles.set(a.id, { text: e.line, t: 0, dur: sayTime(e.line), talk: true });
           break;
         }
-        if (cur?.text && !cur.talk) break; // answering the golem: that line stays
         const near = Math.hypot(a.x - this.g.pl.x, a.y - this.g.pl.y) < FOLK_EARSHOT;
         const partner = e.to ? this.g.bubbles.get(e.to) : undefined;
         let others = 0;

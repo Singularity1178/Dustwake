@@ -15,9 +15,9 @@ import { teleportTo } from "../src/game/sim/debug";
 import { advanceDayTo } from "../src/game/sim/daytime";
 import { serialize, deserialize, migrate, MIGRATIONS, SAVE_VERSION } from "../src/game/world/save";
 import { DAY_SECONDS, hourOf } from "../src/game/content/daycycle";
-import { ARCHETYPES, CENSUS, FOLK_INTERIORS, HABITAT_AREAS, NAMES, ROUTINES, TRAITS } from "../src/game/content/folk";
+import { ACTIVITY_LINES, ARCHETYPES, CENSUS, FOLK_INTERIORS, HABITAT_AREAS, NAMES, ROUTINES, TRAITS, type Activity } from "../src/game/content/folk";
 import { BOARD, SHOPS, SHOP_HABITS, TRIP, VISITS } from "../src/game/content/shops";
-import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, LINE_MAX, MUTTERS, NEWS, PEER_LINES, PEER_MAX, REACTIONS, fitsPeers, hail, peerLines } from "../src/game/content/talk";
+import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, LINE_MAX, MUTTERS, NEWS, PEER_LINES, PEER_MAX, REACTIONS, hail, peerLines } from "../src/game/content/talk";
 import { ESTABLISHMENTS, interiorId, type Establishment } from "../src/game/content/town";
 import { assignDuty, blocksOf, folkPresent, isExclusive, isFolk, planAt, sayTime, spotById, type FolkPose, type Plan } from "../src/game/sim/folk";
 import {
@@ -153,20 +153,20 @@ test("every line of talk is in the bitmap font and short enough for a bubble; ex
   for (const k of Object.keys(PEER_LINES)) assert.ok(ARCHETYPES[k] || TRAITS[k], `peer lines for ${k}`);
   for (const e of ESTABLISHMENTS) for (const k of ["greet", "welcome", "hello", "closing"] as const) for (const l of SHOPS[e].keeper[k]) {
     glyphs(l, `${e} ${k}`);
-    if (k === "greet") assert.ok(wrapText(l, 22).length <= 4, `${e}: "${l}" fits a bubble`); else assert.ok(l.length <= LINE_MAX, `${e} ${k}: "${l}"`);
+    // (what the golem gets out of them, `greet`, is said in the dialogue window: tests/dialogueWindow.test.ts)
+    if (k !== "greet") assert.ok(l.length <= LINE_MAX, `${e} ${k}: "${l}"`);
   }
   glyphs(Object.values(SHOPS).map((s) => s.closedNote + s.keeper.title).join(" "), "notes");
   for (const h of [3, 9, 13, 20]) glyphs(hail(h), "hail");
-  // what people say to each other is their own voice: lines the golem hears too (those not about the golem), and more
+  // what people say to each other is their own voice, whatever they are doing, and none of it is what they make of the golem
   for (const arch of Object.values(ARCHETYPES)) {
-    const pool = peerLines(arch.id, []);
-    assert.ok(pool.length >= 3, `${arch.id} has things to say`);
-    assert.ok(pool.every(fitsPeers), `${arch.id}: nothing addressed to the golem`);
-    assert.ok(arch.lines.filter(fitsPeers).every((l) => pool.includes(l)), `${arch.id}: every line the golem hears that fits is said to neighbours too`);
-    if (arch.id !== "hunter") assert.ok(pool.some((l) => arch.lines.includes(l)), `${arch.id}: one of the lines the golem hears is said to neighbours too`);
+    if (arch.construct) { assert.equal(arch.lines.length, 0, `${arch.id} has no small talk`); continue; }
+    const pool = [...new Set([undefined, ...(Object.keys(ACTIVITY_LINES) as Activity[])].flatMap((act) => peerLines(arch.id, Object.keys(TRAITS), act)))];
+    assert.ok(peerLines(arch.id, []).length >= 3, `${arch.id} has things to say`);
+    assert.ok(arch.lines.every((l) => pool.includes(l)), `${arch.id}: all their own lines are said`);
+    assert.ok(!pool.some((l) => arch.golem.includes(l)), `${arch.id}: what they make of the golem is kept for the golem`);
     for (const l of pool) { glyphs(l, arch.id); assert.ok(l.length <= PEER_MAX && wrapText(l, 22).length <= 3, `${arch.id}: "${l}" fits a bubble`); }
   }
-  assert.ok(!fitsPeers("ARE YOU A GOLEM? A REAL ONE? WHO MADE YOU?") && fitsPeers("ACHE IN MY BACK SAYS RAIN."));
   assert.ok(peerLines("resident", ["grumpy"]).includes("HMPH."), "a trait's lines are theirs too");
 });
 

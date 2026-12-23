@@ -31,7 +31,7 @@
 // and out of the golem's sight, until it is over. What it leaves behind (sim/memory.ts) shows in their ordinary day:
 // they keep off it, will not talk to it, and tell their neighbours.
 import {
-  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, ACTIVITY_LINES, WATCH,
+  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, WATCH,
   type Activity, type ArchetypeDef, type CensusRow, type ChatIcon, type PlaceQuery, type RoutineBlock, type TraitDef,
 } from "../content/folk";
 import { hash01, hourOf, wrapHour, DAY_SECONDS } from "../content/daycycle";
@@ -54,7 +54,7 @@ import { nearestFree } from "./collision";
 import { portalArrival, portalsOf } from "./portals";
 import { doorstep } from "./doors";
 import { BOARD, TRIP } from "../content/shops";
-import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, MUTTERS, NEWS, REACTIONS, hail, peerLines, type ExchangeDef, type TalkContext, type Who } from "../content/talk";
+import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, MUTTERS, NEWS, REACTIONS, golemLines, hail, inTurn, peerLines, type ExchangeDef, type TalkContext, type Who } from "../content/talk";
 import { keeperOf, keeperReady, keeperServe, shopStepAt, tripsOf, type Trip } from "./shops";
 import { lodDue, lodTier, stepIn, zoneAwake } from "./lod";
 import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/zones";
@@ -109,7 +109,7 @@ export interface Life {
   head: Facing | null;
   glance: number; cool: number; chatCool: number;
   chat: Chat | null;
-  /** Seconds left facing the golem after it spoke to them. */
+  /** Seconds left looking at the golem after it came up to them (the world waits while they are being talked to). */
   attend: number;
   /** Carrying a load (hauling). */
   carry: boolean;
@@ -1026,12 +1026,12 @@ function tickPerson(w: World, a: Actor, dt: number) {
   }
   if (L.state === "indoors") return;
 
-  // talking with the golem: face it until they have had their say
+  // the golem came up to them: they have had their say, and look after it for a moment
   if (L.attend > 0) {
     L.attend -= dt;
     const pl = player(w);
     faceToward(a, pl.x, pl.y);
-    if (!rooted(L)) L.pose = L.attend > 0.6 ? "chat" : "stand";
+    if (!rooted(L)) L.pose = L.attend > ATTEND.look ? "chat" : "stand";
     if (L.attend <= 0) L.state = L.goal ? "do" : "idle";
     return;
   }
@@ -1570,7 +1570,13 @@ function shopBeat(w: World, a: Actor, area: Area, plan: Plan) {
 }
 
 // ---------------------------------------------------------------- the golem talks to them
-/** The `folkTalk` effect: they stop, turn to the golem and say a line (the host shows it in a speech bubble). */
+/** After the talk they go on looking at it for a moment, the last `look` seconds of it in silence; whoever wants nothing to do with it is off sooner. */
+export const ATTEND = { civil: 1.6, cold: 0.8, look: 1.3 };
+
+/**
+ * The `folkTalk` effect: they stop, turn to the golem and say something about it (the host shows it in the dialogue
+ * window). It cannot answer and they know it, so it is never a conversation: content/talk.ts, golemLines.
+ */
 export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isFolk(a) || a.area !== by.area || !folkPresent(a)) return;
@@ -1582,12 +1588,18 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const own = natureOf(a)?.lines;
   // what it did has not been forgotten: a guard tells it to move along, anyone else wants nothing to do with it
   const cold = watchful ? own?.shadow ?? COMMON_LINES.shadow : held >= 2 ? own?.refuse ?? COMMON_LINES.refuse : undefined;
-  if (cold && !watchful) a.recall = { ...M, level: STIMULI.dread.severity, until: w.time + 1.6 }; // (they say it, and then they go)
-  const pool = cold ?? [...arch.lines, ...traitsOf(a.person!).flatMap((t) => t.lines ?? []), ...(arch.construct ? [] : ACTIVITY_LINES[L.act] ?? [])];
-  const line = pool[Math.floor(H(w, a.id, 5000 + L.talks++) * pool.length)];
-  L.attend = cold ? 1.6 : 3.6; L.glance = 0; L.cool = 12;
+  if (cold && !watchful) a.recall = { ...M, level: STIMULI.dread.severity, until: w.time + ATTEND.cold }; // (they say it, and then they go)
+  const pool = cold ?? golemLines(a.person!.archetype, a.person!.traits, L.act, L.talks), order = H(w, a.id, 5000);
+  let line = pool[inTurn(pool.length, order, L.talks)];
+  // (what they are doing changes what there is to say: still never the same thing twice running)
+  if (line === L.lastSay) line = pool[inTurn(pool.length, order, L.talks + 1)];
+  L.talks++; L.lastSay = line;
+  L.attend = cold ? ATTEND.cold : ATTEND.civil; L.glance = 0; L.cool = 12;
+  // (at once, not at their next step: the world stops while the window is up, and nobody is left in mid-stride)
+  faceToward(a, by.x, by.y); a.moving = false;
+  if (!rooted(L)) L.pose = "chat";
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
-  emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line });
+  emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line, mood: !cold ? "puzzled" : watchful ? "stern" : "afraid" });
 }
 
 /** Give someone a duty that outranks their routine (the seam for contracts and recruitment). */

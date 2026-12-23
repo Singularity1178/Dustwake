@@ -13,12 +13,19 @@
 // its own beats here. Beats must be idempotent: their effects are flag-guarded,
 // so replaying or resuming a dialogue never repeats a gift.
 //
+// Answers: a page may list `options` for the player to pick from. An option can
+// need something (`when`), do something (a beat) and lead somewhere (`to`: another
+// page, END or LEAVE); a page can lead somewhere itself, so branches can join up
+// again. The golem cannot speak, so what it answers is SILENCE ("...") unless a
+// page says otherwise: the last page of anything said to it always offers that.
+//
 // Text: each page is one plain paragraph, uppercase, using only glyphs the
 // bitmap font has. Don't hand-break lines: the dialogue screen word-wraps the
-// text to the box's real width and splits a long page over as many screens as
-// it needs (ui/dialogueLayout.ts); a page's beat fires on its first screen and
-// its `then` on its last. Split pages where the speaker should pause, not to
-// fit the box. "\n" forces a line break. The wrapped output is linted (tests).
+// text to the window's real width and splits a long page over as many screens as
+// it needs (ui/dialogueLayout.ts); a page's beat fires on its first screen, its
+// `then` and its options belong to its last. Split pages where the speaker should
+// pause, not to fit the window. "\n" forces a line break. An option is one line
+// (OPTION_COLS). The wrapped output is linted (tests).
 import type { Requirement } from "./interactions";
 import type { Effect } from "./tasks";
 import { FLAGS, NPC_AWAKE, npcFlag } from "./flags";
@@ -27,9 +34,33 @@ export type BeatId = string;
 /** Held for the whole page, including its pauses. Unlike a beat this has no effect on the world. */
 export type DialogueGesture = "bow" | "listen" | "mend" | "offer" | "salute";
 
+/** Where a page or an option may lead, besides another page: the segment is over (and done), or the golem walks off (it is not). */
+export const END = "@end", LEAVE = "@leave";
+
+/** Something the golem can answer with. */
+export interface DialogueOption {
+  /** What the player reads. One line. */
+  text: string;
+  /** Offered only if met. */
+  when?: Requirement;
+  /** Fired when it is picked, before the page's own `then`. */
+  beat?: BeatId;
+  /** Where it leads: the `id` of a page of this segment, END or LEAVE. Absent: on, as the page would go by itself. */
+  to?: string;
+}
+
+/** All the golem has to say for itself. */
+export const SILENCE: DialogueOption = { text: "..." };
+
 export interface DialoguePage {
   /** The page's text as one paragraph (wrapped and paginated at render time). */
   text: string;
+  /** A name for options and other pages to lead to. */
+  id?: string;
+  /** Where it goes when it is dismissed: a page's `id`, END or LEAVE. Absent: the next page, or the end after the last. */
+  to?: string;
+  /** What the golem can answer here. Absent, or none of them met: SILENCE on the last page, and nothing to pick before it. */
+  options?: DialogueOption[];
   /** Speaker tag; defaults to the NPC's name. */
   speaker?: string;
   gesture?: DialogueGesture;
@@ -96,7 +127,7 @@ export const DIALOGUE: Record<string, DialogueScript> = {
           { text: "I REMEMBER NOTHING AFTER. I WENT DARK FOR A TIME I CANNOT NAME." },
           { text: "WHEN I WOKE I WAS BROKEN. THE CHESTS STOOD EMPTY. CROWNS, COIN, ALL GONE." },
           { gesture: "bow", text: "I HAD FAILED MY DUTY. A GUARDIAN WITH NOTHING TO GUARD IS ONLY A STATUE. SO I SLEPT AGAIN." },
-          { text: "NO ONE HAS COME FOR ME SINCE. WHO ARE YOU? TELL ME WHAT YOU ARE." },
+          { text: "NO ONE HAS COME FOR ME SINCE. WHO ARE YOU? TELL ME WHAT YOU ARE.", options: [SILENCE] },
           { beat: "pause", gesture: "listen", text: "...YOU DO NOT ANSWER. YOU CANNOT. YOU WERE NEVER BUILT TO SPEAK. AH. A MAINTAINER." },
           { text: "THEN I SUSPECT NO MASTER REMAINS TO GIVE YOU ORDERS. BUT I OUTRANK YOU, AND SO I SAY IT:" },
           { text: "YOU ARE FREE. DO AS YOU PLEASE." },

@@ -1,25 +1,28 @@
-// What townsfolk say to each other (data). Pure; no DOM, no World.
+// What townsfolk say to each other, and what they make of the golem (data). Pure; no DOM, no World.
 //
-// The golem hears a person's `lines` when it talks to them (content/folk.ts). Among themselves people talk in
+// The golem cannot speak and everybody knows that golems cannot. Someone it walks up to (E) is puzzled by it: a line of
+// PUZZLED, or of their own (content/folk.ts: the `golem` lines of archetypes and traits, ACTIVITY_GOLEM), shown in the
+// dialogue window with "..." as the only answer. `golemLines` puts them together.
+//
+// Among themselves people talk in
 // EXCHANGES: a few short lines said in turn, each shown in the speaker's speech bubble (sim/folk.ts runs them, the
-// host draws them; never a dialogue screen). Which exchange two people have depends on where they are (the context:
+// host draws them; never the dialogue window). Which exchange two people have depends on where they are (the context:
 // passing in the street, at the well, at a shop's shelves, at the guild board, over a counter...) and on who they
 // are (archetype and traits of each side). Adding talk is adding rows:
 //
 //   - an exchange: an EXCHANGES row (contexts, who may say it, the lines).
-//   - something a kind of person says to anyone: a PEER_LINES row (their own `lines` that are not addressed to the
-//     golem are said too: see `peerLines`).
+//   - something a kind of person says to anyone: a PEER_LINES row (their own `lines` are said too: see `peerLines`).
 //   - a way of answering: REACTIONS; a word to oneself: MUTTERS.
 //
 // Lines are short on purpose: at most LINE_MAX characters (two rows of a bubble), in the bitmap font's glyphs
 // (tests/shops.test.ts checks every line, with the longest names put in).
-import { ACTIVITY_LINES, ARCHETYPES, TRAITS, type Activity } from "./folk";
+import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, TRAITS, type Activity } from "./folk";
 import type { VisitPose } from "./shops";
 
 /** The longest line of ambient talk (a bubble wraps at 22: two rows). */
 export const LINE_MAX = 44;
 
-/** The longest of a person's own lines (written for the golem's ear) that is still said to a neighbour: three rows. */
+/** The longest of a person's own lines (`lines`: content/folk.ts), as said to a neighbour: three rows. */
 export const PEER_MAX = 50;
 
 /** Where a conversation happens. Deals (over a counter, with the keeper) are `deal.<name>` (content/shops.ts: VisitStep.deal). */
@@ -51,13 +54,18 @@ export const EXCHANGES: ExchangeDef[] = [
   X("swarm", STREET, [["a", "FOUND THE SWARM?"], ["b", "IN THE BURNER'S HAT."], ["a", "WAS HE IN IT?", "shake"]], { a: { arch: ["apiarist", "coaler"] }, weight: 10 }),
   X("fleece", STREET, [["a", "DID THE WOOL CART LEAVE?"], ["b", "NO. LOST A WHEEL."], ["a", "SAME ONE AS LAST WEEK?"]], { a: { arch: ["shepherd", "wool", "mutton"] }, weight: 10 }),
   X("brook", STREET, [["a", "BROOK'S UP A HAND."], ["b", "MOVE THE POTS, THEN."], ["a", "AND THE HOUSE?", "shake"]], { a: { arch: ["eeler", "reed"] }, weight: 10 }),
+  X("rubies", STREET, [["a", "THE HILL KINGS SELL US RUBIES."], ["b", "AND WE SELL THEM GOLEMS."], ["a", "THEY'VE THE BETTER END OF IT."]], { a: { arch: ["coaler"] }, weight: 6 }),
+  X("the_coat", STREET, [["a", "THAT FLEECE WENT TO THE COAST AND BACK."], ["b", "TO BE A COAT IN WESTWAKE?"], ["a", "AT WESTWAKE PRICES."]], { a: { arch: ["wool"] }, weight: 6 }),
+  X("the_planks", STREET, [["a", "IF THE PLANKS CREAK, KEEP TO THE MIDDLE."], ["b", "AND IF THEY STOP CREAKING?"], ["a", "SWIM."]], { a: { arch: ["eeler"] }, weight: 6 }),
+  X("the_bridge", STREET, [["a", "WE HAD TO LAY THAT BRIDGE TWICE."], ["b", "WHERE'S THE FIRST ONE?"], ["a", "IN THE SEL. SOMEWHERE."]], { a: { arch: ["reed"] }, weight: 6 }),
   // ---- meeting in the street, the square, on a bench
   X("hello", STREET, [["a", "{hail}, {b}."], ["b", "{hail}. KEEPING WELL?"], ["a", "@say"], ["b", "@re"]], { weight: 2 }),
   X("own", [...STREET, "ale", "camp"], [["a", "@say"], ["b", "@re"]], { weight: 2 }),
   X("own2", [...STREET, "ale", "camp"], [["a", "@say"], ["b", "@say"], ["a", "@re"]], { weight: 1.5 }),
   X("rain", STREET, [["a", "LOOKS LIKE RAIN."], ["b", "IT ALWAYS LOOKS LIKE RAIN."]]),
-  X("stone_one", [...STREET, "ale"], [["a", "SEEN THE STONE ONE ABOUT?"], ["b", "WALKS LIKE A THREE-WHEELED CART."], ["a", "STILL. IT SAYS GOOD DAY."]]),
+  X("stone_one", [...STREET, "ale"], [["a", "SEEN THE STONE ONE ABOUT?"], ["b", "WALKS LIKE A THREE-WHEELED CART."], ["a", "NO TROUBLE, THOUGH. NOT A WORD OUT OF IT."]]),
   X("stone_two", STREET, [["a", "THAT GOLEM. WHOSE IS IT?"], ["b", "NOBODY'S. THAT'S THE ODD PART."]]),
+  X("stone_three", STREET, [["a", "THAT GOLEM CAME RIGHT UP TO ME."], ["b", "WHAT DID IT WANT?"], ["a", "NOTHING. IT JUST STOOD THERE."]]),
   X("supper", STREET, [["a", "{b}! JUST WHO I WANTED."], ["b", "WHAT HAVE I DONE NOW?"], ["a", "NOTHING YET. COME TO SUPPER."]], { a: { trait: ["sociable", "cheerful"] } }),
   X("fine_day", STREET, [["a", "FINE DAY FOR IT!"], ["b", "FOR WHAT?"], ["a", "FOR ANYTHING!"]], { a: { trait: ["cheerful"] } }),
   X("gripe", [...STREET, "ale", "shop"], [["a", "@gripe"], ["b", "@re"]], { a: { trait: ["grumpy"] }, weight: 3 }),
@@ -69,6 +77,9 @@ export const EXCHANGES: ExchangeDef[] = [
   X("work_going", STREET, [["a", "ANY WORK GOING?"], ["b", "RATS. IT'S ALWAYS RATS."]], { b: { arch: ["adventurer"] } }),
   X("hurry", STREET, [["a", "WHERE'S THE FIRE, {b}?"], ["b", "CAN'T STOP!"]], { b: { trait: ["brisk"] }, weight: 2 }),
   X("homebody", STREET, [["a", "EVER THINK OF LEAVING WESTWAKE?"], ["b", "WHATEVER FOR?"]], { a: { trait: ["restless"] } }),
+  X("in_the_walls", STREET, [["a", "THE KEEP'S STONE IS IN EVERY WALL HERE."], ["b", "WHO TOLD YOU THAT?"], ["a", "MY GRANDMOTHER."]], { a: { arch: ["resident"] } }),
+  X("under_the_hill", STREET, [["a", "THERE'S A KEEP UNDER THE HILL, THEY SAY."], ["b", "THEY SAY ALL SORTS."]], { a: { arch: ["elder"] } }),
+  X("the_statue", STREET, [["a", "THAT STATUE CAME UP FROM THE OLD STONES."], ["b", "AND NOBODY KNOWS WHO IT IS."]], { a: { arch: ["elder"] } }),
   // ---- the golem has been up to something, and one of them at least knows of it (sim/memory.ts, sim/folk.ts: stirred)
   X("up_seen", ["uproar"], [["a", "DID YOU SEE IT? THE GOLEM?"], ["b", "THE WHOLE STREET SAW IT."]], { weight: 2 }),
   X("up_never", ["uproar"], [["a", "IT WENT FOR SOMEONE. I SAW IT."], ["b", "NEVER!"], ["a", "ON MY LIFE."]], { weight: 2 }),
@@ -85,7 +96,8 @@ export const EXCHANGES: ExchangeDef[] = [
   X("watch_quiet", ["watch"], [["a", "ALL QUIET, WATCH?"], ["b", "ALL QUIET. KEEP IT SO."]], { b: { arch: ["watch"] }, weight: 2 }),
   X("watch_hail", ["watch", "pass"], [["a", "{hail}, WATCH."], ["b", "CITIZEN."]], { b: { arch: ["watch"] }, weight: 2 }),
   X("watch_goat", ["watch"], [["a", "ANYTHING TO REPORT?"], ["b", "A GOAT. LOOSE AGAIN."], ["a", "THAT GOAT."]], { a: { arch: ["watch"] } }),
-  X("watch_golem", ["watch"], [["a", "IS THE STONE ONE ALLOWED IN?"], ["b", "IT PAID THE GATE TOLL. IN PEBBLES."]], { b: { arch: ["watch"] } }),
+  X("watch_golem", ["watch"], [["a", "IS THAT GOLEM ALLOWED IN?"], ["b", "NOBODY'S COME TO ASK FOR IT BACK."]], { b: { arch: ["watch"] } }),
+  X("watch_charter", ["watch"], [["a", "THE CHARTER STONE NEVER SLEEPS."], ["b", "NOR DO WE. MOSTLY."]], { a: { arch: ["watch"] }, b: { arch: ["watch"] } }),
   X("watch_both", ["watch"], [["a", "QUIET NIGHT?"], ["b", "TOO QUIET."], ["a", "YOU ALWAYS SAY THAT."]], { a: { arch: ["watch"] }, b: { arch: ["watch"] }, weight: 3 }),
   // ---- gossip at the well
   X("baker", ["well"], [["a", "HEARD ABOUT THE BAKER?"], ["b", "NO. GO ON."], ["a", "FLOUR'S HALF CHALK, THEY SAY."], ["b", "@re"]], { weight: 2 }),
@@ -184,7 +196,7 @@ export const MUTTERS: Record<string, string[]> = {
   // the sentries at the gates
   sentry_day: ["ROAD'S CLEAR.", "NOTHING BUT CARTS.", "MY FEET ACHE.", "STAND UP STRAIGHT. RIGHT."],
   sentry_night: ["COLD ONE.", "WHAT WAS THAT? ...FOX.", "STAY AWAKE.", "HOW LONG TILL RELIEF?"],
-  sentry_golem: ["HOLD... OH. THE STONE ONE.", "PASS, STONE ONE.", "MIND HOW YOU GO."],
+  sentry_golem: ["HOLD... OH. ONLY A GOLEM.", "WHOSE GOLEM IS THAT?", "THERE IT GOES. ALL BY ITSELF."],
   // the changing of the guard
   relief_off: ["ALL YOURS. NOTHING TO REPORT.", "ABOUT TIME. MY LEGS ARE DONE.", "QUIET ROAD. IT'S YOURS."],
   relief_on: ["I RELIEVE YOU.", "GO STRETCH YOUR LEGS.", "I HAVE THE GATE."],
@@ -194,15 +206,52 @@ export const MUTTERS: Record<string, string[]> = {
 /** The greeting of the hour. */
 export const hail = (hour: number) => (hour < 12 ? "MORNING" : hour < 17.5 ? "AFTERNOON" : "EVENING");
 
-/** A line the golem hears that would be odd said to a neighbour: it is about the golem, or too long for passing talk. */
-const TO_THE_GOLEM = /\bYOU\b|\bYOU'|\bYOUR|GOLEM|STONE ONE|CLAY-FOOT|\bDEAR\b|OLD ONES|CAN I LOOK/;
-export const fitsPeers = (line: string) => line.length <= PEER_MAX && !TO_THE_GOLEM.test(line);
-
 /**
- * What someone says to their neighbours: their archetype's and traits' own lines that fit (not about the golem, short
- * enough), what they are doing, and PEER_LINES. The same people, the same voices, whoever is listening.
+ * What someone says to their neighbours: their archetype's and traits' own lines, what they are doing, and PEER_LINES.
+ * The same people, the same voices, whoever is listening. None of it is ever said to the golem.
  */
 export function peerLines(archetype: string, traits: string[], act?: Activity): string[] {
   const own = [...(ARCHETYPES[archetype]?.lines ?? []), ...traits.flatMap((t) => TRAITS[t]?.lines ?? []), ...(act ? ACTIVITY_LINES[act] ?? [] : [])];
-  return [...own.filter(fitsPeers), ...(PEER_LINES[archetype] ?? []), ...traits.flatMap((t) => PEER_LINES[t] ?? [])];
+  return [...own, ...(PEER_LINES[archetype] ?? []), ...traits.flatMap((t) => PEER_LINES[t] ?? [])];
+}
+
+// ---------------------------------------------------------------- the golem comes up to them
+/** How they take it: the face in the portrait (portraitArt.ts). Stern: the watch keeping an eye on it. Afraid: it has done them harm. */
+export type FolkMood = "puzzled" | "stern" | "afraid";
+
+/**
+ * What anybody makes of a golem that walks up and stands there. It cannot speak, it is nobody's that they know of, and
+ * it has come from nowhere: they are at a loss, and they say so to themselves or whoever is by. Written about it, not to it.
+ */
+export const PUZZLED = {
+  /** The first time it comes up to them. */
+  first: ["..?", "WHAT?", "WHAT IS IT?", "HM?"],
+  /** After that. */
+  any: [
+    "...WHAT DOES IT WANT?", "WHY IS IT STARING AT ME?", "WHOSE GOLEM IS THIS?", "IS IT LOST?", "DID SOMEBODY SEND IT?",
+    "IT JUST STANDS THERE.", "WHERE DID THIS ONE COME FROM?", "WHAT? ...WHAT IS IT?",
+  ],
+  /** Once it has made a habit of it (`habit` times). */
+  again: ["THIS ONE AGAIN.", "IT KEEPS COMING BACK.", "WHAT IS IT NOW?"],
+  habit: 3,
+} as const;
+
+/** What the golem may get out of someone it has already come up to `talks` times. A guard golem has only its own few words. */
+export function golemLines(archetype: string, traits: string[], act: Activity, talks: number): readonly string[] {
+  const arch = ARCHETYPES[archetype];
+  if (arch?.construct) return arch.golem;
+  if (!talks) return PUZZLED.first;
+  return [...PUZZLED.any, ...(arch?.golem ?? []), ...traits.flatMap((t) => TRAITS[t]?.golem ?? []), ...(ACTIVITY_GOLEM[act] ?? []), ...(talks >= PUZZLED.habit ? PUZZLED.again : [])];
+}
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/**
+ * Which of `len` lines comes `n`th: all of them, in an order that `order` (0..1, the speaker's own) settles, before any is
+ * said again. Nothing to remember but the count.
+ */
+export function inTurn(len: number, order: number, n: number): number {
+  // a stride that shares no factor with the length lands on every place before it comes round
+  let stride = 1 + Math.floor(order * Math.max(0, len - 1));
+  while (gcd(stride, len) !== 1) stride = (stride % len) + 1;
+  return (Math.floor(order * 997) + n * stride) % len;
 }

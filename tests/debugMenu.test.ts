@@ -158,7 +158,7 @@ function menu() {
     has: () => false,
     debugSetFlag: (f: string, on: boolean) => { if (on) setFlag(w, f); else clearFlag(w, f); },
     debugTeleport: (p: { label: string; area: string; x: number; y: number }) => { st.tele.push(p.label); return teleportTo(w, pl, p.area, p.x, p.y); },
-    debugNewGame() {}, debugFoundations() {}, debugZoom: () => { st.zoom = 1.5; },
+    debugNewGame() {}, debugFoundations() {}, debugTalk: () => false, debugZoom: () => { st.zoom = 1.5; },
     saveGame: () => { st.saved++; }, loadGame: () => false,
   });
   const ui = new DebugUi(sh.host);
@@ -273,6 +273,8 @@ test("WORLD: HUD, touch button, zoom and save call through", () => {
   assert.ok(ui.select("save")); sh.press("e"); assert.equal(st.saved, 1);
   assert.ok(ui.select("unlock")); sh.press("e");
   assert.match(ui.status!.text, /UNLOCKED/);
+  assert.ok(ui.select("talk")); sh.press("e");
+  assert.match(ui.status!.text, /NOBODY/, "nobody about to say it");
 });
 
 test("every tab draws only font glyphs, inside the panel, with no overlapping text", () => {

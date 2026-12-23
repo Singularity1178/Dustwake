@@ -14,11 +14,12 @@ import { advanceDayTo } from "../src/game/sim/daytime";
 import { serialize, deserialize, migrate, MIGRATIONS } from "../src/game/world/save";
 import { AREAS } from "../src/game/world/areas";
 import type { AreaData } from "../src/game/map";
-import { ACTIVITY_LINES, ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, ROUTES, ROUTINES, TRAITS, type RoutineBlock } from "../src/game/content/folk";
+import { ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, ROUTES, ROUTINES, TRAITS, type RoutineBlock } from "../src/game/content/folk";
 import {
   assignDuty, blocksOf, censusFlag, desiredArea, faceTo, folkPresent, folkTalk, gazeAt, isExclusive, isFolk, makePerson, naturalHead,
   planAt, populateFolk, shiftOf, spotById, type FolkPose,
 } from "../src/game/sim/folk";
+import { golemLines } from "../src/game/content/talk";
 import { RULES } from "../src/game/content/interactions";
 import { actorBox, boxFree } from "../src/game/sim/collision";
 import { npcInteractables } from "../src/game/sim/interact";
@@ -234,7 +235,7 @@ test("two people who meet strike up a chat: they turn to each other, talk in pic
   assert.ok(icons.length > 0 && icons.every((i) => topics.has(i)), `pictograms: ${icons}`);
 });
 
-test("the golem talks to someone: they turn to it (a seated one turns its head) and answer with one of their own lines", () => {
+test("the golem comes up to someone: they turn to it (a seated one turns its head) and wonder at it, never twice the same", () => {
   const w = at(10.5); run(w, DT);
   const a = folkOf(w).find((x) => inTown(x) && folkPresent(x) && x.life!.state === "do" && x.life!.wait > 3)!;
   assert.ok(a, "someone at a stop");
@@ -244,8 +245,15 @@ test("the golem talks to someone: they turn to it (a seated one turns its head) 
   folkTalk(w, pl, a.id);
   const said = w.events.find((e) => e.t === "folkSpoke");
   assert.ok(w.events.some((e) => e.t === "talkedTo" && e.npc === a.id));
-  const pool = [...ARCHETYPES[a.person!.archetype].lines, ...a.person!.traits.flatMap((t) => TRAITS[t].lines ?? []), ...(ACTIVITY_LINES[a.life!.act] ?? [])];
-  assert.ok(said?.t === "folkSpoke" && pool.includes(said.line), "a line of their own");
+  const pool = (talks: number) => golemLines(a.person!.archetype, a.person!.traits, a.life!.act, talks);
+  assert.ok(said?.t === "folkSpoke" && pool(0).includes(said.line) && said.mood === "puzzled", "puzzled by it");
+  let last = said.line;
+  for (let n = 1; n < 12; n++) {
+    w.events = []; folkTalk(w, pl, a.id);
+    const next = w.events.find((e) => e.t === "folkSpoke");
+    assert.ok(next?.t === "folkSpoke" && pool(n).includes(next.line) && next.line !== last, `${n}: "${last}", then "${next?.t === "folkSpoke" ? next.line : "nothing"}"`);
+    last = next.line;
+  }
   run(w, 0.5);
   assert.ok(a.life!.attend > 0);
   const dx = pl.x - a.x, dy = pl.y - a.y;

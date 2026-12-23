@@ -12,10 +12,10 @@ import { RECIPES } from "../content/build";
 import { CRAFT_RECIPES, STATIONS } from "../content/crafting";
 import { THOUGHTS } from "../content/monologue";
 import { DIALOGUE } from "../content/dialogue";
-import { EXCHANGES, PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS } from "../content/talk";
+import { EXCHANGES, PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, PUZZLED } from "../content/talk";
 import { SHOPS, VISITS } from "../content/shops";
 import { HARVEST } from "../content/harvest";
-import { CENSUS, ARCHETYPES, ROUTINES } from "../content/folk";
+import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, CENSUS, ROUTINES, TRAITS } from "../content/folk";
 import { LEARNED_TEXT } from "../content/flags";
 import { ACTORS } from "../content/actors";
 import { AREAS } from "../world/areas";
@@ -25,7 +25,7 @@ import { settingDefs, ACTIONS } from "../ui/settings";
 export interface LintIssue { rule: string; table: string; row: string; problem: string }
 
 /** Keys whose string values are shown to the player in the bitmap font. */
-const DISPLAY = new Set(["name", "label", "desc", "description", "text", "line", "lines", "note", "closedNote", "title", "hint", "pages", "say", "says", "greet", "greeting", "idle", "farewell", "body", "caption"]);
+const DISPLAY = new Set(["name", "label", "desc", "description", "text", "line", "lines", "note", "closedNote", "title", "hint", "pages", "say", "says", "greet", "greeting", "idle", "farewell", "body", "caption", "golem"]);
 
 /** The base font draws uppercase only (it uppercases what it is given); anything else shows as "?". */
 const fitsFont1 = (s: string) => [...shown(s).toUpperCase()].every((c) => c === "\n" || FONT_GLYPHS.has(c));
@@ -55,9 +55,9 @@ function itemRefs(v: unknown, path = ""): [string, string][] {
 const rows = (t: unknown): [string, unknown][] => (Array.isArray(t) ? t.map((r, i) => [String((r as { id?: string })?.id ?? i), r]) : Object.entries((t ?? {}) as Record<string, unknown>));
 
 /** The content tables shown in the bitmap font, by name. */
-const FONT1_TABLES: Record<string, unknown> = { ITEMS, PROPS, RECIPES, CRAFT_RECIPES, STATIONS, THOUGHTS, DIALOGUE, EXCHANGES, SHOPS, VISITS, LEARNED_TEXT, ACTORS };
+const FONT1_TABLES: Record<string, unknown> = { ITEMS, PROPS, RECIPES, CRAFT_RECIPES, STATIONS, THOUGHTS, DIALOGUE, EXCHANGES, SHOPS, VISITS, LEARNED_TEXT, ACTORS, ARCHETYPES, TRAITS };
 /** Tables that are plain lines (no keys) in the bitmap font. */
-const LINE_TABLES: Record<string, unknown> = { PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS };
+const LINE_TABLES: Record<string, unknown> = { PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, ACTIVITY_LINES, ACTIVITY_GOLEM, PUZZLED: [...PUZZLED.first, ...PUZZLED.any, ...PUZZLED.again] };
 
 type Rule = { id: string; run: () => LintIssue[] };
 

@@ -5,7 +5,7 @@ import { TS } from "./content/tiles";
 import { ITEMS, ITEM_NAMES, type ItemId } from "./content/items";
 import { hasItem } from "./sim/inventory";
 import { golemGlow } from "./sim/gear";
-import { toggleGearKit, grantStoryKit, grantBuildKit, teleportTo, type DebugPlace } from "./sim/debug";
+import { SAMPLE_TALK, toggleGearKit, grantStoryKit, grantBuildKit, teleportTo, type DebugPlace } from "./sim/debug";
 import { foundationDemo } from "./sim/debugFoundations";
 import { GOLEM_LIGHT } from "./content/gear";
 import { CraftingUi } from "./screens/crafting";
@@ -50,7 +50,7 @@ import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
 import type { PropInst } from "./world/area";
 import { stepPlayer, stepWorld, addPlayTime } from "./sim/step";
-import { interactables, type Interactable } from "./sim/interact";
+import { interactables, npcInteractables, type Interactable } from "./sim/interact";
 import { AreaView } from "./view/areaView";
 import { ScreenStack, FRAMED_SCREENS, type Screen } from "./ui/screens";
 import { BASE_W, BASE_H, ZOOM_STEPS, ZOOM_DEFAULT, viewSize, nextZoomStep } from "./view/zoom";
@@ -158,8 +158,8 @@ export class Game {
   emit = makeCanvas(W, H);
   lighting = new Lighting(W, H);
   npcLooks = new Map<string, NpcLook>();
-  /** Speech bubbles over townsfolk (presentation only): a line said to the golem, or a pictogram in their own talk. */
-  bubbles = new Map<string, { text?: string; icon?: ChatIcon; t: number; dur: number; /** A line of their own talk (not said to the golem). */ talk?: boolean }>();
+  /** Speech bubbles over townsfolk (presentation only): what they say to each other or call out, or a pictogram of it. What the golem coming up to them gets is in the dialogue window. */
+  bubbles = new Map<string, { text?: string; icon?: ChatIcon; t: number; dur: number; /** A line of talk (one is up at a time in a conversation). */ talk?: boolean }>();
   /** The golem's vision mode overlay (presentation of the sim's scan mode). */
   vision = new VisionView();
   sfx = new Sfx();
@@ -623,6 +623,14 @@ export class Game {
   debugNewGame() { this.resume(createWorld(newSeed())); this.say("NEW GAME (DEBUG)"); }
   /** The two-area worker fixture (what window.dustwake.foundations() does). */
   debugFoundations() { this.resume(foundationDemo()); this.say("FOUNDATION FIXTURE: A WORKER GATHERS THROUGH THE RUNES."); }
+  /** Debug: whoever is nearest says the sample conversation, with answers to pick from (sim/debug.ts). False if nobody is about. */
+  debugTalk(): boolean {
+    const near = npcInteractables(this.world, this.area).filter((i) => i.kind !== "worker").sort((a, b) => this.dist2(a.x, a.y) - this.dist2(b.x, b.y))[0];
+    if (!near?.actorId) return false;
+    this.screens.popToBase();
+    this.dialogueUi.say(near.actorId, SAMPLE_TALK);
+    return true;
+  }
   /** Step the view zoom through ZOOM_STEPS (ascending order, wrapping). */
   debugZoom() {
     const cur = this.zoomAnim?.to ?? this.zoom;
@@ -1140,7 +1148,9 @@ export class Game {
     else this.sprintBlend.step(edt, !!pl.sprinting, this.moveHeld && pl.moving);
     // camera
     const VW = this.vw, VH = this.vh;
-    const tx = clamp(pl.x - VW / 2, 0, area.w * TS - VW), ty = clamp(pl.y - 12 - VH / 2, 0, area.h * TS - VH);
+    // (whoever is being talked to, and the golem, are kept clear of the dialogue window: the view goes down by what it takes)
+    const talk = this.dialogueUi.framing(), low = talk ? talk.feet + 6 - (talk.top * VH) / H : -Infinity;
+    const tx = clamp(pl.x - VW / 2, 0, area.w * TS - VW), ty = clamp(Math.max(pl.y - 12 - VH / 2, low), 0, area.h * TS - VH);
     if (this.crossingFx.stage) this.crossingFx.frame(); else this.cam.follow(tx, ty, dt);
     this.cam.decay(dt);
     if (this.shudder && (this.shudder.t -= dt) <= 0) this.shudder = null;

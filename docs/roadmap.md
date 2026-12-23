@@ -7,7 +7,7 @@
 - **Entity/component framework.** `Actor` remains a plain record with optional dialogue identity and durable order, selected by a data definition and capabilities. No ECS or inheritance hierarchy is needed for these foundations.
 - **Job board / automatic allocation.** Auto-Work with priority lists exists for mining and lumbering ([work priorities](sim/work-priorities.md)); the other work types, and dividing work between several workers, are later.
 - **A job board, recruitment and the final vision renderer.** The worker and storage screens exist (see "Worker management and storage screens"); orders are still one per worker, given by hand. A board of open jobs, automatic allocation and recruitment are later.
-- **Stats and dialogue for generic NPCs.** Archetypes, traits and generated looks exist (townsfolk, v18); a townsperson answers with one line, not a dialogue script, and has no stats.
+- **Stats and dialogue for generic NPCs.** Archetypes, traits and generated looks exist (townsfolk, v18); a townsperson has one line at a time for the golem in the dialogue window, not a dialogue script, and has no stats. (The window takes answers to pick from, for whoever has something to ask.)
 - **Recruiting and following.** Jobs and pathfinding exist; recruitment story conditions and follow behaviour are later handlers/content.
 - **Save slots, autosave, a save menu.** Only the single K/L slot exists.
 
