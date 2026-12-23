@@ -314,7 +314,7 @@ src/
     npcArt.ts        NPC drawing (NPC_ART, keyed by NpcDef art id)
     folkArt.ts       townsfolk drawing (one painter for look, garb and pose; speech bubbles)
     keeperArt.ts     shopkeepers, dressed by trade (KEEPER_ART); the CLOSED card
-    portraitArt.ts   the portraits in the dialogue window: people from their looks, made things brought up close
+    portraitArt.ts   the portraits in the dialogue window: people from their looks, made things to their sprites' proportions
     schematic.ts     schematic plan drawing (the overlay is screens/schematic.ts)
     light.ts         lighting and glow
     audio.ts         synthesized sound effects

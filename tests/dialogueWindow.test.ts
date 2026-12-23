@@ -27,7 +27,7 @@ import { SAMPLE_TALK } from "../src/game/sim/debug";
 import { FONT_GLYPHS } from "../src/game/font";
 import { DIALOGUE_BOX as B, DIALOGUE_LINES, OPTIONS_SHOWN, OPTION_COLS, answerTop, layoutDialogue, windowH } from "../src/game/ui/dialogueLayout";
 import { speakerOf } from "../src/game/ui/speaker";
-import { PORTRAIT, paintBust, paintGuardian, portraitOf, type Face } from "../src/game/portraitArt";
+import { PORTRAIT, paintBust, paintGuardGolem, paintGuardian, portraitOf, type Face } from "../src/game/portraitArt";
 import { Sculpt } from "../src/game/art/sculpt";
 import { newWorld } from "./helpers";
 import { placeInside, stage, type Stage } from "./support/stage";
@@ -285,9 +285,9 @@ test("everyone who can be talked to has a portrait: a face for each mood, that b
   assert.ok(portraitOf(guardian, still)); assert.deepEqual([speakerOf(guardian).name, speakerOf(guardian).trade], [NPCS.guardian.name, undefined]);
 });
 
-test("the Guardian's portrait is painted at the window's own pixel, not its sprite enlarged; its light, its voice and its bow show", () => {
-  const paint = (f: Partial<Face>) => { const s = new Sculpt(PORTRAIT.w, PORTRAIT.h, PORTRAIT.w >> 1, PORTRAIT.h); paintGuardian(s, { mood: "puzzled", mouth: 0, blink: false, ...f }); return s; };
-  const faces = [paint({ light: 0 }), paint({ light: 1 }), paint({ light: 2 }), paint({ light: 1, bow: true }), paint({ light: 2, bow: true })];
+test("the made things' portraits are painted at the window's own pixel, not their sprites enlarged; light, voice and bow show", () => {
+  const paint = (f: Partial<Face>, painter = paintGuardian) => { const s = new Sculpt(PORTRAIT.w, PORTRAIT.h, PORTRAIT.w >> 1, PORTRAIT.h); painter(s, { mood: "puzzled", mouth: 0, blink: false, ...f }); return s; };
+  const faces = [paint({ light: 0 }), paint({ light: 1 }), paint({ light: 2 }), paint({ light: 1, bow: true }), paint({ light: 2, bow: true }), paint({}, paintGuardGolem), paint({ mouth: 1 }, paintGuardGolem)];
   assert.equal(new Set(faces.map((s) => JSON.stringify(s.runs()))).size, faces.length, "every one is its own");
   for (const s of faces) {
     // an enlarged sprite is all but made of 2 x 2 blocks of one colour, wherever its grid starts
@@ -300,5 +300,17 @@ test("the Guardian's portrait is painted at the window's own pixel, not its spri
       }
       assert.ok(flat / blocks < 0.6, `${flat} of ${blocks} blocks are one colour`);
     }
+  }
+});
+
+test("the made things keep their sprite's build: the helm sits down between the shoulders, which reach up to its visor", () => {
+  for (const [name, painter] of [["guardian", paintGuardian], ["guard golem", paintGuardGolem]] as const) {
+    const s = new Sculpt(PORTRAIT.w, PORTRAIT.h, PORTRAIT.w >> 1, PORTRAIT.h);
+    painter(s, { mood: "puzzled", mouth: 0, blink: false, light: 1 });
+    const col = (x: number) => Array.from({ length: s.h }, (_, y) => s.c[y * s.w + x]).findIndex((c) => c !== null);
+    // the slit or visor: the first row with its light in it, down the middle
+    const lit = Array.from({ length: s.h }, (_, y) => s.c[y * s.w + (s.w >> 1)]).findIndex((c) => c === "#c4f4ff" || c === "#ff7a48");
+    assert.ok(lit > 0, name);
+    for (const x of [1, s.w - 2]) assert.ok(col(x) > lit && col(x) - lit <= 6, `${name}: shoulder top ${col(x)}, visor ${lit}`);
   }
 });

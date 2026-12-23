@@ -6,9 +6,8 @@
 //  - PEOPLE (townsfolk and shopkeepers) are sculpted head and shoulders (art/sculpt.ts: the sprites' own light, ramps
 //    and seams) from the same look, outfit colours and hat as their sprite (folkArt.ts). A new garb needs a case in
 //    `clothes`; without one it still gets a plain coat in its own colours.
-//  - THE TREASURY GUARDIAN is sculpted the same way, in its sprite's inks (npcArt.ts): `paintGuardian`.
-//  - THE GUARD GOLEMS are their own sprite brought up close: `closeUp` takes what any painter draws through a Pen and
-//    doubles it, rounding the steps off its diagonals (Scale2x).
+//  - MADE THINGS, the Treasury Guardian (`paintGuardian`: npcArt.ts) and the guard golems (`paintGuardGolem`:
+//    golemGuardArt.ts), are painted at the picture's own pixel in their sprite's inks and to its proportions.
 //
 // A face shows how its owner takes the golem (FolkMood), opens its mouth as the words come and blinks. Pictures are
 // cached by everything that changes a pixel.
@@ -17,7 +16,6 @@ import { Sculpt, drawRuns, ramp, type Ramp } from "./art/sculpt";
 import { HAIR, SKIN, colours, hatKind, type Garbs, type HatKind, type Outfit } from "./folkArt";
 import { keeperDress } from "./keeperArt";
 import { AU, CR, RU } from "./art/propsDungeonPal";
-import { drawGuardGolem, guardGolemPose } from "./golemGuardArt";
 import { archetypeOf, type FolkLook } from "./sim/folk";
 import { hash01 } from "./content/daycycle";
 import type { FolkMood } from "./content/talk";
@@ -378,123 +376,149 @@ function clothes(s: Sculpt, garb: Outfit, C: Garbs, t: number, half: number, ski
 }
 
 // ---------------------------------------------------------------- made things
-// ---- the Treasury Guardian, in the inks of its sprite (npcArt.ts), at the portrait's own pixel
+// ---- both are laid out on their sprite's own proportions, so the shape in the window is the shape in the hall: change
+// the sprite and these want the same change. The numbers are the sprite's rows and columns times the scale given.
 const PLATE: Ramp = ["#222333", "#374058", "#55637c", "#8194ab", "#aec2d1"], GILT: Ramp = [AU.d, AU.m, AU.l, AU.h, AU.g];
 const VELVET: Ramp = [CR.d, CR.m, CR.l, CR.h, "#d8755b"], COPPER: Ramp = [RU.d, RU.m, RU.w, RU.l, RU.h];
 const PIT = "#14151f", GLINT = "#d9e0de";
 
 /**
- * Paint the Treasury Guardian's helm, gorget and breast. It is drawn at the picture's own size like everybody else, never
+ * Paint the Treasury Guardian (npcArt.ts, x 1.85): an oval helm sunk between pauldrons that stand as high as its visor,
+ * velvet at the throat, the keep's seal on its breast. It is drawn at the picture's own size like everybody else, never
  * its sprite enlarged: pixels of two sizes in one picture show. Dark or bowed, the helm hangs forward and shows its crown.
  */
 export function paintGuardian(s: Sculpt, f: Face) {
-  const light = f.light ?? 1, low = !!f.bow || light === 0, y = low ? -27 : -33; // y: the visor's top row
-
+  const light = f.light ?? 1, low = !!f.bow || light === 0;
   /** Plate beaten into a dome: polished, so the light sits high on it and its underside goes dark. */
   const dome = (cx: number, cy: number, rx: number, ry: number, group: number) => {
     s.ball(cx, cy, rx, ry, PLATE, { group });
     for (let r = Math.ceil(cy - ry); r <= cy + ry; r++) for (let x = Math.ceil(cx - rx); x <= cx + rx; x++) {
       const u = (x - cx) / rx, v = (r - cy) / ry;
-      if (u * u + v * v <= 1) s.tint(x, r, Math.round(-1.5 * v - 0.3 * u));
+      if (u * u + v * v <= 1) s.tint(x, r, Math.round(-1.2 * v - 0.5 * u));
     }
   };
 
   // ---- the breastplate, and the keep's seal cut into it: the eye in the triangle
-  s.loft(-16, even(11, 13, 14, 15, 15, 15, 15, 15, 15, 14, 14, 14, 13, 13, 13, 12), PLATE, { group: 10, bias: -1 });
-  for (let j = 0; j < 10; j++) { s.mark(-j - 1, -11 + j, GILT, 1); s.mark(-j, -11 + j, GILT, 1); s.mark(j, -11 + j, GILT); s.mark(j + 1, -11 + j, GILT); }
-  for (let j = 2; j < 10; j++) s.rect(1 - j, -11 + j, 2 * j - 1, 1, PIT);
-  s.rect(-3, -5, 7, 1, PLATE[3]); s.rect(-2, -6, 5, 1, PLATE[2]); s.rect(-2, -4, 5, 1, PLATE[2]);
+  s.loft(-22, even(17, 18, 19, 19, 19, 19, 19, 19, 19, 19, 18, 18, 18, 17, 17, 17, 16, 16, 16, 15, 15, 14), PLATE, { group: 10, bias: -1 });
+  for (let j = 0; j < 12; j++) for (const m of [-1, 1]) { s.mark(m * j, -12 + j, GILT, m < 0 ? 2 : 1); s.mark(m * (j + 1), -12 + j, GILT, m < 0 ? 1 : 0); }
+  for (let j = 2; j < 10; j++) s.rect(1 - j, -12 + j, 2 * j - 1, 1, PIT);
+  for (let x = -9; x <= 9; x++) { s.rect(x, -2, 1, 1, GILT[x < 0 ? 3 : 2]); s.rect(x, -1, 1, 1, GILT[x < 0 ? 2 : 1]); }
+  s.rect(-4, -6, 9, 1, PLATE[3]); s.rect(-3, -7, 7, 1, PLATE[2]); s.rect(-3, -5, 7, 1, PLATE[2]); s.rect(-1, -7, 3, 3, PIT);
   // (only a coal behind the split: the gem is not what drives it)
-  s.rect(0, -6, 1, 3, light ? "#e6944c" : "#6a3a24"); s.px(0, -5, light ? "#ffd08a" : "#8a4a2a");
-  for (const [x, r] of [[-12, -9], [-11, -8], [-11, -7], [-12, -6]] as const) s.tint(x, r, -1); // struck through from the missing shoulder
-
-  // ---- the broken shoulder: a shell with the arm gone from under it, and what hangs out
-  for (const [x0, r0, x1, r1] of [[-19, -9, -20, -1], [-16, -8, -17, -3], [-14, -8, -14, -1]] as const) s.limb(x0, r0, x1, r1, 0.7, 0.5, COPPER, { group: 14 });
-  dome(-17, -14, 6.4, 6.6, 20);
-  for (const [x, r, n] of [[-19, -16, 3], [-20, -15, 4], [-19, -14, 5], [-18, -13, 3], [-17, -12, 2]] as const) s.rect(x, r, n, 1, PIT);
-  s.px(-16, -16, PLATE[4]); s.px(-15, -15, PLATE[4]); s.px(-14, -13, PLATE[3]);
-  for (let x = -21; x <= -12; x++) s.mark(x, -9, GILT);
-
-  // ---- the good one: a bell, two chevrons chased round it
-  dome(18, -10, 7.6, 9.4, 20);
-  for (let x = 11; x <= 20; x++) for (const r of [-12, -6]) { const v = r + Math.abs(x - 16) * -0.5; s.mark(x, Math.round(v), GILT, 1); s.mark(x, Math.round(v) + 1, GILT, -1); }
+  s.rect(0, -7, 1, 3, light ? "#e6944c" : "#6a3a24"); s.px(0, -6, light ? "#ffd08a" : "#8a4a2a");
+  s.line(8, -5, 11, -9, PIT, true); // struck through from the missing shoulder
 
   // ---- velvet at the throat, in folds
-  s.loft(-22, even(9, 11, 12, 13, 13, 12, 10, 7), VELVET, { group: 30 });
-  for (const [x0, r0, x1, r1] of [[-11, -19, -4, -16], [-7, -20, 0, -17], [11, -19, 4, -16], [7, -20, 1, -18]] as const) s.line(x0, r0, x1, r1, VELVET[0], true);
-  for (const [x0, r0, x1, r1] of [[-10, -20, -4, -17], [9, -20, 4, -18]] as const) s.line(x0, r0, x1, r1, VELVET[3], true);
+  s.loft(-25, even(14, 17, 18, 19, 19, 19, 19, 18, 16, 13, 9, 5), VELVET, { group: 12 });
+  for (const [x0, r0, x1, r1] of [[-13, -19, -5, -15], [-9, -19, 0, -16], [13, -19, 5, -15], [9, -19, 2, -17]] as const) s.line(x0, r0, x1, r1, VELVET[0], true);
+  for (const [x0, r0, x1, r1] of [[-12, -20, -3, -16], [11, -20, 4, -17]] as const) s.line(x0, r0, x1, r1, VELVET[3], true);
 
-  // ---- the comb: horsehair blown back from a gilt socket, ragged at its end
-  const top = y - 14;
-  s.limb(1, top - 2, -7, top - 4, 2.4, 2.8, VELVET, { group: 40 });
-  s.limb(-7, top - 4, -13, top + 1, 2.8, 1.8, VELVET, { group: 40 });
-  s.limb(-13, top + 1, -15, top + 6, 1.7, 0.6, VELVET, { group: 40 }); s.limb(-11, top + 1, -11, top + 5, 1.4, 0.5, VELVET, { group: 40, bias: -1 });
-  for (const [x0, r0, x1, r1, k] of [[0, -3, -7, -5, 3], [-1, -1, -7, -3, 0], [-7, -3, -12, 1, 0], [-8, -5, -13, -1, 3], [-10, -3, -14, 2, 1]] as const) s.line(x0, top + r0, x1, top + r1, VELVET[k], true);
-  s.loft(top - 4, [[1, 5], [0, 6], [0, 6], [0, 5], [-1, 4], [-2, 3]], GILT, { group: 42 });
+  // ---- the broken shoulder: a shell with the arm gone from under it, and what hangs out
+  for (const [x0, r0, x1, r1] of [[-20, -9, -19, -1], [-17, -9, -18, -4], [-14, -9, -15, -1]] as const) s.limb(x0, r0, x1, r1, 0.8, 0.5, COPPER, { group: 14 });
+  dome(-20, -17, 9.4, 10, 20);
+  for (let x = -21; x <= -12; x++) { const r = -14 + Math.round((x + 21) * 0.25); s.mark(x, r, GILT, 1); s.mark(x, r + 1, GILT, -1); }
+  for (const [x, r, n] of [[-17, -21, 3], [-18, -20, 5], [-18, -19, 5], [-17, -18, 5], [-16, -17, 3], [-15, -16, 3], [-14, -15, 2], [-20, -9, 4], [-19, -10, 2], [-14, -10, 2]] as const) s.rect(x, r, n, 1, PIT);
+  for (const [x, r, c] of [[-13, -20, 4], [-13, -19, 3], [-12, -18, 3], [-18, -18, 4], [-17, -17, 3], [-16, -16, 3]] as const) s.px(x, r, PLATE[c]);
 
-  // ---- the helm: a round skull, then the face
-  const HELM = { group: 50 };
-  if (low) dome(0, y - 5, 12.4, 9, HELM.group); else dome(0, y - 3, 12.4, 10.4, HELM.group);
-  s.loft(y - 2, low ? even(12, 12, 12, 12, 12, 11, 10, 8) : even(12, 12, 12, 12, 12, 12, 12, 11, 11, 10, 10, 9, 7, 5), PLATE, HELM);
-  const chin = low ? y + 5 : y + 11;
-  // the crest band over the crown, and the brow, dipping to a nasal
-  for (let r = y - 14; r < y - 2; r++) { s.mark(-2, r, GILT, 1); s.mark(-1, r, GILT, 1); s.mark(0, r, GILT); s.mark(1, r, GILT, -1); s.tint(2, r, -1); }
-  for (let x = -13; x <= 13; x++) { const r = y - 3 + (Math.abs(x) < 3 ? 1 : 0); s.mark(x, r, GILT, x < 2 ? 1 : 0); s.mark(x, r + 1, GILT, x < 2 ? 0 : -1); }
+  // ---- the good one: a bell, two chevrons chased round it, and the arm under it
+  s.limb(18, -8, 19, 0, 2.6, 2.6, PLATE, { group: 18, bias: -1 });
+  dome(22, -18, 10.6, 10.8, 20);
+  for (let x = 11; x <= 20; x++) for (const r of [-16, -9]) { const v = r - Math.round((21 - x) * 0.45); s.mark(x, v, GILT, 1); s.mark(x, v + 1, GILT, 0); s.mark(x, v + 2, GILT, -2); }
+
+  // ---- the helm. `cy`: the middle of the oval; `v`: the visor's top row
+  const cy = low ? -27 : -31, top = cy - 11, v = low ? cy + 1 : cy - 3, deep = low ? 5 : 7;
+
+  // the comb: horsehair blown back from a gilt socket, ragged at its end
+  s.limb(2, top - 3, -6, top - 6, 2.2, 2.9, VELVET, { group: 40 });
+  s.limb(-6, top - 6, -14, top - 2, 2.9, 2, VELVET, { group: 40 });
+  s.limb(-14, top - 2, -18, top + 5, 1.8, 0.6, VELVET, { group: 40 }); s.limb(-12, top - 1, -13, top + 5, 1.4, 0.5, VELVET, { group: 40, bias: -1 });
+  for (const [x0, r0, x1, r1, k] of [[0, -5, -6, -8, 3], [-1, -2, -7, -5, 0], [-7, -5, -13, -2, 0], [-7, -8, -13, -5, 3]] as const) s.line(x0, top + r0, x1, top + r1, VELVET[k], true);
+  s.loft(top - 4, [[0, 6], [-1, 7], [-1, 7], [-2, 6], [-3, 5]], GILT, { group: 42 });
+
+  dome(0, cy, 12.8, 11.2, 50);
+  for (const m of [-1, 1]) s.ball(m * 3.4, cy - 2.6, 9.4, 8, PLATE, { group: 50, bias: m < 0 ? 0 : -1 }); // the temples: it is broad for its height
+  // the crest band over the crown; the brow, gilt, its ends turned down round the visor; the nasal
+  for (let r = top; r < v; r++) { s.mark(-2, r, GILT, 1); s.mark(-1, r, GILT, 2); s.mark(0, r, GILT, 1); s.mark(1, r, GILT); s.mark(2, r, GILT, -1); s.tint(3, r, -1); }
+  for (let x = -13; x <= 13; x++) { const r = v - 2 + (Math.abs(x) > 10 ? 1 : 0); s.mark(x, r, GILT, x < 2 ? 1 : 0); s.mark(x, r + 1, GILT, x < 2 ? 0 : -1); }
+  for (let j = 0; j < 3; j++) for (const m of [-1, 1]) for (const x of [11, 12, 13]) s.mark(m * x, v + j, GILT, j === 2 ? -1 : 0);
   // old dents, and the light on the near side
-  for (const [x, r] of [[6, -9], [7, -9], [7, -8], [8, -8], [-7, -6], [-6, -6], [-6, -5]] as const) s.tint(x, y + r, -1);
-  s.line(-8, y - 9, -6, y - 11, GLINT, true);
+  for (const [x, r] of [[6, 3], [7, 3], [7, 4], [8, 4], [-7, 6], [-6, 6], [-6, 7]] as const) s.tint(x, top + r, -1);
+  s.line(-8, top + 4, -5, top + 2, GLINT, true);
 
-  // ---- the visor
-  const deep = low ? 3 : 5;
-  for (let j = 0; j < deep; j++) { const w = 11 - (j === deep - 1 ? 2 : j === 0 ? 1 : 0); s.rect(-w, y + j, w * 2 + 1, 1, PIT); }
-  s.mark(-1, y, GILT); s.px(0, y, GILT[1]);
+  // the visor, a deep oval slot, and the light in it
+  for (let j = 0; j < deep; j++) { const w = j === deep - 1 ? 7 : j === 0 || j === deep - 2 ? 9 : 10; s.rect(-w, v + j, w * 2 + 1, 1, PIT); }
+  s.rect(-1, v, 3, 1, GILT[1]);
   if (light) {
     const [edge, ice, hot, core] = light === 2 ? ["#2f86b8", "#7fd4ec", "#d2f6ff", "#ffffff"] : ["#1f5f92", "#329ed7", "#74dcf8", "#c4f4ff"];
-    const e = y + (low ? 1 : 2);
-    s.rect(-9, e, 19, 1, edge); s.rect(-7, e, 15, 1, ice); s.rect(-4, e, 9, 1, hot); s.rect(-2, e, 5, 1, core);
-    if (!low) { s.rect(-7, e + 1, 15, 1, edge); s.rect(-4, e + 1, 9, 1, ice); s.rect(-2, e + 1, 5, 1, hot); }
+    const e = v + 2;
+    s.rect(-9, e, 19, 1, edge); s.rect(-8, e, 17, 1, ice); s.rect(-4, e, 9, 1, hot); s.rect(-2, e, 5, 1, core);
+    s.rect(-8, e + 1, 17, 1, low ? edge : ice); s.rect(-3, e + 1, 7, 1, hot); if (!low) s.rect(-1, e + 1, 3, 1, core);
+    if (!low) { s.rect(-6, e + 2, 13, 1, edge); s.rect(-2, e + 2, 5, 1, ice); }
   }
 
-  // ---- under it the voice's grille, and a gilt rim round the jaw
-  if (!low) for (const x of [-6, -4, -2, 0, 2, 4, 6]) { s.rect(x, y + 7, 1, Math.abs(x) > 4 ? 2 : 3, light === 2 ? "#3f94ac" : PIT); }
-  const jaw = low ? [11, 10, 8] : [10, 9, 7, 5];
-  jaw.forEach((w, j) => { const r = chin - jaw.length + 1 + j, inner = jaw[j + 1] ?? -1; for (let x = Math.max(0, inner); x <= w; x++) { s.mark(-x, r, GILT); s.mark(x, r, GILT, -1); } });
-  for (const m of [-1, 1]) { s.ball(m * 11, y + (low ? 3 : 5), 1.5, 1.5, GILT, { group: 52 }); }
+  // under it the cheeks, folded in to the voice's grille, and a gilt rim round the jaw
+  const chin = cy + 11;
+  if (!low) for (const [x, n] of [[-4, 2], [-2, 3], [0, 3], [2, 3], [4, 2]] as const) { s.rect(x, v + deep + 1, 1, n, light === 2 ? "#3f94ac" : PIT); s.tint(x + 1, v + deep + 1, -1); }
+  for (let r = v + deep; r <= chin; r++) for (let x = -13; x <= 13; x++) {
+    const d = (x / 13) ** 2 + ((r - cy) / 11.4) ** 2;
+    if (d > 0.74 && d <= 1 && r > cy + 5) s.mark(x, r, GILT, x < 4 ? 1 : 0);
+  }
   s.finish();
 }
 
-/**
- * What `paint` draws through a Pen, seen close: the part of it `sw` x `sh` px from (sx, sy) at twice the size, its
- * diagonals smoothed (Scale2x: a corner takes the colour of two like neighbours that meet at it).
- */
-export function closeUp(paint: (p: Pen) => void, sx: number, sy: number, sw = W >> 1, sh = H >> 1): HTMLCanvasElement {
-  const px: (string | null)[] = new Array(sw * sh).fill(null);
-  // a stand-in for a canvas: only what a Pen uses of one
-  const into = {
-    fillStyle: "#000",
-    fillRect(x: number, y: number, w: number, h: number) {
-      for (let j = Math.max(0, y - sy); j < Math.min(sh, y - sy + h); j++) for (let i = Math.max(0, x - sx); i < Math.min(sw, x - sx + w); i++) px[j * sw + i] = this.fillStyle;
-    },
-  };
-  paint(new Pen(into as unknown as CanvasRenderingContext2D, false));
-  const { c, ctx } = makeCanvas(sw * 2, sh * 2);
-  const at = (x: number, y: number) => px[Math.min(sh - 1, Math.max(0, y)) * sw + Math.min(sw - 1, Math.max(0, x))];
-  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
-    const o = at(x, y), up = at(x, y - 1), right = at(x + 1, y), left = at(x - 1, y), low = at(x, y + 1);
-    const quarter = [
-      left === up && left !== low && up !== right ? up : o, up === right && up !== left && right !== low ? right : o,
-      low === left && low !== right && left !== up ? left : o, right === low && right !== up && low !== left ? low : o,
-    ];
-    quarter.forEach((col, k) => { if (col) { ctx.fillStyle = col; ctx.fillRect(x * 2 + (k & 1), y * 2 + (k >> 1), 1, 1); } });
-  }
-  return c;
-}
+// ---- the guard golems, in the inks of their sprite (golemGuardArt.ts)
+const SLATE = { ink: "#171924", joint: "#303344", low: "#38415a", shade: "#454f64", face: "#68778c", light: "#97aabc", edge: "#cfdbdb" };
+const ENAMEL = { deep: "#1a2c5a", navy: "#253e79", blue: "#426bc1", high: "#6f95e0" }, BRASS = { low: "#9a6c36", mid: "#e5b86b", high: "#ffe6ae" };
 
-/** A guard golem's; the slit burns brighter as it speaks. */
-const guardGolem = (f: Face) => closeUp((p) => {
-  drawGuardGolem(p, 0, 0, guardGolemPose({ facing: "down", phase: 0, moving: false, t: 0, swing: -1 }));
-  if (f.mouth) { p.r(-3, -20, 6, 1, "#ff3926"); p.r(-2, -20, 4, 1, "#fff0c0"); }
-}, -11, -29);
+/**
+ * Paint a guard golem (golemGuardArt.ts, x 2.3): a squared helm with its crest, low between square shoulders, the blue
+ * band across them, the core in its chest and its fists hanging. The slit burns brighter as it speaks.
+ */
+export function paintGuardGolem(s: Sculpt, f: Face) {
+  const K = SLATE, r = (x: number, y: number, w: number, h: number, c: string) => s.rect(x, y, w, h, c, false);
+  /** A squared block with its corners knocked off: lit along the top and the near side, dark along the foot and the far one. */
+  const block = (x: number, y: number, w: number, h: number) => {
+    r(x + 2, y, w - 4, h, K.ink); r(x + 1, y + 1, w - 2, h - 2, K.ink); r(x, y + 2, w, h - 4, K.ink);
+    r(x + 2, y + 1, w - 4, h - 2, K.face); r(x + 1, y + 2, w - 2, h - 4, K.face);
+    r(x + 2, y + h - 3, w - 4, 2, K.shade); r(x + w - 3, y + 3, 2, h - 5, K.shade); r(x + 3, y + h - 2, w - 5, 1, K.low);
+    r(x + 2, y + 1, w - 4, 2, K.light); r(x + 1, y + 2, 1, h - 5, K.light); r(x + 2, y + 1, Math.max(2, w >> 2), 1, K.edge); s.px(x + 1, y + 2, K.edge, false);
+  };
+  /** The enamelled band round a block. */
+  const band = (x: number, y: number, w: number) => { r(x, y - 1, w, 1, K.ink); r(x, y, w, 1, ENAMEL.high); r(x, y + 1, w, 1, ENAMEL.blue); r(x, y + 2, w, 2, ENAMEL.navy); r(x, y + 4, w, 1, K.ink); r(x + w - 2, y, 2, 2, ENAMEL.navy); };
+  const stud = (x: number, y: number) => { r(x, y, 3, 3, BRASS.low); r(x, y, 2, 2, BRASS.mid); s.px(x, y, BRASS.high, false); };
+  const chip = (x: number, y: number) => { r(x, y, 2, 1, K.shade); s.px(x + 1, y + 1, K.light, false); };
+
+  // ---- the waist, then the chest over it
+  r(-9, -9, 18, 9, K.joint); for (const x of [-6, -2, 1, 5]) r(x, -9, 1, 9, K.ink);
+  block(-12, -6, 24, 8);
+  block(-16, -28, 32, 23); band(-15, -23, 30); chip(-11, -11); chip(9, -14);
+  // the core, in its brass collar
+  r(-7, -18, 14, 9, K.ink); r(-6, -18, 12, 10, K.ink); r(-6, -18, 12, 8, ENAMEL.navy); r(-5, -18, 10, 9, ENAMEL.navy);
+  r(-4, -18, 8, 8, K.ink); r(-3, -17, 6, 6, "#a82a24"); r(-3, -17, 5, 5, "#ff5235"); r(-2, -16, 3, 3, "#ff8a55"); r(-2, -16, 2, 2, "#ffcc81"); for (const [x, y] of [[-3, -17], [2, -17], [-3, -12], [2, -12]] as const) s.px(x, y, K.ink, false);
+  r(-2, -7, 4, 2, BRASS.mid); r(-2, -7, 2, 1, BRASS.high); r(1, -6, 1, 1, BRASS.low);
+
+  // ---- the helm, and the crest up its middle
+  r(-4, -51, 8, 9, K.ink); r(-3, -52, 6, 1, K.ink); r(-3, -51, 6, 9, ENAMEL.navy); r(-3, -51, 3, 9, ENAMEL.blue); r(-2, -51, 4, 1, ENAMEL.high); r(-3, -50, 1, 7, ENAMEL.high); r(2, -50, 1, 8, ENAMEL.deep); r(-4, -51, 2, 1, K.ink); r(2, -51, 2, 1, K.ink);
+  r(-7, -25, 14, 2, K.joint);
+  block(-12, -44, 24, 21);
+  r(-1, -43, 2, 5, K.shade); s.px(-9, -40, K.shade, false); s.px(8, -40, K.low, false); chip(5, -41);
+  // the brow over the slit, and what burns in it
+  r(-10, -38, 20, 1, K.edge); r(-3, -38, 13, 1, K.light); r(-10, -37, 20, 7, K.ink); r(-11, -37, 1, 7, K.face); r(10, -37, 1, 7, K.low);
+  const say = f.mouth > 0;
+  r(-6, -35, 12, 3, say ? "#ff3926" : "#8a2020"); r(-5, -35, 10, 3, "#ff3926"); r(-3, -35, 6, 3, say ? "#ffd890" : "#ff7a48"); r(-2, -34, 4, 1, say ? "#fff6dc" : "#ffbc77"); if (say) r(-9, -34, 18, 1, "#ff3926"), r(-4, -34, 8, 1, "#fff0c0");
+  // the jaw, parted down the middle by its vents
+  r(-3, -30, 6, 6, K.ink); for (const y of [-29, -27, -25]) r(-2, y, 4, 1, say ? "#7a2c2c" : K.joint);
+  r(-10, -30, 7, 1, K.light); r(3, -30, 7, 1, K.face);
+
+  // ---- shoulders, and the fists hanging under them, both cut by the frame
+  for (const m of [-1, 1]) {
+    const at = (x: number, w: number) => (m < 0 ? -x - w : x); // mirrored, but the light is not
+    r(at(14, 6), -14, 6, 4, K.joint);
+    block(at(13, 14), -13, 14, 17); r(at(15, 10), -7, 10, 1, K.light); r(at(15, 10), -5, 10, 5, K.shade); for (const x of [17, 20]) r(at(x, 1), -5, 1, 5, K.ink);
+    block(at(10, 18), -31, 18, 17); band(at(11, 16), -25, 16); stud(at(17, 3), -25); chip(at(13, 2), -18);
+  }
+  s.finish();
+}
 
 // ---------------------------------------------------------------- the pictures
 const cache = new Map<string, HTMLCanvasElement>();
@@ -526,7 +550,7 @@ export function portraitOf(a: Actor, f: Face): HTMLCanvasElement | null {
   if (a.npc === "guardian") return picture(`guardian|${f.light ?? 1}|${+!!f.bow}`, () => sculpted((s) => paintGuardian(s, f)));
   if (a.person) {
     const arch = archetypeOf(a);
-    return arch.construct ? picture(`golem|${+!!f.mouth}`, () => guardGolem(f)) : bust(arch.garb, a.person.look, arch.age, f);
+    return arch.construct ? picture(`golem|${+!!f.mouth}`, () => sculpted((s) => paintGuardGolem(s, f))) : bust(arch.garb, a.person.look, arch.age, f);
   }
   if (a.keeper) { const d = keeperDress(a.keeper.shop, a.keeper.name); return bust(d.outfit, d.look, "adult", f); }
   return null;
