@@ -201,7 +201,9 @@ export class DialogueUi {
     // Esc leaves; progress is in flags, so the next talk resumes at the first unfinished segment.
     if (g.hit("escape")) { this.close(); return; }
     // (a click during a held beat does nothing, like E; leaving always works)
-    const clicked = this.spots.update(g);
+    const acted = this.spots.update(g);
+    // (a wheel step names the answer it was over, to move the cursor: that is not a click on it)
+    const clicked = g.uiMouse?.wheel ? null : acted;
     if (clicked === "leave") return;
     if (d.hold > 0) { d.hold -= dt; return; }
     const total = length(d.pages[d.page]), options = this.options;

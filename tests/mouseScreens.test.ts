@@ -249,6 +249,22 @@ test("dialogue: a click goes on as E does; Esc Leave leaves", () => {
   if (g.dialogueUi.dlg) { click(g, g.dialogueUi, "leave"); assert.ok(g.screens.is("play")); }
 });
 
+test("dialogue: the wheel over an answer moves the cursor and does not give it", () => {
+  const { g } = host();
+  g.dialogueUi.say("npc.guardian", [{ text: "WELL?", options: [{ text: "ONE" }, { text: "TWO" }] }]);
+  for (let i = 0; i < 120; i++) step(g);
+  const d = g.dialogueUi.dlg!;
+  assert.equal(d.sel, 0);
+  wheel(g, g.dialogueUi, "option:0", 100);
+  assert.ok(g.screens.is("dialogue"), "still talking");
+  assert.equal(d.sel, 1, "down a step");
+  wheel(g, g.dialogueUi, "option:0", -100);
+  assert.ok(g.screens.is("dialogue"), "still talking");
+  assert.equal(d.sel, 0, "and back up");
+  click(g, g.dialogueUi, "option:1");
+  assert.ok(g.screens.is("play"), "a click still answers");
+});
+
 test("the opening's Esc Skip is clickable, and so is the title's Continue", () => {
   const { g } = host();
   g.introUi.start();
