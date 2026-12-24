@@ -1,33 +1,39 @@
 # The Aligarch region: where the map sits, and how big Aligarch is
 
-> Index: [docs/index.md](../index.md). Code: `content/places.ts`, `content/villages.ts`, `village.ts`, `wildland.ts`. Source: the Aligarch atlas, sheet III and `data/world.json` (`westwake_district`), not in this repo.
+> Index: [docs/index.md](../index.md). Code: `content/places.ts`, `content/villages.ts`, `village.ts`, `wildland.ts`. Source: the Aligarch atlas, all three sheets and `data/world.json`, not in this repo. See also [golem cores](golem-cores.md).
 
-The atlas supplies the local bearings, populations and trades. Its old imperial borders do not apply. Westwake is a market near the frontier of the smaller south-western empire.
+The atlas supplies the borders, bearings, populations and trades. It was redrawn to match this page, so the two agree. If one changes, change the other.
 
-## The decision: Aligarch is a middle-strength realm
+**Westwake, Dale, Marsh End and Bracken are built. Their places in the atlas are fixed.**
 
-The atlas draws Aligarch as a continental power: seven provinces, about 476,000 km² and 8.5 million people. That is too much for this world. Aligarch should be **middle strength: not weak, not top tier.**
+## Aligarch is an average kingdom
 
-**Aligarch is the south-west corner of the atlas: the Crownlands, the Wolds and Midaure, and nothing else.** By the atlas's own province areas that is about 43,000 + 62,000 + 54,000 = **160,000 km²**, a little more once the eastern frontier is pushed out (below): call it **160,000 to 180,000 km² and about 3 million people**. That is England and Wales (about 151,000 km²) to Piast Poland (about 233,000 km²): big enough for real armies, the Solmere and Selhaven sea trade, and the Midaure grain, with no overwhelming manpower or depth. The other four provinces become other powers:
+**Aligarch is three provinces: the Crownlands, the Wolds and Midaure.** That is about **150,000 km² and 3 million people**, the size of England and Wales. It has a real army, a sea trade through Solmere and Selhaven, and the Midaure grain. It does not have overwhelming numbers or depth. It is middle strength: not weak, not top tier.
 
-| Atlas province(s) | Becomes | Role |
+**Its people are mostly human, and humans have no innate abilities.** Other kingdoms have peoples who are born with some. Aligarch's advantage is its golems, and they put it on an equal footing with those kingdoms, not above them. Which peoples live where is not decided; do not assume one in dialogue until it is.
+
+**"Empire" is a faded title.** The game's text says "the empire" and "the Throne". Keep it. The Throne once held all the lands on the atlas and still styles itself an empire, though it is now a kingdom in everything but the name. Westwake's people say "the empire" the way a retired colonel says "the regiment".
+
+| Neighbour | Once the province of | Role |
 |---|---|---|
-| Ysmark and Norreach (north) | **a northern kingdom** | Timber, fur and iron; the Throne Road's other end. First foreign town on the road is Cray Bridge. |
-| Veyr March and the Veyr Hills (east) | **a hill realm** | Holds the Redseam rubies (see below) and the Veyrhold ruins' hinterland. |
-| Southmarch (south coast: Merrow, Westcliff) | **a free-port league** | Rivals and partners at sea. |
-| The remaining eastern provinces | not needed | Off the map; leave them vague. |
+| **The northern kingdom** | Ysmark and Norreach | Timber, fur, pelts and iron; the Throne Road's other end. The first foreign town on the road is Cray Bridge. |
+| **The Hill Realm** (the Hill Kings) | the Veyr March | Rubies from the Redseam, other rare stones, and silver. It buys golems and grain. |
+| **The Free-Port League** | Southmarch | Wine, oil and overseas goods from Merrow. Rivals and partners at sea. |
 
-### Where this differs from the suggestion this came from
+### Golems, and what the neighbours have to do with them
 
-The suggestion (keep the Crownlands, Wolds and Midaure; push the east border 30 to 50 km into the Veyr Hills) is right, and Westwake does work as a market town on it. Three things I changed or added:
-
-1. **The Redseam rubies.** In the atlas the Veyr March holds the Redseam and the crown monopoly on ruby. Golem cores are ruby. If the March is a foreign realm, Aligarch's golem trade, the thing this whole game is about, **depends on importing its cores.** Keep that. It is the best argument for "middle strength": Aligarch has the craft (the Kilnholm works, the rune colleges) and its neighbour has the stone. It makes cores dear and rationed, gives the hill realm leverage, and explains why a ruin in the hills (Veyrhold, 23 km east of Westwake) matters to everyone.
-2. **"Empire" stays, as a faded title.** The game's text already says "the empire" and "the Throne". Do not rewrite it. In the fiction the Throne still styles itself an empire because it once held all seven provinces; the four that left are why it is now a kingdom in everything but the title. Westwake's people say "the empire" the way a retired colonel says "the regiment".
-3. **Pin the north border, not just the east.** The suggestion only pushes the east frontier. The northern edge needs a line too: the divide between the Wold Water and the Ysk, about 85 to 90 km north of Westwake (3 to 4 days). The toll and customs post sits there on the Throne Road. Cray Bridge, the first foreign town, is a further 70 km on.
+Aligarch digs its own common gems, at Candlestone in Midaure, so its ordinary golems depend on nobody. The rare stones for its strongest golems are mostly bought, and the rubies come from the Hill Kings. That is the balance: they have the stone, Aligarch has the craft. "THE HILL KINGS SELL US RUBIES." "AND WE SELL THEM GOLEMS." The rest is in [golem cores](golem-cores.md).
 
 ### Westwake on that map
 
-Westwake (atlas 560, 340) sits on the Throne Road in the north-east of the Wolds. It is **not** on the border. With the east frontier 30 to 50 km out in the Veyr Hills and the north post 85 km up the road, it is the first big market a northern or hill merchant reaches **inside** Aligarch: pelts and iron come down the Throne Road and are sold there, to avoid paying more duty deeper in. That is the role the game gives it (a chartered market for wool, pelts and stone). Its east flank is the Veyrhold marsh and then the hills; its supply is the Wolds behind it (Fleecewell, Cold Ashby, Pellow) and the barge route west to Elmsford on the Sel. None of that is exposed to the east.
+Westwake (atlas 560, 340) sits on the Throne Road in the north-east of the Wolds. It is near the frontier but **not** on it:
+
+- **North:** the frontier follows the divide between the Wold Water and the Ysk. The customs post, Northbar, stands on the Throne Road 81 km from town, a little over three days. Cray Bridge is a further 77 km.
+- **East:** the Hill Realm begins 49 km away in the Veyr Hills, past the Veyrhold ruins (23 km).
+
+It is the first market a northern merchant reaches **inside** Aligarch. Pelts and iron come down the Throne Road and are sold there, to avoid paying more duty deeper in. That is the role the game gives it (a chartered market for wool, pelts and stone). Its supply is the Wolds behind it (Fleecewell, Cold Ashby, Pellow) and the road west to Elmsford, where the barges on the Sel begin.
+
+The country round it is thin: about 20,000 people on the 74 x 54 km of sheet III, most on farms and in hamlets the sheet does not draw.
 
 ## Walks from Westwake
 

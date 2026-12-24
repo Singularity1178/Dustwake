@@ -2,7 +2,7 @@
 
 > Index: [docs/index.md](../index.md). Tests: `tests/guardGolem.test.ts`.
 
-Cheap, mass-produced golems that guard around the clock. They are townsfolk actors of the archetype `guard_golem` (`construct: true`), so patrols, posts, reactions, reports, chases and searches are the watch's own code.
+Cheap, mass-produced golems that guard around the clock, on [common gem cores](../world/golem-cores.md). They are townsfolk actors of the archetype `guard_golem` (`construct: true`), so patrols, posts, reactions, reports, chases and searches are the watch's own code.
 
 - **Where:** Westwake has four (one outside each gate, one round the low streets, one round the High Street and Old Quarter). Bracken, Dale and Marsh End have two each, walking opposite halves of the village. All rows are in `content/folk.ts: CENSUS`.
 - **Hours:** all of them. A construct's plan does not come from the clock (`sim/folk.ts: planAt`): it is always its post or its round. No sleep, shifts, traits, shopping or small talk.

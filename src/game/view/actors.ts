@@ -4,11 +4,12 @@
 // path draws an albedo and an emissive pass, here and when golem vision
 // retraces actors each frame into its scratch canvas (view/vision.ts).
 import { actorDef } from "../content/actors";
+import { coreLook } from "../content/power";
 import { drawGolem, type GolemPose } from "../golemStyle";
 import { NPC_ART } from "../npcArt";
 import { npcPose, type NpcFrame } from "../npcAnim";
 import { BODY_ART } from "../workerArt";
-import { animPose, initWorkerAnim, taskMotion, type WorkerAnim } from "../workerAnim";
+import { animPose, initWorkerAnim, taskMotion, type WorkerAnim, type WorkerInput } from "../workerAnim";
 import { Pen } from "../util";
 import { powered } from "../sim/actorStats";
 import { runeMarks } from "../sim/gear";
@@ -40,6 +41,9 @@ interface Look extends NpcFrame { worker?: WorkerAnim }
 
 /** Working: powered, with a task in hand or an order running. Powered with neither is idle, and looks dormant. */
 export const actorActive = (a: Actor) => powered(a) && (!!a.task || a.job?.status === "running");
+
+/** What a worker body's animator is told each frame, the look of the core in its socket included. */
+export const workerInput = (a: Actor): WorkerInput => ({ powered: powered(a), active: actorActive(a), moving: a.moving, hasCore: !!a.powerCore, gem: coreLook(a.powerCore) });
 
 export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, camX: number, camY: number, t: number, look: Look) {
   const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY);
@@ -93,7 +97,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
   if (bodyArt) {
     // The sim says powered / working / has a core; the sequencer (stepped by the host) turns that into a posture.
     // Walking and task motion layer on top. Going through a rune adds nothing: it stands, and view/runeTransit.ts takes it apart.
-    const anim = (look.worker ??= initWorkerAnim({ powered: powered(a), active, moving: a.moving, hasCore: !!a.powerCore }));
+    const anim = (look.worker ??= initWorkerAnim(workerInput(a)));
     const pose = animPose(anim, {
       facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore, colors: d.art.colors,
       task: task ? taskMotion(task.kind, task.t, task.dur) : undefined,

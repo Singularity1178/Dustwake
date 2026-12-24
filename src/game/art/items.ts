@@ -3,6 +3,7 @@
 // Presentation only.
 import { isGlyph, type ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
+import { POWER_CORES } from "../content/power";
 import { makeSprite, makeCanvas, Sprite, Pen } from "../util";
 import { IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
@@ -302,6 +303,34 @@ const RUNESTONE = [
   "................",
 ];
 
+/**
+ * A golem core: a stone dome in an eight-sided iron collar with a bayonet lug each side and a socket pin, a mass-made
+ * part. The collar is the same for every core; `gem` is the dome's flat base colour, and shading goes on top of it.
+ */
+function coreIcon(p: Pen, gem: string) {
+  stamp(p, [
+    "................",
+    ".....hhhhll.....",
+    "....hlllllmm....",
+    "...hlmddddmmm...",
+    "..hlmdddddddmm..",
+    "..hlddddddddmd..",
+    ".hllddddddddmmd.",
+    ".hmmddddddddmdd.",
+    ".llmddddddddmdd.",
+    "..lmddddddddmd..",
+    "..lmmddddddmdd..",
+    "...mmmddddmdd...",
+    "....mmmmdddd....",
+    ".....dBYBbd.....",
+    "......lmmd......",
+    "................",
+  ], { ...STEEL, B: BRASS.B, Y: BRASS.Y, b: BRASS.b, d: "#232a34" }, LINE);
+  p.r(6, 4, 4, 8, gem); p.r(5, 5, 6, 6, gem); p.r(4, 6, 8, 4, gem);
+}
+/** A placeholder core (content/power.ts): the collar round a flat dome in the core's own colour. */
+const flatCore = (id: ItemId): ItemArt => (p) => coreIcon(p, POWER_CORES[id]!.look.color);
+
 /** Item icon registry: item id -> draw function. Adding an item = adding an entry. */
 export const ITEM_ART: Record<ItemId, ItemArt> = {
   ...TOOL_ART,
@@ -403,35 +432,25 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     ], RUBY, RB.o);
     p.gp(4, 3, "#ffffff"); p.gp(5, 3, "#fff0f2");
   },
-  // The same stone carved down to a rune-cut dome, set in an eight-sided iron collar with a bayonet lug each side and
-  // a socket pin: a mass-made part, one tier notch, a modest glow. (The aether core is a free crystal, all light.)
+  // The same stone carved down to a rune-cut dome with a modest glow, in a golem core's collar. (The aether core is a
+  // free crystal, all light.)
   ruby_core: (p) => {
-    stamp(p, [
-      "................",
-      ".....hhhhll.....",
-      "....hlllllmm....",
-      "...hlmddddmmm...",
-      "..hlmdddddddmm..",
-      "..hlddddddddmd..",
-      ".hllddddddddmmd.",
-      ".hmmddddddddmdd.",
-      ".llmddddddddmdd.",
-      "..lmddddddddmd..",
-      "..lmmddddddmdd..",
-      "...mmmddddmdd...",
-      "....mmmmdddd....",
-      ".....dBYBbd.....",
-      "......lmmd......",
-      "................",
-    ], { ...STEEL, B: BRASS.B, Y: BRASS.Y, b: BRASS.b, d: "#232a34" }, LINE);
-    // the dome
-    p.r(6, 4, 4, 8, RB.m); p.r(5, 5, 6, 6, RB.m); p.r(4, 6, 8, 4, RB.m);
+    coreIcon(p, RB.m);
+    // the dome's cut
     p.r(6, 4, 3, 1, RB.h); p.r(5, 5, 2, 1, RB.h); p.r(4, 6, 1, 2, RB.l); p.p(5, 6, RB.s);
     p.r(11, 7, 1, 3, RB.d); p.r(10, 10, 1, 1, RB.d); p.r(7, 11, 3, 1, RB.d);
     // the carved rune, lit from inside
     p.g(7, 6, 1, 5, "#ff5068"); p.g(8, 7, 1, 1, "#ff8090"); p.g(9, 8, 1, 1, "#ff8090"); p.g(8, 9, 1, 1, "#ff5068");
     p.gp(5, 6, "#ffd0d8");
   },
+  // placeholder cores: flat until they get art of their own
+  quartz_core: flatCore("quartz_core"),
+  garnet_core: flatCore("garnet_core"),
+  amethyst_core: flatCore("amethyst_core"),
+  agate_core: flatCore("agate_core"),
+  sapphire_core: flatCore("sapphire_core"),
+  emerald_core: flatCore("emerald_core"),
+  diamond_core: flatCore("diamond_core"),
   // A slim carving chisel on the diagonal: turned wooden grip, brass ferrules, a bevelled blade with one lit nick.
   chisel: (p) => {
     stamp(p, [

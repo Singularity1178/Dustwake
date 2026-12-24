@@ -143,7 +143,7 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     inputs: [{ item: "cut_stone", n: 3 }], tools: ["chisel"], energy: 40, output: { item: "rune_glow", n: 1 },
   },
   {
-    // The crown holds the game's one High-Grade Ruby, so exactly one core can ever be carved.
+    // The crown holds the game's one High-Grade Ruby, so exactly one ruby core can ever be carved.
     id: "ruby_core", name: "RUBY GOLEM CORE", station: "crafting", dur: 2.4,
     desc: ["CARVE THE HIGH-GRADE RUBY", "INTO A GOLEM CORE. NEEDS THE", "RUNE CHISEL IN YOUR PACK."],
     inputs: [{ item: "large_ruby", n: 1 }], tools: ["chisel"], output: { item: "ruby_core", n: 1 },

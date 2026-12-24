@@ -22,6 +22,7 @@
 // Walking and task motion are not here: they layer on top of `stand` (drawActor).
 import type { Facing } from "./golem";
 import type { BodyColors } from "./content/actors";
+import type { CoreLook } from "./content/power";
 import { workerPose, WORKER_CORE, type WorkerPose } from "./workerArt";
 
 export type AnimMode = "off" | "boot" | "stand" | "settle" | "dormant" | "wake" | "shutdown";
@@ -45,9 +46,15 @@ export interface WorkerAnim {
   /** Seconds the blend from `from` lasts, and how far it has got. */
   blendFor: number;
   cues: AnimCue[];
+  /** The look of the core in it, kept when the core comes out: the glow that dies in the shutdown is still that core's. */
+  gem?: CoreLook;
 }
 
-export interface WorkerInput { powered: boolean; active: boolean; moving: boolean; hasCore: boolean }
+export interface WorkerInput {
+  powered: boolean; active: boolean; moving: boolean; hasCore: boolean;
+  /** The look of the core in the socket. Absent while it is empty (or for the default look). */
+  gem?: CoreLook;
+}
 
 export const DUR = { boot: 3.6, wake: 0.6, settle: 2.2, shutdown: 2.6 } as const;
 /** Seconds standing about with nothing to do before it settles down. */
@@ -154,7 +161,7 @@ function lerpC(a: Channels, b: Channels, k: number): Channels {
 export function initWorkerAnim(i: WorkerInput): WorkerAnim {
   const mode: AnimMode = !i.powered ? "off" : i.active ? "stand" : "dormant";
   const out = steady(mode, i.powered, i.active);
-  return { mode, t: 0, idle: 0, out, from: copy(out), blendFor: 0, cues: [] };
+  return { mode, t: 0, idle: 0, out, from: copy(out), blendFor: 0, cues: [], gem: i.gem };
 }
 
 function enter(a: WorkerAnim, mode: AnimMode, blend: number) {
@@ -181,6 +188,7 @@ const CUES: Record<string, [number, AnimCue][]> = {
 };
 
 export function stepWorkerAnim(a: WorkerAnim, dt: number, i: WorkerInput): void {
+  if (i.hasCore) a.gem = i.gem;
   a.t += dt;
   if (!i.powered) {
     if (a.mode !== "off" && a.mode !== "shutdown") enter(a, "shutdown", 0.12);
@@ -243,7 +251,7 @@ export function taskMotion(kind: string | undefined, t: number, dur: number): Ta
 
 export function animPose(a: WorkerAnim, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; task?: TaskMotion; colors?: BodyColors }): WorkerPose {
   const c = a.out, tk = m.task ?? NO_MOTION;
-  const base = workerPose("off", { facing: m.facing, phase: m.phase, moving: false, t: m.t, hasCore: m.hasCore, colors: m.colors });
+  const base = workerPose("off", { facing: m.facing, phase: m.phase, moving: false, t: m.t, hasCore: m.hasCore, gem: a.gem, colors: m.colors });
   const up = c.rise >= 0.9;
   return {
     ...base, rise: c.rise, neck: c.neck, yaw: c.yaw, arms: c.arms, shake: c.shake, dip: c.dip + (up ? tk.dip : 0),

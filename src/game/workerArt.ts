@@ -13,13 +13,17 @@
 //   - block mitten fists on square shoulders: no fingers, so no building
 //   - one cyclops lens behind a visor slot with an iron brow; it has no face to read
 //   - a lifting ring on its head (people carry these about, they don't talk to them)
-//   - the iron belt is also the buckle of its core hatch: a ruby core behind a
+//   - the iron belt is also the buckle of its core hatch: the core behind a
 //     2x2 window, and a stencilled tally mark beside it (which job-lot it came from)
 //   - an iron vent plate and grille on its back where the core's heat shows through
 // COLOURS. The clay body and the eye take any colour (ActorDef.art.colors ->
 // WorkerPose.colors); the whole shading ramp is worked out from that one colour.
-// The ruby core (hatch and back vent), the iron fittings and the stencil do not
-// change. With no colours given it is the original red clay and amber eye.
+// The iron fittings and the stencil do not change. With no colours given it is
+// the original red clay and amber eye.
+// THE CORE is a part of its own. Its window, the glow in the back vent, its
+// sparks and its light on the floor all come from the look of whichever core is
+// in the socket (content/power.ts: CoreLook -> WorkerPose.gem), never from the
+// body. A new core needs a row there and nothing here.
 // Its postures are continuous (see WorkerPose): `rise` crouched .. standing,
 // `neck` head sunk .. raised, `arms` tucked .. free, so the animator (workerAnim.ts)
 // can boot it up, stand it, settle it dormant and shut it down by keyframe. Walking
@@ -28,6 +32,7 @@
 import { Pen } from "./util";
 import type { Facing } from "./golem";
 import type { BodyColors } from "./content/actors";
+import { POWER_CORES, type CoreLook } from "./content/power";
 
 export interface WorkerPose {
   facing: Facing;
@@ -48,8 +53,10 @@ export interface WorkerPose {
   dip: number;
   /** Core glow 0..1. 0: no glow at all (unpowered). */
   core: number;
-  /** A core sits in the hatch (an unlit one is drawn dark red). */
+  /** A core sits in the hatch (an unlit one is drawn dark). */
   hasCore: boolean;
+  /** The look of that core, or of the one just taken out while its glow dies. Absent: DEFAULT_CORE. */
+  gem?: CoreLook;
   /** Lens 0..1. 0: lid down. Under about a half the lens shows as a slit. */
   eye: number;
   /** Both arms together: 1 overhead .. 0 free .. -1 fists driven in front (a hammering blow). */
@@ -76,7 +83,8 @@ export const FE = { d: "#27211f", m: "#463d39", l: "#6b5e55", h: "#92857a" };
 /** The stencil: faded ochre paint. */
 const OCH = "#d4a23a", OCH_D = "#9c7424";
 const HOLE = "#0c0706";
-const GEM = { d: "#3a0c16", m: "#640f26" };
+/** What a core with no look given is drawn as (town haulers, preview sheets). */
+export const DEFAULT_CORE: CoreLook = POWER_CORES.ruby_core!.look;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
@@ -84,7 +92,7 @@ type RGB = [number, number, number];
 /** "#rrggbb" or "#rgb". Anything else is a content mistake: say so rather than paint it black. */
 function rgbOf(hex: string): RGB {
   const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
-  if (!m) throw new Error(`worker colour must be #rgb or #rrggbb, got "${hex}"`);
+  if (!m) throw new Error(`worker or core colour must be #rgb or #rrggbb, got "${hex}"`);
   const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
 }
@@ -105,9 +113,31 @@ export function bodyRamp(body: string = WORKER_COLORS.body): Ramp {
   return r;
 }
 
-function coreCols(v: number) {
+/** Every colour a core is drawn with. `c` and `hot` are at full glow. */
+export interface CoreRamp { c: RGB; hot: RGB; unlit: string; dark: string; sparks: [string, string, string]; light: [number, number, number] }
+const coreRamps = new Map<CoreLook, CoreRamp>();
+/** The colours for a core's look: what it names, and the rest worked out from its one colour. */
+export function coreRamp(look: CoreLook = DEFAULT_CORE): CoreRamp {
+  let r = coreRamps.get(look);
+  if (!r) {
+    const c = rgbOf(look.color);
+    const shade = (k: number) => hexOf(c.map((v) => v * k) as RGB);
+    const lit = (k: number) => c.map((v) => Math.round(v + (255 - v) * k)) as RGB;
+    r = {
+      c, hot: look.hot ? rgbOf(look.hot) : lit(0.6),
+      unlit: look.unlit ?? shade(0.4), dark: look.dark ?? shade(0.23),
+      sparks: look.sparks ?? [hexOf(lit(0.2)), hexOf(lit(0.7)), shade(0.55)],
+      light: look.light ?? (c.map((v) => 0.3 + 0.7 * (v / 255)) as RGB),
+    };
+    coreRamps.set(look, r);
+  }
+  return r;
+}
+/** The core glowing at strength `v`. */
+function coreCols(look: CoreLook | undefined, v: number) {
   if (v <= 0.05) return null;
-  return { c: `rgb(${(255 * v) | 0},${(36 * v) | 0},${(66 * v) | 0})`, hot: `rgb(${(255 * v) | 0},${(160 * v) | 0},${(170 * v) | 0})` };
+  const r = coreRamp(look), at = (k: RGB) => `rgb(${k.map((x) => (x * v) | 0).join(",")})`;
+  return { c: at(r.c), hot: at(r.hot) };
 }
 /** The eye at strength `v`: the lens, and the hot spot in it. */
 function lampCols(eye: string, v: number) {
@@ -123,9 +153,9 @@ function lampCols(eye: string, v: number) {
 
 /** The hatch's 2x2 window (or 1x2 edge-on): the core glowing, a seated core unlit, or an empty socket. */
 function coreWindow(p: Pen, x: number, y: number, w: number, h: number, g: WorkerPose) {
-  const c = coreCols(g.core);
+  const c = coreCols(g.gem, g.core);
   if (c) { p.g(x, y, w, h, c.c); p.gp(x, y, c.hot); }
-  else if (g.hasCore) { p.r(x, y, w, h, GEM.m); p.p(x + w - 1, y + h - 1, GEM.d); }
+  else if (g.hasCore) { const r = coreRamp(g.gem); p.r(x, y, w, h, r.unlit); p.p(x + w - 1, y + h - 1, r.dark); }
   else p.r(x, y, w, h, HOLE);
 }
 
@@ -266,7 +296,7 @@ export function drawWorker(p: Pen, x: number, y: number, g: WorkerPose) {
     } else {
       // the vent plate: slats the core's heat shows through
       p.o(tx + 2, T0 + 2, 6, 5, FE.d, c.o);
-      const v = coreCols(g.core * 0.6);
+      const v = coreCols(g.gem, g.core * 0.6);
       for (const gx of [3, 5]) { if (v) p.g(tx + gx, T0 + 3, 1, 3, v.c); else p.r(tx + gx, T0 + 3, 1, 3, HOLE); }
       p.p(tx + 7, T0 + 3, FE.l); p.p(tx + 7, T0 + 5, FE.m); p.p(tx + 2, T0 + 2, FE.l);
       p.p(tx + 8, T0 + 2, c.c);
@@ -319,7 +349,7 @@ export function drawWorker(p: Pen, x: number, y: number, g: WorkerPose) {
   }
   // the vent plate on its back, the torso, the hatch edge on its front
   p.o(-6 + lean, T0 + 2, 3, 5, FE.d, c.o);
-  { const v = coreCols(g.core * 0.55); if (v) p.g(-5 + lean, T0 + 3, 1, 3, v.c); else p.r(-5 + lean, T0 + 3, 1, 3, HOLE); }
+  { const v = coreCols(g.gem, g.core * 0.55); if (v) p.g(-5 + lean, T0 + 3, 1, 3, v.c); else p.r(-5 + lean, T0 + 3, 1, 3, HOLE); }
   block(p, -4 + lean, T0, 8, Th, clayNear(c));
   p.p(1 + lean, T0 + 2, c.h);
   p.r(-3 + lean, T0 + 5, 6, 2, FE.m); p.r(-3 + lean, T0 + 5, 6, 1, FE.l); p.p(1 + lean, T0 + 6, FE.h);
@@ -348,12 +378,12 @@ export const workerState = (isPowered: boolean, active: boolean): WorkerState =>
 export const WORKER_CORE: Record<WorkerState, number> = { off: 0, idle: 0.38, work: 1 };
 
 /** The steady pose of a state (no animation in flight). Off and idle are the same crouch, the core aside. */
-export function workerPose(state: WorkerState, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; swing?: number; reach?: number; boot?: number; colors?: BodyColors }): WorkerPose {
+export function workerPose(state: WorkerState, m: { facing: Facing; phase: number; moving: boolean; t: number; hasCore: boolean; gem?: CoreLook; swing?: number; reach?: number; boot?: number; colors?: BodyColors }): WorkerPose {
   const work = state === "work";
   const core = state === "off" ? 0 : Math.min(1, WORKER_CORE[state] + (m.boot ?? 0) * (1 - WORKER_CORE[state]));
   return {
     facing: m.facing, phase: m.phase, moving: work && m.moving, t: m.t,
     rise: work ? 1 : 0, neck: work ? 1 : 0, yaw: 0, arms: work ? 1 : 0, shake: 0, dip: 0,
-    core, hasCore: m.hasCore, eye: work ? 1 : 0, swing: work ? m.swing ?? 0 : 0, reach: work ? m.reach ?? 0 : 0, colors: m.colors,
+    core, hasCore: m.hasCore, gem: m.gem, eye: work ? 1 : 0, swing: work ? m.swing ?? 0 : 0, reach: work ? m.reach ?? 0 : 0, colors: m.colors,
   };
 }

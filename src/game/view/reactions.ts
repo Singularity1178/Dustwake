@@ -19,7 +19,9 @@ import { RUNE_NODES } from "../content/runes";
 import { actorById, type SimEvent } from "../world/world";
 import { ZOOM_DEFAULT } from "./zoom";
 import { actorDef } from "../content/actors";
+import { coreLook } from "../content/power";
 import { type AnimCue } from "../workerAnim";
+import { coreRamp } from "../workerArt";
 import { eventAudience } from "./audience";
 import { npcActor } from "../sim/dialogue";
 import type { Actor } from "../world/world";
@@ -608,7 +610,6 @@ export class EventReactions {
     if (p) this.runeBlip(p.x, p.y);
   }
 
-  /** Embers from a golem's core hatch as a core seats: bright when it powers the body, a few dull ones when too weak. */
   /** Start the hit effect on the body `id`, struck at `at` by the actor `by`. */
   private animalCall(call: "snort" | "bark" | "howl", d: number) {
     const near = Math.max(0, 1 - d / (call === "howl" ? 900 : 320)), sfx = this.g.sfx;
@@ -623,10 +624,15 @@ export class EventReactions {
     if (from) this.g.hits.set(id, hitFrom(at, from));
   }
 
+  /**
+   * Embers from a golem's core hatch as a core seats: bright when it powers the body, a few dull ones when too weak.
+   * They are the core's own colours (those of the one just taken out, if the socket is empty).
+   */
   coreSparks(a: Actor, n: number, bright: boolean) {
+    const [s1, s2, dying] = coreRamp(coreLook(a.powerCore) ?? this.g.npcLook(a).worker?.gem).sparks;
     const z = actorDef(a).body.height * 0.55;
     for (let i = 0; i < n; i++)
-      this.g.spawn({ x: a.x + (Math.random() - 0.5) * 4, y: a.y + 1, z: z + Math.random() * 3, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.2) * 16, vz: 8 + Math.random() * 24, life: 0.3 + Math.random() * 0.4, kind: "spark", col: bright ? (Math.random() < 0.5 ? "#ff5a70" : "#ffc0c8") : "#8a3040", emit: true, g: 110 });
+      this.g.spawn({ x: a.x + (Math.random() - 0.5) * 4, y: a.y + 1, z: z + Math.random() * 3, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.2) * 16, vz: 8 + Math.random() * 24, life: 0.3 + Math.random() * 0.4, kind: "spark", col: bright ? (Math.random() < 0.5 ? s1 : s2) : dying, emit: true, g: 110 });
   }
 
   npcSparks(a: Actor, n: number) {

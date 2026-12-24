@@ -57,8 +57,8 @@ import { BASE_W, BASE_H, ZOOM_STEPS, ZOOM_DEFAULT, viewSize, nextZoomStep } from
 import { npcDef } from "./content/npcs";
 import { initNpcAnim, stepNpcAnim, type NpcAnim } from "./npcAnim";
 import { actorDef } from "./content/actors";
-import { actorActive } from "./view/actors";
-import { powered } from "./sim/actorStats";
+import { workerInput } from "./view/actors";
+import { coreRamp } from "./workerArt";
 import { initWorkerAnim, stepWorkerAnim, drainCues, type WorkerAnim } from "./workerAnim";
 import { VisionView, type VisionCue, type VisionArt } from "./view/vision";
 import type { Target } from "./content/tasks";
@@ -1536,14 +1536,15 @@ export class Game {
    */
   updateWorkerLook(a: Actor, dt: number) {
     const L = this.npcLook(a);
-    const inp = { powered: powered(a), active: actorActive(a), moving: a.moving, hasCore: !!a.powerCore };
+    const inp = workerInput(a);
     if (!L.worker || this.t - L.seen > 0.5) L.worker = initWorkerAnim(inp);
     L.seen = this.t;
     stepWorkerAnim(L.worker, dt * this.envScale, inp);
     for (const cue of drainCues(L.worker)) this.reactions.workerCue(a, cue);
     L.flare = Math.max(0, L.flare - dt * 0.8);
-    // its core and lamp light the floor round it
-    const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x, a.y - 9, 38, [1, 0.38, 0.34], 0, 0.07, "npc:" + a.id));
+    // its core and lamp light the floor round it, in the core's own colour (the last one's, while its glow dies)
+    const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x, a.y - 9, 38, [1, 1, 1], 0, 0.07, "npc:" + a.id));
+    [lt.r, lt.g, lt.b] = coreRamp(L.worker.gem).light;
     lt.x = a.x; lt.y = a.y - 9; lt.src = a.id; lt.gy = a.y;
     if (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2) computeVis(lt, this.area);
     lt.int = (L.worker.out.core * 0.2 + L.worker.out.eye * 0.1 + (a.task?.kind === "channel" ? 0.3 : 0)) * this.bodies.solidity(a);

@@ -16,6 +16,8 @@ export type ItemId =
   | "schematic" | "crown" | "goblet" | "coin"
   | "wood" | "stone" | "planks" | "cut_stone" | "basket"
   | "rune_swift" | "rune_glow" | "ruby_core" | "large_ruby"
+  // placeholder golem cores: debug menu only (content/power.ts)
+  | "quartz_core" | "garnet_core" | "amethyst_core" | "agate_core" | "sapphire_core" | "emerald_core" | "diamond_core"
   | "book_build" | "book_repair"
   | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel"
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
@@ -78,6 +80,11 @@ export interface ItemDef {
   opensOnPickup?: boolean;
 }
 
+/** A stand-in golem core (content/power.ts: `placeholder`). */
+const placeholderCore = (stone: string, kind: "COMMON" | "RARE"): ItemDef => ({
+  name: `${stone} GOLEM CORE`, tags: ["power"],
+  desc: [`A TEST CORE OF A ${kind} STONE.`, "FACE A GOLEM AND PRESS C TO SLOT", "IT IN OR OUT."],
+});
 const glyph = (i: number): ItemDef => ({
   name: GLYPHS[i].name, tags: ["glyph"], glyph: i, keyItem: true,
   desc: ["A CARVED RUNE GLYPH.", "IT BELONGS ON A PEDESTAL."],
@@ -133,8 +140,17 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   arm: { name: "IRON ARM", tags: ["part"], keyItem: true, desc: ["AN IRON ARM FOR YOUR BROKEN", "SIDE. IT BOLTS ON AT ONCE."], equip: { flag: FLAGS.golemArm, task: { kind: "attach", dur: 1.8 } } },
   key: { name: "RUSTED KEY", tags: ["key"], keyItem: true, desc: ["A RUSTED KEY. IT FITS SOME", "OLD LOCK IN THE RUINS."] },
   core: { name: "AETHER CORE", tags: ["power"], keyItem: true, desc: ["AN AETHER CORE. THE CIRCLE", "NEEDS IT TO WAKE. IT STAYS", "IN YOUR PACK, NOT ON YOU."] },
-  // The ruby chain: the crown's gem, carved at a bench into the one core that can power a worker golem.
-  ruby_core: { name: "RUBY GOLEM CORE", tags: ["power"], desc: ["A FIRST-TIER CORE FOR A WORKER.", "FACE A GOLEM, C TO SLOT IT IN.", "C AGAIN TAKES IT BACK OUT."] },
+  // The ruby chain: the crown's gem, carved at a bench into a golem core. A ruby is a rare stone (tier 2) and a worker
+  // needs only tier 1, so it is a waste of a ruby, but it is the stone at hand and it wakes the dormant worker.
+  ruby_core: { name: "RUBY GOLEM CORE", tags: ["power"], desc: ["A RARE CORE, MORE THAN ENOUGH TO", "RUN A WORKER. FACE A GOLEM AND", "PRESS C TO SLOT IT IN OR OUT."] },
+  // Placeholder cores for testing the socket: no recipe, no loot, no shop. The debug menu's ITEMS tab lists every item.
+  quartz_core: placeholderCore("QUARTZ", "COMMON"),
+  garnet_core: placeholderCore("GARNET", "COMMON"),
+  amethyst_core: placeholderCore("AMETHYST", "COMMON"),
+  agate_core: placeholderCore("AGATE", "COMMON"),
+  sapphire_core: placeholderCore("SAPPHIRE", "RARE"),
+  emerald_core: placeholderCore("EMERALD", "RARE"),
+  diamond_core: placeholderCore("DIAMOND", "RARE"),
   large_ruby: { name: "HIGH-GRADE RUBY", tags: ["material"], stack: 10, desc: ["A LARGE RUBY, CUT CLEAN AND", "DEEP RED. FINE ENOUGH TO", "CARVE INTO A GOLEM CORE."] },
   glyph0: glyph(0), glyph1: glyph(1), glyph2: glyph(2), glyph3: glyph(3),
   schematic: { name: "SCHEMATIC", tags: ["document"], keyItem: true, showOnProp: false, desc: ["THE PLAN OF THE CIRCLE.", "E TO STUDY IT AGAIN."], opens: "schematic", opensOnPickup: true },

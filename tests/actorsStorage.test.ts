@@ -78,7 +78,7 @@ test("a new body and capacity tier are data rows; NPC overflow is conserved", ()
   } finally { delete ACTORS.porter; }
 });
 
-test("body power accepts a low-tier core but refuses to power a higher-rank actor; gear core mount is separate", () => {
+test("body power accepts any core of its tier or above but refuses to power a higher-rank actor; gear core mount is separate", () => {
   const { w, pl } = workshop();
   const small = makeActor("small", "worker_golem", pl.area, pl.x + 12, pl.y);
   const guardian = actorById(w, "npc.guardian")!;
@@ -103,15 +103,15 @@ test("body power accepts a low-tier core but refuses to power a higher-rank acto
 test("core tiers and effects are data, and ineffective cores grant no effects", () => {
   const { w, pl } = workshop();
   const a = makeActor("powered", "worker_golem", pl.area, 40, 40);
-  const old = POWER_CORES.ruby_core;
+  const old = POWER_CORES.ruby_core!;
   try {
-    POWER_CORES.ruby_core = { family: "golem", tier: 3, effects: { speed: 0.25, harvest: 1 } };
+    POWER_CORES.ruby_core = { ...old, tier: 3, effects: { speed: 0.25, harvest: 1 } };
     a.powerCore = "ruby_core";
     assert.equal(actorSpeed(w, a), ACTORS.worker_golem.speed * 1.25);
     assert.equal(harvestPower(a), 1);
     const g = actorById(w, "npc.guardian")!;
     g.powerCore = "ruby_core"; assert.ok(powered(g));
-    POWER_CORES.ruby_core = { family: "golem", tier: 1, effects: { harvest: 20 } };
+    POWER_CORES.ruby_core = { ...old, tier: 1, effects: { harvest: 20 } };
     assert.equal(harvestPower(g), 0, "tier must be sufficient before effects apply");
     assert.equal(coreCheck(makeActor("human", "npc_worker", pl.area, 0, 0), "ruby_core").accepts, false);
   } finally { POWER_CORES.ruby_core = old; }

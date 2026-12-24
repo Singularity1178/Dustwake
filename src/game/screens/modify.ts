@@ -26,6 +26,7 @@
 import { type UiHost, UI, frame, selEdge, describe, nav } from "../ui/kit";
 import type { HotSpots } from "../ui/spots";
 import { actorDef } from "../content/actors";
+import { coreLook } from "../content/power";
 import { slotDef, slotsOfKind } from "../content/gear";
 import { ITEMS, effectLines, type GearSlot, type ItemId } from "../content/items";
 import type { Actor, Slot } from "../world/world";
@@ -259,7 +260,7 @@ export class ModifyView {
     this.fig ??= makeCanvas(21, 22);
     this.fig.ctx.clearRect(0, 0, 21, 22);
     const on = powered(a), busy = on && (!!a.task || a.job?.status === "running");
-    art(new Pen(this.fig.ctx, false), 10, 20, workerPose(workerState(on, busy), { facing: "down", phase: 0, moving: false, t: g.t, hasCore: !!a.powerCore, colors: actorDef(a).art.colors }));
+    art(new Pen(this.fig.ctx, false), 10, 20, workerPose(workerState(on, busy), { facing: "down", phase: 0, moving: false, t: g.t, hasCore: !!a.powerCore, gem: coreLook(a.powerCore), colors: actorDef(a).art.colors }));
     ctx.drawImage(this.fig.c, DX + NICHE.x + (NICHE.w - 42) / 2, DY + NICHE.y + (NICHE.h - 44) / 2, 42, 44);
   }
 

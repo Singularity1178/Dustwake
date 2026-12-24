@@ -17,3 +17,4 @@
 - **Guardian repair and recruitment**: the effect for `know.repair` (the flag and its book exist, the effect does not), then guardian segments gated on it, plus speech. These are data rows plus a repair effect.
 - More rune sites are rows in `RUNE_NODES` / `RUNE_LINKS`. More recipes, rows in `RECIPES`.
 - **Equipment for the helm, core and extra rune slots**, and whatever opens `rune1..3` (the arm slots take tool heads since v14, and the iron arm opens the left one): only the slots, their rules and the two runes exist. Items are `ITEMS` rows with `wear`, unlocks are flags.
+- **Real golem cores in place of the placeholders.** Seven cores besides the ruby exist for testing, with flat colours, and only the debug menu gives them. They need art, ways to get them (common stones first) and perhaps effects of their own. See [golem cores](world/golem-cores.md#adding-a-core-or-finishing-a-placeholder).
