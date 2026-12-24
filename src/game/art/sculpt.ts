@@ -35,6 +35,11 @@ export function ramp(base: string): Ramp {
   return r;
 }
 
+/** The middle of a standing body (px above its feet), which is what comes to lie at the origin; and how far below the origin its midline lies. */
+export const LAY_MID = 12, LAY_OFF = -4;
+/** Where the pixel (x, y) of a standing thing goes when it is laid down (Sculpt.lay). */
+export const laid = (lay: -1 | 1, x: number, y: number): [number, number] => (lay > 0 ? [-y - LAY_MID, x + LAY_OFF] : [y + LAY_MID, -x + LAY_OFF]);
+
 export interface FormOpt {
   /** Forms of one group are one mass: no seam between them. Each form is its own group otherwise. */
   group?: number;
@@ -55,6 +60,11 @@ export class Sculpt {
   private next = 1000;
   /** Mirror everything painted from here on (about column 0), lit as it then stands. */
   flip = false;
+  /**
+   * Laid on the ground: everything painted from here on is turned a quarter turn, head to the right (1) or to the left
+   * (-1), and lit as it then lies. A thing painted standing is so painted lying, with no other picture of it.
+   */
+  lay: -1 | 0 | 1 = 0;
 
   constructor(readonly w: number, readonly h: number, readonly ox: number, readonly oy: number) {
     const n = w * h;
@@ -68,7 +78,9 @@ export class Sculpt {
   }
 
   private at(x: number, y: number): number {
-    const X = this.ox + (this.flip ? -x : x), Y = this.oy + y;
+    if (this.flip) x = -x;
+    if (this.lay) [x, y] = laid(this.lay, x, y);
+    const X = this.ox + x, Y = this.oy + y;
     return X < 0 || Y < 0 || X >= this.w || Y >= this.h ? -1 : Y * this.w + X;
   }
 
@@ -83,6 +95,7 @@ export class Sculpt {
     if (this.c[i] !== null && this.mat[i] !== null && this.group[i] === group && this.depth[i] >= z) return;
     this.depth[i] = z;
     if (this.flip) nx = -nx;
+    if (this.lay) [nx, ny] = this.lay > 0 ? [-ny, nx] : [ny, -nx];
     const s = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / (Math.hypot(nx, ny, nz) || 1);
     let t = s > 0.93 ? 4 : s > 0.76 ? 3 : s > 0.34 ? 2 : s > 0.02 ? 1 : 0;
     t = clamp(t + (o.bias ?? 0), 0, 4);

@@ -78,6 +78,8 @@ export const RULES: Record<string, Rule[]> = {
   ],
   // ---- work stations (props with a `station`, e.g. the crafting bench)
   station: [{ task: { kind: "reach", dur: 0.35, effect: { op: "useStation" } } }],
+  /** A dead body: stoop, and go through what is on it. */
+  corpse: [{ task: { kind: "reach", dur: 0.45, effect: { op: "lootBody" } } }],
   storage: [{ task: { kind: "reach", dur: 0.35, effect: { op: "useStorage" } } }],
   // ---- building: a thing marked in the build menu to be taken apart. (E on a blueprint is as many `construct` tasks as
   // the golem has units for it: sim/interact.ts.)

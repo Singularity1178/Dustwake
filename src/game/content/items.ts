@@ -3,7 +3,7 @@
 // these fields instead of switching on item ids.
 import { GLYPHS } from "./glyphs";
 import { FLAGS } from "./flags";
-import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
+import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, LANTERN_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
 import { TOOL_TYPES, TOOL_TYPE_IDS, TOOL_BONUS, type ToolDef, type ToolItemId, type ToolRune } from "./tools";
 import { SLIME_GEL_MANA, type ManaDef } from "./energy";
 
@@ -20,10 +20,13 @@ export type ItemId =
   | "quartz_core" | "garnet_core" | "amethyst_core" | "agate_core" | "sapphire_core" | "emerald_core" | "diamond_core"
   | "book_build" | "book_repair"
   | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel"
+  // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
+  | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
+  | "felt_hat" | "homespun_tunic" | "homespun_trousers"
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
   | ToolItemId;
 
-export type ItemTag = "tool" | "part" | "key" | "relic" | "glyph" | "document" | "power" | "material" | "rune" | "magic";
+export type ItemTag = "tool" | "part" | "key" | "relic" | "glyph" | "document" | "power" | "material" | "rune" | "magic" | "clothing" | "weapon";
 
 /**
  * What an item does while it is worn (data, so a new rune is just a new row).
@@ -60,8 +63,9 @@ export interface ItemDef {
    * it is not in the pack. `kind` is which slots take it (content/gear.ts: it
    * goes in the first empty usable slot of that kind); `slot` restricts it to
    * one slot id. Capacity tiers can require it (content/inventory.ts).
+   * `cut: "human"`: made for a person's body, so no golem can put it on whatever slots it has.
    */
-  wear?: { kind: GearKind; slot?: GearSlot };
+  wear?: { kind: GearKind; slot?: GearSlot; cut?: "human" };
   /** Effects that apply only while it is worn (runes: speed, light). */
   worn?: WornEffects;
   /** A working tool (content/tools.ts): a head counts while fitted to an arm slot, a hafted tool in the pack of a body that can wield. */
@@ -173,6 +177,19 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.
   basket: { name: "FORAGING BASKET", tags: ["part"], wear: { kind: "back" }, desc: ["A FORAGING BASKET. STRAP IT TO", "YOUR BACK TO CARRY MORE."] },
+  // What people wear. None of it fits a golem, and nothing uses it yet: it can be carried, stored and dropped.
+  watch_helm: { name: "WATCH HELM", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["A STEEL HELM WITH A RED PLUME.", "MADE FOR A HEAD WITH A NECK", "UNDER IT."] },
+  watch_tabard: { name: "WATCH TABARD", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["THE TOWN'S BLUE AND GOLD, SEWN", "OVER A SHIRT OF MAIL."] },
+  watch_breeches: { name: "WATCH BREECHES", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["HARD-WEARING BREECHES AND A PAIR", "OF TALL BOOTS."] },
+  watch_spear: { name: "WATCH SPEAR", tags: ["weapon"], wear: { kind: "arm", cut: "human" }, desc: ["AN ASH SPEAR, STEEL AT THE TIP.", "TOO SLIGHT FOR A GOLEM'S FIST."] },
+  felt_hat: { name: "FELT HAT", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["A PLAIN HAT, WORN SOFT AT THE", "BRIM."] },
+  homespun_tunic: { name: "HOMESPUN TUNIC", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["EVERYDAY CLOTH, WOVEN AND SEWN", "AT HOME."] },
+  homespun_trousers: { name: "HOMESPUN TROUSERS", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["PLAIN TROUSERS, PATCHED AT THE", "KNEE, AND THE SHOES WITH THEM."] },
+  // A lantern hangs from any fist: a golem fits it to an arm slot and carries the light with it.
+  lantern: {
+    name: "LANTERN", tags: ["tool"], wear: { kind: "arm" }, worn: { light: LANTERN_LIGHT },
+    desc: ["AN IRON LANTERN, STILL BURNING.", "FIT IT TO AN ARM TO CARRY IT", "LIT."],
+  },
   // Runes: worn in a rune slot, their effects apply only while worn.
   rune_swift: {
     name: "RUNE OF SWIFT", tags: ["rune"], wear: { kind: "rune" }, desc: ["A STONE CARVED WITH THE SIGN", "OF SWIFTNESS."],
@@ -228,6 +245,6 @@ export function effectLines(id: ItemId): string[] {
   }
   if (!w) return out;
   if (w.speed) out.push(`WORN: SPEED X${(1 + w.speed).toFixed(1)}`);
-  if (w.light) out.push(`WORN: BRIGHT WHITE LIGHT X${(w.light.rad / GOLEM_LIGHT.rad).toFixed(1)}`);
+  if (w.light) out.push(`WORN: ${w.light.col[0] > w.light.col[2] + 0.2 ? "WARM" : "BRIGHT WHITE"} LIGHT X${(w.light.rad / GOLEM_LIGHT.rad).toFixed(1)}`);
   return out;
 }

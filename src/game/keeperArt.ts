@@ -10,11 +10,13 @@
 import type { Pen } from "./util";
 import type { Facing } from "./golem";
 import { drawText, textWidth } from "./font";
-import { FolkGrid, paintFolk, POSE_RATE, SMOOTH, WALK_FRAMES, type Outfit } from "./folkArt";
+import { FolkGrid, paintFolk, POSE_RATE, SMOOTH, WALK_FRAMES } from "./folkArt";
 import { drawRuns, type Runs } from "./art/sculpt";
 import { hash01 } from "./content/daycycle";
-import { NAMES } from "./content/folk";
-import type { FolkLook, FolkPose } from "./sim/folk";
+import { KEEPER_DRESS, keeperLook, type Outfit } from "./content/outfits";
+import type { FolkPose } from "./sim/folk";
+
+export { keeperDress } from "./content/outfits";
 
 export interface KeeperPose {
   facing: Facing;
@@ -27,17 +29,6 @@ export interface KeeperPose {
   name?: string;
 }
 export type KeeperPainter = (p: Pen, x: number, y: number, pose: KeeperPose) => void;
-
-/** The face a name gives. */
-function lookOf(name: string, outfit: Outfit): FolkLook {
-  const h = (salt: number) => hash01(`keeper:${name}`, salt);
-  const fem = (NAMES.given as readonly string[]).indexOf(name.split(" ")[0]) >= 20 ? 1 : 0;
-  return {
-    skin: Math.floor(h(1) * 6), hair: Math.floor(h(2) * 7), style: fem ? 1 + Math.floor(h(3) * 2) : [0, 0, 3][Math.floor(h(3) * 3)],
-    beard: !fem && (outfit === "smith" || h(4) < 0.4) ? 1 + Math.floor(h(5) * 2) : 0,
-    build: Math.floor(h(6) * 3), tall: h(7) < 0.4 ? 1 : 0, cloth: 0, trim: 0, hat: 0, acc: 0, fem,
-  };
-}
 
 /** Each trade's habit while waiting at the counter: now and then, for a few seconds. */
 const HABIT: Record<Outfit & string, FolkPose | undefined> = {
@@ -58,7 +49,7 @@ function painter(outfit: Outfit): KeeperPainter {
     if (!runs) {
       if (cache.size > 1500) cache.clear();
       const gd = new FolkGrid();
-      paintFolk(gd, outfit, lookOf(name, outfit), "adult", { facing: k.facing, head: null, pose, frame, carry: false, lantern: false, pole: false, blink });
+      paintFolk(gd, outfit, keeperLook(name, outfit), "adult", { facing: k.facing, head: null, pose, frame, carry: false, lantern: false, pole: false, blink });
       cache.set(key, (runs = gd.runs()));
     }
     p.ox = x; p.oy = y; p.flip = false;
@@ -66,13 +57,8 @@ function painter(outfit: Outfit): KeeperPainter {
   };
 }
 
-/** What each shop's keeper wears, by shop id; `default` is what a new shop falls back on until it has its own trade's dress. */
-const DRESS: Record<string, Outfit> = { smithy: "smith", armory: "armourer", jeweler: "jeweller", tailor: "tailor", tavern: "innkeeper", guild: "clerk", default: "clerk" };
-/** A keeper as the portraits paint them (portraitArt.ts): their outfit, and the face their name gives. */
-export const keeperDress = (shop: string, name: string): { outfit: Outfit; look: FolkLook } => { const outfit = DRESS[shop] ?? DRESS.default; return { outfit, look: lookOf(name, outfit) }; };
-
 /** Painters by shop id. */
-export const KEEPER_ART: Record<string, KeeperPainter> = Object.fromEntries(Object.entries(DRESS).map(([shop, outfit]) => [shop, painter(outfit)]));
+export const KEEPER_ART: Record<string, KeeperPainter> = Object.fromEntries(Object.entries(KEEPER_DRESS).map(([shop, outfit]) => [shop, painter(outfit)]));
 export const keeperPainter = (shop: string): KeeperPainter => KEEPER_ART[shop] ?? KEEPER_ART.default;
 
 /** The card stood on a counter out of hours (drawn by the host on the world layer; `x`: its middle, `y`: its foot). */

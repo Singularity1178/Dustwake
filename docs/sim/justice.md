@@ -12,8 +12,8 @@ A guard who would have attacked the golem now arrests it first. Warnings come be
 
 | How bad (`gravityOf`) | Penalty |
 | --- | --- |
-| 1: trespass, damage, a warning ignored | 5 silver or 3 hours |
-| 2: somebody hurt | 20 silver or 6 hours |
+| 1: trespass, damage, a warning ignored | 15 silver or 3 hours |
+| 2: somebody hurt | 60 silver or 6 hours |
 | 3: somebody dead | none: they come to kill |
 
 ## Who does the talking
@@ -35,7 +35,7 @@ Sending for one takes a quarter of an hour on the clock and a few seconds on the
 
 ## The answers
 
-- **Pay the fine.** There is no money yet, so it is barred: "NO COIN". `canPay` and `payFine` in `sim/justice.ts` are the only two places to change when there is.
+- **Pay the fine.** The [money](money.md) is taken and the matter is closed. Without enough of it the answer is barred: "NOT ENOUGH COIN". A labourer earns 5 silver a day, so it is three days' work for a small offence and twelve for hurting somebody.
 - **The cell.** It is marched off after `lead` seconds, the last moment to bolt.
 - **Resist.** Also: walking off (`leash`), or hitting anybody. They fight, and whoever was there or [has been told](word.md) offers nothing for `resisting` hours. One who has not heard still tries to arrest it.
 - **Silence.** Asked `asks` times with the window closed on them, they take it as going quietly (a person tries a guard golem first).

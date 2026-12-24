@@ -121,6 +121,8 @@ export type Effect =
   | { op: "travel"; destination?: string }
   | { op: "analyze" }
   | { op: "useStorage" }
+  /** Go through the dead body target.corpseId (sim/corpses.ts): presentation opens its screen. */
+  | { op: "lootBody" }
   | { op: "manageActor" }
   /**
    * Slot a power core into the body at target.actorId (`item`), or take its core
@@ -182,6 +184,8 @@ export interface Target {
   actorId?: string;
   /** NpcDef id of the target actor (content/npcs.ts). */
   npc?: string;
+  /** A dead body (World.corpses). */
+  corpseId?: string;
 }
 
 /**

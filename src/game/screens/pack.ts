@@ -44,7 +44,7 @@ import { GEAR_SLOT_DEFS, slotDef, type GearKind, type GearSlotDef } from "../con
 import { FLAGS } from "../content/flags";
 import { capacity } from "../sim/inventory";
 import { relicCount } from "../sim/discovery";
-import { lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
+import { lampsHeld, lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
 import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
 import { burnOf, energyDrain, energyNet, energyRate, feedOf, hasEnergy, manaOf, manaShown } from "../sim/energy";
 import { ENERGY_UI, drawBolt, rateAbs, rateText } from "../ui/energyIcon";
@@ -54,6 +54,8 @@ import { golemHp } from "../sim/combat";
 import { GOLEM_MAX_HP } from "../content/combat";
 import { drawTabBar, drawVitals, nextTab, tabName, type HubTab } from "../ui/hubTabs";
 import { QuestLog } from "../ui/questLog";
+import { drawPurse } from "../ui/coins";
+import { coinsOf } from "../sim/money";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { propSprite } from "../art/props";
@@ -76,6 +78,8 @@ export const DOLL: Record<GearSlot, { x: number; y: number }> = {
   back: { x: 9, y: 28 }, core: { x: 105, y: 28 },
   armR: { x: 9, y: 58 }, armL: { x: 105, y: 58 },
   rune0: { x: 18, y: 94 }, rune1: { x: 44, y: 94 }, rune2: { x: 70, y: 94 }, rune3: { x: 96, y: 94 },
+  // a person's body has these two in place of a core and runes (screens/loot.ts)
+  torso: { x: 105, y: 28 }, legs: { x: 57, y: 84 },
 };
 /** The CORE tab: the energy meter's frame, the golem's own core and the slot it absorbs from (relative to the doll origin). */
 const METER = { x: 0, y: 0, w: 126, h: 39 };
@@ -399,6 +403,8 @@ export class PackUi {
     else {
       ctx.globalAlpha = select ? 0.3 : 1;
       this.renderFigure();
+      // what money it has, by the helm: counted, never carried in the pack (content/money.ts)
+      drawPurse(ctx, DX, DY + 1, coinsOf(pl));
       for (const d of GEAR_SLOT_DEFS) {
         this.renderSlot(d);
         if (select) continue;
@@ -518,7 +524,7 @@ export class PackUi {
     this.fig.ctx.clearRect(0, 0, 40, 40);
     const pose: GolemPose = {
       facing: "down", phase: 0, moving: false, hasArm, dormant: 0, eye: 1, core: 0.8 + 0.2 * Math.sin(g.t * 3), raise: 0, reach: 0, t: g.t,
-      eyeFixed: hasFlag(g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(g.world, pl),
+      eyeFixed: hasFlag(g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(g.world, pl), lamps: lampsHeld(pl),
     };
     drawGolem(new Pen(this.fig.ctx, false), 20, 34, pose);
     const fx = DX + FEET.x - 40, fy = DY + FEET.y - 68;
@@ -606,7 +612,7 @@ export class PackUi {
           keys.push(other); acts.push(swap);
         } else {
           if (def.opens) keys.push("E READ");
-          else if (def.wear) keys.push(targetSlot(w, pl, s.item) ? `E WEAR (${slotDef(targetSlot(w, pl, s.item)!).name})` : "NO FREE SLOT YET");
+          else if (def.wear) keys.push(targetSlot(w, pl, s.item) ? `E WEAR (${slotDef(targetSlot(w, pl, s.item)!).name})` : def.wear.cut ? "MADE FOR A PERSON" : "NO FREE SLOT YET");
           if (keys.length) acts.push(() => this.use());
           keys.push("Q DROP");
           acts.push(() => this.drop());

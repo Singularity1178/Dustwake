@@ -12,7 +12,7 @@ import { BODY_ART } from "../workerArt";
 import { animPose, initWorkerAnim, taskMotion, type WorkerAnim, type WorkerInput } from "../workerAnim";
 import { Pen } from "../util";
 import { powered } from "../sim/actorStats";
-import { runeMarks } from "../sim/gear";
+import { lampsHeld, runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
 import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
 import { archetypeOf, folkPresent, naturalHead, isRunning } from "../sim/folk";
@@ -111,7 +111,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
       facing: a.facing, phase: a.phase, moving: a.moving, hasArm: a.upgrades.includes("golem.arm"),
       dormant: active ? 0 : 1, eye: active ? 1 : 0.1, core: powered(a) ? 0.8 : 0,
       raise: task?.kind === "punch" ? Math.sin(task.t / task.dur * Math.PI * 2) : 0,
-      reach: task ? Math.abs(Math.sin(task.t * 8)) : 0, t, back: a.gear.back, runes: runeMarks(w, a),
+      reach: task ? Math.abs(Math.sin(task.t * 8)) : 0, t, back: a.gear.back, runes: runeMarks(w, a), lamps: lampsHeld(a),
     };
     drawGolem(new Pen(sc, false), x, y, pose);
     drawGolem(new Pen(ec, true), x, y, pose);
@@ -242,7 +242,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
       facing: a.facing, phase: a.phase, moving: a.moving, hasArm: a.upgrades.includes("golem.arm"),
       dormant: active ? 0 : 1, eye: active ? 1 : 0.1, core: powered(a) ? 0.8 : 0,
       raise: task?.kind === "punch" ? Math.sin(task.t / task.dur * Math.PI * 2) : 0,
-      reach: task ? Math.abs(Math.sin(task.t * 8)) : 0, t, back: a.gear.back, runes: runeMarks(w, a),
+      reach: task ? Math.abs(Math.sin(task.t * 8)) : 0, t, back: a.gear.back, runes: runeMarks(w, a), lamps: lampsHeld(a),
     };
     return paintedMask((p, x, y) => drawGolem(p, x, y, pose));
   }

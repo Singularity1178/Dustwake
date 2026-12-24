@@ -21,6 +21,8 @@ A sprite is built from solid forms (`ball`, `limb`, `loft`) on a small pixel gri
 - **Skeletons** (`skeletonArt.ts`): bare ivory bone with the dark of the ribcage's hollow between the ribs and two empty black sockets (no glow: nothing of theirs is emissive). They are built like the townsfolk: the same height, a skull as big as a head (nine by eight), shoulders, hands and hips on a townsperson's rows. A pose is first a body (how far the hips have sunk, how the back is pitched, where each foot and hand is), and each view (side, front, back) paints that body as seen from there; bone that crosses bone gets a darker edge so it reads. Standing is a slumped sway of eight frames; the walk is a fourteen-frame shamble geared a frame a pixel to the ground (one leg steps, the other is dragged); with a quarry in sight the arms grope out ahead; the attack is ten frames drawn over the legs (rear back, arms flung wide; lunge; hang; rise). See [skeletons.md](../sim/skeletons.md).
 - **Slimes** (`slimeArt.ts`): plant slimes are translucent jelly with a sprig, rock slimes grey ooze with stone plates; both have an eight-frame wobble, squat, stretch and splash.
 
+**Their bodies** are the same painters lying down, with whatever has been taken off left out ([corpses.md](../sim/corpses.md#the-look)): `node scripts/bodyPreview.mjs`.
+
 Look at changes with `node scripts/folkPreview.mjs` (townsfolk), `node scripts/skeletonPreview.mjs` (every frame of the skeletons, beside townsfolk for scale, and in the dungeon; `.preview/skeleton/*.png`) and in the game (`?debug`).
 
 ## The Treasury Guardian

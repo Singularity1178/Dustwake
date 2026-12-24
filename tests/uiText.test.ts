@@ -23,6 +23,8 @@ import { addItems } from "../src/game/sim/inventory";
 import { setFlag, player, type World } from "../src/game/world/world";
 import { PackUi } from "../src/game/screens/pack";
 import { StorageUi } from "../src/game/screens/storage";
+import { LootUi } from "../src/game/screens/loot";
+import { leaveBody } from "../src/game/sim/corpses";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
@@ -150,6 +152,10 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
   open("quests", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); },
     (sh) => { for (const k of ["s", "s", "e", "f", "s", "f", "d", "s", "d", "d", "d"]) { sh.press(k); each("quests moved", sh); } });
   open("storage", (sh) => { besideChest(w); new StorageUi(sh.host).open(CHEST.prop); }, (sh) => { sh.press("d"); sh.press("d"); each("storage chest side", sh); });
+  const dead = w.actors.find((a) => a.person?.archetype === "watch") ?? worker(w);
+  const body = leaveBody(w, { ...dead, area: pl.area, x: pl.x, y: pl.y, inventory: [{ item: "planks", n: 8 }] });
+  open("loot", (sh) => { pl.coins = 12_345_678; new LootUi(sh.host).open(body.id); }, (sh) => { for (const k of ["s", "d", "d", "e", "g", "a", "r"]) { sh.press(k); each("loot moved", sh); } });
+  open("pack with money", (sh) => new PackUi(sh.host).open("view"));
   open("manage", (sh) => { beside(w, worker(w)); new ManageUi(sh.host).open(worker(w).id); },
     (sh) => {
       for (const k of ["e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage rows", sh); } // GATHER and a list in it
@@ -184,7 +190,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "pack core", "quests", "storage", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "quests", "storage", "loot", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 

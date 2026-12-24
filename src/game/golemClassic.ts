@@ -2,7 +2,7 @@
 // sprites, iron arm icon, and slam animations"). Kept verbatim as the "Original" choice of Settings > Display > Graphics >
 // Golem sprites (see golemStyle.ts); only the shared types now come from golem.ts.
 import { Pen } from "./util";
-import type { GolemPose } from "./golem";
+import { LAMP, LAMP_FLAME, LAMP_HOT, LAMP_IRON, type GolemPose } from "./golem";
 import { IR, WD } from "./art/palette";
 import { SLAM_HIT } from "./content/tasks";
 
@@ -139,6 +139,13 @@ function coreCol(v: number, hot = false) {
   return hot ? `rgb(${255 * v | 0},${224 * v | 0},${160 * v | 0})` : `rgb(${255 * v | 0},${150 * v | 0},${60 * v | 0})`;
 }
 
+/** A lantern hanging from the fist whose top left is at (x, y). */
+function lampAt(p: Pen, x: number, y: number) {
+  const top = Math.min(y + 2, -5);
+  p.g(x + 1, top + 3, 3, 2, LAMP_FLAME); p.g(x + 2, top + 3, 1, 2, LAMP_HOT);
+  LAMP.forEach((row, j) => { for (let i = 0; i < 5; i++) if (row[i] === "k") p.p(x + i, top + j, LAMP_IRON); });
+}
+
 /** Both legs, as the view of the way the golem is walking (GolemPose.stride), then the pen put back for the body. */
 function drawLegs(p: Pen, g: GolemPose, by: number, liftA: number, liftB: number) {
   const way = (g.moving && g.stride) || g.facing, flip = p.flip;
@@ -187,6 +194,7 @@ export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
       p.o(intactX, -13 + by + swing + reachY, 4, 10, C.m, C.o);
       p.r(intactX + 1, -12 + by + swing + reachY, 1, 8, C.l);
       p.o(intactX - (back ? 0 : 1), -5 + by + swing + reachY, 5, 4, C.l, C.o);
+      if (g.lamps?.[0]) lampAt(p, intactX - (back ? -1 : 2), -7 + by + swing + reachY);
     };
     const drawDamaged = () => {
       if (g.hasArm) {
@@ -196,6 +204,7 @@ export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
         p.p(damX + 2, -11 + by - swing + ry, IR.h); p.p(damX + 2, -7 + by - swing + ry, IR.h);
         p.o(damX, -5 + by - swing + ry, 5, 4, IR.l, "#14161a");
         p.p(damX + 1, -4 + by - swing + ry, IR.h);
+        if (g.lamps?.[1]) lampAt(p, damX + (back ? -2 : 1), -7 + by - swing + ry);
       } else {
         p.o(damX, -14 + by, 4, 4, C.d, C.o);
         p.r(damX + 1, -10 + by, 1, 3, "#8a4a20");
@@ -266,12 +275,14 @@ export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
       p.o(ax + rx, -13 + by + sw, 4, 10, near ? C.m : C.d, C.o);
       if (near) p.r(ax + 1 + rx, -12 + by + sw, 1, 8, C.l);
       p.o(ax + rx, -5 + by + sw, 5, 4, near ? C.l : C.m, C.o);
+      if (g.lamps?.[0]) lampAt(p, ax + rx + (near ? 2 : 5), -7 + by + sw);
     } else if (g.hasArm) {
       const ry = g.raise > 0 ? -Math.round(g.raise * 14) : 0;
       const tx = g.raise < 0 ? Math.round(-g.raise * 6) : 0;
       p.o(ax + tx, -13 + by + sw + ry, 4, 10, near ? IR.m : IR.d, "#14161a");
       if (near) { p.r(ax + 1 + tx, -12 + by + sw + ry, 1, 8, IR.l); p.p(ax + 2 + tx, -9 + by + sw + ry, IR.h); }
       p.o(ax + tx, -5 + by + sw + ry, 5, 4, near ? IR.l : IR.m, "#14161a");
+      if (g.lamps?.[1]) lampAt(p, ax + tx + (near ? 2 : 5), -7 + by + sw + ry);
     } else {
       p.o(ax, -14 + by, 4, 4, C.d, C.o);
       if (near) { p.r(ax + 1, -10 + by, 1, 3, "#8a4a20"); p.r(ax + 2, -10 + by, 1, 2, "#5a6a7a"); }

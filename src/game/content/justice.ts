@@ -4,6 +4,8 @@
 // The watch do not simply fight a golem that has broken the law: they run it down, order it to halt, and take it. What
 // it may do about that is ArrestAnswer. A killing is another matter: nobody offers terms for that.
 
+import { SILVER } from "./money";
+
 /** `quiet`: it said nothing (to a person it can say nothing), and is taken at that. */
 export type ArrestAnswer = "fine" | "jail" | "resist" | "quiet";
 
@@ -17,8 +19,8 @@ export const chargeOf = (stimulus: string | undefined, level: number) => CHARGES
 export const JUSTICE = {
   /** From this gravity on (sim/memory.ts: gravityOf) they come to kill, not to take. */
   grave: 3,
-  /** What a thing as bad as 1 or 2 costs: silver, or hours in the cell. */
-  terms: { 1: { fine: 5, hours: 3 }, 2: { fine: 20, hours: 6 } } as Record<number, { fine: number; hours: number }>,
+  /** What a thing as bad as 1 or 2 costs: copper (content/money.ts: three days of a labourer's wages, or twelve), or hours in the cell. */
+  terms: { 1: { fine: 15 * SILVER, hours: 3 }, 2: { fine: 60 * SILVER, hours: 6 } } as Record<number, { fine: number; hours: number }>,
 
   // ---- being taken
   /** How near one of them must be to order it to halt; how near they stay while it walks on (px). */

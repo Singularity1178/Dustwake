@@ -3,6 +3,7 @@
 // to rebuild them after changing the world.
 import { folkPresent, isFolk } from "./folk";
 import { KEEPER_REACH, isKeeper, keeperPresent } from "./shops";
+import { LOOT_REACH } from "../content/corpses";
 import { TS, TILE_INTERACT } from "../content/tiles";
 import { propDef, propReach } from "../content/props";
 import { HARVEST } from "../content/harvest";
@@ -119,8 +120,8 @@ function buildableTargets(props: Area["props"]) {
 }
 
 /**
- * Interactables derived from the NPC actors standing in an area (actors live on
- * the World, not the Area, so these are not part of the area's cached list).
+ * Interactables derived from the NPC actors standing in an area, and the dead lying in it (both live
+ * on the World, not the Area, so these are not part of the area's cached list).
  * One generic path for every NPC: the talk target carries the actor id and the
  * NpcDef id; the "npc" rules (content/interactions.ts) decide the work.
  */
@@ -134,6 +135,8 @@ export function npcInteractables(w: World, area: Area): Interactable[] {
     // a keeper is spoken to across the counter
     if (kind) out.push({ kind, x: a.x, y: a.y + 2, r: kind === "keeper" ? KEEPER_REACH : d.reach, itemZ: d.height - 12, actorId: a.id, npc: a.npc });
   }
+  // the dead (sim/corpses.ts), picked clean or not
+  for (const c of w.corpses) if (c.area === area.id) out.push({ kind: "corpse", x: c.x, y: c.y, r: LOOT_REACH, itemZ: 2, corpseId: c.id });
   return out;
 }
 
@@ -163,7 +166,8 @@ export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (
     if (accept && !accept(it)) continue;
     const dx = it.x - px, dy = it.y - py;
     if (Math.abs(dx) >= it.r || Math.abs(dy) >= it.r) continue;
-    const d = Math.hypot(dx, dy) / it.r;
+    // (a body underfoot gives way to whatever else is in reach)
+    const d = Math.hypot(dx, dy) / it.r + (it.kind === "corpse" ? 0.15 : 0);
     if (d < bd) { bd = d; best = it; }
   }
   return best;

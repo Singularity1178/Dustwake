@@ -64,6 +64,7 @@ On every screen the thing under the pointer is outlined if a click does somethin
 | --- | --- |
 | Pack | Click selects a slot (pack or paper doll); double-click or right-click does what `E` does (read, wear, take off, place). Drop is the `Q` button only |
 | Storage chest | Click selects; double-click moves the stack; right-click moves one. Click the chest's name to rename it |
+| A body | Click selects; double-click or right-click takes. Click the coins to take the money |
 | Worker golem | Open it by clicking the golem when it is the thing `E` would use (or right-click it, then **Use**). Click a button to run it; in a form, click a value to open its list, or use `<` / `>` or the wheel to step through it (right-click steps back). Click the name to rename |
 | Worker transfer | Click selects; double-click gives or takes the stack; right-click moves one |
 | Worker MODIFY | Click selects; double-click or right-click equips a pack item or takes off what is in a slot |

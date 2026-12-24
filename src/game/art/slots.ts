@@ -17,6 +17,12 @@ export type SlotArt = (p: Pen) => void;
 const BACK_VIEW: readonly (readonly [number, number])[] = [
   [6, 9], [4, 11], [2, 13], [2, 13], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12],
 ];
+const SHIRT: readonly (readonly [number, number])[] = [
+  [4, 11], [2, 13], [1, 14], [1, 14], [1, 14], [4, 11], [4, 11], [4, 11], [4, 11], [4, 11], [4, 11], [3, 12], [3, 12],
+];
+const TROUSERS: readonly (readonly [number, number])[] = [
+  [4, 11], [4, 11], [4, 11], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12], [3, 12],
+];
 /** Fills the rows in the pale tone and rings them with the dark one. */
 function silhouette(p: Pen, rows: readonly (readonly [number, number])[]) {
   const inside = (x: number, y: number) => { const r = rows[y - 1]; return !!r && x >= r[0] && x <= r[1]; };
@@ -42,6 +48,9 @@ export const SLOT_ART: Record<GearKind, SlotArt> = {
     p.o(3, 1, 10, 14, T, D);
     p.r(5, 4, 1, 8, D); p.r(10, 4, 1, 8, D); p.r(6, 4, 4, 1, D); p.r(6, 11, 4, 1, D); p.r(7, 7, 2, 2, D);
   },
+  // a shirt laid flat, and a pair of trousers: a person's body only
+  torso: (p) => { silhouette(p, SHIRT); p.r(7, 1, 2, 2, D); p.r(4, 10, 8, 1, D); },
+  legs: (p) => { silhouette(p, TROUSERS); p.r(7, 5, 2, 10, D); p.r(4, 2, 8, 1, D); },
   back: (p) => {
     silhouette(p, BACK_VIEW);
     p.r(5, 3, 1, 11, D); p.r(10, 3, 1, 11, D); // straps

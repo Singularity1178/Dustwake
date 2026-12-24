@@ -39,6 +39,8 @@ export interface GolemPose {
    * empty slot. Absent: nothing drawn (the legacy poses).
    */
   runes?: ({ col: string; pat: readonly string[] } | null)[];
+  /** A lit lantern in the right (stone) hand, the left (iron) one: held out from the body. Absent: neither. */
+  lamps?: [right: boolean, left: boolean];
   /**
    * The two-arm ground slam (the attack), -1..1 for both arms at once: 1 both
    * overhead, 0 at rest, -1 both fists driven into the ground in front. Absent:
@@ -307,6 +309,15 @@ const SIDE_BROKEN = ["..oo...", ".ohlo..", "ohlmfo.", "olmxFfo", ".omfxo.", "..o
 const FIST_STONE = [".ooo.", "ohhlo", "olxdo", ".ooo."];
 const FIST_IRON = [".OOO.", "OHHLO", "OYMbO", ".OOO."];
 const ELBOW_IRON = ["YB", "Bb"];
+/** A lantern as it hangs from a fist, 5 wide; its flame is drawn as light. */
+export const LAMP = ["..k..", ".k.k.", "kkkkk", "k...k", "k...k", "kkkkk"];
+export const LAMP_IRON = "#20232b", LAMP_FLAME = "#ffc45a", LAMP_HOT = "#fff2c0";
+/** The lantern under a fist at (x, y), never below the ground. */
+function lampAt(x: number, y: number) {
+  const top = Math.min(y, -5);
+  L.g(x - 1, top + 3, 3, 2, LAMP_FLAME); L.gp(x, top + 3, LAMP_HOT); L.gp(x, top + 4, LAMP_HOT);
+  L.map(LAMP, x - 2, top, { k: LAMP_IRON });
+}
 const FOOT = ["ohllo", "ommdo", "ooooo"];
 
 type Pt = { x: number; y: number };
@@ -321,7 +332,7 @@ type ArmKind = "stone" | "iron";
  * off the straight line. The shoulder end is always hidden under the pauldron
  * or inside the torso, so the arm cannot come away from the body. Returns the elbow.
  */
-function arm(kind: ArmKind, s: Pt, f: Pt, bend: Pt, near: boolean, floor = -2): Pt {
+function arm(kind: ArmKind, s: Pt, f: Pt, bend: Pt, near: boolean, floor = -2, lamp = false): Pt {
   const hand = { x: Math.round(f.x), y: Math.min(floor, Math.round(f.y)) };
   const elbow = { x: Math.round((s.x + hand.x) / 2 + bend.x), y: Math.min(-3, Math.round((s.y + hand.y) / 2 + bend.y)) };
   const pal = near ? KEY : FAR;
@@ -331,6 +342,7 @@ function arm(kind: ArmKind, s: Pt, f: Pt, bend: Pt, near: boolean, floor = -2): 
   L.bar(elbow, { x: hand.x, y: hand.y - 1 }, 3, tone);
   if (iron) L.map(ELBOW_IRON, elbow.x - 1, elbow.y - 1, pal);
   L.map(iron ? FIST_IRON : FIST_STONE, hand.x - 2, hand.y - 2, pal);
+  if (lamp) lampAt(hand.x, hand.y + 1);
   return elbow;
 }
 /** A leg from the hip to a foot whose sole is `lift` px off the ground. */
@@ -459,9 +471,11 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       if (!sound && !g.hasArm) continue; // a broken shoulder has no arm to move
       const kind: ArmKind = sound ? "stone" : "iron";
       const shoulder = { x: mx(7) + sway, y: -14 + by + breath };
-      const rest = { x: mx(8) + sway, y: -3 + by + breath };
+      const lamp = !!g.lamps?.[sound ? 0 : 1];
+      // (with a lantern in it the hand is held up and out, so that it hangs clear of the leg)
+      const rest = lamp ? { x: mx(11) + sway, y: -8 + by + breath } : { x: mx(8) + sway, y: -3 + by + breath };
       let hand: Pt = rest;
-      let bend: Pt = { x: side * 0.4, y: 0 }; // hanging all but straight
+      let bend: Pt = { x: side * (lamp ? 1.4 : 0.4), y: 0 }; // hanging all but straight
       let floor = -2;
       let runFwd = 0;
       // walking: each arm swings against the leg on its own side
@@ -514,7 +528,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       // the one swinging back stays on the near side and is drawn over it
       const behind = armsBehind
         || (back && m.run > 0 && !g.punch && slam === undefined && !(sound && g.reach > 0) && !(!sound && m.raise) && runFwd > 0);
-      if (behind === behindLayer) arm(kind, shoulder, hand, bend, true, floor);
+      if (behind === behindLayer) arm(kind, shoulder, hand, bend, true, floor, lamp);
     }
   };
   arms(true);
@@ -570,14 +584,17 @@ function drawSide(g: GolemPose, m: Posture) {
     const kind: ArmKind = sound ? "stone" : "iron";
     const sx = (near ? -1 : 1) + lean;
     const shoulder = { x: sx, y: -14 + by + breath };
-    const rest = { x: sx + 1, y: -3 + by + breath };
+    const lamp = !!g.lamps?.[sound ? 0 : 1];
+    // (a lantern is held out ahead: the far hand's far enough to be seen past the body)
+    const rest = lamp ? { x: sx + (near ? 6 : 8), y: -9 + by + breath } : { x: sx + 1, y: -3 + by + breath };
     let hand: Pt = rest;
     let bend: Pt = { x: -1, y: 0 };
     let floor = -2;
     if (walk) {
       const fwd = sound ? c : -c;
       // the far arm swings shorter and higher, so its fist stays clear of the feet
-      hand = { x: rest.x + Math.round(fwd * (near ? 4 : 3)), y: rest.y - Math.round(Math.abs(fwd) * (near ? 1.4 : 2.6)) };
+      if (lamp) hand = { x: rest.x + Math.round(fwd), y: rest.y };
+      else hand = { x: rest.x + Math.round(fwd * (near ? 4 : 3)), y: rest.y - Math.round(Math.abs(fwd) * (near ? 1.4 : 2.6)) };
       bend = { x: fwd > 0.3 ? -1.5 : -0.5, y: 0 };
     }
     if (m.run) {
@@ -622,7 +639,7 @@ function drawSide(g: GolemPose, m: Posture) {
       if (m.raise > 0) hand = { x: hand.x + Math.sin(Math.PI * m.raise) * 6, y: hand.y };
       bend = m.raise > 0 ? { x: m.raise * 3 - 1, y: Math.sin(Math.PI * m.raise) * 2 } : { x: -1, y: 2 };
     }
-    const elbow = arm(kind, shoulder, hand, bend, near, floor);
+    const elbow = arm(kind, shoulder, hand, bend, near, floor, lamp);
     if (near) nearElbow = elbow;
   };
 

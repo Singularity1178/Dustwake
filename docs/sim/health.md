@@ -30,14 +30,14 @@
 | `skeleton` | 24-40 | 2-3 | blunt `effective`, piercing `resistant` |
 | `maintainer` (the player) | 100 | | piercing `resistant2x`: 5 from a standing thrust, 8 from a running thrust |
 
-- **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow only raises its dust, since the body is gone at once.
+- **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow flashes the body as it drops (`view/fallen.ts`); whatever leaves none only raises its dust.
 - **Reach (`sim/strike.ts`).** A slam hurts every NPC out in the world within `REACT.struck` of the fists, with no wall between. Slimes keep their own reach (`sim/slimes.ts`).
-- **Death.** The actor is removed, drops its pack, gear and core, and the flag `<id>.slain` is set. Whatever makes actors on load checks that flag (townsfolk are covered by their census flag). Witnesses take a killing as an `assault` ([reactions.md](reactions.md)).
+- **Death.** The actor is removed and [its body](corpses.md) is left with everything on it (slimes, skeletons and beasts leave none, and drop what they carried), and the flag `<id>.slain` is set. Whatever makes actors on load checks that flag (townsfolk are covered by their census flag). Witnesses take a killing as an `assault` ([reactions.md](reactions.md)).
 - **On approach** (`sim/folk.ts: tickFight`): a guard can thrust on the run, and a guard golem can step into a single punch. They wait for a clear approach and start closer if the player is retreating. Both commit to a direction, so a sidestep can dodge the hit. Losing sight cancels the advance. A miss still costs the recovery and cooldown.
 - **Up close** they prefer an open flank and use a standing thrust or a two-fist slam. They stop when the golem falls or leaves the area, or when they have lost sight of it, searched and given up ([reactions.md](reactions.md)).
 - **The golem's death**: the host plays `view/golemDeath.ts`, then `screens/death.ts` asks for a save to load (or a new game). A fallen golem is never saved or autosaved.
 - **Saves**: `hp` and the slain flags are saved. A fight is not: after a load the guards are back to their routine.
-- **Not in it**: healing, bodies left behind, other attackers, any lasting consequence in town.
+- **Not in it**: healing, other attackers, any lasting consequence in town.
 
 ## Testing
 

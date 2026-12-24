@@ -67,9 +67,24 @@ test("once they know it cannot speak, a guard golem near by walks over to do the
   assert.deepEqual(q, { npc: u.id, segment: "arrest.golem" });
   assert.ok(Math.hypot(u.x - t.pl.x, u.y - t.pl.y) < 40, "it came close");
   assert.equal(dialogueBeat(t.w, t.pl, u.id, q.segment, "payFine"), false, "there is no money");
+  t.pl.coins = JUSTICE.terms[2].fine - 1;
+  assert.equal(dialogueBeat(t.w, t.pl, u.id, q.segment, "payFine"), false, "a copper short");
   answer(t, u.id, "TAKE ME TO THE CELL.");
   assert.ok(until(t, 5, () => inCell(t.w)));
+  assert.equal(t.pl.coins, JUSTICE.terms[2].fine - 1);
   assert.ok(Math.abs(hoursLeft(t.w) - JUSTICE.terms[2].hours) < 0.05);
+});
+
+test("with the money for it, the fine is paid: the coin is gone and so is the charge, and nobody goes to the cell", () => {
+  const t = stage(), g = t.add("watch", 60, 0, "left"), u = t.add("guard_golem", 130, 0, "left"), fine = JUSTICE.terms[2].fine;
+  tell(t.w, g, "voiceless"); chase(t, g);
+  asked(t);
+  t.pl.coins = fine + 250;
+  answer(t, u.id, "I'LL PAY THE FINE.");
+  assert.equal(t.pl.coins, 250);
+  assert.deepEqual(events(t.w).filter((e) => e.t === "coins").map((e) => (e.t === "coins" ? [e.actor, e.n] : [])), [[t.pl.id, -fine]]);
+  assert.ok(!until(t, 5, () => inCell(t.w)));
+  assert.ok(!stopOf(t.w)); assert.ok(!g.life!.fight);
 });
 
 test("if they know it cannot speak, a guard golem is sent for, in the dark", () => {

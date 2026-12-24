@@ -15,6 +15,7 @@ import { DebugUi } from "./screens/debug";
 import { readTouchPref, writeTouchPref } from "./view/touchPrefs";
 import { ManageUi } from "./screens/manage";
 import { TransferUi } from "./screens/transfer";
+import { LootUi } from "./screens/loot";
 import { BookUi } from "./screens/book";
 import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
@@ -223,7 +224,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -262,6 +263,8 @@ export class Game {
   storageUi!: StorageUi;
   manageUi!: ManageUi;
   transferUi!: TransferUi;
+  /** Going through a dead body (screens/loot.ts). */
+  lootUi!: LootUi;
   /** The Ctrl+0 debug menu (screens/debug.ts). */
   debugUi!: DebugUi;
   /** Book reading screen (screens/book.ts). */
@@ -413,6 +416,7 @@ export class Game {
     this.storageUi.reset();
     this.manageUi.reset();
     this.transferUi.reset();
+    this.lootUi.reset();
     this.particles = [];
     this.toast = null;
     this.fizzT = 0;
@@ -635,7 +639,7 @@ export class Game {
   debugFoundations() { this.resume(foundationDemo()); this.say("FOUNDATION FIXTURE: A WORKER GATHERS THROUGH THE RUNES."); }
   /** Debug: whoever is nearest says the sample conversation, with answers to pick from (sim/debug.ts). False if nobody is about. */
   debugTalk(): boolean {
-    const near = npcInteractables(this.world, this.area).filter((i) => i.kind !== "worker").sort((a, b) => this.dist2(a.x, a.y) - this.dist2(b.x, b.y))[0];
+    const near = npcInteractables(this.world, this.area).filter((i) => i.actorId && i.kind !== "worker").sort((a, b) => this.dist2(a.x, a.y) - this.dist2(b.x, b.y))[0];
     if (!near?.actorId) return false;
     this.screens.popToBase();
     this.dialogueUi.say(near.actorId, SAMPLE_TALK);
@@ -679,6 +683,7 @@ export class Game {
     this.manageUi = new ManageUi(this);
     this.transferUi = new TransferUi(this, (id) => this.manageUi.open(id));
     this.manageUi.openTransfer = (id) => this.transferUi.open(id);
+    this.lootUi = new LootUi(this);
     this.debugUi = new DebugUi(this);
     this.bookUi = new BookUi(this);
     this.schemUi = new SchematicUi(this);
@@ -718,6 +723,7 @@ export class Game {
       crafting: this.craftUi.screen,
       storage: this.storageUi.screen,
       manage: this.manageUi.screen,
+      loot: this.lootUi.screen,
       debug: this.debugUi.screen,
       dialogue: this.dialogueUi.screen,
       inv: this.packUi.screen,

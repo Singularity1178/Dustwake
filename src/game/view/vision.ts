@@ -17,6 +17,7 @@
 //
 // Holograms are cached per (sprite composite, category, state); NPCs, whose
 // art is procedural and animated, are re-traced each frame (there are few).
+import { corpseSprite } from "../corpseArt";
 import { propLook } from "../content/digging";
 import { VISION_CATEGORIES, SCAN_DURATION, type Highlight, type HoloEffect } from "../content/vision";
 import { TASK_KINDS } from "../content/tasks";
@@ -121,6 +122,12 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
     const tx = Math.floor(t.x / TS), ty = Math.floor((t.y - 1) / TS), k = area.tile(tx, ty);
     const s = k === T.LOCKED ? doorSprite() : k === T.CRACKED ? crackedSprite(tx, ty) : null;
     return s ? { list: [{ src: s.a, x: Math.round(t.x - s.ax), y: Math.round(t.y - s.ay) }], dynamic: false } : null;
+  }
+  if (t.source === "corpse") {
+    const c = w.corpses.find((x) => x.id === t.id);
+    if (!c) return null;
+    const s = corpseSprite(c);
+    return { list: [{ src: s.a, x: c.x - s.ax, y: c.y - s.ay }], dynamic: false };
   }
   const a = w.actors.find((x) => x.id === t.id);
   // (no hologram of a body part way through a rune: there is no whole outline to trace)

@@ -1,6 +1,7 @@
 import type { Arrest, Custody } from "../content/justice";
 import type { Ledger } from "../sim/renown";
 import type { WordState } from "../sim/word";
+import type { Corpse } from "../sim/corpses";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
@@ -90,6 +91,8 @@ export interface Actor {
   hp?: number;
   /** The energy a body with a core that stores it has (sim/energy.ts). Absent: none, nothing waiting to be absorbed. Saved (v35). */
   energy?: EnergyState;
+  /** Money on it, in copper (content/money.ts, sim/money.ts). Absent: none. Saved (v49). */
+  coins?: number;
   /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Saved (v47). */
   reaction?: ReactionState | null;
   recall?: Recall | null;
@@ -190,6 +193,10 @@ export type SimEvent =
   /** `actor` used a body that needs power and has never held a core: its management screen stays shut (sim/power.ts: canManage). */
   | { t: "dormantTouched"; actor: string; target: string }
   | { t: "openStorage"; actor: string; prop: string }
+  /** `actor` stooped over the body `corpse` (sim/corpses.ts); presentation opens its screen. */
+  | { t: "openCorpse"; actor: string; corpse: string }
+  /** `actor` came by `n` coppers (or parted with them: negative). */
+  | { t: "coins"; actor: string; n: number }
   | { t: "analyzed"; actor: string; prop: string; flag: string }
   /** `actor` thought line `line` (content/monologue.ts). Presentation shows it; nothing else reacts. */
   | { t: "thought"; actor: string; line: string }
@@ -241,6 +248,8 @@ export interface World {
   flags: Set<string>;
   areas: Map<string, Area>;
   actors: Actor[];
+  /** The dead, where they fell (sim/corpses.ts). Saved (v49). */
+  corpses: Corpse[];
   playerId: string;
   scheduled: Scheduled[];
   /** The player golem's inner monologue (saved). */
@@ -276,7 +285,7 @@ export interface World {
 export function createWorld(seed: number): World {
   const w: World = {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
-    areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
+    areas: new Map(), actors: [], corpses: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
     specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
     renown: {}, word: { step: START_HOUR * 20, road: [] }, custody: null, arrest: { stop: null, halt: null },
   };

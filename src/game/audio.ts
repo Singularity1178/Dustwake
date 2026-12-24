@@ -63,6 +63,8 @@ export class Sfx {
   }
   scrape() { this.noise(0.25, 0.12, "bandpass", 1400, 3, 0, 700); }
   pickup() { this.tone(520, 0.25, "triangle", 0.15); this.tone(780, 0.4, "triangle", 0.12, undefined, 0.09); }
+  /** Coin changing hands: three small bright chinks. */
+  coins() { [2100, 2650, 2350].forEach((f, i) => this.tone(f, 0.09, "triangle", 0.045, undefined, i * 0.055)); }
   place() { this.tone(140, 0.15, "square", 0.08, 70); this.noise(0.1, 0.15, "bandpass", 2200, 2); }
   /** The aether core gathers itself over its socket: a climbing shimmer, as long as it takes to go in. */
   coreStir() {

@@ -29,6 +29,7 @@ import { applyDeconstruct } from "./build";
 import { applyConstruct, waitForRoom } from "./construct";
 import { actorBoxes } from "./collision";
 import { applyDialogueEffect } from "./dialogue";
+import { corpseById } from "./corpses";
 import { applyWear, applyTakeOff, gearRefusal } from "./gear";
 import { applyCraft } from "./crafting";
 import { powered } from "./actorStats";
@@ -307,6 +308,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (!p?.inventory || a.area !== area.id || Math.hypot(a.x - p.x, a.y - p.y) > propReach(p.kind) + 8) return false;
       return transferItems(w, storageRef(area.id, p.id), packRef(a), e.item, e.n) > 0;
     }
+    case "lootBody":
+      if (target?.corpseId && corpseById(w, target.corpseId)) emit(w, { t: "openCorpse", actor: a.id, corpse: target.corpseId });
+      break;
     case "useStorage":
       if (target?.propId && area.prop(target.propId)?.inventory) emit(w, { t: "openStorage", actor: a.id, prop: target.propId });
       break;

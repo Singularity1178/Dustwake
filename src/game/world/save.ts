@@ -212,8 +212,10 @@ import { rleEncode, rleDecode } from "./rle";
  * v48: word goes from person to person (sim/renown.ts, sim/word.ts). Whoever had heard a thing by the clock is written
  *      down as having heard it; that it resisted arrest, which a settlement's ledger held, is known to each of its watch
  *      (`recall.resistUntil`); and `word` holds what is on the roads (MIGRATIONS[47]).
+ * v49: bodies and money. `corpses`: whoever has died since, where they fell and what is still on them; an actor's
+ *      `coins` (copper) is absent until it has some. Saves from before have no bodies: those who died left none.
  */
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 49;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -241,7 +243,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 48;
+  version: 49;
   seed: number;
   rng: number;
   time: number;
@@ -269,6 +271,8 @@ export interface SaveData {
   custody: World["custody"];
   /** v48: word on its way. */
   word: World["word"];
+  /** v49: the dead, where they lie (sim/corpses.ts). */
+  corpses: World["corpses"];
   /** v47: its being arrested. */
   arrest: World["arrest"];
 }
@@ -570,6 +574,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   45: (s) => toWiderLand(s, 1, V46),
   // v47: nobody is in the middle of arresting it; a cell's door has not been mended, and its jailer is due a relief
   47: (s) => toWordOfMouth(s),
+  // v49: nobody who died before it left a body, and nobody had any money
+  48: (s) => ({ ...s, version: 49, corpses: [] }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1099,7 +1105,7 @@ export function serialize(w: World): SaveData {
   for (const [id, a] of w.areas) areas[id] = diffArea(a, w.time, w.specs?.get(id));
   return clone({
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
-    flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
+    flags: [...w.flags], playerId: w.playerId, actors: w.actors, corpses: w.corpses, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
     work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, word: w.word, custody: w.custody, arrest: w.arrest,
   } as SaveData);
@@ -1111,7 +1117,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   rng.state = s.rng >>> 0;
   const w: World = {
     seed: s.seed, rng, time: s.time, playTime: s.playTime, day: s.day, flags: new Set(s.flags),
-    areas: new Map(), actors: clone(s.actors), playerId: s.playerId, scheduled: clone(s.scheduled),
+    areas: new Map(), actors: clone(s.actors), corpses: clone(s.corpses ?? []), playerId: s.playerId, scheduled: clone(s.scheduled),
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),

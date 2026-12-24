@@ -9,10 +9,10 @@ import type { Requirement } from "./interactions";
 import { FLAGS } from "./flags";
 
 /** What a gear item declares it fits (ItemDef.wear.kind). */
-export type GearKind = "back" | "head" | "arm" | "core" | "rune";
+export type GearKind = "back" | "head" | "torso" | "legs" | "arm" | "core" | "rune";
 
 /** Body slots an actor wears gear in (Actor.gear is keyed by these). */
-export type GearSlot = "back" | "head" | "armR" | "armL" | "core" | "rune0" | "rune1" | "rune2" | "rune3";
+export type GearSlot = "back" | "head" | "torso" | "legs" | "armR" | "armL" | "core" | "rune0" | "rune1" | "rune2" | "rune3";
 
 export interface GearSlotDef {
   id: GearSlot;
@@ -42,9 +42,9 @@ const SEALED = ["THIS RUNE SLOT IS SEALED.", "SOMETHING WILL OPEN IT", "LATER."]
  * Nothing is stored for it: the slot is usable exactly while either holds.
  */
 export const GEAR_SLOT_DEFS: readonly GearSlotDef[] = [
-  { id: "head", kind: "head", name: "HELM", hint: ["A BARE HEAD.", "A HELM WOULD FIT HERE."] },
+  { id: "head", kind: "head", name: "HELM", hint: ["A BARE HEAD.", "A HELM CUT FOR A GOLEM WOULD", "FIT HERE."] },
   { id: "back", kind: "back", name: "BACK", hint: ["NOTHING ON YOUR BACK.", "WEAR BACK GEAR FROM THE PACK."] },
-  { id: "armR", kind: "arm", name: "R ARM", hint: ["THE SOUND STONE ARM.", "A TOOL HEAD FITS HERE."] },
+  { id: "armR", kind: "arm", name: "R ARM", hint: ["THE SOUND STONE ARM. A TOOL", "HEAD OR A LANTERN FITS HERE."] },
   {
     id: "armL", kind: "arm", name: "L ARM", hint: ["THE IRON ARM.", "FITTINGS FOR AN ARM GO HERE."],
     unlock: { any: [{ actorFlags: [FLAGS.golemArm] }, { actorFlags: [FLAGS.slotArmLeft] }] },
@@ -57,8 +57,25 @@ export const GEAR_SLOT_DEFS: readonly GearSlotDef[] = [
   { id: "rune3", kind: "rune", name: "RUNE 4", unlock: { actorFlags: [FLAGS.slotRune3] }, locked: [{ text: SEALED }] },
 ];
 
+/** The golem's own slots, in order. */
 export const GEAR_SLOTS: readonly GearSlot[] = GEAR_SLOT_DEFS.map((d) => d.id);
-export const slotDef = (id: GearSlot): GearSlotDef => GEAR_SLOT_DEFS.find((d) => d.id === id)!;
+
+/**
+ * Where people wear things: what they have on is seen, and taken, on their bodies (sim/corpses.ts). A person has a
+ * torso and legs to dress and nowhere to set a rune; a golem is the other way about. The slots both have share an id.
+ */
+export const HUMAN_SLOT_DEFS: readonly GearSlotDef[] = [
+  { id: "head", kind: "head", name: "HEAD" },
+  { id: "torso", kind: "torso", name: "TORSO" },
+  { id: "legs", kind: "legs", name: "LEGS" },
+  { id: "back", kind: "back", name: "BACK" },
+  { id: "armR", kind: "arm", name: "R ARM" },
+  { id: "armL", kind: "arm", name: "L ARM" },
+];
+export const HUMAN_SLOTS: readonly GearSlot[] = HUMAN_SLOT_DEFS.map((d) => d.id);
+
+/** A slot by its id, as a golem's if it has one. */
+export const slotDef = (id: GearSlot): GearSlotDef => (GEAR_SLOT_DEFS.find((d) => d.id === id) ?? HUMAN_SLOT_DEFS.find((d) => d.id === id))!;
 /** The slots that take a kind of gear, in fill order. */
 export const slotsOfKind = (kind: GearKind): GearSlot[] => GEAR_SLOT_DEFS.filter((d) => d.kind === kind).map((d) => d.id);
 export const RUNE_SLOTS: readonly GearSlot[] = slotsOfKind("rune");
@@ -77,3 +94,5 @@ export interface GolemLight { rad: number; col: [number, number, number]; int: n
 export const GOLEM_LIGHT: GolemLight = { rad: 108, col: [1, 0.78, 0.5], int: 1 };
 /** RUNE OF GLOW: a bright white light in a wider radius than the standard glow. */
 export const RUNE_GLOW_LIGHT: GolemLight = { rad: 176, col: [1, 1, 1], int: 1.25 };
+/** A lantern held in one hand: wider and warmer than the golem's own glow, short of what the rune gives. */
+export const LANTERN_LIGHT: GolemLight = { rad: 168, col: [1, 0.82, 0.5], int: 1.4 };

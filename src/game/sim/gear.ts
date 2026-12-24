@@ -47,7 +47,7 @@ export function lockedText(w: World, a: Actor, def: GearSlotDef): string[] {
 /** Every slot of the item's kind that it may go in and `a` can use, in fill order. */
 export function slotsFor(w: World, a: Actor, item: ItemId): GearSlot[] {
   const g = ITEMS[item].wear;
-  if (!g) return [];
+  if (!g || g.cut) return []; // (cut for a person: nobody living changes clothes)
   return slotsOfKind(g.kind).filter((s) => (!g.slot || g.slot === s) && slotUsable(w, a, s));
 }
 
@@ -94,6 +94,12 @@ export function golemGlow(w: World, a: Actor): GolemLight {
   return best;
 }
 
+/** Which hands hold a light (a lantern on an arm slot): the golem is drawn holding it. Neither: undefined. */
+export function lampsHeld(a: Actor): [right: boolean, left: boolean] | undefined {
+  const held = (s: GearSlot) => { const id = a.gear[s]; return !!id && ITEMS[id].wear?.kind === "arm" && !!ITEMS[id].worn?.light; };
+  const r = held("armR"), l = held("armL");
+  return r || l ? [r, l] : undefined;
+}
 /** The sigils glowing on the body, one entry per rune slot (colour and pattern, or null when empty or locked): what golem.ts draws. */
 export function runeMarks(w: World, a: Actor): ({ col: string; pat: [string, string, string] } | null)[] {
   return RUNE_SLOTS.map((s) => {
@@ -110,7 +116,7 @@ export function capacityWith(w: World, a: Actor, gear: Gear): number {
 
 export type GearCheck =
   | { ok: true; item: ItemId; slot: GearSlot }
-  | { ok: false; reason: "empty" | "notWearable" | "noSlot" | "noRoom"; item?: ItemId; over?: number; /** The pack would shrink (otherwise it is just full). */ shrinks?: boolean };
+  | { ok: false; reason: "empty" | "notWearable" | "noFit" | "noSlot" | "noRoom"; item?: ItemId; over?: number; /** The pack would shrink (otherwise it is just full). */ shrinks?: boolean };
 
 /** The pack as stacks, optionally with one unit taken out of pack slot `minus`. */
 function packStacks(a: Actor, minus = -1): Stack[] {
@@ -133,6 +139,7 @@ export function wearCheck(w: World, a: Actor, slot: number, into?: GearSlot): Ge
   const s = a.inventory[slot];
   if (!s) return { ok: false, reason: "empty" };
   if (!ITEMS[s.item].wear) return { ok: false, reason: "notWearable", item: s.item };
+  if (ITEMS[s.item].wear!.cut) return { ok: false, reason: "noFit", item: s.item };
   const cands = slotsFor(w, a, s.item);
   const target = into ? cands.find((c) => c === into) : targetSlot(w, a, s.item);
   if (!target) return { ok: false, reason: "noSlot", item: s.item };
@@ -275,6 +282,7 @@ export function ensureWorn(w: World, a: Actor, item: ItemId): boolean {
 export function gearRefusal(chk: GearCheck): string {
   if (chk.ok) return "";
   if (chk.reason === "notWearable") return "THAT CAN'T BE WORN";
+  if (chk.reason === "noFit") return "MADE FOR A PERSON - IT WON'T FIT A GOLEM";
   if (chk.reason === "empty") return "NOTHING TO TAKE OFF";
   if (chk.reason === "noSlot") return "NO FREE SLOT FOR THAT YET";
   const k = chk.over ?? 1;

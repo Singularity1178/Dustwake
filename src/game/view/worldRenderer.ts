@@ -8,7 +8,7 @@ import { drawClosedSign } from "../keeperArt";
 import { TS, T } from "../content/tiles";
 import { inGateFall } from "../content/geography";
 import { ITEMS, isGlyph, glyphItem } from "../content/items";
-import { runeMarks } from "../sim/gear";
+import { lampsHeld, runeMarks } from "../sim/gear";
 import { propLook } from "../content/digging";
 import { propDef } from "../content/props";
 import { isBlueprint, planOf } from "../content/build";
@@ -25,6 +25,7 @@ import { punchExt } from "../golem";
 import { PUNCH } from "../content/combat";
 import { drawGolemDeath } from "./golemDeath";
 import { drawHit, hitShift } from "./hitFx";
+import { drawFallen } from "./fallen";
 import { golemDead } from "../sim/combat";
 import { punchGuard } from "../sim/punch";
 import { Light, lightOpts, LAMP_OVERRUN } from "../light";
@@ -389,6 +390,10 @@ export class WorldRenderer {
       list.push({ y: ay, f: () => drawTransitBody(sc, ec, tr.body, tr.phase, tr.k, tr.rune, x, y) });
       motes.push(() => drawTransitMotes(sc, ec, tr.body, tr.phase, tr.k, tr.rune, x, y));
     };
+    // the dead, on the ground under everything that stands (view/fallen.ts)
+    for (const c of this.g.world.corpses) {
+      if (c.area === area.id && drawn(c.x, c.y)) floor.push({ y: c.y, f: () => drawFallen(sc, ec, c, camX, camY, this.g.hits.get(c.id)) });
+    }
     // NPCs (one generic path: art looked up by NpcDef id)
     for (const a of this.g.world.actors) {
       if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
@@ -705,7 +710,7 @@ export class WorldRenderer {
       // (stepping out of the way of what it is about to build, it walks: sim/construct.ts)
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || !!a?.held || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
-      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), slam, dip, punch,
+      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), lamps: lampsHeld(pl), slam, dip, punch,
       stride: pl.punch && !a ? pl.stride : undefined, run: run?.run,
     };
   }

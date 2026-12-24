@@ -10,6 +10,7 @@ import {
 import { hash01 } from "../content/daycycle";
 import { emit, getArea, player, type Actor, type World } from "../world/world";
 import { presenceChanged } from "../world/presence";
+import { leaveBody } from "./corpses";
 import { spawnLoose, tossFrom } from "./inventory";
 
 export const bodyOf = (a: Actor): BodyDef =>
@@ -29,8 +30,8 @@ export const damageTo = (a: Actor, amount: number, type: DamageType) =>
 export const slainFlag = (id: string) => `${id}.slain`;
 
 /**
- * Hurt an NPC (anyone but the player: damageGolem). At no health they die: they are taken out of the world, and what
- * they carried (pack, gear, core) is left where they stood.
+ * Hurt an NPC (anyone but the player: damageGolem). At no health they die: they are taken out of the world, and their
+ * body is left where they stood with everything on it (sim/corpses.ts). A being that leaves none drops what it carried.
  */
 export function damageNpc(w: World, a: Actor, attack: AttackDef): { taken: number; dead: boolean } {
   const taken = damageTo(a, attack.damage, attack.type);
@@ -42,10 +43,12 @@ export function damageNpc(w: World, a: Actor, attack: AttackDef): { taken: numbe
 }
 
 function kill(w: World, a: Actor) {
-  const area = getArea(w, a.area), x = Math.round(a.x), y = Math.round(a.y);
-  for (const s of a.inventory) if (s) spawnLoose(area, s.item, s.n, x, y, tossFrom(w, a));
-  for (const item of Object.values(a.gear)) if (item) spawnLoose(area, item, 1, x, y, tossFrom(w, a));
-  if (a.powerCore) spawnLoose(area, a.powerCore, 1, x, y, tossFrom(w, a));
+  if (bodyOf(a).noBody) {
+    const area = getArea(w, a.area), x = Math.round(a.x), y = Math.round(a.y);
+    for (const s of a.inventory) if (s) spawnLoose(area, s.item, s.n, x, y, tossFrom(w, a));
+    for (const item of Object.values(a.gear)) if (item) spawnLoose(area, item, 1, x, y, tossFrom(w, a));
+    if (a.powerCore) spawnLoose(area, a.powerCore, 1, x, y, tossFrom(w, a));
+  } else leaveBody(w, a);
   w.flags.add(slainFlag(a.id));
   // (a new array, not a splice: a loop over the old one is not made to skip anybody)
   w.actors = w.actors.filter((o) => o !== a);

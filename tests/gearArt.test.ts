@@ -32,7 +32,8 @@ test("new item icons are pixel-stable", () => {
 test("slot silhouettes: one per slot kind, pixel-stable", () => {
   for (const d of GEAR_SLOT_DEFS) assert.ok(SLOT_ART[d.kind], d.id);
   resetTrace();
-  for (const k of Object.keys(SLOT_ART) as (keyof typeof SLOT_ART)[]) slotIcon(k);
+  // (a person's torso and legs came later, with the dead: tests/corpses.test.ts)
+  for (const k of (Object.keys(SLOT_ART) as (keyof typeof SLOT_ART)[]).filter((k) => k !== "torso" && k !== "legs")) slotIcon(k);
   assert.equal(traceHash(), GOLDEN.slots);
 });
 

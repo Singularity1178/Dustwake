@@ -4,6 +4,7 @@
 // is nearby, and what stays silent; every event also passes the notification feed
 // (Game.noteEvent). Presentation only: it never changes the World except through
 // the sim's own entry points.
+import { moneyText } from "../content/money";
 import { ITEMS, ITEM_NAMES } from "../content/items";
 import { coreCheck } from "../sim/power";
 import { isStation } from "../content/crafting";
@@ -161,13 +162,14 @@ export class EventReactions {
         break;
       }
       case "npcHit": {
-        // No health is ever shown: a blow is heard, the body flashes (view/hitFx.ts) and raises dust, a death raises much more of it.
+        // No health is ever shown: a blow is heard, the body flashes (view/hitFx.ts) and raises dust. A death drops the
+        // body where it stood (view/fallen.ts), with a heavier thud and a little more dust along its length.
         if (e.immune) { this.g.sfx.clink(); break; }
         this.g.sfx.thud();
         this.struck(e.npc, e, e.actor);
-        if (e.dead) { this.g.bubbles.delete(e.npc); this.g.shake(0.25, 1.8); }
-        for (let i = 0; i < (e.dead ? 22 : 6); i++)
-          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y + 1, z: 4 + Math.random() * 12, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 8 + Math.random() * 28, life: 0.5 + Math.random() * (e.dead ? 1 : 0.3), kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 40, size: e.dead && Math.random() < 0.4 ? 2 : 1 });
+        if (e.dead) { this.g.bubbles.delete(e.npc); this.g.sfx.noise(0.18, 0.16, "lowpass", 420, 1, 0.12); this.g.shake(0.25, 1.8); }
+        for (let i = 0; i < (e.dead ? 9 : 6); i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * (e.dead ? 24 : 10), y: e.y + 1, z: 4 + Math.random() * 12, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 8 + Math.random() * 28, life: 0.5 + Math.random() * (e.dead ? 1 : 0.3), kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 40, size: e.dead && Math.random() < 0.4 ? 2 : 1 });
         break;
       }
       case "slimeHit": {
@@ -229,6 +231,15 @@ export class EventReactions {
       case "openStorage":
         // E on a storage prop: its screen (pack beside chest). Only the player's own use, from the play screen.
         if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.storageUi.open(e.prop);
+        break;
+      case "openCorpse":
+        if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.lootUi.open(e.corpse);
+        break;
+      case "coins":
+        // money come by, or handed over: a chink of coin, and how much
+        if (e.actor !== this.g.world.playerId) break;
+        this.g.sfx.coins();
+        this.g.say(`${e.n < 0 ? "PAID" : "GOT"} ${moneyText(Math.abs(e.n))}`);
         break;
       case "manageActor":
         // E on a worker: its management screen (state, core, orders). The golem's thought about a body with no

@@ -85,6 +85,7 @@ export const ITEM_FILTERS: readonly { name: string; has: (id: ItemId) => boolean
   { name: "TOOLS", has: (id) => tagged(id, "tool") && !id.startsWith("head_") },
   { name: "TOOL HEADS", has: (id) => id.startsWith("head_") },
   { name: "GEAR", has: (id) => tagged(id, "part", "rune") },
+  { name: "WORN BY PEOPLE", has: (id) => tagged(id, "clothing", "weapon") },
   { name: "CORES", has: (id) => tagged(id, "power") },
   { name: "STORY", has: (id) => tagged(id, "glyph", "key", "relic", "document") },
 ];

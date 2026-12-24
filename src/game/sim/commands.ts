@@ -45,7 +45,7 @@ export function dropFromSlot(w: World, a: Actor, slot: number, n = 1): DropResul
   return "ok";
 }
 
-export type GearResult = "ok" | "empty" | "notWearable" | "noSlot" | "noRoom";
+export type GearResult = "ok" | "empty" | "notWearable" | "noFit" | "noSlot" | "noRoom";
 
 /**
  * Put on the gear in a pack slot (pack open, world paused), applied at once

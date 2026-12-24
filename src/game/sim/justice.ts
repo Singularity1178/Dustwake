@@ -19,6 +19,7 @@
 import { DAY_SECONDS, hash01 } from "../content/daycycle";
 import { ARCHETYPES } from "../content/folk";
 import { CAPTIONS, JAIL, JUSTICE, JUSTICE_LINES, chargeOf, type ArrestAnswer, type JusticeLine, type Stop } from "../content/justice";
+import { moneyText } from "../content/money";
 import { SOUNDS } from "../content/reactions";
 import type { Area, PropInst } from "../world/area";
 import { actorsIn } from "../world/presence";
@@ -30,6 +31,7 @@ import { golemDead } from "./combat";
 import { assignDuty, calm, folkCatchUp, folkPresent, isFolk, setDown, turnHostile } from "./folk";
 import { wakeAll } from "./homes";
 import { interlude, interluding, passTime } from "./interlude";
+import { canAfford, spendCoins } from "./money";
 import { gravityOf, knowsResisted, learnWarrant, newWarrant } from "./memory";
 import { circleOf, knows, ledgerOf, placeName, settlementOf } from "./renown";
 import { REACTORS } from "./reactors";
@@ -194,16 +196,12 @@ export function answerArrest(w: World, a: Actor, answer: ArrestAnswer) {
   const S = w.arrest.stop;
   if (!S || a.id !== w.playerId || S.phase !== "ask") return;
   if (answer === "resist") { resist(w, S.zone); return; }
-  if (answer === "fine") { if (payFine(w, a, termsOf(S.level).fine)) settled(w, S); return; }
+  if (answer === "fine") { if (spendCoins(w, a, termsOf(S.level).fine)) settled(w, S); return; }
   const unit = answer === "quiet" ? kinOf(w) : undefined;
   if (unit) { call(w, S, unit, actorById(w, S.speaker)!, false); return; }
   S.phase = "lead"; S.t = 0;
   speak(w, actorById(w, S.captor), "march");
 }
-
-/** THE SEAM FOR MONEY. There is none yet, so nobody can pay: make these two count coin and take it, and the fine works. */
-export const canPay = (_w: World, _a: Actor, _silver: number): boolean => false;
-function payFine(w: World, a: Actor, silver: number): boolean { return canPay(w, a, silver); }
 
 /** Paid up: they have nothing more against it. */
 function settled(w: World, S: Stop) {
@@ -502,8 +500,8 @@ export function tickJustice(w: World, dt: number) {
 SCRIPTS.push((w, a) => (w.arrest.stop?.speaker === a.id && w.arrest.stop.phase === "ask" ? "arrest" : undefined));
 const fineNow = (w: World) => termsOf(w.arrest.stop?.level ?? 1);
 TERMS.set("kin", (w) => !!kinOf(w));
-TERMS.set("canPay", (w, l) => canPay(w, l, fineNow(w).fine));
+TERMS.set("canPay", (w, l) => canAfford(l, fineNow(w).fine));
 WORDS.set("UNIT", (w) => { const S = w.arrest.stop, who = S && actorById(w, S.speaker); return (who && isConstruct(who) ? who : kinOf(w))?.person?.name ?? "A GUARD GOLEM"; });
 WORDS.set("CHARGE", (w) => w.arrest.stop?.charge ?? "NOTHING");
-WORDS.set("FINE", (w) => String(fineNow(w).fine));
+WORDS.set("FINE", (w) => moneyText(fineNow(w).fine));
 WORDS.set("HOURS", (w) => ["NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"][fineNow(w).hours] ?? String(fineNow(w).hours));

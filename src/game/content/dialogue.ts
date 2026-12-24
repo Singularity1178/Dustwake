@@ -233,8 +233,8 @@ export const DIALOGUE: Record<string, DialogueScript> = {
         id: "arrest.golem",
         pages: [
           { text: "MAINTAINER. YOU ARE CHARGED WITH {CHARGE}. THE WATCH OF {PLACE} HOLDS YOU." },
-          { id: "terms", text: "THE PENALTY IS {FINE} SILVER, OR {HOURS} HOURS IN THE CELL. STATE YOUR CHOICE.", options: [
-            { text: "I'LL PAY THE FINE.", barred: { by: "!canPay", why: "NO COIN" }, beat: "payFine", to: "paid" },
+          { id: "terms", text: "THE PENALTY IS {FINE}, OR {HOURS} HOURS IN THE CELL. STATE YOUR CHOICE.", options: [
+            { text: "I'LL PAY THE FINE.", barred: { by: "!canPay", why: "NOT ENOUGH COIN" }, beat: "payFine", to: "paid" },
             { text: "TAKE ME TO THE CELL.", beat: "goToJail", to: "jail" },
             { text: "NO. (RESIST ARREST)", beat: "resistArrest", to: "resist" },
             { text: "I CAN'T SPEAK WITH HUMANS.", if: "!heard.voiceless", beat: "tellVoiceless", to: "voice" },
@@ -249,7 +249,7 @@ export const DIALOGUE: Record<string, DialogueScript> = {
         id: "arrest.human",
         pages: [
           { text: "THAT'S FAR ENOUGH, GOLEM. YOU'RE HELD FOR {CHARGE}." },
-          { text: "IT'S {FINE} SILVER, OR {HOURS} HOURS IN THE CELL. WELL? WHICH IS IT?", options: [
+          { text: "IT'S {FINE}, OR {HOURS} HOURS IN THE CELL. WELL? WHICH IS IT?", options: [
             { text: "I'LL PAY THE FINE.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "payFine", to: "paid" },
             { text: "TAKE ME TO THE CELL.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "goToJail", to: "jail" },
             { text: "NO. (RESIST ARREST)", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "resistArrest", to: "resist" },

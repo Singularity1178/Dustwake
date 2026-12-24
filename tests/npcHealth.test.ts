@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { player, enterArea, getArea, actorById, type Actor, type World } from "../src/game/world/world";
 import { ATTACKS, BODIES, EFFECTIVENESS, GOLEM_MAX_HP } from "../src/game/content/combat";
 import { damageGolem, damageNpc, damageTo, golemHp, hpOf, maxHp, slainFlag } from "../src/game/sim/combat";
+import { corpseById } from "../src/game/sim/corpses";
 import { isFolk, archetypeOf, folkPresent } from "../src/game/sim/folk";
 import { keeperId, shopOfArea, SHOP_BY_AREA } from "../src/game/sim/shops";
 import { HAULERS } from "../src/game/content/haulers";
@@ -133,13 +134,14 @@ test("the Treasury Guardian is immune to the slam", () => {
   assert.equal(hpOf(w, g), BODIES.guardian.hp[0]);
 });
 
-test("a killed worker golem leaves its core and its pack behind", () => {
+test("a killed worker golem's body has its core and its pack on it", () => {
   const w = newWorld();
   const a = w.actors.find((x) => x.definition === "worker_golem")!;
   a.powerCore = "core"; a.inventory[0] = { item: "slime_gel", n: 3 }; a.hp = 1;
   damageNpc(w, a, ATTACKS.golemSlam);
-  const loose = getArea(w, a.area).loose.filter((l) => !l.taken && l.x === Math.round(a.x) && l.y === Math.round(a.y));
-  assert.deepEqual(loose.map((l) => [l.item, l.n ?? 1]).sort(), [["core", 1], ["slime_gel", 3]]);
+  assert.ok(!getArea(w, a.area).loose.some((l) => !l.taken && l.x === Math.round(a.x) && l.y === Math.round(a.y)), "nothing is dropped");
+  const c = corpseById(w, a.id)!;
+  assert.equal(c.powerCore, "core"); assert.deepEqual(c.inventory.filter(Boolean), [{ item: "slime_gel", n: 3 }]);
 });
 
 test("v33 -> v34: a wounded slime has one slam left in it, an unhurt one two", () => {

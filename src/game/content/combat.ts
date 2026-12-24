@@ -72,6 +72,8 @@ export interface BodyDef {
   hp: [number, number];
   /** Damage types this body does not take normally. */
   affinity?: Partial<Record<DamageType, Effectiveness>>;
+  /** Nothing is left lying when it dies: it comes apart (slime, dry bone), or its own kind of remains are drawn by whoever steps it (animals: sim/wildlife.ts). Absent: it leaves a body (sim/corpses.ts). */
+  noBody?: true;
 }
 
 export const GOLEM_MAX_HP = 100;
@@ -86,12 +88,12 @@ export const BODIES = {
   labourGolem: { hp: [80, 96], affinity: { piercing: "resistant2x" } },
   // The story needs the Treasury Guardian (its core, the golem's eye), so the slam cannot touch it.
   guardian: { hp: [300, 300], affinity: { blunt: "immune", piercing: "resistant2x" } },
-  slime: { hp: [16, 16] },
-  deer: { hp: [20, 24] },
-  sheep: { hp: [18, 20] },
-  wolf: { hp: [32, 32] },
+  slime: { hp: [16, 16], noBody: true },
+  deer: { hp: [20, 24], noBody: true },
+  sheep: { hp: [18, 20], noBody: true },
+  wolf: { hp: [32, 32], noBody: true },
   // Dry bone shatters under a hammering blow (the slam takes two or three) and slips past a point.
-  skeleton: { hp: [24, 40], affinity: { blunt: "effective", piercing: "resistant" } },
+  skeleton: { hp: [24, 40], affinity: { blunt: "effective", piercing: "resistant" }, noBody: true },
 } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;
 

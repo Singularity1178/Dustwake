@@ -106,7 +106,7 @@ export interface VisionTarget {
   /** Absent: nothing to analyze. */
   analysis?: AnalysisState;
   /** Where it came from, so presentation can find its art without re-deriving it. */
-  source: "prop" | "loose" | "actor" | "tile";
+  source: "prop" | "loose" | "actor" | "corpse" | "tile";
 }
 
 /** Interactive tiles only move when the layout does: scanning the whole grid every frame would cost O(w*h). */
@@ -144,6 +144,7 @@ export function visionTargets(w: World, area: Area, sight?: {
   }
   for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, category: classifyHighlight({ item: l.item, interactable: true })!, source: "loose" });
   for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a)) out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, category: "npc", source: "actor" });
+  for (const c of w.corpses) if (c.area === area.id && relevant(c)) out.push({ id: c.id, kind: `corpse:${c.plan}`, x: c.x, y: c.y, height: 8, category: "interactable", source: "corpse" });
   for (const t of tileTargets(area)) if (relevant(t)) out.push(t);
   return out;
 }

@@ -192,7 +192,7 @@ test("a save from before wildlife gains it, and a chase survives a save", () => 
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 37;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "wildlife");
-  assert.equal((migrate(old) as { version: number }).version, 48);
+  assert.equal((migrate(old) as { version: number }).version, 49);
   assert.equal(animals(deserialize(old)).length, animals(w).length);
   const a = of(w, "wolf.1")[0];
   a.animal!.state = "chase"; a.animal!.prey = "deer.1.1";

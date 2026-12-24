@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v49** (bodies and money): `corpses` lists whoever has died since, where they lie and what is still on them ([corpses.md](../sim/corpses.md)); an actor may carry `coins`, in copper ([money.md](../sim/money.md)). `MIGRATIONS[48]` gives an older save no bodies: those who died left none.
+
 **v48** (word of mouth): `word` holds how far the unseen spreading has got and what is on the roads ([word.md](../sim/word.md)). `MIGRATIONS[47]` writes down everyone who had heard a fact by the clock, and moves `resisting` from the ledger to each of that watch.
 
 **v47** (the watch after a load): whoever was after the golem still is. `life.fight`, `reaction` and `recall` come back with their people (guards searching together share one team again: `regroup`), and `arrest` holds an arrest in progress. `custody` gains `mended`, `next` and `shift`. Saves from before v47 already carried the first three, but loading always dropped them, and still does for those saves. `MIGRATIONS[46]` starts `arrest` empty and gives `custody` its new fields.

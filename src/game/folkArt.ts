@@ -8,7 +8,8 @@
 // so a crowd costs one drawImage each per frame.
 import { makeSprite, type Sprite } from "./util";
 import type { Facing } from "./golem";
-import type { ChatIcon, Garb } from "./content/folk";
+import type { ChatIcon } from "./content/folk";
+import { hatKind, type HatKind, type Outfit } from "./content/outfits";
 import { drawText, textWidth } from "./font";
 import { wrapText } from "./ui/textWrap";
 import { naturalHead, SEATED, type FolkLook, type FolkPose } from "./sim/folk";
@@ -23,8 +24,7 @@ const EYE = "#2a1a1c";
 const WOOD = "#7a5230", WOOD_D = "#4e341e", IRON = "#a2adb8", IRON_D = "#636b76", STEEL = "#e2e9f0";
 const GLOW = { hot: "#fff0b0", mid: "#ffc060", low: "#ff8a30" };
 
-/** What a person can be dressed as: a townsperson's garb, or a shopkeeper's (keeperArt.ts). */
-export type Outfit = Garb | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
+export { hatKind, type HatKind, type Outfit } from "./content/outfits";
 
 export interface Garbs { body: string; body2: string; legs: string; shoe: string; trim: string; cloak?: string; apron?: string; sleeve?: string }
 /** Outfit colours by garb and the look's cloth / trim picks: muted, so a crowd reads as one town. */
@@ -54,7 +54,7 @@ export function colours(garb: Outfit, l: FolkLook): Garbs {
 
 /** The pixel grid one person is sculpted into, coordinates relative to the feet (x 0 is the middle column, y -1 the ground row). */
 export class FolkGrid extends Sculpt {
-  constructor(strike = false) { super(strike ? 46 : BW, strike ? 60 : BH, strike ? 23 : OX, OY); }
+  constructor(strike = false, box: [w: number, h: number, ox: number, oy: number] = strike ? [46, 60, 23, OY] : [BW, BH, OX, OY]) { super(...box); }
 }
 
 export interface FolkArtPose {
@@ -73,7 +73,13 @@ export interface FolkArtPose {
   /** At home (the watch): the spear is on its hook. */
   offDuty?: boolean;
   blink: boolean;
+  /** What is still on them: a body, which is stripped a piece at a time (corpseArt.ts). Absent: dressed, as the living are. */
+  worn?: FolkWorn;
 }
+/** The pieces a person's clothes come off in, and what the watch hold. Where a piece is gone their linen shows. */
+export interface FolkWorn { head: boolean; torso: boolean; legs: boolean; spear: boolean; lantern: boolean }
+/** Undyed linen: what everybody has on under their clothes. */
+const LINEN = "#d6ccb4";
 
 /** Motions drawn in four frames (there and back through a middle), so the swing reads. */
 export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm", "eat", "mend", "stir", "knead"]);
@@ -91,7 +97,9 @@ function stepAt(k: number, stride: number): [number, number] {
 export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" | "adult" | "old", p: FolkArtPose) {
   const C = colours(garb, l);
   const skin = ramp(SKIN[l.skin % SKIN.length]), hair = ramp(HAIR[l.hair % HAIR.length]);
-  const body = ramp(C.body), body2 = ramp(C.body2), legs = ramp(C.legs), shoe = ramp(C.shoe), trim = ramp(C.trim);
+  // (a body: what has been taken off it. The linen under it is a short shirt and knee drawers, a child's down to the wrist and ankle)
+  const W = p.worn, noTorso = !!W && !W.torso, noLegs = !!W && !W.legs, linen = ramp(LINEN);
+  const body = noTorso ? linen : ramp(C.body), body2 = ramp(C.body2), legs = noLegs ? linen : ramp(C.legs), shoe = noLegs ? skin : ramp(C.shoe), trim = ramp(C.trim);
   const cloakR = C.cloak ? ramp(C.cloak) : null, apron = C.apron ? ramp(C.apron) : null;
   const side = p.facing === "left" || p.facing === "right", back = p.facing === "up";
   // a body facing right is one facing left, mirrored before it is lit
@@ -115,9 +123,9 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const hips = -legH - 2 + lower + bob; // the torso's bottom row
   const tb = hips, tt = tb - torsoH + 1 + breath; // torso top row
   const stoop = old ? 1 : 0;
-  const skirt = (garb === "resident" && l.fem === 1) || garb === "elder" || garb === "jeweller";
-  const bare = garb === "labourer" || garb === "smith" || garb === "innkeeper";
-  const sleeve = C.sleeve ? ramp(C.sleeve) : body;
+  const skirt = !noTorso && ((garb === "resident" && l.fem === 1) || garb === "elder" || garb === "jeweller");
+  const bare = noTorso ? !young : garb === "labourer" || garb === "smith" || garb === "innkeeper";
+  const sleeve = C.sleeve && !noTorso ? ramp(C.sleeve) : body;
 
   // ------------------------------------------------------------ lying down (asleep on a bedroll, seen from above)
   if (pose === "lie") {
@@ -173,11 +181,11 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     if (back) for (let j = 2; j < len; j++) { gd.tint(-2 + (j > len - 4 ? sway : 0), tt + j, -1); gd.tint(2 + (j > len - 4 ? sway : 0), tt + j, -1); }
   };
 
-  if (!back) backItem();
-  if (!back) cloak();
+  if (!back && !W) backItem();
+  if (!back && !noTorso) cloak();
 
   // ------------------------------------------------------------ legs and boots
-  const tall = garb === "adventurer" || garb === "hunter" || garb === "watch" || garb === "smith";
+  const tall = !noLegs && (garb === "adventurer" || garb === "hunter" || garb === "watch" || garb === "smith");
   /** A boot: its sole on row `y`, toe towards the facing. */
   const boot = (x0: number, w: number, y: number, far: boolean) => {
     gd.block(x0, y - 1, w, 2, shoe, { bias: far ? -1 : 0 });
@@ -212,7 +220,9 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       const lift = walking ? Math.round(stepAt(gait / 8 + off, 2)[1] * (running ? 1.6 : 1)) : 0;
       const x0 = m < 0 ? -3 : 1;
       gd.block(x0, tb + 1, 3, Math.max(1, -2 - tb - lift), legs, { bias: m > 0 ? -1 : 0 });
-      boot(x0 - (m < 0 ? 1 : 0), 4, -1 - lift, false);
+      if (noLegs && !young) gd.block(x0, -4, 3, 2, skin, { bias: m > 0 ? -1 : 0 }); // the shins, below the knee
+      if (noLegs) gd.block(x0, -2, 3, 2, skin, { bias: m > 0 ? -1 : 0 });
+      else boot(x0 - (m < 0 ? 1 : 0), 4, -1 - lift, false);
     }
   }
 
@@ -260,7 +270,11 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   };
   const vee = (m: Ramp) => { if (!front) return; if (side) { gd.mark(-3, top + 1, m); gd.mark(-2, top, m); return; } for (const [x, y] of [[-1, 0], [0, 0], [1, 0], [0, 1], [0, 2]]) gd.mark(x, top + y, m); };
 
-  switch (garb) {
+  if (noTorso) {
+    // the shirt: open at the neck, loose over the waist
+    vee(skin);
+    if (!side) for (const x of [-2, 2]) gd.tint(x, belt, -1);
+  } else switch (garb) {
     case "watch": {
       if (!side) {
         // the tabard: the town's blue over mail, gold down its edges and a gold badge
@@ -441,7 +455,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
         const reach = back ? (p.frame === 1 ? -3 : p.frame === 0 ? 4 : 0) : p.frame === 1 ? 6 : p.frame === 0 ? 0 : 3;
         off = L_(4, reach); main = R_(0, reach); break;
       }
-      default: off = L_(0, dn + Math.min(0, lu)); main = R_(0, dn + Math.min(0, -lu));
+      // (a body lies with one arm flung a little out)
+      default: off = L_(W ? -2 : 0, dn + Math.min(0, lu) - (W ? 1 : 0)); main = R_(0, dn + Math.min(0, -lu));
     }
   }
 
@@ -532,10 +547,11 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
 
   // what each garb carries, by pose
   const held: string[] = [];
-  if (garb === "watch" && !p.offDuty) held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
-  if (p.lantern) held.push("lantern");
-  if (garb === "elder" && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("cane");
-  if (garb === "resident" && l.acc === 0 && (pose === "walk" || pose === "browse" || pose === "stand")) held.push("basket");
+  if (W) { if (W.spear) held.push("spear"); }
+  else if (garb === "watch" && !p.offDuty) held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
+  if (W ? W.lantern : p.lantern) held.push("lantern");
+  if (garb === "elder" && !W && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("cane");
+  if (garb === "resident" && !W && l.acc === 0 && (pose === "walk" || pose === "browse" || pose === "stand")) held.push("basket");
   if (garb === "hunter" && pose === "aim") held.push("bow");
   if (p.carry) held.push("sack");
   switch (pose) {
@@ -558,7 +574,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     case "warm": if (garb === "innkeeper") held.push("rag"); break;
   }
   // the watch's spear rests in the off hand while the main hand works or waves
-  const swap = garb === "watch" && !p.offDuty && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
+  const swap = garb === "watch" && !W && !p.offDuty && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
   if (swap) { const t = main; main = off; off = t; }
   for (const h of held) tool(h);
   if (swap) { const t = main; main = off; off = t; }
@@ -578,7 +594,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const dip = (pose === "browse" || pose === "crouch" || pose === "note" || pose === "mend" || pose === "book" || pose === "stir" || pose === "knead" ? 1 : 0) + (pose === "drink" && f ? -1 : 0) + (pose === "nod" && f ? 1 : 0) + (pose === "read" && f ? -1 : 0);
   const hb = tt - 1 + stoop + dip; // the chin's row
   const y = hb - 7;                // the crown's row
-  const hat = hatKind(garb, l);
+  const hat = W && !W.head ? "none" : hatKind(garb, l);
   const long = l.style === 1 || (l.fem === 1 && l.style !== 0);
   const bald = (old && !l.fem && l.style === 0) || (garb === "smith" && l.style === 0);
   const H = { group: 50 }, HH = { group: 51 };
@@ -642,29 +658,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   if (garb === "jeweller" && !hback) { const x = hside ? -4 : 3; HP(x, y + 4, "#ecc456"); HP(x, y + 5, "#9adcf0"); if (!hside) { HP(3, y + 3, "#ecc456"); HP(4, y + 5, "#ecc456"); HP(3, y + 6, "#ecc456"); } }
 
   // things on the back, over the body when seen from behind
-  if (back) { cloak(); backItem(); if (garb === "hunter") gd.line(-4, top, 3, tb + 1, WOOD_D, true); }
+  if (back && !W) { cloak(); backItem(); if (garb === "hunter") gd.line(-4, top, 3, tb + 1, WOOD_D, true); }
   gd.finish();
-}
-
-export type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "none";
-export function hatKind(garb: Outfit, l: FolkLook): HatKind {
-  switch (garb) {
-    case "watch": return "helm";
-    case "hunter": return "hood";
-    case "beekeeper": case "forager": return "straw";
-    case "fleece": return l.hat === 1 ? "shawl" : "flatcap";
-    case "soot": return "band";
-    case "fen": return "hood";
-    case "labourer": return l.hat === 2 ? "none" : "cap";
-    case "apprentice": return l.hat === 0 ? "cap" : "none";
-    case "adventurer": return l.hat === 0 ? "hood" : l.hat === 1 ? "band" : "none";
-    case "resident": return l.fem ? (l.hat === 0 ? "kerchief" : "none") : (l.hat === 0 ? "flatcap" : "none");
-    case "elder": return l.fem ? (l.hat < 2 ? "shawl" : "none") : (l.hat === 0 ? "flatcap" : "none");
-    case "smith": return "band";
-    case "jeweller": return "skullcap";
-    case "innkeeper": return l.fem ? "kerchief" : "none";
-    case "armourer": case "tailor": case "clerk": return "none";
-  }
 }
 
 /** `y` the crown's row; `HP` / `HL` paint in the head's own space (facing left in profile). */

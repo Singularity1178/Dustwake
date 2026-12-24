@@ -8,7 +8,8 @@
 - **Recruitment.** Orders, following and pathfinding exist; recruitment and its story conditions are later handlers and content.
 - **Stats and dialogue for generic NPCs.** Archetypes, traits and generated looks exist (townsfolk, v18); a townsperson has one line at a time for the golem in the dialogue window, not a dialogue script (guard golems have one), and has no stats. (The window takes answers to pick from, for whoever has something to ask.)
 - **Contracts.** The guild board is only read. A contract would go through `Life.duty` ([shops](sim/shops.md)).
-- **Money.** An arrest offers a fine that cannot be paid: `canPay` and `payFine` (`sim/justice.ts`) are where coin goes in.
+- **Somewhere to earn and spend money.** There are coins, purses and fines ([money](sim/money.md)), but no shop sells anything and nobody pays the golem: all it can get is what is on the dead.
+- **Consequences of a body.** Nobody minds one lying in the street, or its being robbed, and nobody buries it ([the dead](sim/corpses.md#not-in-it)).
 - **A voice for the golem.** Setting the flag `golem.voice` opens every answer it cannot give people today ([dialogue](sim/dialogue.md#answers-that-cannot-be-given)).
 
 ## Next up
