@@ -26,11 +26,13 @@ import { nearestFree } from "./collision";
 import { golemDead } from "./combat";
 import { doorstep, farSide, goThrough, wayOut } from "./doors";
 import { inCell } from "./justice";
-import { bear, gravityOf, lastSaw } from "./memory";
+import { lodTier } from "./lod";
+import { bear, gravityOf, isNews, lastSaw, learnWarrant, newWarrant, warrantOf } from "./memory";
 import { portalById } from "./portals";
 import { clearLine, inSight } from "./senses";
 import { isHome } from "../content/homes";
 import { atHome, boltDoor, homeRoom, wake, wakeAll } from "./homes";
+import { circleOf, sayWanted, settlementOf } from "./renown";
 import { LISTENERS, REACTORS, type Lead } from "./reactors";
 
 type Point = { x: number; y: number };
@@ -97,6 +99,10 @@ export interface Recall {
   wantedUntil?: number; waryUntil?: number; shadowedAt?: number;
   /** ...and how bad the thing was that it is wanted for. */
   wantedLevel?: number;
+  /** ...in which settlement, and until when (World.day) they remember that it resisted arrest (sim/memory.ts: Warrant). */
+  wantedZone?: string; resistUntil?: number;
+  /** How many comrades they still mean to go and tell of it. */
+  toTell?: number;
 }
 
 export const natureOf = (a: Actor): ReactionProfile | undefined => {
@@ -508,6 +514,9 @@ function enter(w: World, a: Actor) {
       // (a close one sets them straight off, with a word about that instead)
       if (!R.steps.includes("investigate")) sayFor(w, a, isHome(a.area) ? "whosthere" : step);
       break;
+    case "brief":
+      R.moved = true;
+      break;
     case "investigate":
       R.moved = true;
       if (!R.urgent && !R.sweeping) sayFor(w, a, isHome(a.area) ? "whosthere" : step); // (a call has had its own word)
@@ -567,6 +576,10 @@ export function endReaction(w: World, a: Actor) {
   a.reaction = null;
   if (R.stimulus !== "noise" && R.stimulus !== "asked") a.recall = { ...a.recall, level: STIMULI[R.stimulus].severity, until: w.time + REACT.shrug };
   REACTORS.get(a.kind)?.end(w, a, R.moved);
+  // (whatever else came up on the way, they have still to tell somebody of it)
+  if (a.recall?.toTell && !golemDead(player(w)) && !!profileOf(w, a)) {
+    if (warrantOf(w, a)) start(w, a, "noise", ["brief"], a); else a.recall.toTell = 0;
+  }
 }
 
 /** One step of a reaction under way. The golem need not be in the same area, or even near: they do not know that. */
@@ -801,6 +814,27 @@ export function tickReaction(w: World, a: Actor, dt: number) {
       r.face(a, g.x, g.y);
       break;
     }
+    case "brief": {
+      const M = a.recall!, W = warrantOf(w, a), done = () => { M.toTell = 0; next(w, a); };
+      if (!W || !M.toTell || R.t >= REACT.briefMax) { done(); break; }
+      let g = R.guard ? actorById(w, R.guard) : undefined;
+      if (!g || !canBrief(w, a, g)) {
+        g = comradeFor(w, a, R.tried ?? []);
+        R.guard = g?.id ?? null; R.to = null;
+      }
+      if (!g) { done(); break; }
+      if (dist(a, g) <= REACT.briefAt && clearLine(getArea(w, a.area), a.x, a.y, g.x, g.y)) {
+        r.face(a, g.x, g.y);
+        learnWarrant(w, g, W); sayWanted(w, a, g, W.level);
+        M.toTell--; R.t = 0; R.guard = null; R.to = null;
+        break;
+      }
+      if (!R.to || dist(R.to, g) > 20) R.to = { x: g.x, y: g.y };
+      const went = r.run(w, a, R.to, dt);
+      if (went === "stuck") { (R.tried ??= []).push(g.id); R.guard = null; R.to = null; }
+      else if (went === "arrived") R.to = null;
+      break;
+    }
     case "report": {
       if (R.t >= REACT.reportMax) { next(w, a); break; }
       if (dealtWith(w, a)) { R.steps = ["recover"]; enter(w, a); break; }
@@ -948,13 +982,32 @@ function wayPast(a: Point, b: Point, p: Point): number {
   return Math.hypot(a.x + dx * k - p.x, a.y + dy * k - p.y);
 }
 
+/** With the golem elsewhere (in a shop, or gone from these parts) nobody in the street has been stepped for a while: the watch of `a`'s own place are set down where the hour has them. */
+function rouseWatch(w: World, a: Actor) {
+  const pl = player(w);
+  if (a.area === pl.area && lodTier(w, a, pl) !== "far") return;
+  for (const g of [...actorsIn(w, a.area)]) if (natureOf(g)?.authority && !after(g) && settlementOf(g) === settlementOf(a)) REACTORS.get(g.kind)!.rouse?.(w, g);
+}
+
+// ---------------------------------------------------------------- the watch telling each other
+/** Is `g` a comrade of `a`, up and about, who has not heard what `a` has to tell? */
+function canBrief(w: World, a: Actor, g: Actor): boolean {
+  const W = warrantOf(w, a), r = REACTORS.get(g.kind);
+  return !!W && g !== a && g.area === a.area && settlementOf(g) === settlementOf(a) && !!natureOf(g)?.authority && !!r?.alert(w, g) && !after(g) && isNews(w, W, g);
+}
+/** The nearest of them that nobody else is on the way to. */
+function comradeFor(w: World, a: Actor, not: string[]): Actor | undefined {
+  rouseWatch(w, a);
+  const people = actorsIn(w, a.area), taken = new Set(people.map((b) => (b !== a && b.reaction?.steps[0] === "brief" ? b.reaction.guard : null)));
+  return people.filter((g) => !not.includes(g.id) && !taken.has(g.id) && canBrief(w, a, g)).sort((x, y) => dist(x, a) - dist(y, a) || (x.id < y.id ? -1 : 1))[0];
+}
+
 /**
  * The nearest of the watch to tell. `noise`: to look into a sound, which one standing a gate, or busy hunting, will not
  * leave it for. `shun`: something they will not go near on the way.
  */
 function findGuard(w: World, a: Actor, not: string[], noise = false, shun?: Point): Actor | undefined {
-  // (come out of a shop the golem is still in: nobody in the street has been stepped for a while)
-  if (a.area !== player(w).area) for (const g of [...actorsIn(w, a.area)]) if (natureOf(g)?.authority && !after(g)) REACTORS.get(g.kind)!.rouse?.(w, g);
+  rouseWatch(w, a);
   let best: Actor | undefined, d = Infinity;
   for (const g of actorsIn(w, a.area)) {
     if (not.includes(g.id) || !takesReports(w, g, a) || (noise && (after(g) || REACTORS.get(g.kind)!.posted?.(g)))) continue;
@@ -990,6 +1043,9 @@ function tell(w: World, a: Actor, guard: Actor) {
   if (after(guard)) { sayFor(w, guard, "onit"); REACTORS.get(guard.kind)!.inform?.(w, guard, wordOf(w, a)); return; }
   const G = guard.reaction, seen = guard.recall?.warnedAt !== undefined && guard.recall.warnedAt >= R.since - 1e-6;
   if ((seen || G?.steps[0] === "seeout") && !R.grave && gravityOf(R.stimulus) < 2 && R.stimulus !== "chase") { sayFor(w, guard, "seen"); return; }
+  // (somebody hurt: they know it for that from now on, whether or not they are the one to go)
+  const level = gravityOf(R.stimulus, R.grave), zone = settlementOf(guard);
+  if (level >= 2 && zone && circleOf(guard) !== "folk") learnWarrant(w, guard, newWarrant(w, zone, level));
   dispatch(w, a, guard);
 }
 

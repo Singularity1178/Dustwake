@@ -409,7 +409,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 47);
+  assert.equal(SAVE_VERSION, 48);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -450,7 +450,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 47);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 48);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -628,7 +628,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 47);
+  assert.equal(SAVE_VERSION, 48);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

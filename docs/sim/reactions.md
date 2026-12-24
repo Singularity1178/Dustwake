@@ -87,7 +87,7 @@ A hostile guard reads the golem's position only while they can see it. Otherwise
 - **How bad it was** (`sim/memory.ts: gravityOf`): 1 a trespass on what is the town's, or a warning ignored; 2 somebody hurt; 3 somebody dead. It sets how long they search (`patience`: 38, 55, 80 s), how far past their own town they follow (`leash`: 420, 560, 960 px) and how often a search that has looked everywhere widens (`waves`: 0, 1, 2). It goes with every word passed on, rises if the golem hurts or kills somebody mid-chase, and is remembered while it is wanted.
 - **How many go** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase or a trespass two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.
 - **Noise reports** are not a chase either: the guard told goes to the spot, checks `REACT.sweeps` places near it and goes back.
-- A golem that leaves the area ends it. Nothing is remembered afterwards beyond the warning below.
+- A golem that leaves the area ends it. What the watch who were there remember, and who they tell, is [word of mouth](word.md).
 
 ## Called out
 

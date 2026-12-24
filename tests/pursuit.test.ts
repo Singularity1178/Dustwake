@@ -446,7 +446,7 @@ test("having lost it they know it again on sight; much later they only keep an e
 test("the watch pass the word: one who was never in the chase knows it too", () => {
   const t = stage(), g = gaveUp(t);
   const other = t.addAt("watch", OVER, g.x + 30, g.y, "right");
-  assert.ok(until(t, 2, () => (other.recall?.wantedUntil ?? 0) > t.w.time));
+  assert.ok(until(t, 8, () => (other.recall?.wantedUntil ?? 0) > t.w.time));
 });
 
 test("whoever it has hit keeps clear of it afterwards, and will not talk to it", () => {

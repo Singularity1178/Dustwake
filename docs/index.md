@@ -41,6 +41,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [NPC reactivity: sight, reactions, the watch](sim/reactions.md)
 - [Arrest, the fine and the cell (v45)](sim/justice.md)
 - [What a settlement knows of the golem (v45)](sim/reputation.md)
+- [Word of mouth: who has heard, and how (v48)](sim/word.md)
 - [Bodies in each other's way](sim/bodies.md)
 - [Townsfolk (v18)](sim/folk.md)
 - [Guard golems (v39)](sim/guard-golems.md)

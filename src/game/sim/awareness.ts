@@ -72,7 +72,6 @@ export function tickAwareness(w: World) {
     if (stir) perceive(w, a, pl, chasers, runners, seen);
     if (seen && profileOf(w, a)) mind(w, a, pl);
   }
-  passWord(w, people);
   // (they may be in another area than the golem: in the street, with it gone to ground in a shop)
   for (const g of w.actors) if (REACTORS.get(g.kind)?.blind?.(g)) callAfter(w, g, actorsIn(w, g.area));
 }
@@ -177,19 +176,6 @@ function mind(w: World, a: Actor, pl: Actor) {
     return;
   }
   if (grudge(w, a) >= 2 && d <= REACT.dread[grudge(w, a)]) consider(w, a, ["dread"]);
-}
-
-/** One of the watch who knows the golem for a wanted thing tells any other they come near. */
-function passWord(w: World, people: Actor[]) {
-  const watch = people.filter((a) => natureOf(a)?.authority);
-  for (const a of watch) {
-    const until = a.recall?.wantedUntil ?? 0;
-    if (w.time >= until) continue;
-    for (const b of watch) {
-      if (b === a || (b.recall?.wantedUntil ?? 0) >= until || dist(a, b) > REACT.gossip) continue;
-      b.recall = { ...b.recall, wantedUntil: until, waryUntil: a.recall!.waryUntil, wantedLevel: Math.max(a.recall!.wantedLevel ?? 1, b.recall?.wantedLevel ?? 1) };
-    }
-  }
 }
 
 /**

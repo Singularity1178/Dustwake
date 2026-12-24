@@ -1,33 +1,33 @@
-// What each settlement knows of the golem, and the word of it going round (sim). No DOM, no Math.random: who has heard by
-// when is a hash. Saved: World.renown, a ledger to each settlement the golem has made itself known in.
+// What people know of the golem, and the word of it going from one to another (sim). No DOM, no Math.random. Saved:
+// World.renown, a ledger to each settlement the golem has made itself known in, and what the watch want it for
+// (sim/memory.ts: Warrant), with each of them.
 //
-// The ledger holds when a fact was first told there, and who has had it to their face. Everybody else hears of it in
-// time (content/reputation.ts: spread): the guard golems within the hour, the watch the same day, the town over the next.
-// So nothing has to be simulated for a town to come to know a thing while the golem is elsewhere, and what is seen of it
-// (two people meeting, one telling the other: `tickRenown`) only ever brings somebody's hour forward.
+// Nobody knows a thing they have not been told. The ledger names everyone who has heard each fact; there is no hour by
+// which a town simply knows. Here is the telling where it can be seen: two people near each other (`tickRenown`), or a
+// chat between neighbours (sim/folk.ts: gossip). Where nobody is looking, sim/word.ts works out who has met whom.
 import { hash01 } from "../content/daycycle";
 import { ARCHETYPES, CENSUS } from "../content/folk";
-import { ACCOUNTS, AWARE, FACTS, HAILS, RENOWN, type Circle, type FactId } from "../content/reputation";
+import { ACCOUNTS, AWARE, FACTS, HAILS, RENOWN, WANTED_LINES, type Circle, type FactId } from "../content/reputation";
 import { BUILDINGS } from "../content/town";
 import { ZONE } from "../content/places";
 import { VILLAGES } from "../content/villages";
 import { actorsIn } from "../world/presence";
-import { actorById, emit, player, type Actor, type World } from "../world/world";
+import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
+import { isNews, learnWarrant, warrantOf } from "./memory";
 import { REACTORS } from "./reactors";
+import { clearLine } from "./senses";
 import { TERMS, WORDS } from "./talkTerms";
 
 export interface FactState {
   /** World.day it was first told here, and to whom. */
   day: number; by: string;
-  /** Who else has been told to their face. */
+  /** Everybody else who has been told. */
   heard: string[];
 }
 export interface Ledger {
   facts: Partial<Record<FactId, FactState>>;
   /** What the watch here has written down of it. */
   record: { arrests: number; served: number; fined: number; escapes: number };
-  /** World.day until which the watch here fight it on sight, for having resisted them (sim/justice.ts). */
-  resisting?: number;
 }
 
 /** What a settlement has on the golem; made the first time there is something to put in it. */
@@ -48,18 +48,12 @@ export const circleOf = (a: Actor): Circle => {
 };
 
 // ---------------------------------------------------------------- who knows
-/** World.day by which `id` has heard, if nobody tells them sooner. */
-function hearsBy(w: World, f: FactState, fact: FactId, id: string, circle: Circle): number {
-  const [lo, hi] = FACTS[fact].spread[circle];
-  return f.day + (lo + (hi - lo) * hash01(`${w.seed}:${id}:${fact}`, 61)) / 24;
-}
-const has = (w: World, f: FactState | undefined, fact: FactId, id: string, circle: Circle) =>
-  !!f && (f.by === id || f.heard.includes(id) || w.day >= hearsBy(w, f, fact, id, circle));
+const has = (f: FactState | undefined, id: string) => !!f && (f.by === id || f.heard.includes(id));
 
 /** Does `a` know this of the golem? */
 export function knows(w: World, a: Actor, fact: FactId): boolean {
   const zone = settlementOf(a);
-  return !!zone && has(w, w.renown[zone]?.facts[fact], fact, a.id, circleOf(a));
+  return !!zone && has(w.renown[zone]?.facts[fact], a.id);
 }
 /** What share of a settlement's people know it, 0 to 1 (`circle`: of one circle of them). */
 export function awareness(w: World, zone: string, fact: FactId, circle?: Circle): number {
@@ -70,30 +64,39 @@ export function awareness(w: World, zone: string, fact: FactId, circle?: Circle)
     if (r.zone !== zone) continue;
     const a = actorById(w, r.id), c = a ? circleOf(a) : null;
     if (!a || (circle && c !== circle)) continue;
-    n++; if (has(w, f, fact, a.id, c!)) know++;
+    n++; if (has(f, a.id)) know++;
   }
   return n ? know / n : 0;
 }
 
-/** `a` is told it, by the golem itself or by somebody who knows. True: it was news to them. */
-export function tell(w: World, a: Actor, fact: FactId): boolean {
+/** `a` is told it, by the golem itself or (`first` false) by somebody who knows. True: it was news to them. */
+export function tell(w: World, a: Actor, fact: FactId, first = true): boolean {
   const zone = settlementOf(a);
   if (!zone || knows(w, a, fact)) return false;
   const L = ledgerOf(w, zone), f = L.facts[fact];
   if (f) f.heard.push(a.id);
   else {
     L.facts[fact] = { day: w.day, by: a.id, heard: [] };
-    emit(w, { t: "message", text: FACTS[fact].told.replace("{PLACE}", placeName(zone)) });
+    if (first) emit(w, { t: "message", text: FACTS[fact].told.replace("{PLACE}", placeName(zone)) });
   }
   return true;
 }
-/** Two people have been talking: whatever either knew, both know now (sim/folk.ts: gossip). */
+/** Two people have been talking: whatever either knew, both know now (sim/folk.ts: gossip; sim/word.ts). */
 export function shareFacts(w: World, a: Actor, b: Actor) {
   if (settlementOf(a) !== settlementOf(b)) return;
   for (const fact of Object.keys(FACTS) as FactId[]) {
-    if (knows(w, a, fact)) tell(w, b, fact); else if (knows(w, b, fact)) tell(w, a, fact);
+    if (knows(w, a, fact)) tell(w, b, fact, false); else if (knows(w, b, fact)) tell(w, a, fact, false);
   }
 }
+/** ...and of the watch, what either wants the golem for. */
+export function shareWarrants(w: World, a: Actor, b: Actor) {
+  if (circleOf(a) === "folk" || circleOf(b) === "folk" || settlementOf(a) !== settlementOf(b)) return;
+  const A = warrantOf(w, a), B = warrantOf(w, b);
+  if (A && isNews(w, A, b)) learnWarrant(w, b, A);
+  if (B && isNews(w, B, a)) learnWarrant(w, a, B);
+}
+/** Is there any word of it to go round at all? */
+export const anyWord = (w: World) => Object.keys(w.renown).some((z) => Object.keys(w.renown[z].facts).length > 0) || w.actors.some((a) => !!a.recall && !!warrantOf(w, a));
 
 /** Talk between two people about it: who of the two has something to tell the other (sim/folk.ts: seekChat). */
 export function wordBetween(w: World, a: Actor, b: Actor): "word" | "wordAsk" | null {
@@ -112,30 +115,52 @@ const free = (w: World, a: Actor) => {
   return !!L && !!r?.alert(w, a) && !a.reaction && !L.chat && !L.attend && !L.fight && L.state !== "indoors";
 };
 
-/** stepWorld calls this: whoever knows a thing tells somebody near them who does not. The guard golems and the watch make a point of it; the rest leave it to their gossip. */
-export function tickRenown(w: World) {
-  if (!Object.keys(w.renown).length) return;
+const wireOf = (w: World): Wire => {
   let W = wires.get(w);
   if (!W) wires.set(w, (W = { at: -1, told: new Map(), replies: [] }));
+  return W;
+};
+/** `a` says one of `say` to `b`, who has one of `back` to answer with in a moment. */
+function exchange(w: World, a: Actor, b: Actor, say: readonly string[], back: readonly string[]) {
+  const W = wireOf(w), n = hash01(`${w.seed}:${a.id}:${b.id}`, 62);
+  W.told.set(a.id, w.time);
+  emit(w, { t: "folkSay", folk: a.id, to: b.id, line: say[Math.floor(n * say.length)] });
+  W.replies.push({ at: w.time + RENOWN.reply, who: b.id, to: a.id, line: back[Math.floor(n * 97) % back.length] });
+}
+/** One of the watch tells another what the golem is wanted for, aloud. */
+export function sayWanted(w: World, a: Actor, b: Actor, level: number) {
+  const of = (x: Actor) => (circleOf(x) === "construct" ? "construct" as const : "watch" as const);
+  exchange(w, a, b, WANTED_LINES.tell[of(a)][level], WANTED_LINES.hear[of(b)]);
+}
+
+/** stepWorld calls this: whoever knows a thing tells somebody near them who does not. The guard golems and the watch make a point of it; the rest leave it to their gossip. */
+export function tickRenown(w: World) {
+  const W = wireOf(w);
+  if (w.time - W.at < RENOWN.every) return;
+  W.at = w.time;
   const due = W.replies.filter((r) => r.at <= w.time);
   if (due.length) {
     W.replies = W.replies.filter((r) => r.at > w.time);
     for (const r of due) { const a = actorById(w, r.who); if (a && free(w, a)) emit(w, { t: "folkSay", folk: a.id, to: r.to, line: r.line }); }
   }
-  if (w.time - W.at < RENOWN.every) return;
-  W.at = w.time;
-  const pl = player(w), here = actorsIn(w, pl.area).filter((a) => a.area === pl.area && a.life && free(w, a));
-  for (const fact of Object.keys(FACTS) as FactId[]) for (const a of here) {
+  if (!anyWord(w)) return;
+  const pl = player(w), area = getArea(w, pl.area), here = actorsIn(w, pl.area).filter((a) => a.area === pl.area && a.life && w.time - a.life.seen < 1 && free(w, a));
+  for (const a of here) {
     const from = circleOf(a), zone = settlementOf(a);
-    if (from === "folk" || !zone || !w.renown[zone]?.facts[fact] || w.time - (W.told.get(a.id) ?? -1e9) < RENOWN.again || !knows(w, a, fact)) continue;
-    // (up to those of their own circle and the next)
-    const b = here.find((o) => o !== a && settlementOf(o) === zone && RANK[circleOf(o)] <= RANK[from] + 1 && Math.hypot(o.x - a.x, o.y - a.y) <= RENOWN.near && !knows(w, o, fact));
-    if (!b) continue;
-    tell(w, b, fact);
-    W.told.set(a.id, w.time);
-    const D = FACTS[fact], say = D.tell[from], back = D.hear[circleOf(b)], n = hash01(`${w.seed}:${a.id}:${b.id}`, 62);
-    emit(w, { t: "folkSay", folk: a.id, to: b.id, line: say[Math.floor(n * say.length)] });
-    W.replies.push({ at: w.time + RENOWN.reply, who: b.id, to: a.id, line: back[Math.floor(n * 97) % back.length] });
+    if (from === "folk" || !zone || w.time - (W.told.get(a.id) ?? -1e9) < RENOWN.again) continue;
+    // (up to those of their own circle and the next; the watch call to each other from further off)
+    const by = (o: Actor) => o !== a && settlementOf(o) === zone && RANK[circleOf(o)] <= RANK[from] + 1
+      && Math.hypot(o.x - a.x, o.y - a.y) <= (circleOf(o) === "folk" ? RENOWN.near : RENOWN.call);
+    const heard = (o: Actor) => clearLine(area, a.x, a.y, o.x, o.y);
+    const wanted = warrantOf(w, a), c = wanted && here.find((o) => circleOf(o) !== "folk" && by(o) && isNews(w, wanted, o) && heard(o));
+    if (wanted && c) { learnWarrant(w, c, wanted); sayWanted(w, a, c, wanted.level); continue; }
+    for (const fact of Object.keys(FACTS) as FactId[]) {
+      const b = knows(w, a, fact) ? here.find((o) => by(o) && !knows(w, o, fact) && heard(o)) : undefined;
+      if (!b) continue;
+      tell(w, b, fact, false);
+      exchange(w, a, b, FACTS[fact].tell[from], FACTS[fact].hear[circleOf(b)]);
+      break;
+    }
   }
 }
 
@@ -163,5 +188,5 @@ WORDS.set("WORD", (w, _l, s) => {
   const z = settlementOf(s) ?? "", of = (c: Circle) => awareness(w, z, "voiceless", c);
   if (of("folk") >= 0.999) return `EVERYONE IN ${placeName(z)}. THEY WILL STILL ASK WHAT YOU WANT. THAT IS NOT MISTRUST. THEY DO NOT KNOW.`;
   const watch = CENSUS.some((r) => r.zone === z && ARCHETYPES[r.archetype].reactions === "watch");
-  return `BY MY COUNT: ${share(of("construct"))} OF THE GUARD UNITS${watch ? `, ${share(of("watch"))} OF THE WATCH` : ""}, ${share(of("folk"))} OF THE PEOPLE. IT TAKES A DAY OR SO.`;
+  return `BY MY COUNT: ${share(of("construct"))} OF THE GUARD UNITS${watch ? `, ${share(of("watch"))} OF THE WATCH` : ""}, ${share(of("folk"))} OF THE PEOPLE. IT GOES AS FAST AS THEY TALK.`;
 });

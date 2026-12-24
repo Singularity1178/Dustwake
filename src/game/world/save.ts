@@ -8,6 +8,7 @@
 // Diffs keep saves small and let authored areas evolve between versions as
 // long as stable ids are kept. Each schema change bumps SAVE_VERSION and adds a
 // migration from the previous version.
+import { hash01 } from "../content/daycycle";
 import { discoveredFromJson, discoveredToJson } from "./discovery";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
@@ -208,8 +209,11 @@ import { rleEncode, rleDecode } from "./rle";
  *      about it (`reaction`) and what they hold against it (`recall`) come back, with the arrest itself (`arrest`:
  *      sim/justice.ts). Older saves carried the first three and every load dropped them; it still does for those.
  *      `custody` counts the times the door was mended and who is next to mind the cell (MIGRATIONS[46]).
+ * v48: word goes from person to person (sim/renown.ts, sim/word.ts). Whoever had heard a thing by the clock is written
+ *      down as having heard it; that it resisted arrest, which a settlement's ledger held, is known to each of its watch
+ *      (`recall.resistUntil`); and `word` holds what is on the roads (MIGRATIONS[47]).
  */
-export const SAVE_VERSION = 47;
+export const SAVE_VERSION = 48;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -237,7 +241,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 47;
+  version: 48;
   seed: number;
   rng: number;
   time: number;
@@ -263,6 +267,8 @@ export interface SaveData {
   /** v45: what each settlement knows of the golem, and its being locked up. */
   renown: World["renown"];
   custody: World["custody"];
+  /** v48: word on its way. */
+  word: World["word"];
   /** v47: its being arrested. */
   arrest: World["arrest"];
 }
@@ -563,8 +569,35 @@ export const MIGRATIONS: Record<number, Migration> = {
   // v46: the surface reaches further east and south (see toWiderLand below)
   45: (s) => toWiderLand(s, 1, V46),
   // v47: nobody is in the middle of arresting it; a cell's door has not been mended, and its jailer is due a relief
+  47: (s) => toWordOfMouth(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
+
+/** v48: what a settlement knew by the hour, each of its people now knows for themselves. The hours are v47's, frozen. */
+const V48_SPREAD: Record<string, [number, number]> = { guard_golem: [0.1, 0.6], watch: [0.5, 2.5], folk: [3, 30] };
+const V48_ROOMS: [string, string][] = [["town_", "westwake"], ["bracken_", "bracken"], ["dale_", "dale"], ["marshend_", "marshend"]];
+function toWordOfMouth(s: any): any {
+  const zoneOf = (a: any) => a.person?.zone ?? (a.keeper ? V48_ROOMS.find(([p]) => a.area.startsWith(p))?.[1] : undefined);
+  const renown: any = {};
+  for (const [zone, { resisting: _r, ...L }] of Object.entries<any>(s.renown ?? {})) {
+    const facts: any = {};
+    for (const [id, f] of Object.entries<any>(L.facts ?? {})) {
+      const heard = new Set<string>(f.heard);
+      for (const a of s.actors) {
+        if (zoneOf(a) !== zone || a.id === f.by) continue;
+        const [lo, hi] = V48_SPREAD[a.person?.archetype] ?? V48_SPREAD.folk;
+        if (s.day >= f.day + (lo + (hi - lo) * hash01(`${s.seed}:${a.id}:${id}`, 61)) / 24) heard.add(a.id);
+      }
+      facts[id] = { ...f, heard: [...heard] };
+    }
+    renown[zone] = { ...L, facts };
+  }
+  const actors = s.actors.map((a: any) => {
+    const until = s.renown?.[a.person?.zone]?.resisting;
+    return until > s.day && V48_SPREAD[a.person.archetype] ? { ...a, recall: { ...a.recall, resistUntil: until } } : a;
+  });
+  return { ...s, version: 48, renown, actors, word: { step: Math.floor(s.day * 480), road: [] } };
+}
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
 /** v45: the watch house, laid out again round a cell. */
@@ -1068,7 +1101,7 @@ export function serialize(w: World): SaveData {
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
-    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, custody: w.custody, arrest: w.arrest,
+    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, word: w.word, custody: w.custody, arrest: w.arrest,
   } as SaveData);
 }
 
@@ -1082,7 +1115,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
-    renown: clone(s.renown ?? {}), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
+    renown: clone(s.renown ?? {}), word: clone(s.word), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)

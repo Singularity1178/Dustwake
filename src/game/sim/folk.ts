@@ -37,7 +37,7 @@
 // they keep off it, will not talk to it, and tell their neighbours.
 import { JAILER_TALK, JUSTICE, chargeOf } from "../content/justice";
 import { applyDialogueEffect } from "./dialogue";
-import { arrestStep, arrestable, excused } from "./justice";
+import { arrestStep, arrestable, excused, hearResisted } from "./justice";
 import { awareLines, shareFacts, wordBetween } from "./renown";
 import {
   ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, WATCH,
@@ -55,7 +55,7 @@ import { PURSUIT, fightOf } from "../content/combat";
 import { damageGolem, golemDead } from "./combat";
 import { natureOf, sayFor, spreadAlarm, start, tickReaction, type ReactionState } from "./reactions";
 import { callOut, huntPace, informed, newHunt, sweep, trail, watchFor, type Hunt } from "./pursuit";
-import { bear, grudge } from "./memory";
+import { bear, grudge, learnWarrant, newWarrant } from "./memory";
 import { registerReactor, type Lead, type Reactor } from "./reactors";
 import { COMMON_LINES, REACT, STIMULI } from "../content/reactions";
 import { findPath, localPath, navGrid, planPath, smooth, sweptFree } from "./navigation";
@@ -619,7 +619,7 @@ export function turnHostile(w: World, a: Actor, lead?: Lead, level = lead?.level
   stoppedAs.delete(a);
   a.reaction = null;
   // (hostile once, they give no second warning: the next thing they see turns them again at once)
-  a.recall = { grudge: M?.grudge, wantedLevel: M?.wantedLevel, wantedUntil: M?.wantedUntil, waryUntil: M?.waryUntil, warnedAt: w.time - REACT.warnGrace, warnedUntil: w.time + REACT.warnMemory };
+  a.recall = { grudge: M?.grudge, wantedLevel: M?.wantedLevel, wantedUntil: M?.wantedUntil, waryUntil: M?.waryUntil, wantedZone: M?.wantedZone, resistUntil: M?.resistUntil, warnedAt: w.time - REACT.warnGrace, warnedUntil: w.time + REACT.warnMemory };
   emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
 }
 
@@ -630,10 +630,12 @@ export function turnHostile(w: World, a: Actor, lead?: Lead, level = lead?.level
 function standDown(w: World, a: Actor, F: Fight, line: "gaveup" | "beyond") {
   if (line === "beyond" || !w.actors.some((g) => g !== a && !!F.team && g.life?.fight?.team === F.team)) sayFor(w, a, line);
   calm(a);
-  const until = w.time + (grudge(w, a) >= 3 || F.level >= 3 ? REACT.wantedGrave : REACT.wanted);
-  const held = a.recall?.wantedUntil !== undefined && w.time < a.recall.wantedUntil ? a.recall.wantedLevel ?? 1 : 1;
   // (they have just searched: the same racket does not fetch them straight back)
-  a.recall = { ...a.recall, deafUntil: w.time + REACT.shrug, wantedLevel: Math.max(F.level, held), wantedUntil: Math.max(a.recall?.wantedUntil ?? 0, until), waryUntil: until + REACT.wary };
+  a.recall = { ...a.recall, deafUntil: w.time + REACT.shrug };
+  learnWarrant(w, a, newWarrant(w, a.person!.zone ?? "", F.level));
+  // once they have their breath back, over to whoever has not heard (one who has a gate to go back to tells one on the way)
+  const post = planAt(w, a).act === "post";
+  a.recall.toTell = post ? 1 : REACT.brief[F.level];
   start(w, a, "noise", ["recover"], F.at);
 }
 
@@ -834,6 +836,7 @@ const folkReactor: Reactor = {
     turnHostile(w, a, lead, level);
     // (they go to take it, if it is a thing it can be taken for)
     const F = a.life!.fight;
+    if (F) hearResisted(w, a);
     if (F && arrestable(w, a, F.level)) { F.arrest = true; F.charge = why && why !== "chase" && why !== "noise" ? chargeOf(why, F.level) : undefined; }
   },
   escalate(a, level) { const F = a.life!.fight; if (F) { F.level = Math.max(F.level, level); if (F.level >= JUSTICE.grave) F.arrest = false; } },
@@ -1129,7 +1132,7 @@ function speedOf(a: Actor): number {
 }
 
 /** How much faster than their walk a reaction takes them. */
-const haste = (R: ReactionState) => (R.steps[0] === "attend" || R.steps[0] === "seeout" || R.steps[0] === "comeout" ? REACT.stride : R.steps[0] === "shadow" ? 1.25 : R.stimulus === "noise" && !R.urgent ? REACT.inquire : REACT.run);
+const haste = (R: ReactionState) => (R.steps[0] === "attend" || R.steps[0] === "seeout" || R.steps[0] === "comeout" || R.steps[0] === "brief" ? REACT.stride : R.steps[0] === "shadow" ? 1.25 : R.stimulus === "noise" && !R.urgent ? REACT.inquire : REACT.run);
 
 /** Going at a run: after the golem, or away from it (view/actors.ts draws it). */
 export const isRunning = (a: Actor) => a.moving && (!!a.life?.fight || !!a.reaction) && Math.hypot(a.vx, a.vy) > archetypeOf(a).speed * 1.6;

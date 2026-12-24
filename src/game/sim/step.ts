@@ -41,6 +41,7 @@ import { inWay, pressOn, tickBodies } from "./bodies";
 import { interluding, tickInterlude } from "./interlude";
 import { tickJustice } from "./justice";
 import { tickRenown } from "./renown";
+import { tickWord } from "./word";
 import { BODIES_RULES } from "../content/bodies";
 
 export interface PlayerInput {
@@ -192,8 +193,9 @@ export function stepWorld(w: World, dt: number) {
   tickWildlife(w, dt);
   // and nobody ends up standing in anybody else (sim/bodies.ts)
   tickBodies(w, dt);
-  // word of the golem goes round (sim/renown.ts), and the watch deal with it (sim/justice.ts)
+  // word of the golem goes round (sim/renown.ts; out of sight, sim/word.ts), and the watch deal with it (sim/justice.ts)
   tickRenown(w);
+  tickWord(w);
   tickJustice(w, dt);
   tickInterlude(w, dt);
   // the golem's core gains energy, and absorbs what it was fed (sim/energy.ts)

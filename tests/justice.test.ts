@@ -13,7 +13,7 @@ import { interluding } from "../src/game/sim/interlude";
 import { knows, tell } from "../src/game/sim/renown";
 import { REACTORS } from "../src/game/sim/reactors";
 import { deserialize, serialize } from "../src/game/world/save";
-import { advanceDayTo } from "../src/game/sim/daytime";
+import { advanceDay, advanceDayTo } from "../src/game/sim/daytime";
 import { teleportTo } from "../src/game/sim/debug";
 import { enableLod } from "../src/game/sim/lod";
 import { OVER, townStart } from "./support/places";
@@ -289,7 +289,11 @@ test("with nobody to stop it the door does give in the end, and that is an escap
   let s = 0;
   for (; s < 90 * 60 && t.w.custody; s++) frame(t.w, { ...NONE, hold: { x: 0, y: 1 } });
   assert.ok(!t.w.custody && door(t).open, "out"); assert.ok(s > 60 * 10, `${s / 60} s`);
-  assert.ok(isResisting(t.w, "westwake")); assert.equal(t.w.renown.westwake.record.escapes, 1);
+  assert.equal(t.w.renown.westwake.record.escapes, 1);
+  // nobody saw it go: nobody knows, until somebody looks in
+  assert.ok(!isResisting(t.w, "westwake"));
+  t.w.actors.push(...guards); advanceDay(t.w, JUSTICE.missing + 0.2); frames(t.w, 2);
+  assert.ok(isResisting(t.w, "westwake"));
 });
 
 test("a save from before the cell: nobody knows the golem, and one left standing in the watch house where the bars are now can walk out", () => {

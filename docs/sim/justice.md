@@ -29,7 +29,7 @@ The golem can only answer another golem. The watch have to find that out.
 
 To a person the golem can answer only "...": the rest is there, gray, with the reason. That silence gives them the idea that a golem might talk to a golem (`kinOf`), so a guard golem is called over or sent for, once. With none to call, silence means the cell.
 
-"They know" is the guard who took it, or half of that settlement's watch (`sendFor`).
+"They know" is any of those there to arrest it, within `near` px.
 
 Sending for one takes a quarter of an hour on the clock and a few seconds on the screen: the picture goes dark, two lines say what is going on, and the guard golem walks into view.
 
@@ -37,7 +37,7 @@ Sending for one takes a quarter of an hour on the clock and a few seconds on the
 
 - **Pay the fine.** There is no money yet, so it is barred: "NO COIN". `canPay` and `payFine` in `sim/justice.ts` are the only two places to change when there is.
 - **The cell.** It is marched off after `lead` seconds, the last moment to bolt.
-- **Resist.** Also: walking off (`leash`), or hitting anybody. They fight, and that settlement offers nothing for `resisting` hours.
+- **Resist.** Also: walking off (`leash`), or hitting anybody. They fight, and whoever was there or [has been told](word.md) offers nothing for `resisting` hours. One who has not heard still tries to arrest it.
 - **Silence.** Asked `asks` times with the window closed on them, they take it as going quietly (a person tries a guard golem first).
 
 An arrest is saved (`World.arrest`, v47), and so is each guard's part in it. A load in the middle of one carries on.
@@ -52,7 +52,7 @@ At the north-west of the [Gate Watch's house](../world/homes.md). Whichever sett
 - **Lie on the cot.** The rest of the sentence goes by at once (`serveTime`).
 - **Hit the door.** It has `strength` 260 and the first arm does about 8 a blow. The jailer shouts at the first blow and the second. After `tolerate` blows they come over, mend it and add 2 hours. They do that `mends` times, the last with a final warning. After `last` more blows they open the door and come in fighting (`storm`), along with every other guard in the house. The golem is then resisting, not a prisoner.
 - **Hit a guard through the bars.** They come in at once. If it killed the jailer, whoever comes next finds them and comes in to kill.
-- **Get out.** Being on the wrong side of the bars before its time is an escape, however it got there (`outOfCell`). Everyone of the watch in the house is after it at once, as for resisting. The door itself gives only with nobody there to mend it, or to a much stronger arm.
+- **Get out.** Being on the wrong side of the bars before its time is an escape, however it got there (`outOfCell`). Everyone of the watch in the house is after it at once, as for resisting; the rest hear of it [from them](word.md). If nobody saw it go, one of them looks in after `missing` hours. The door itself gives only with nobody there to mend it, or to a much stronger arm.
 
 ## Pieces to use elsewhere
 

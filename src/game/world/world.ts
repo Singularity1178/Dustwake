@@ -1,5 +1,6 @@
 import type { Arrest, Custody } from "../content/justice";
 import type { Ledger } from "../sim/renown";
+import type { WordState } from "../sim/word";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
@@ -262,6 +263,8 @@ export interface World {
   schedules: Schedules;
   /** What each settlement knows of the golem, and has written down of it, by zone id (sim/renown.ts). Saved (v45). */
   renown: Record<string, Ledger>;
+  /** Word of it going round out of sight, and on the roads (sim/word.ts). Saved (v48). */
+  word: WordState;
   /** Locked up, or on its way out of the cell (sim/justice.ts). Saved (v45). */
   custody: Custody | null;
   /** The golem being arrested (sim/justice.ts). Saved (v47). */
@@ -275,7 +278,7 @@ export function createWorld(seed: number): World {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
     specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
-    renown: {}, custody: null, arrest: { stop: null, halt: null },
+    renown: {}, word: { step: START_HOUR * 20, road: [] }, custody: null, arrest: { stop: null, halt: null },
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

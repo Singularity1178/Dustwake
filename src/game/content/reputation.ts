@@ -15,11 +15,6 @@ export type Circle = "construct" | "watch" | "folk";
 export interface FactDef {
   /** For a note to the player when a settlement first learns it. {PLACE}: the settlement. */
   told: string;
-  /**
-   * Hours after it is first told before it has reached somebody of each circle who has not had it face to face: somewhere
-   * between the two, their own by hash. This is how it gets about while nobody is looking.
-   */
-  spread: Record<Circle, [number, number]>;
   /** Told to somebody's face, in a bubble; {TO}: their given name. */
   tell: Record<Circle, string[]>;
   /** ...and what they say to it. */
@@ -30,7 +25,6 @@ export const FACTS: Record<FactId, FactDef> = {
   /** It is a maintainer: it minds golems, and it cannot speak to people. (It understands them.) */
   voiceless: {
     told: "WORD OF YOU WILL SPREAD THROUGH {PLACE}",
-    spread: { construct: [0.1, 0.6], watch: [0.5, 2.5], folk: [3, 30] },
     tell: {
       construct: ["REPORT: THE MAINTAINER CANNOT SPEAK.", "ADVISORY. IT HEARS YOU. IT CANNOT ANSWER."],
       watch: ["THAT GOLEM CAN'T TALK TO US.", "IT UNDERSTANDS YOU. IT JUST CAN'T SAY.", "IT MENDS GOLEMS. CAN'T SPEAK. IT'S FINE."],
@@ -45,12 +39,42 @@ export const FACTS: Record<FactId, FactDef> = {
 };
 
 export const RENOWN = {
-  /** Seconds between looks round for somebody to tell; how near they stand (px); how long before the same person tells another (s). */
-  every: 0.5, near: 40, again: 9,
+  /**
+   * Seconds between looks round for somebody to tell; how near they stand (px: the watch call to each other across a
+   * gate, golem to sentry); how long before the same person tells another (s).
+   */
+  every: 0.5, near: 40, call: 96, again: 9,
   /** Seconds before whoever was told answers. */
   reply: 2.6,
-  /** Share of a settlement's people who must know a thing before it is taken as common knowledge there. */
-  common: 0.5,
+} as const;
+
+/**
+ * Word going round where nobody is looking (sim/word.ts): meetings worked out from where the roster has everyone.
+ * Hours are the clock's; one is a minute of play.
+ */
+export const WORD = {
+  /** Hours between one look at who is standing by whom and the next, and the longest gap made up for (hours). */
+  step: 0.05, most: 96,
+  /** Talks an hour somebody about in the street, or in a room with others, strikes up. */
+  street: 0.5, room: 1.5,
+  /** A beat walked out of sight: its pace (px/s) and the pause at each stop (s). */
+  pace: 16, pause: 3.5,
+  /** Hours a shop's keeper is there to be told things. */
+  shop: [8, 19],
+  /**
+   * The roads: carts a day from each settlement to each other one, the hours they set out between, their pace (px/s), how
+   * many people a carter has talked to before leaving, and how bad a thing must be to be talked of in another place.
+   */
+  road: { carts: 2, from: 6, to: 18, pace: 19, chats: 5, level: 2 },
+} as const;
+
+/** One of the watch telling another what the golem is wanted for (by how bad: sim/memory.ts: gravityOf), and the answer. */
+export const WANTED_LINES = {
+  tell: {
+    watch: { 1: ["KEEP AN EYE OUT FOR THAT GOLEM.", "THAT GOLEM'S TROUBLE. WE LOST IT."], 2: ["THAT GOLEM HURT SOMEONE. IT GOT AWAY.", "STONE GOLEM. VIOLENT. IT'S LOOSE."], 3: ["THAT GOLEM KILLED SOMEONE!", "IT'S A KILLER. DON'T GO ALONE."] },
+    construct: { 1: ["ADVISORY. STONE GOLEM. OFFENDER."], 2: ["ALERT. STONE GOLEM. ASSAULT. AT LARGE."], 3: ["ALERT. STONE GOLEM. HOMICIDE. AT LARGE."] },
+  } as Record<"watch" | "construct", Record<number, string[]>>,
+  hear: { watch: ["I'LL WATCH FOR IT.", "RIGHT. IT WON'T GET BY ME.", "I'LL PASS IT ON."], construct: ["ACKNOWLEDGED. WATCHING."] },
 } as const;
 
 /** What the golem gets out of somebody who knows it cannot speak: they understand what it is. Not why it has come up to them. */

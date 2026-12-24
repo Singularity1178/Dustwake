@@ -47,17 +47,17 @@ test("every settlement with a guard golem has an account of itself; people canno
   assert.equal(dialogueBeat(t.w, t.pl, a.id, "talk", "tellVoiceless"), false);
 });
 
-test("nobody knows at first; it reaches the guard golems, then the watch, then the people, in one settlement and not the next", () => {
+test("nobody knows at first; it reaches the guard golems, then the watch, then the people, from one to another", () => {
   const w = createWorld(7); getArea(w, OVER); frames(w, 2);
   const of = (z: string, arch: string) => w.actors.find((a) => settlementOf(a) === z && a.person?.archetype === arch)!;
   const g = of("westwake", "guard_golem"), share = (c: "construct" | "watch" | "folk", z = "westwake") => awareness(w, z, V, c);
   assert.equal(awareness(w, "westwake", V), 0);
   assert.ok(tell(w, g, V)); assert.ok(!tell(w, g, V), "not news twice");
   assert.ok(knows(w, g, V) && share("watch") === 0 && share("folk") === 0);
-  advanceDay(w, 1); assert.equal(share("construct"), 1); assert.ok(share("watch") > 0 && share("watch") < 1); assert.equal(share("folk"), 0);
-  advanceDay(w, 7); assert.equal(share("watch"), 1); assert.ok(share("folk") > 0 && share("folk") < 1);
-  advanceDay(w, 30); assert.equal(share("folk"), 1);
-  assert.equal(awareness(w, "bracken", V), 0, "nobody has told Bracken");
+  const hours = (n: number) => { advanceDay(w, n); frames(w, 1); };
+  hours(1); assert.ok(share("watch") > 0 && share("watch") < 1); assert.ok(share("folk") < 0.5);
+  hours(24); assert.equal(share("construct"), 1); assert.equal(share("watch"), 1); assert.ok(share("folk") > 0.6);
+  hours(30); assert.equal(share("folk"), 1);
   const back = deserialize(serialize(w));
   assert.equal(awareness(back, "westwake", V), 1); assert.deepEqual(back.renown, w.renown);
 });

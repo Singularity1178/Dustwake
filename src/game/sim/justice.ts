@@ -30,8 +30,8 @@ import { golemDead } from "./combat";
 import { assignDuty, calm, folkCatchUp, folkPresent, isFolk, setDown, turnHostile } from "./folk";
 import { wakeAll } from "./homes";
 import { interlude, interluding, passTime } from "./interlude";
-import { gravityOf } from "./memory";
-import { awareness, circleOf, knows, ledgerOf, placeName, settlementOf } from "./renown";
+import { gravityOf, knowsResisted, learnWarrant, newWarrant } from "./memory";
+import { circleOf, knows, ledgerOf, placeName, settlementOf } from "./renown";
 import { REACTORS } from "./reactors";
 import { clearLine } from "./senses";
 import { SCRIPTS, TERMS, WORDS } from "./talkTerms";
@@ -49,8 +49,18 @@ function speak(w: World, a: Actor | undefined, what: JusticeLine, fill: Record<s
 }
 
 // ---------------------------------------------------------------- standing with the law
-/** Has it lately resisted the watch of this settlement? Then nobody offers it terms. */
-export const isResisting = (w: World, zone: string) => (w.renown[zone]?.resisting ?? -1) > w.day;
+/** Is there anybody of this settlement who knows that it lately resisted arrest? They offer it no terms; the rest have not heard. */
+export const isResisting = (w: World, zone: string) => w.actors.some((a) => knowsResisted(w, a) && settlementOf(a) === zone);
+/** One of the watch learns that it resisted arrest: they were there, or it was their cell. */
+const defiedBy = (w: World, a: Actor, zone: string, level: number) => learnWarrant(w, a, newWarrant(w, zone, level, w.day + JUSTICE.resisting / 24));
+/** `a` comes up on comrades already fighting it: that tells them all they need to know. */
+export function hearResisted(w: World, a: Actor): boolean {
+  if (knowsResisted(w, a)) return true;
+  const zone = settlementOf(a);
+  const g = actorsIn(w, a.area).find((b) => b !== a && b.area === a.area && !!b.life?.fight && !b.life.fight.arrest && knowsResisted(w, b) && settlementOf(b) === zone && dist(a, b) <= SOUNDS.shout);
+  if (g) defiedBy(w, a, zone!, Math.max(2, g.life!.fight!.level));
+  return !!g;
+}
 /** Is it locked up (not: served its time and on its way out)? */
 export const inCell = (w: World) => !!w.custody && !w.custody.free;
 /** Nobody minds it being where it is: it was put there. */
@@ -61,18 +71,17 @@ const letGo = (w: World) => { w.arrest = { stop: null, halt: null }; };
 /** Would `a` take the golem alive, for a thing as bad as `level`? */
 export function arrestable(w: World, a: Actor, level: number): boolean {
   const zone = settlementOf(a);
-  return !!zone && level < JUSTICE.grave && !isResisting(w, zone) && !inCell(w);
+  return !!zone && level < JUSTICE.grave && !knowsResisted(w, a) && !inCell(w);
 }
 
 /** Everyone of a settlement who is out to arrest it. */
 const arresting = (w: World, zone: string) => w.actors.filter((a) => a.life?.fight?.arrest && settlementOf(a) === zone);
 
-/** It will not come quietly. Whoever was arresting it fights it instead, and goes on wanting to for some hours. */
+/** It will not come quietly. Whoever was there arresting it fights it instead, and goes on wanting to for some hours. */
 export function resist(w: World, zone: string) {
-  const by = arresting(w, zone), S = w.arrest.stop;
-  ledgerOf(w, zone).resisting = w.day + JUSTICE.resisting / 24;
+  const pl = player(w), S = w.arrest.stop, by = arresting(w, zone).filter((a) => a.area === pl.area && dist(a, pl) <= SOUNDS.shout);
   letGo(w);
-  for (const a of by) { const F = a.life!.fight!; F.arrest = false; F.level = Math.max(F.level, 2); F.cool = Math.max(F.cool, 0.5); }
+  for (const a of by) { const F = a.life!.fight!; F.arrest = false; F.level = Math.max(F.level, 2); F.cool = Math.max(F.cool, 0.5); defiedBy(w, a, zone, F.level); }
   speak(w, by.find((a) => a.id === S?.captor) ?? by[0], "resist");
 }
 
@@ -96,6 +105,8 @@ export function struckOut(w: World, killed: boolean) {
 export function arrestStep(w: World, a: Actor, run: (to: { x: number; y: number }) => void) {
   const pl = player(w), L = a.life!, F = L.fight!, d = dist(a, pl), S = w.arrest.stop, zone = settlementOf(a)!;
   const stand = () => { L.goal = null; L.path = []; L.state = "do"; L.pose = "stand"; a.moving = false; REACTORS.get(a.kind)!.face(a, pl.x, pl.y); };
+  // (come up on it with the others already fighting)
+  if (!S && hearResisted(w, a)) { F.arrest = false; F.level = Math.max(F.level, 2); return; }
   if (S) {
     // it is held: whoever talks comes close, the rest stand round
     const near = a.id === S.speaker ? JUSTICE.speak : a.id === S.captor ? JUSTICE.reach : JUSTICE.ring;
@@ -124,7 +135,7 @@ function seize(w: World, a: Actor) {
     at: { x: pl.x, y: pl.y }, captor: a.id, speaker: a.id, phase: "over", t: 0, asks: 0,
   };
   w.arrest = { stop: S, halt: null };
-  const known = knows(w, a, "voiceless") || awareness(w, zone, "voiceless", "watch") >= JUSTICE.sendFor;
+  const known = by.some((g) => g.area === pl.area && dist(g, pl) <= JUSTICE.near && knows(w, g, "voiceless"));
   if (isConstruct(a)) {
     // (a person does the asking while they still think it can answer one)
     const man = known ? undefined : personNear(w, zone);
@@ -202,18 +213,23 @@ function settled(w: World, S: Stop) {
   cleanSlate(w, S.zone);
 }
 
-/** The watch of a settlement want nothing more of the golem. (Whoever it frightened has not forgotten it.) */
+/** The watch of a settlement want nothing more of the golem, and nobody anywhere wants it for what it did there. (Whoever it frightened has not forgotten it.) */
 function cleanSlate(w: World, zone: string) {
   letGo(w);
   for (const a of w.actors) {
-    if (!a.life || settlementOf(a) !== zone) continue;
+    if (!a.life) continue;
+    if (settlementOf(a) !== zone) {
+      if (a.recall?.wantedZone === zone) { const { wantedUntil: _u, waryUntil: _w, wantedLevel: _l, wantedZone: _z, resistUntil: _r, toTell: _t, ...rest } = a.recall; a.recall = rest; }
+      continue;
+    }
     if (a.life.fight) calm(a);
     if (!ARCHETYPES[a.person!.archetype].construct && ARCHETYPES[a.person!.archetype].reactions !== "watch") continue;
     if (a.reaction) { a.reaction = null; calm(a); }
     a.recall = { grudge: a.recall?.grudge };
   }
-  const L = ledgerOf(w, zone);
-  delete L.resisting;
+  // (and what is on the road about it comes to nothing)
+  for (const c of w.word.road) if (c.warrant?.zone === zone) delete c.warrant;
+  delete w.word.empty;
 }
 
 function tickStop(w: World, S: Stop, dt: number) {
@@ -391,20 +407,30 @@ function stepOver(w: World, area: Area, J: Actor) {
   if (door) mind(w, J, area, door.x, door.y + 14, "up");
 }
 
-/** It is a prisoner no longer, and has not been let go: nobody in Westwake's watch, or whoever's it was, offers it terms now. */
+/** It is a prisoner no longer, and has not been let go. */
 function outlaw(w: World) {
-  const C = w.custody!;
   w.custody = null;
   dismiss(w);
-  for (const zone of new Set([JAIL.zone, C.zone])) ledgerOf(w, zone).resisting = w.day + JUSTICE.resisting / 24;
 }
-/** Every one of the watch in the house goes for it. (A shout wakes those it reaches.) */
+/**
+ * Every one of the watch in the house who is up knows that it is out, and goes for it, offering no terms. (A shout wakes
+ * those it reaches.) The rest hear of it from them; with nobody there to see, when somebody next looks in at the cell.
+ */
 function allOnIt(w: World, area: Area, level: number) {
   const pl = player(w);
-  if (pl.area !== area.id) return;
-  wakeAll(w, area, pl, SOUNDS.shout);
-  for (const a of [...actorsIn(w, area.id)]) if (a.area === area.id && a.life && circleOf(a) !== "folk") REACTORS.get(a.kind)?.attack?.(w, a, undefined, level);
+  if (pl.area === area.id) wakeAll(w, area, pl, SOUNDS.shout);
+  let seen = false;
+  for (const a of [...actorsIn(w, area.id)]) {
+    const r = REACTORS.get(a.kind);
+    if (a.area !== area.id || !a.life || circleOf(a) === "folk" || !r?.alert(w, a)) continue;
+    seen = true;
+    defiedBy(w, a, JAIL.zone, level);
+    if (pl.area === area.id) r.attack?.(w, a, undefined, level);
+  }
+  if (!seen) w.word.empty = { at: w.day + JUSTICE.missing / 24, level };
 }
+/** Somebody has looked in, and there is nobody in the cell (sim/word.ts). */
+export const foundEmpty = (w: World, a: Actor, level: number) => defiedBy(w, a, JAIL.zone, level);
 
 /** They have had enough: the door is opened from outside, and they come in after it. */
 function storm(w: World, area: Area) {

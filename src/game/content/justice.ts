@@ -33,15 +33,13 @@ export const JUSTICE = {
   near: 170,
   /** Seconds whoever is to talk may take to get there. */
   coming: 7,
-  /** What share of the watch must know it cannot speak before one of them thinks to send for a guard golem (or the one who took it knows). */
-  sendFor: 0.5,
-  /** ...how long that takes on the clock (hours), how far off the golem then comes into view (px), and the beat before the picture goes dark (s). */
+  /** Sending for a guard golem: how long that takes on the clock (hours), how far off the golem then comes into view (px), and the beat before the picture goes dark (s). */
   fetch: { hours: 0.25, from: [44, 84] as [number, number], beat: 1.5 },
   /** With no answer (the window was closed): seconds before they ask again, and how many times they ask. */
   again: 1.2, asks: 2,
   /** Once it is settled, seconds before they march it off: the last moment to make a break for it. */
   lead: 1.4,
-  /** Hours for which a settlement it has resisted fights it on sight, and offers nothing. */
+  /** Hours for which whoever of the watch knows that it resisted fights it on sight, and offers nothing. */
   resisting: 5,
 
   // ---- being held

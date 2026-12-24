@@ -9,17 +9,7 @@ The golem is a maintainer: it minds other golems, and it can speak to those that
 A **fact** (`FACTS`) is one thing that can be known of the golem. Each settlement keeps its own ledger (`World.renown[zone]`, saved) and learns for itself. There is one fact so far, `voiceless`: it cannot speak.
 
 1. The golem tells a guard golem "I CAN'T SPEAK WITH HUMANS." ([the talk](dialogue.md#talking-to-a-guard-golem)).
-2. It goes round by word of mouth, one circle after another:
-
-| Circle | Everyone in it has heard, at the latest, after |
-| --- | --- |
-| guard golems | 0.6 h |
-| the watch | 2.5 h |
-| everybody else | 30 h (the first after 3) |
-
-- **By the clock:** each person has an hour of their own in that range, by hash. This needs nobody to be simulated.
-- **Face to face:** where it can be seen, those who know tell those who do not, in bubbles, and the listener knows at once.
-- Telling Westwake tells nobody in Bracken.
+2. It goes round [by word of mouth](word.md): the ledger lists everyone who has heard, and nobody is on it who has not been told.
 
 ## What knowing changes
 
@@ -30,7 +20,7 @@ Ask `knows(w, actor, fact)` for one person and `awareness(w, zone, fact, circle?
 
 ## The record
 
-The ledger also holds what the watch have on file: `record` (arrests, sentences served, fines, escapes) and `resisting`, the day until which they fight it on sight.
+The ledger also holds what the watch have on file: `record` (arrests, sentences served, fines, escapes). What they want the golem for is not in it: each of them knows that for themselves ([word](word.md)).
 
 ## Adding to it
 

@@ -105,6 +105,7 @@ export type ReactionStep =
   | "attend"   // go to where it was reported, in at the door if that is where, and tell it to stop: not to fight it
   | "caution"  // it has left off since: told, wherever they come across it, not to do it again
   | "seeout"   // having told it to get out of a house, stand over it until it has. It does not: "attack"
+  | "brief"    // having lost the golem: over to a comrade who has not heard, to tell them of it
   | "comeout"; // done in somebody else's house: out by the door, and back to their round
 
 /** One way it can go. No steps: they take no notice. */
@@ -586,11 +587,13 @@ export const REACT = {
   /** People this close together (px) speak as one: once one has said a thing, the rest leave it unsaid this long (s). */
   chorus: 160, hush: 8,
   /**
-   * Having hunted it, the watch know it on sight: for `wanted` seconds after losing it (`wantedGrave` if somebody died)
-   * they are after it again the moment they see it within `knows` px, and pass the word to any of the watch within
-   * `gossip` px. For `wary` seconds beyond that they only keep an eye on it.
+   * Having hunted it, or been told of it, the watch know it on sight: for `wanted` seconds (by how bad it was: a second
+   * is a minute on the clock) they are after it again the moment they see it within `knows` px. For `wary` seconds
+   * beyond that they only keep an eye on it. Who has been told is sim/renown.ts and sim/word.ts.
    */
-  wanted: 150, wantedGrave: 480, knows: 144, wary: 150, gossip: 72,
+  wanted: [0, 300, 1440, 4320], knows: 144, wary: 150,
+  /** Having lost it, how many comrades each of them goes and tells (by how bad it was), how near they come (px), and the longest one takes (s). */
+  brief: [0, 1, 2, 3], briefAt: 30, briefMax: 90,
   /** Keeping an eye on it: how near it has to be to start (px), how far off they stay, for how long, and how often (s). */
   shadowFrom: 120, shadowAt: 64, shadow: 11, shadowEvery: 36,
   /** What somebody holds against the golem (0: nothing. sim/memory.ts), by how they came by it: how bad, and for how long (s). */

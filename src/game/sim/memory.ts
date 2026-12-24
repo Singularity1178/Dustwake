@@ -7,7 +7,10 @@
 //              does not wish it good morning a minute later: they keep their distance, or run (stimulus "dread"), and
 //              tell their neighbours (sim/folk.ts: gossip).
 //
-// Grudges are saved with whoever holds them; sightings are not. Those are kept beside the World,
+//   warrants   what one of the watch wants the golem for: they were after it themselves, or somebody told them
+//              (sim/renown.ts, sim/word.ts). Nobody has one who has not been told: a town does not know a thing, people do.
+//
+// Grudges and warrants are saved with whoever holds them; sightings are not. Those are kept beside the World,
 // not on the actors, so a calm town is exactly the same world with or without anyone looking.
 import { REACT, type Stimulus } from "../content/reactions";
 import { player, type Actor, type World } from "../world/world";
@@ -62,6 +65,43 @@ export function bear(w: World, a: Actor, why: keyof typeof REACT.grudge) {
   const [level, secs] = REACT.grudge[why], now = grudge(w, a), until = w.time + secs;
   if (now > level) return;
   a.recall = { ...a.recall, grudge: { level, until: now === level ? Math.max(a.recall!.grudge!.until, until) : until } };
+}
+
+// ---------------------------------------------------------------- what the watch want it for
+export interface Warrant {
+  level: number;
+  /** World.time until which they are after it on sight, and then only wary of it. */
+  until: number; wary: number;
+  /** The settlement it was done in: served or paid for there, it is done with everywhere. */
+  zone: string;
+  /** World.day until which nobody who knows of it offers terms: it resisted arrest. */
+  resist?: number;
+}
+export const newWarrant = (w: World, zone: string, level: number, resist?: number): Warrant => {
+  const until = w.time + REACT.wanted[level];
+  return { level, until, wary: until + REACT.wary, zone, ...(resist ? { resist } : {}) };
+};
+/** Does `a` know that it resisted arrest, not long ago? */
+export const knowsResisted = (w: World, a: Actor) => (a.recall?.resistUntil ?? -1) > w.day;
+/** What `a` wants it for just now. */
+export function warrantOf(w: World, a: Actor): Warrant | null {
+  const M = a.recall;
+  if (M?.wantedUntil === undefined || w.time >= M.wantedUntil) return null;
+  return { level: M.wantedLevel ?? 1, until: M.wantedUntil, wary: M.waryUntil ?? M.wantedUntil, zone: M.wantedZone ?? "", ...(knowsResisted(w, a) ? { resist: M.resistUntil } : {}) };
+}
+/** Would `W` be news to `b`? */
+export function isNews(w: World, W: Warrant, b: Actor): boolean {
+  const V = warrantOf(w, b);
+  return w.time < W.until && (!V || W.level > V.level || ((W.resist ?? -1) > w.day && !V.resist));
+}
+/** `b` comes to know of it. What they had already is kept, where it is worse. */
+export function learnWarrant(w: World, b: Actor, W: Warrant) {
+  if (w.time >= W.until) return;
+  const V = warrantOf(w, b);
+  b.recall = {
+    ...b.recall, wantedLevel: Math.max(W.level, V?.level ?? 0), wantedUntil: Math.max(W.until, V?.until ?? 0), waryUntil: Math.max(W.wary, b.recall?.waryUntil ?? 0),
+    wantedZone: V && V.level > W.level ? V.zone : W.zone, resistUntil: Math.max(W.resist ?? -1, b.recall?.resistUntil ?? -1),
+  };
 }
 
 const WAYS = { up: "NORTH", down: "SOUTH", left: "WEST", right: "EAST" } as const;
