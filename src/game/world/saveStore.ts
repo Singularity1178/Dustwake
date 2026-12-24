@@ -121,6 +121,8 @@ export class SaveStore {
   private writes: Promise<void> = Promise.resolve();
   /** The last error a write or a load ran into (shown by the saves screen). */
   lastError: string | null = null;
+  /** Goes up whenever what is stored changes (the main menu reads the saves again when it does). */
+  revision = 0;
   /** Called after an asynchronous write fails (the host notifies the player). */
   onError: ((msg: string) => void) | null = null;
 
@@ -133,6 +135,7 @@ export class SaveStore {
       const v = await this.backend.get(k);
       if (v != null) this.cache.set(k.slice(PREFIX.length), v);
     }
+    this.revision++;
   }
 
   /** Every stored slot, newest first, with whether it reads cleanly. */
@@ -211,6 +214,7 @@ export class SaveStore {
 
   delete(slot: string) {
     this.cache.delete(slot);
+    this.revision++;
     this.queue(() => this.backend.delete(PREFIX + slot));
   }
 
@@ -239,6 +243,7 @@ export class SaveStore {
 
   private put(slot: string, text: string) {
     this.cache.set(slot, text);
+    this.revision++;
     this.queue(() => this.backend.set(PREFIX + slot, text));
   }
   private queue(op: () => Promise<void>) {

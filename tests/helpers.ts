@@ -16,6 +16,15 @@ import { beginTask } from "../src/game/sim/tasks";
 
 export const DT = 1 / 60;
 
+/** Choose New game on the main menu (screens/mainMenu.ts), as the player would: the question about the tutorial is next. */
+export function pickNewGame(g: Game) {
+  assert.ok(g.screens.is("title"), "at the main menu");
+  for (let i = 0; i < 20; i++) g.update(DT); // presses are ignored while it settles
+  if (g.mainMenu.sel !== "new") { g.keyDown("s"); g.update(DT); g.keyUp("s"); }
+  assert.equal(g.mainMenu.sel, "new");
+  g.keyDown("e"); g.update(DT); g.keyUp("e");
+}
+
 /** Answer the question a new game opens with (screens/tutorialPrompt.ts), as the player would: the opening is next. */
 export function answerTutorial(g: Game, enable = true) {
   assert.ok(g.screens.is("tutorialPrompt"), "a new game asks about the tutorial first");

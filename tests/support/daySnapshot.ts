@@ -142,7 +142,7 @@ export function run(dir = ".preview/day") {
 
   // the opening, with its skip hint
   const intro = newGame();
-  intro.keyDown("x"); tick(intro); intro.keyUp("x");
+  intro.startIntro();
   tick(intro, 60 * 7);
   // the crossing, from a real first jump
   const g = newGame(), w = createWorld(7);

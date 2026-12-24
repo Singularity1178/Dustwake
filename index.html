@@ -4,9 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Dustwake — A Golem in the Ruins</title>
+    <style>
+      /* Shown from the first byte until the game draws its first frame (App.tsx removes it). Only transforms and
+         opacity move, so it keeps going while the script is being read. */
+      html, body { margin: 0; background: #060508; }
+      #boot { position: fixed; inset: 0; z-index: 10; background: #060508; display: grid; place-items: center; }
+      #boot svg { width: min(36vw, 64vh); height: auto; animation: boot-turn 24s linear infinite; }
+      #boot i { position: absolute; width: 18px; height: 6px; background: #7fe8ff; animation: boot-eye 1.6s ease-in-out infinite; }
+      #boot b { position: absolute; bottom: 14%; font: 14px monospace; font-weight: 400; color: #a8a0b0; }
+      @keyframes boot-turn { to { transform: rotate(360deg); } }
+      @keyframes boot-eye { 50% { opacity: 0.2; } }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot" role="status">
+      <svg viewBox="-64 -64 128 128" fill="none" stroke="#4a3a78" aria-hidden="true">
+        <circle r="60" /><circle r="52" stroke-dasharray="7 4" /><circle r="26" stroke-dasharray="3 3" />
+        <path d="M0-52 45 26-45 26ZM0 52-45-26 45-26Z" />
+      </svg>
+      <i></i><b>Loading</b>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

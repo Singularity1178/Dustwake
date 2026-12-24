@@ -4,8 +4,10 @@
 // timing graph), SAVES (every slot as a sortable table: save, load, export,
 // import, delete, with confirmations), SETTINGS (the ui/settings.ts registry by
 // category), CONTROLS (remap the play screen's keys) and LOG (the notification
-// history). The world behind it runs, unless Settings > Game > Pause on menu is on (Game.stepUnderMenu), and the
-// scene keeps animating either way.
+// history). The main menu opens it too, for its Load game and Settings pages.
+// The world behind it runs, unless Settings > Game > Pause on menu is on
+// (Game.stepUnderMenu), and the scene keeps animating either way.
+import { mainSaves } from "./menuStory";
 import type { Game } from "../game";
 import type { Screen } from "../ui/screens";
 import { THEME, type Rect } from "../ui/gui";
@@ -17,6 +19,8 @@ import { clockText } from "../content/daycycle";
 import { worldHour } from "../sim/daytime";
 
 const TABS = ["Game", "Saves", "Settings", "Controls", "Log"];
+/** Over the main menu there is no game to speak of: Load game is the saves alone, Settings the settings and the keys. */
+const MENU_LOAD = [1], MENU_SETTINGS = [2, 3];
 
 /** 3725 s -> "1h 02m". */
 export const playTimeText = (s: number) => `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
@@ -46,7 +50,16 @@ export class SystemMenu {
     const g = this.g;
     if (!g.screens.has("system")) { g.screens.push(this.screen); g.sfx.tone(480, 0.06, "triangle", 0.03); }
     if (tab !== undefined) this.tab = tab;
+    if (this.fromMenu) this.slotSel = Math.max(0, this.slots().indexOf(mainSaves(g.store)[0]?.slot ?? ""));
   }
+  /** The rows of the Saves page: the manual slots, the autosave and its copies, then anything else that is stored. */
+  private slots(): string[] {
+    const slots: string[] = [...MANUAL_SLOTS, AUTO, ...Array.from({ length: BACKUPS }, (_, i) => `${AUTO}.${i + 1}`)];
+    for (const m of this.g.store.list()) if (!slots.includes(m.slot)) slots.push(m.slot);
+    return slots;
+  }
+  /** Opened from the main menu, not over a game. */
+  private get fromMenu() { return !this.g.screens.has("play"); }
   close() {
     this.capturing = null; this.confirm = null;
     if (this.g.screens.is("system")) { this.g.screens.pop(); this.g.sfx.tone(360, 0.06, "triangle", 0.03); }
@@ -74,10 +87,12 @@ export class SystemMenu {
     const pw = Math.min(L.lw - 16, 440), ph = Math.min(L.lh - 16, 300);
     const r = { x: Math.round((L.lw - pw) / 2), y: Math.round((L.lh - ph) / 2), w: pw, h: ph };
     gui.fill({ x: 0, y: 0, w: L.lw, h: L.lh }, "rgba(4,3,6,0.45)");
-    gui.panel(r, "Dustwake");
+    const pages = !this.fromMenu ? TABS.map((_, i) => i) : this.tab === 1 ? MENU_LOAD : MENU_SETTINGS;
+    if (!pages.includes(this.tab)) this.tab = pages[0];
+    gui.panel(r, !this.fromMenu ? "Dustwake" : this.tab === 1 ? "Load game" : "Settings");
     if (gui.button("sys.close", { x: r.x + r.w - 68, y: r.y + 3, w: 64, h: 12 }, "Close (Esc)", { noFocus: true })) this.close();
-    this.tab = gui.tabs("sys.tabs", { x: r.x + 4, y: r.y + 18, w: r.w - 8, h: 14 }, TABS, this.tab, !this.capturing);
-    const body = { x: r.x + 6, y: r.y + 38, w: r.w - 12, h: r.h - 44 };
+    if (pages.length > 1) this.tab = pages[gui.tabs("sys.tabs", { x: r.x + 4, y: r.y + 18, w: r.w - 8, h: 14 }, pages.map((i) => TABS[i]), pages.indexOf(this.tab), !this.capturing)];
+    const top = pages.length > 1 ? 38 : 21, body = { x: r.x + 6, y: r.y + top, w: r.w - 12, h: r.h - top - 6 };
     if (this.tab === 0) this.gameTab(body);
     else if (this.tab === 1) this.savesTab(body);
     else if (this.tab === 2) this.settingsTab(body);
@@ -104,6 +119,11 @@ export class SystemMenu {
     btn("sys.quick", "Quick save", () => { if (g.saveGame("quick")) this.status = "Saved to the quick slot."; }, { tip: "The quick slot (K on the play screen)." });
     btn("sys.continue", "Continue (latest save)", () => this.ask("Load the latest save?", ["Progress since your last save will be lost."], ["Load", "Cancel"], (i) => { if (i === 0 && g.loadGame()) this.close(); }), { disabled: !g.store.list().length });
     btn("sys.title", "Wake again (new game)", () => this.ask("Start again?", ["A fresh world, from the opening. Unsaved progress is lost."], ["Start again", "Cancel"], (i) => { if (i === 0) { this.close(); g.wakeAgain(); } }));
+    btn("sys.menu", "Main menu", () => this.ask("Leave for the main menu?", ["Saving first keeps this game as the autosave, which Continue goes on with."], ["Save and leave", "Leave", "Cancel"], (i) => {
+      if (i !== 0 && i !== 1) return;
+      this.close();
+      if (!g.quitToMenu(i === 0)) { this.open(0); this.status = "It would not save, so nothing was left."; }
+    }), { tip: "Back to the main menu, with or without saving." });
     y += 6;
     gui.text("Generated areas (dev)", b.x, y, THEME.accent); y += 13;
     const spec = w.specs.get(g.area.id);
@@ -129,8 +149,7 @@ export class SystemMenu {
   // ------------------------------------------------------------ SAVES
   private savesTab(b: Rect) {
     const g = this.g, gui = g.gui, st = g.store;
-    const slots: string[] = [...MANUAL_SLOTS, AUTO, ...Array.from({ length: BACKUPS }, (_, i) => `${AUTO}.${i + 1}`)];
-    for (const m of st.list()) if (!slots.includes(m.slot)) slots.push(m.slot);
+    const slots = this.slots();
     const info = new Map(st.list().map((m) => [m.slot, m]));
     const rows = slots.map((s) => {
       const m = info.get(s);
@@ -145,16 +164,17 @@ export class SystemMenu {
     this.slotSel = Math.max(0, res.sel);
     const slot = slots[this.slotSel] ?? "quick", manual = (MANUAL_SLOTS as readonly string[]).includes(slot), filled = st.has(slot);
     if (res.activated >= 0 && filled) this.load(slot);
-    const bw = Math.floor((b.w - 16) / 5), y = b.y + th + 6;
-    if (gui.button("sys.s.save", { x: b.x, y, w: bw, h: 14 }, "Save here", { disabled: !manual, tip: manual ? "Save the world into this slot (the copy it replaces is kept as a backup)." : "Autosaves are written by the game." })) {
+    // (from the main menu there is nothing to save: the other four take the row)
+    const n = this.fromMenu ? 4 : 5, bw = Math.floor((b.w - (n - 1) * 4) / n), y = b.y + th + 6, at = (i: number) => b.x + (bw + 4) * (i - (5 - n));
+    if (!this.fromMenu && gui.button("sys.s.save", { x: b.x, y, w: bw, h: 14 }, "Save here", { disabled: !manual, tip: manual ? "Save the world into this slot (the copy it replaces is kept as a backup)." : "Autosaves are written by the game." })) {
       const doIt = () => { if (g.saveGame(slot)) this.status = `Saved to ${slotName(slot)}.`; };
       if (filled) this.ask("Overwrite?", [`${slotName(slot)} already holds a save. Its old copy is kept as a backup.`], ["Overwrite", "Cancel"], (i) => { if (i === 0) doIt(); });
       else doIt();
     }
-    if (gui.button("sys.s.load", { x: b.x + (bw + 4), y, w: bw, h: 14 }, "Load", { disabled: !filled })) this.load(slot);
-    if (gui.button("sys.s.export", { x: b.x + (bw + 4) * 2, y, w: bw, h: 14 }, "Export file", { disabled: !filled, tip: "Download this slot as a .json file." })) this.status = g.exportSlot(slot) ? `Exported ${slotName(slot)}.` : "Nothing to export.";
-    if (gui.button("sys.s.import", { x: b.x + (bw + 4) * 3, y, w: bw, h: 14 }, "Import file", { disabled: !manual, tip: "Read a .json save file into this slot (it is checked first)." })) { g.importToSlot(slot); this.status = "Choose a file..."; }
-    if (gui.button("sys.s.delete", { x: b.x + (bw + 4) * 4, y, w: bw, h: 14 }, "Delete", { disabled: !filled })) {
+    if (gui.button("sys.s.load", { x: at(1), y, w: bw, h: 14 }, "Load", { disabled: !filled })) this.load(slot);
+    if (gui.button("sys.s.export", { x: at(2), y, w: bw, h: 14 }, "Export file", { disabled: !filled, tip: "Download this slot as a .json file." })) this.status = g.exportSlot(slot) ? `Exported ${slotName(slot)}.` : "Nothing to export.";
+    if (gui.button("sys.s.import", { x: at(3), y, w: bw, h: 14 }, "Import file", { disabled: !manual, tip: "Read a .json save file into this slot (it is checked first)." })) { g.importToSlot(slot); this.status = "Choose a file..."; }
+    if (gui.button("sys.s.delete", { x: at(4), y, w: bw, h: 14 }, "Delete", { disabled: !filled })) {
       this.ask("Delete?", [`Delete ${slotName(slot)}? This cannot be undone.`], ["Delete", "Cancel"], (i) => { if (i === 0) { st.delete(slot); this.status = `Deleted ${slotName(slot)}.`; } });
     }
     const msg = st.lastError ? `Store: ${st.lastError}` : this.status;
@@ -162,6 +182,7 @@ export class SystemMenu {
   }
 
   private load(slot: string) {
+    if (this.fromMenu) { this.close(); this.g.openSave(slot); return; }
     this.ask("Load this save?", [`Load ${slotName(slot)}? Progress since your last save will be lost.`], ["Load", "Cancel"], (i) => { if (i === 0 && this.g.loadGame(slot)) this.close(); });
   }
 

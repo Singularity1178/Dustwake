@@ -17,7 +17,7 @@ import { addItems, removeItems } from "../src/game/sim/inventory";
 import { findTarget } from "../src/game/sim/interact";
 import { currentArea, hasFlag, player, setFlag, type SimEvent, type World } from "../src/game/world/world";
 import { deserialize, serialize } from "../src/game/world/save";
-import { answerTutorial, find, giveEnergy, newWorld, standAt } from "./helpers";
+import { answerTutorial, pickNewGame, find, giveEnergy, newWorld, standAt } from "./helpers";
 
 const DT = 1 / 60;
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
@@ -52,18 +52,18 @@ const tipOf = (g: Game): string | null => g.tutorial.tip?.id ?? null;
 type Session = ReturnType<typeof session>;
 const past = (s: Session, id: string) => hasFlag(s.w, tipFlag(id));
 
-test("a new game asks first: yes, no, and Esc back to the title", () => {
+test("a new game asks first: yes, no, and Esc back to the main menu", () => {
   const yes = new Game(canvas(), canvas());
-  press(yes, "x");
+  pickNewGame(yes);
   assert.ok(yes.screens.is("tutorialPrompt"), "before the opening");
   press(yes, "e");
-  assert.ok(yes.screens.is("tutorialPrompt"), "a key mashed on the title is not an answer");
+  assert.ok(yes.screens.is("tutorialPrompt"), "a key mashed on the menu is not an answer");
   yes.render();
   answerTutorial(yes);
   assert.ok(Tutorial.on(yes.world));
 
   const no = new Game(canvas(), canvas());
-  press(no, "x");
+  pickNewGame(no);
   answerTutorial(no, false);
   assert.ok(!hasFlag(no.world, FLAGS.tutorialOn));
   tick(no, 60); press(no, "Escape");
@@ -72,14 +72,14 @@ test("a new game asks first: yes, no, and Esc back to the title", () => {
   assert.equal(no.tutorial.tip, null, "no tips");
 
   const back = new Game(canvas(), canvas());
-  press(back, "x"); tick(back, 20); press(back, "Escape");
+  pickNewGame(back); tick(back, 20); press(back, "Escape");
   assert.ok(back.screens.is("title"));
-  press(back, "x"); assert.ok(back.screens.is("tutorialPrompt"));
+  pickNewGame(back); assert.ok(back.screens.is("tutorialPrompt"));
 });
 
 test("through the host: nothing in the opening, then how to move, and it goes once the player has walked", () => {
   const g = new Game(canvas(), canvas());
-  press(g, "x"); answerTutorial(g);
+  pickNewGame(g); answerTutorial(g);
   tick(g, 60);
   assert.equal(tipOf(g), null, "silent in the cutscene");
   press(g, "Escape");

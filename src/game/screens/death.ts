@@ -40,7 +40,7 @@ export class DeathUi {
 
   private render() {
     const g = this.g, gui = g.gui, L = g.hiLayout(), ready = this.screen.t > ARM;
-    const rows = this.slots.length, w = Math.min(L.lw - 16, 230), h = 62 + Math.max(1, rows) * 17;
+    const rows = this.slots.length, w = Math.min(L.lw - 16, 230), h = 79 + Math.max(1, rows) * 17;
     const r = { x: Math.round((L.lw - w) / 2), y: Math.round((L.lh - h) / 2), w, h };
     gui.fill({ x: 0, y: 0, w: L.lw, h: L.lh }, "rgba(20,4,6,0.5)");
     gui.panel(r, "The golem has fallen");
@@ -54,6 +54,7 @@ export class DeathUi {
     }
     if (!rows) y += 17;
     y += 4;
-    if (gui.button("death.new", { x: r.x + 8, y, w: w - 16, h: 14 }, "Wake again (new game)") && ready) g.wakeAgain();
+    if (gui.button("death.new", { x: r.x + 8, y, w: w - 16, h: 14 }, "Wake again (new game)") && ready) { g.wakeAgain(); return; }
+    if (gui.button("death.menu", { x: r.x + 8, y: y + 17, w: w - 16, h: 14 }, "Main menu") && ready) g.quitToMenu(false);
   }
 }

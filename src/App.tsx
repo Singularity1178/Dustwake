@@ -43,13 +43,14 @@ export default function App() {
     setTouchButton(game.debugTouchButton);
     game.onTouchButton = setTouchButton;
     // Saves live in IndexedDB (world/saveStore.ts over view/persistence.ts); until it opens, a memory store stands in.
-    openBrowserStore()
+    const saves = openBrowserStore()
       .then(({ store, kind }) => {
         if (!alive) return;
         game.useStore(store);
         if (kind !== "IndexedDB") game.notes.push(`Saves are kept in ${kind}`, "warn", "store");
       })
       .catch(() => game.notes.push("Saves could not be opened; they will not outlive this tab", "warn", "store"));
+    game.boot(saves);
     // Developer hook (not player-facing): open with ?debug to get window.dustwake.
     if (new URLSearchParams(window.location.search).has("debug")) {
       registerFoundations();
@@ -150,6 +151,7 @@ export default function App() {
       pad.poll(game);
       game.update(dt);
       game.render();
+      document.getElementById("boot")?.remove(); // the page's own splash: there is a picture under it now
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

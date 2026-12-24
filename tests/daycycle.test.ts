@@ -37,7 +37,7 @@ import { propDef } from "../src/game/content/props";
 import { AREAS } from "../src/game/world/areas";
 import { currentArea, emit, enterArea, getArea, hasFlag, player, setFlag, type World } from "../src/game/world/world";
 import { SAVE_VERSION, deserialize, migrate, serialize } from "../src/game/world/save";
-import { answerTutorial, newWorld } from "./helpers";
+import { answerTutorial, pickNewGame, newWorld } from "./helpers";
 
 const near = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) <= eps;
 const NIGHT: RGB = [0.32, 0.31, 0.42];
@@ -240,7 +240,7 @@ const CROSS_LINES = ["cross.engage", "cross.transit", "cross.anchor", "cross.sea
 
 test("the opening can be skipped with Esc: control at once, the golem up and lit, its lines thought but not shown", () => {
   const g = new Game(canvas(), canvas());
-  press(g, "x");
+  pickNewGame(g);
   answerTutorial(g);
   g.keyDown("d"); tick(g, 90); // other keys do nothing, held or pressed
   assert.ok(g.screens.is("intro"));
@@ -254,10 +254,10 @@ test("the opening can be skipped with Esc: control at once, the golem up and lit
   const x0 = g.pl.x;
   tick(g, 30); g.keyUp("d");
   assert.ok(g.pl.x > x0, "and the golem walks");
-  // Esc in the first instant (the title's own key press) does not answer the question or go back
+  // Esc in the first instant of the question (a press left over) does not answer it or go back
   const h = new Game(canvas(), canvas());
-  h.keyDown("Escape"); h.update(DT); h.update(DT); h.keyUp("Escape");
-  assert.ok(h.screens.is("tutorialPrompt"), "Esc on the title starts a new game");
+  pickNewGame(h); press(h, "Escape");
+  assert.ok(h.screens.is("tutorialPrompt"));
 });
 
 /** What stepPlayer does when the golem stands on the freshly charged circle (sim/step.ts), without solving the ritual first. */

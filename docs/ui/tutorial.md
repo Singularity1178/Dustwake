@@ -5,7 +5,7 @@
 **It only watches.** No tip pauses the game, takes input or gates anything. A tip comes up when the player meets the thing it is about, and someone who already does it is not told.
 
 ## The question
-Every new game (the title, and each "Wake again") opens on `tutorialPrompt`: **Enable tutorial** or **Skip tutorial**, before the opening cutscene. Esc goes back to the title. Yes sets the world flag `tutorial.on`. A world without it (skipped, older saves, debug worlds) has no tips.
+Every new game (the main menu, and each "Wake again") opens on `tutorialPrompt`: **With tips** or **No tips**, before the opening cutscene. Esc goes back to the [main menu](main-menu.md). Yes sets the world flag `tutorial.on`. A world without it (skipped, older saves, debug worlds) has no tips.
 
 ## The tips
 `TIPS` is the content, **most urgent first**: of the tips whose `when` holds, the first in the list shows. A row has:

@@ -10,7 +10,7 @@ Layers, bottom to top, all stretched to one display rect (`App.tsx`):
 | Layer | Size | Carries |
 | --- | --- | --- |
 | world | W x H times the zoom | the pixel-perfect world |
-| fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue window, the letterbox, the title, the monologue |
+| fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue window, the letterbox, the main menu, the monologue |
 | UI (`Game.ctx`) | 320x180 (Large), 427x240 (Normal), 640x360 (Compact) UI px, drawn 1:1 | the HUD (notice, item toast, clock, scan readout) and the pack, storage, transfer, orders, crafting, build and debug screens, with their frames and sprites |
 | hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, management rail, feed, tooltips, selection and inspector, context menus, the system menu). It takes the mouse |
 
@@ -29,7 +29,7 @@ The widget kit handles the mouse for what it draws (the system menu, the HUD). T
 
 - While rendering, a screen calls `spots.begin()`, then `spots.add(id, rect, { click, double, right, wheel })` where it draws each thing, so the layout is written once. At its next `update` it calls `spots.update(g)`, which runs what the mouse did and returns the id of the spot that acted. `spots.glow(ctx, g)`, last in `render`, outlines the spot under the pointer.
 - A click is a press and release on the same spot; a second within `DOUBLE_CLICK` (0.35 s) is a double-click; a right click fires on the press; the wheel goes to the top-most spot that wants it. Later spots are on top.
-- Rects are in the coordinates being drawn in (the frame offset is added). `fixed: true` puts a spot on the fixed 320x180 layer (dialogue, cutscene cards, the title).
+- Rects are in the coordinates being drawn in (the frame offset is added). `fixed: true` puts a spot on the fixed 320x180 layer (dialogue, cutscene cards, the main menu).
 - `kit.hintButtons` makes key hints clickable, `kit.closeButton` draws the corner x, and `kit.describe` takes `acts` / `spots` for the keys listed in a description panel.
 - A host with no `uiMouse` (most headless tests) gets no mouse input. `Game.pointerDown` also sends "click" as a key press, so a screen that reacts to any key must ignore a click that landed on one of its own buttons.
 
@@ -54,8 +54,8 @@ Anything new that a key does on a screen should get a spot or a button too. `tes
 | --- | --- |
 | Dialogue lines, the speaker's name and the golem's answers | The HUD: notices (`say`), the item toast, the clock, the scan readout |
 | The golem's monologue | Pack, storage, transfer, worker orders, crafting, the build window |
-| Speech bubbles, sleepers' Zs, the CLOSED card | The debug menu, book pages, the title and chapter cards' prompts |
-| The schematic (drafted lettering), the DUSTWAKE title | Every key hint, including the ones in the dialogue window, and the trade beside the speaker's name |
+| Speech bubbles, sleepers' Zs, the CLOSED card | The debug menu, book pages, the main menu's lines and the chapter card's prompts |
+| The schematic (drafted lettering), the main menu's rows | Every key hint, including the ones in the dialogue window, and the trade beside the speaker's name |
 
 Speech is a voice, and the fixed-width capitals are that voice (the typewriter, the monologue's scramble and the bubbles on the world's pixel grid all rely on it). Anything a player reads to decide something is interface, and gets the face that is quicker to read.
 

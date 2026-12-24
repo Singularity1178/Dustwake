@@ -153,9 +153,26 @@ export interface KingdomLand {
 }
 
 let made: KingdomLand | null = null;
+let making: Generator<number, KingdomLand> | null = null;
 /** The whole kingdom's ground, made on first asking and kept. Callers copy from it and never write to it. */
 export function kingdomLand(): KingdomLand {
-  if (made) return made;
+  for (const _ of kingdomSteps()) { /* all of it, now */ }
+  return made!;
+}
+/**
+ * The same work a slice at a time, for the loading screen (it takes about a second whole): yields how far along it is,
+ * 0..1, and ends once the land is made. Whoever asks for the land part way through finishes it.
+ */
+export function* kingdomSteps(): Generator<number, void> {
+  while (!made) {
+    const r = (making ??= layLand()).next();
+    if (r.done) { made = r.value; making = null; } else yield r.value;
+  }
+}
+/** Rows of open ground laid between two yields. */
+const SLICE = 96;
+
+function* layLand(): Generator<number, KingdomLand> {
   const n = W * H, grid = new Uint8Array(n).fill(T.WATER), style = new Uint8Array(n).fill(FS.MUD), empire = new Uint8Array(n);
 
   // ---- the land, all of it closed: other realms' ground is thicket until they are built
@@ -171,6 +188,7 @@ export function kingdomLand(): KingdomLand {
     if (x1 > to[y]) to[y] = x1;
   });
 
+  yield 0.06;
   // ---- its ground
   const at = (cell: number) => (x: number, y: number) => toKm(x * cell, y * cell);
   const km = at(8);
@@ -179,6 +197,7 @@ export function kingdomLand(): KingdomLand {
   const plough = new Field(8, (cx, cy) => { const [x, y] = km(cx, cy); return clamp01(1.4 * (1 - Math.hypot((x - PLOUGH.x) / PLOUGH.rx, (y - PLOUGH.y) / PLOUGH.ry))); });
   const wide = noiseField(71, 21), broad = noiseField(29, 22), mid = noiseField(11, 23), fine = noiseField(4, 24), patch = noiseField(17, 25), field = noiseField(23, 26);
   for (let y = 0; y < H; y++) {
+    if (y % SLICE === 0) yield 0.08 + 0.7 * (y / H);
     const x0 = from[y], x1 = to[y];
     if (x0 >= x1) continue;
     const [w0, h0, p0, a, b, c, d, e, f] = [woods, hills, plough, wide, broad, mid, fine, patch, field].map((n) => n.read(y, x0, x1));
@@ -212,6 +231,7 @@ export function kingdomLand(): KingdomLand {
     }
   }
 
+  yield 0.8;
   // ---- rivers: every bank first, then the water, so where two meet neither bank dams the other
   const rivers = RIVERS.map((r, k) => ({ ...r, path: ragged(rounded(r.line.map(toTile)), 0.14, 40 + k) }));
   const half = (w: readonly [number, number]) => (t: number) => (w[0] + (w[1] - w[0]) * t) / 2;
@@ -227,6 +247,7 @@ export function kingdomLand(): KingdomLand {
   }
   for (const r of rivers) { const hw = half(r.w); stroke(r.path, hw, (i) => { grid[i] = T.WATER; style[i] = FS.MUD; }); }
 
+  yield 0.86;
   // ---- roads: shoulders, then the way itself; over water it is boards (a bridge), whatever the road is made of
   const roads = HIGHWAYS.map((r) => {
     const from = HOME_ENDS[r.id], line = r.line.map(toTile);
@@ -250,12 +271,13 @@ export function kingdomLand(): KingdomLand {
 
   // ---- the plots
   const labels: DecalDef[] = [], zones: Zone[] = [];
-  for (const p of PLOTS) {
+  for (const [k, p] of PLOTS.entries()) {
+    yield 0.9 + 0.1 * (k / PLOTS.length);
     const rect = plotRect(p);
     outline(rect, grid, style, way);
     zones.push(plotZone(p, rect, grid, letter(p, rect, grid, way, labels)));
   }
-  return (made = { grid, style, empire, roads, labels, zones });
+  return { grid, style, empire, roads, labels, zones };
 }
 
 // ---- a plot: an outline of kerb stones round cleared ground

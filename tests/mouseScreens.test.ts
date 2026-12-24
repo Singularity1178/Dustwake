@@ -265,16 +265,17 @@ test("dialogue: the wheel over an answer moves the cursor and does not give it",
   assert.ok(g.screens.is("play"), "a click still answers");
 });
 
-test("the opening's Esc Skip is clickable, and so is the title's Continue", () => {
+test("the opening's Esc Skip is clickable, and so are the main menu's rows", () => {
   const { g } = host();
   g.introUi.start();
   for (let i = 0; i < 90; i++) step(g);
   click(g, g, "skip", { key: "skipSpots" });
   assert.ok(g.screens.is("play"));
   assert.ok(g.saveGame("quick"));
-  g.screens.set(g.S.title);
-  step(g); step(g);
-  click(g, g, "continue", { key: "titleSpots" });
+  g.toTitle();
+  for (let i = 0; i < 20; i++) step(g);
+  click(g, g.mainMenu, "continue");
+  for (let i = 0; i < 600 && !g.screens.is("play"); i++) step(g);
   assert.ok(g.screens.is("play"), "continued the save, not a new game");
 });
 

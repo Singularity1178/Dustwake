@@ -1,60 +1,15 @@
-// Cards drawn on the UI layer: the title screen, and the two the crossing
-// uses (screens/crossing.ts): the link, the golem's pattern between runes
-// finding the far one gone, and the chapter card laid over the living world at
-// its end. Pure drawing from the state passed in.
+// Cards drawn on the UI layer, the two the crossing uses (screens/crossing.ts):
+// the link, the golem's pattern between runes finding the far one gone, and the
+// chapter card laid over the living world at its end. Pure drawing from the state passed in.
 
 import { relicCount } from "../sim/discovery";
 import type { World, Actor } from "../world/world";
-import { drawText, drawTextS } from "../font";
-import { label, labelS, hints, type HintRect } from "../ui/text";
+import { drawTextS } from "../font";
+import { labelS, hints, type HintRect } from "../ui/text";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";
 import { hash2, clamp } from "../util";
 import { circlePixels } from "../circle";
 import type { Body } from "../view/runeTransit";
-
-/** What the cards read of a particle (screen-space motes and embers). */
-export interface CardMote { x: number; y: number; life: number; col: string }
-
-/** The title card's ground: the dark, the embers, the name and the eye. `t` is the presentation clock. */
-export function renderTitleBack(ctx: CanvasRenderingContext2D, t: number, particles: readonly CardMote[]) {
-  ctx.fillStyle = "#060508"; ctx.fillRect(0, 0, W, H);
-  // dithered vignette glow
-  for (let y = 0; y < H; y += 1) for (let x = (y & 1); x < W; x += 2) {
-    const d = Math.hypot((x - W / 2) / W, (y - 70) / H);
-    if (hash2(x, y, 1) > d * 2.2) { ctx.fillStyle = "#120e16"; ctx.fillRect(x, y, 1, 1); }
-  }
-  for (const p of particles) { ctx.fillStyle = p.col; ctx.globalAlpha = clamp(p.life, 0, 1); ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
-  ctx.globalAlpha = 1;
-  const ty = 46;
-  drawText(ctx, "DUSTWAKE", W / 2 + 2, ty + 2, "#000", 5, "center");
-  drawText(ctx, "DUSTWAKE", W / 2, ty, "#4b4552", 5, "center");
-  drawText(ctx, "DUSTWAKE", W / 2, ty - 1, "#8a8392", 5, "center");
-  ctx.fillStyle = "#4b4552";
-  for (let i = 0; i < 40; i++) { const x = W / 2 - 78 + ((hash2(i, 3, 3) * 156) | 0), y = ty - 1 + ((hash2(i, 4, 3) * 25) | 0); ctx.fillRect(x, y, 1, 1); }
-  // eye
-  const blink = Math.sin(t * 1.7) > -0.95;
-  if (blink) { ctx.fillStyle = "#7fe8ff"; ctx.fillRect(W / 2 - 3, ty + 34, 6, 1); ctx.fillStyle = "#2a6a7a"; ctx.fillRect(W / 2 - 5, ty + 34, 2, 1); ctx.fillRect(W / 2 + 3, ty + 34, 2, 1); }
-}
-
-/** Title card: its ground, the controls and the prompt. */
-export function renderTitle(ctx: CanvasRenderingContext2D, t: number, particles: readonly CardMote[]) {
-  renderTitleBack(ctx, t, particles);
-  const key = (x: number, y: number, s: string, w = 9) => {
-    ctx.fillStyle = "#08070a"; ctx.fillRect(x - 1, y - 1, w + 2, 11);
-    ctx.fillStyle = "#3a3540"; ctx.fillRect(x, y, w, 9);
-    ctx.fillStyle = "#4e4856"; ctx.fillRect(x, y, w, 1);
-    ctx.fillStyle = "#1a171e"; ctx.fillRect(x, y + 8, w, 1);
-    drawText(ctx, s, x + w / 2, y + 2, "#c8c0b0", 1, "center");
-  };
-  const cy = 112;
-  key(90, cy, "W"); key(80, cy + 11, "A"); key(90, cy + 11, "S"); key(100, cy + 11, "D");
-  label(ctx, "Move", 95, cy + 25, "#8a8392", "center");
-  key(150, cy + 11, "E");
-  label(ctx, "Use", 155, cy + 25, "#8a8392", "center");
-  key(200, cy + 11, "I"); key(212, cy + 11, "TAB", 17);
-  label(ctx, "Pack", 213, cy + 25, "#8a8392", "center");
-  if (Math.sin(t * 3) > -0.3) label(ctx, "Press any key", W / 2, 164, "#a8a0b0", "center");
-}
 
 /** What the card between runes needs of the crossing's clock and of the golem (screens/crossing.ts). */
 export interface LinkView {

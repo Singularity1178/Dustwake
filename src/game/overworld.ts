@@ -24,7 +24,7 @@ import { composeArea, type ComposeDef, type SiteDef } from "./world/compose";
 import { openWoodGap } from "./woodGap";
 import { trailAnchor, wearHuntersTrail } from "./huntersTrail";
 import { buildBand, finishLand } from "./wildland";
-import { kingdomLand, markPlots } from "./kingdom";
+import { kingdomLand, kingdomSteps, markPlots } from "./kingdom";
 import { VILLAGES } from "./content/villages";
 import { buildVillage } from "./village";
 
@@ -108,6 +108,18 @@ export const overworldDef = (): ComposeDef => ({
   id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: COUNTRY_SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
   base: { area: buildStrip(), at: STRIP_ORIGIN }, ground: kingdomLand(),
 });
+
+/**
+ * Everything the overworld is made from that is built once and kept, a slice at a time: yields how far along it is,
+ * 0..1 (screens/loading.ts). After it, building the overworld for a world is quick; without it, the first to ask waits.
+ */
+export function* overworldSteps(): Generator<number, void> {
+  const LAND = 0.7, sites = [...STRIP_SITES, ...COUNTRY_SITES];
+  for (const k of kingdomSteps()) yield k * LAND;
+  for (const [i, s] of sites.entries()) { yield LAND + (0.95 - LAND) * (i / sites.length); s.build(); }
+  yield 0.95;
+  buildStrip();
+}
 
 /** The overworld: the strip set into its country, with the strip's own closing thicket opened where the country meets it (wildland.ts). */
 export const buildOverworld = (): AreaData => markPlots(finishLand(composeArea(overworldDef())));

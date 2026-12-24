@@ -44,7 +44,7 @@
 | Mouse wheel | Zoom 1x / 1.5x / 2x (once your eye has been mended), unless a list or slider under the pointer takes it |
 | `Esc` / `I` / `Tab` | Close menu |
 | `K` | Quick save (the quick slot of the save store: IndexedDB in the browser) |
-| `L` | Continue: load the newest save of any slot (also on the title screen) |
+| `L` | Continue: load the newest save of any slot (also on the main menu) |
 | `Esc` (play screen) | System menu: GAME (resume, quick save, continue, dev tools for generated floors and caves, timing graphs), SAVES (every slot: save, load, export to a file, import, delete), SETTINGS, CONTROLS (remap keys), LOG (notification history). Closes a context menu, a management window, the inspector or the selection first |
 | `P` / `1`-`5` | `P` pauses and resumes. `1`-`5` set the game speed directly: `1` pause, `2` 1x, `3` 2x, `4` 4x, `5` 8x (also the speed bar at the bottom right, mouse only: `W` / `S` / `E` never touch it). Each speed has a look so you can tell at a glance: a hush and a "Paused" label in the middle of the screen when paused, faint edge streaks at 2x, a darker, streakier screen at 4x and a strong one at 8x (none of them tint the picture) (Settings > Display > Time speed effects, on by default; `src/game/view/timeFx.ts`) |
 | Icons on the left edge (play screen) | The management menus: Build, Zones, People, Work, Research, Relations, Factions, Log. Point at the column and it slides out with their names; click one to open its window; click it again, the x, right-click or `Esc` to close. Mouse only. Build, Zones and Work are working (see above and below); the other windows are placeholders for now (their category tabs switch, nothing else works) |
@@ -73,9 +73,9 @@ On every screen the thing under the pointer is outlined if a click does somethin
 | Debug menu | Click tabs, rows and `<` / `>`; double-click applies; the wheel scrolls the list or changes the quantity |
 | Books | Click the right half of the page (or wheel down) for the next page, the left half (or wheel up) to go back |
 | Dialogue | Click to finish the line or go on; click **Leave** to leave |
-| Title, cutscenes | Click **Continue** on the title screen to load; click **Enable tutorial** or **Skip tutorial**; click the skip hint, or the chapter card's buttons |
+| Main menu, cutscenes | Click a row of the menu; click **With tips** or **No tips**; click the skip hint, or the chapter card's buttons |
 
-Click or press any key on the title screen to begin. A new game first asks whether to play with the tutorial: short tips that come up as you meet each thing, and never stop the game ([docs/ui/tutorial.md](docs/ui/tutorial.md)). Then the opening plays by itself: the golem wakes, runs its diagnostics and reports. You have control once the black bars slide away (about 12 seconds in). `Esc` skips it.
+Choose **New game** on the main menu to begin; **Continue** goes on with the newest save. `Esc` in play has **Main menu** to come back ([docs/ui/main-menu.md](docs/ui/main-menu.md)). A new game first asks whether to play with the tutorial: short tips that come up as you meet each thing, and never stop the game ([docs/ui/tutorial.md](docs/ui/tutorial.md)). Then the opening plays by itself: the golem wakes, runs its diagnostics and reports. You have control once the black bars slide away (about 12 seconds in). `Esc` skips it.
 
 Worker golem sprites: `node scripts/preview.mjs` renders pose sheets and animation strips (boot, settle, shutdown, wake, blows) to `.preview/*.png` without a browser.
 
@@ -320,7 +320,8 @@ src/
     util.ts          canvas helpers
     screens/         screens split out of game.ts, behind ui/kit.ts UiHost: build menu + tools,
                      crafting, pack, storage, worker management, book, schematic, dialogue; the opening cutscene (intro.ts,
-                     behind CutsceneHost); title, transit and chapter cards (cards.ts)
+                     behind CutsceneHost); the main menu (mainMenu.ts, menuScene.ts),
+                     loading (loading.ts); transit and chapter cards (cards.ts)
 tests/               headless sim tests (tests/support/uiSnapshot.ts renders the build,
                      crafting, storage, worker and dialogue screens to PNG at 320x180 without a browser;
                      tests/support/golemSnapshot.ts renders the golem's poses to PNG;

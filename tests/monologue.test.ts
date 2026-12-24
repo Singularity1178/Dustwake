@@ -26,7 +26,7 @@ import { createWorld, enterArea, getArea, makeActor, player, setFlag, actorById,
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { registerFoundations } from "../src/game/sim/debugFoundations";
 import { Game } from "../src/game/game";
-import { answerTutorial, events, find, frame, frames, newWorld, guardianIt, useOn, standAt, GUARDIAN } from "./helpers";
+import { answerTutorial, pickNewGame, events, find, frame, frames, newWorld, guardianIt, useOn, standAt, GUARDIAN } from "./helpers";
 
 registerFoundations();
 const thoughts = (evs: SimEvent[]) => evs.filter((e) => e.t === "thought").map((e) => (e as { line: string }).line);
@@ -240,7 +240,7 @@ const canvas = () => (globalThis as unknown as { document: { createElement(t: st
 const DT = 1 / 60;
 
 function playIntro(g: Game) {
-  g.keyDown("x"); g.update(DT); g.keyUp("x");
+  pickNewGame(g);
   answerTutorial(g);
   const start = g.pl.x;
   let t = 0, handed = -1;

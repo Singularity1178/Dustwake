@@ -21,7 +21,9 @@ import { DialogueUi } from "./screens/dialogue";
 import { IntroCutscene } from "./screens/intro";
 import { CrossingCutscene } from "./screens/crossing";
 import { MonologueLog, MONO, drawMonologue } from "./ui/monologue";
-import { renderTitle } from "./screens/cards";
+import { MainMenu } from "./screens/mainMenu";
+import { LoadingUi, stepOf, type LoadStep } from "./screens/loading";
+import { overworldSteps } from "./overworld";
 import { TutorialPromptUi } from "./screens/tutorialPrompt";
 import { Tutorial, tipParts, type TipPlace } from "./ui/tutorial";
 import { drawTip, layoutTip } from "./ui/tipBox";
@@ -147,7 +149,7 @@ const HUD_SLIDE = 0.7;
 const CINEMA_TOP = MONO.y + 12;
 
 export class Game {
-  /** Base-size (W x H) UI layer: HUD, overlays, title and chapter cards. */
+  /** Base-size (W x H) UI layer: HUD, overlays and chapter cards. */
   ctx: CanvasRenderingContext2D;
   /** World layer: the lit scene, sized to the current view (vw x vh). */
   wctx: CanvasRenderingContext2D;
@@ -221,7 +223,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -270,6 +272,9 @@ export class Game {
   dialogueUi!: DialogueUi;
   /** The opening cutscene (screens/intro.ts, script in content/cutscenes.ts). */
   introUi!: IntroCutscene;
+  /** The main menu (screens/mainMenu.ts) and the loading screen (screens/loading.ts). */
+  mainMenu!: MainMenu;
+  loadingUi!: LoadingUi;
   /** The question before it (screens/tutorialPrompt.ts), and the tips themselves (ui/tutorial.ts). */
   tutorialPrompt!: TutorialPromptUi;
   tutorial = new Tutorial();
@@ -328,7 +333,7 @@ export class Game {
   autosave = { t: 0, soon: -1 };
   /** The high-resolution UI layer (2x the base), its context, and the widget kit that draws on it. */
   hiCanvas!: HTMLCanvasElement;
-  /** The fixed 320x180 layer: what is not interface and never scales (cutscene cards, the dialogue box, the letterbox, the title). */
+  /** The fixed 320x180 layer: what is not interface and never scales (cutscene cards, the dialogue box, the letterbox, the main menu). */
   fixedCanvas!: HTMLCanvasElement;
   fctx!: CanvasRenderingContext2D;
   hctx!: CanvasRenderingContext2D;
@@ -342,9 +347,8 @@ export class Game {
     const m = this.mouse, L = this.hiLayout();
     return { x: (m.x * L.uw) / W, y: (m.y * L.uh) / H, bx: m.x, by: m.y, down: m.down, pressed: m.pressed, released: m.released, rpressed: m.rpressed, wheel: m.wheel };
   }
-  /** The clickable hints on the fixed layer: the cutscenes' "Esc Skip", the title's "L Continue". */
+  /** The clickable hint on the fixed layer: the cutscenes' "Esc Skip". */
   private skipSpots = new HotSpots();
-  private titleSpots = new HotSpots();
   /** Keys pressed this frame, kept for the UI layer (it reads them while drawing, after update has cleared `pressed`). */
   uiPressed = new Set<string>();
   /** Menu key auto-repeat (ui/keyRepeat.ts): the held key that repeats, and the key that repeated this frame (the UI layer keeps its copy, as with `uiPressed`). */
@@ -374,7 +378,7 @@ export class Game {
     this.makeScreens();
     this.reset();
     this.applySettings();
-    this.screens.set(this.S.title);
+    this.mainMenu.open();
   }
 
   // ---------------------------------------------------------------- session
@@ -680,6 +684,8 @@ export class Game {
     this.schemUi = new SchematicUi(this);
     this.dialogueUi = new DialogueUi(this);
     this.introUi = new IntroCutscene(this);
+    this.mainMenu = new MainMenu(this);
+    this.loadingUi = new LoadingUi(this);
     this.tutorialPrompt = new TutorialPromptUi(this);
     this.crossingUi = new CrossingCutscene(this);
     this.systemMenu = new SystemMenu(this);
@@ -688,12 +694,8 @@ export class Game {
     // the overlay screens are laid out as a 320x180 box: centred on the scaled UI canvas
     this.screens.drawWith = (sc, draw) => (FRAMED_SCREENS.has(sc.id) ? inFrame(this.ctx, draw) : draw());
     this.S = {
-      title: scr("title", true, (dt) => {
-        if ((g.titleSpots.update(g) === "continue" || g.hit("l")) && g.loadGame()) { g.sfx.init(); return; }
-        // any key or click begins a new game; a click on "Continue" is Continue's
-        if (g.pressed.size && !(g.hit("click") && g.titleSpots.over(g) === "continue")) { g.sfx.init(); g.tutorialPrompt.open(); }
-        g.titleEmbers(dt);
-      }, () => g.renderTitleScreen()),
+      title: this.mainMenu.screen,
+      loading: this.loadingUi.screen,
       tutorialPrompt: this.tutorialPrompt.screen,
       intro: this.introUi.screen,
       play: scr("play", true, (dt) => g.updatePlay(dt), () => g.renderWorldScene()),
@@ -739,7 +741,7 @@ export class Game {
   envDt = 0;
   envT = 0;
   private stepEnv(dt: number) {
-    // Only the play screen has a game speed; under a menu, cutscene or title the scenery keeps its usual 1x.
+    // Only the play screen has a game speed; under a cutscene or the main menu the scenery keeps its usual 1x.
     const play = this.screens.is("play") || this.worldRunsUnderMenu();
     // Debug super speed is the player's walking speed only, so it must not speed up the scenery.
     const target = play ? this.speed : 1;
@@ -789,7 +791,7 @@ export class Game {
    */
   menuOverPlay(): boolean {
     const top = this.screens.top?.id;
-    return top === "inv" || top === "crafting" || top === "system";
+    return (top === "inv" || top === "crafting" || top === "system") && this.screens.has("play");
   }
   /**
    * At the Large UI size the golem menu fills the screen and the HUD would lie over it, so it is put away (the menu
@@ -1108,12 +1110,62 @@ export class Game {
   anyKey() { return this.pressed.size > 0; }
   /** Wake again: a fresh world, asked about the tutorial like any new game, then the whole opening. */
   wakeAgain() { this.sprintOn = false; this.reset(); this.tutorialPrompt.open(); }
-  toTitle() { this.screens.set(this.S.title); }
+  toTitle() { this.mainMenu.open(); }
   startIntro() { this.particles = []; this.introUi.start(); }
-  /** The embers over the title and the question after it. */
-  titleEmbers(dt: number) {
-    if (Math.random() < 0.3) this.spawn({ x: Math.random() * W, y: H + 2, vy: -10 - Math.random() * 12, vx: (Math.random() - 0.5) * 4, life: 6, kind: "ember", col: Math.random() < 0.5 ? "#ff8a3a" : "#c84a10", emit: true });
-    this.updateParticles(dt);
+  stepMenuScene(dt: number) { this.mainMenu.stepScene(dt); }
+  renderMenuScene() { this.mainMenu.renderBack(); }
+
+  // ---------------------------------------------------------------- leaving, loading, starting up
+  /**
+   * Leave the game being played for the main menu. `save`: keep it first, as an autosave (Continue picks it up). False,
+   * and nothing is left, if it would not save. A fresh world stands ready behind the menu for New game.
+   */
+  quitToMenu(save: boolean): boolean {
+    if (save) {
+      if (golemDead(this.pl)) return false;
+      try { this.store.autosave(this.world); }
+      catch (e) { this.notes.push(`Could not save: ${(e as Error).message}`, "warn", "autosave"); return false; }
+    }
+    this.sprintOn = false; this.speed = 1; this.lastSpeed = 1; this.debugClock = 1;
+    this.autosave = { t: 0, soon: -1 };
+    this.sfx.setHum(0);
+    this.reset();
+    this.mainMenu.open();
+    return true;
+  }
+
+  /** Open a save (the newest, or a slot's) from the main menu, behind the loading screen. */
+  openSave(slot?: string) {
+    let failed = false;
+    this.loadingUi.run([
+      ...this.landSteps(),
+      { label: "Waking the golem", weight: 1, slice: () => { if (this.loadGame(slot)) this.doorFade = 1; else failed = true; return 1; } },
+    ], () => this.mainMenu.open(failed ? "That save could not be opened." : ""));
+  }
+
+  /** The country's part of the loading, which is done once and kept. */
+  private landReady = false;
+  private landSteps(): LoadStep[] {
+    if (this.landReady) return [];
+    const land = stepOf("Laying out the Empire", 6, overworldSteps);
+    return [{ ...land, slice: () => { const k = land.slice(); if (k >= 1) this.landReady = true; return k; } }];
+  }
+
+  /**
+   * Start up (App.tsx): everything slow that a session does once, behind the loading screen, then the main menu. The
+   * land itself is made here so that neither a save above ground nor the first way up the stair has to stop for it.
+   * `saves`: the browser's store being opened; the menu waits for it (a while), so Continue is there from the start.
+   */
+  boot(saves?: Promise<unknown>) {
+    let opened = !saves;
+    const until = this.t + 4;
+    saves?.then(() => { opened = true; }, () => { opened = true; });
+    this.loadingUi.run([
+      ...this.landSteps(),
+      { label: "Lighting the lamps", weight: 1.5, slice: () => { this.renderWorldScene(); return 1; } },
+      { label: "Dusting off the halls", weight: 0.8, slice: () => { this.mainMenu.renderBack(); return 1; } },
+      { label: "Finding your saves", weight: 0.4, slice: () => { if (opened || this.t > until) return 1; this.loadingUi.wait(); return 0; } },
+    ], () => this.mainMenu.open());
   }
 
   // ---------------------------------------------------------------- the tutorial (ui/tutorial.ts)
@@ -1160,15 +1212,6 @@ export class Game {
   }
   /** The mouse clicked "Esc Skip" this frame. */
   skipClicked(): boolean { return this.skipSpots.update(this) === "skip"; }
-
-  /** The title card, and under it "L Continue" once there is a save to go back to. */
-  renderTitleScreen() {
-    renderTitle(this.fctx, this.t, this.particles);
-    this.titleSpots.begin();
-    if (!this.store.any()) return;
-    for (const r of hints(this.fctx, [["L", "Continue"]], W / 2, 151, "#a8a0b0", "center")) this.titleSpots.add("continue", r, { click: () => {}, fixed: true });
-    this.titleSpots.glow(this.fctx, this);
-  }
 
   /** Presentation that follows the world each simulated frame. */
   updateWorldFx(dt: number) {
