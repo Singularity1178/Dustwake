@@ -170,7 +170,7 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
       has: () => false, debugSetFlag() {}, debugTeleport: () => false, debugNewGame() {}, debugFoundations() {}, debugZoom() {}, saveGame() {}, loadGame: () => false,
     });
     new DebugUi(sh.host).toggle();
-  }, (sh) => { for (const k of ["s", "r", "r", "r", "r"]) { sh.press(k); each("debug tab", sh, { x: 0, y: 0, w: 320, h: 180 }); } }, { x: 0, y: 0, w: 320, h: 180 });
+  }, (sh) => { for (const k of ["s", "r", "r", "r", "r", "r"]) { sh.press(k); each("debug tab", sh, { x: 0, y: 0, w: 320, h: 180 }); } }, { x: 0, y: 0, w: 320, h: 180 });
 }
 
 for (const scale of SCALES) {

@@ -15,7 +15,7 @@ import { checkRune } from "../src/game/sim/ritual";
 import { stepWorld } from "../src/game/sim/step";
 import { assignJob, walkOrder } from "../src/game/sim/jobs";
 import { gatherSources, knownAreas, stationOptions, storageOptions, walkOptions } from "../src/game/sim/orders";
-import { debugPlaces, teleportTo } from "../src/game/sim/debug";
+import { debugPlaces, placeName, teleportTo } from "../src/game/sim/debug";
 import { events, frame, frames, newWorld } from "./helpers";
 
 const S = OVERWORLD_ID, WORKER = "npc.worker.artificery", DT = 0.05;
@@ -58,7 +58,7 @@ test("fresh from the first crossing the golem knows the halls and the ruins: no 
   assert.ok(!labels(w, wk).some((l) => TOWNISH.test(l)));
   assert.ok(knownAt(w, a, near.x, near.y) && !knownAt(w, a, far.x, far.y) && !knownAt(w, a, bench.x, bench.y));
   // the debug travel menu is a tool, not the golem's knowledge: it lists everything, and going somewhere with it is arriving there
-  assert.ok(debugPlaces(w).some((p) => p.label === "WESTWAKE: START"));
+  assert.ok(debugPlaces(w).some((p) => placeName(p) === "WESTWAKE: WAY IN"));
   assert.ok(teleportTo(w, player(w), S, town.anchor.x, town.anchor.y)); stepWorld(w, 1 / 60);
   assert.ok(zoneDiscovered(w, S, "westwake") && storageOptions(w, wk).some((o) => o.ref.prop === far.id));
   assert.ok(!zoneDiscovered(w, S, "oldroad"), "the road it skipped stays unknown");

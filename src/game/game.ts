@@ -1589,7 +1589,7 @@ export class Game {
     }
   }
 
-  /** Debug overlays (menu, WORLD tab): each NPC's body box, the path it follows (a folk's own, else its job's), what it sees. */
+  /** Debug overlays (menu, VIEW tab): each NPC's body box, the path it follows (a folk's own, else its job's), what it sees. */
   private renderNpcDebug() {
     if (!this.debugNpcBoxes && !this.debugNpcPaths && !this.debugNpcSight) return;
     const ctx = this.wctx, cx = this.cam.x, cy = this.cam.y;

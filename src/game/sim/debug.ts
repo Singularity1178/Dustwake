@@ -8,7 +8,14 @@ import { ITEMS, ITEM_IDS, glyphItem, type ItemId } from "../content/items";
 import { GLYPHS } from "../content/glyphs";
 import { RUNE_NODES } from "../content/runes";
 import { AREA_NAMES } from "../content/geography";
-import { HOMES } from "../content/homes";
+import { HOMES, type Home } from "../content/homes";
+import { ARCHETYPES } from "../content/folk";
+import { SHOPS } from "../content/shops";
+import { BUILDINGS, type Establishment } from "../content/town";
+import { VILLAGES } from "../content/villages";
+import { PLOTS } from "../content/kingdom";
+import { OVERWORLD_ID, ZONE } from "../content/places";
+import type { AreaData } from "../map";
 import { npcDef } from "../content/npcs";
 import { END, type DialoguePage } from "../content/dialogue";
 import { TS } from "../content/tiles";
@@ -18,6 +25,8 @@ import { player, setActorFlag, setFlag, clearFlag, hasFlag, enterArea, getArea, 
 import { countItem, giveItem, addItems, removeItems, heldItems, dropSpot, spawnLoose, tossFrom } from "./inventory";
 import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
+import { folkPresent } from "./folk";
+import { keeperPresent } from "./shops";
 
 /**
  * A conversation with answers to pick from, for trying the dialogue window (debug menu, WORLD): nothing in the game gives
@@ -193,42 +202,126 @@ export function debugFlags(w: World): DebugFlag[] {
 }
 
 /** A place the debug menu can send the golem. */
-export interface DebugPlace { label: string; group: string; area: string; x: number; y: number }
+export interface DebugPlace {
+  /** Its name within its folder. */
+  label: string;
+  /** The folder it is listed in: a settlement, or one of the wider ones (`placeFolder`). */
+  group: string;
+  /** The folder inside that one, for the kinds there are many of. */
+  sub?: "HOUSES" | "PEOPLE";
+  /** A word or two on what it is ("TAVERN KEEPER", "CITY"). */
+  kind?: string;
+  /** More about it, for the detail panel. */
+  note?: string;
+  area: string; x: number; y: number;
+}
+/** A place's name in full: "WESTWAKE: MARKET SQUARE". */
+export const placeName = (p: DebugPlace) => `${p.group}: ${p.label}`;
 
-const startCache = new Map<string, { x: number; y: number }>();
-const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? id.toUpperCase();
+const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? pretty(id);
+
+// ---- the folders places are listed in
+const COUNTRY = "ROADS AND COUNTRY", EMPIRE = "EMPIRE TOWNS", OTHER = "OTHER PLACES";
+/** Settlements with streets and houses of their own: a folder each. */
+const SETTLED: Record<string, string> = { [ZONE.westwake]: "WESTWAKE", ...Object.fromEntries(VILLAGES.map((v) => [v.id, v.name])) };
+/** The order the folders are listed in. */
+export const PLACE_FOLDERS: readonly string[] = ["DUNGEON", ...Object.values(SETTLED), COUNTRY, EMPIRE, OTHER];
+const PLOT_OF = new Map(PLOTS.map((p) => [p.id, p]));
+/** The settlement each room with a public door stands in. */
+const TOWN_OF: Record<string, string> = Object.fromEntries(
+  [...BUILDINGS.map((b) => [b, ZONE.westwake] as const), ...VILLAGES.flatMap((v) => v.houses.map((b) => [b, v.id] as const))].flatMap(([b, z]) => (b.interior ? [[b.interior, z]] : [])),
+);
+const zoneFolder = (zone: string | undefined) => (zone && SETTLED[zone]) || (zone && PLOT_OF.has(zone) ? EMPIRE : COUNTRY);
+/** The folder a point of an area belongs in (`base`: the area's definition, for the overworld's zones). */
+function placeFolder(id: string, base: AreaData | undefined, x: number, y: number): string {
+  if (id === "dungeon") return "DUNGEON";
+  if (id === OVERWORLD_ID) return zoneFolder(base && zoneAt(base, x, y)?.id);
+  const zone = HOMES[id]?.zone ?? TOWN_OF[id];
+  return zone ? zoneFolder(zone) : OTHER;
+}
+/** The folder the actor is in now. */
+export const folderOfActor = (w: World, a: Actor) => placeFolder(a.area, areaOf(w, a).base, a.x, a.y);
+
+/** What a house's building id says about where it stands ("house_l1": the first on the Low Street). */
+const WHERE: Record<string, string> = { n: "NORTH", s: "SOUTH", e: "EAST", w: "WEST", l: "LOW ST", h: "HIGH ST" };
+function houseName(h: Home): string {
+  const id = h.building.id, [, noun, rest] = /^(cot|house|townhouse)_(.+)$/.exec(id) ?? [];
+  if (id === "bakery") return "BAKERY";
+  if (h.kind === "barracks") return "WATCH HOUSE";
+  if (!noun) return `${pretty(id)} ${h.kind.toUpperCase()}`;
+  const [, words, no] = /^(.*?)(\d*)$/.exec(rest)!;
+  return [...words.split("_").map((t) => WHERE[t] ?? t.toUpperCase()), noun === "cot" ? "COTTAGE" : noun.toUpperCase(), no].filter(Boolean).join(" ");
+}
+
+/** The places of an area that are there whether or not anybody has been: its start, zones and rooms. */
+function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
+  const home = HOMES[id], at = { area: id, x: base.start.x, y: base.start.y }, group = placeFolder(id, base, at.x, at.y);
+  if (home) {
+    const trades = home.archetypes.map((t) => ARCHETYPES[t]?.title ?? pretty(t));
+    const who = [...new Set(trades)].map((t) => `${trades.filter((x) => x === t).length} ${t}`).join(", ");
+    return [{ ...at, group, sub: "HOUSES", label: houseName(home), kind: trades[0], note: `HOME OF: ${who}` }];
+  }
+  if (TOWN_OF[id]) return [{ ...at, group, label: areaName(id), kind: id.startsWith("town_") ? pretty(id.slice(5)) : "WORKSHOP" }];
+  const out: DebugPlace[] = [], zones = zonesOf(base);
+  // (the overworld's own start is one of its zones' too)
+  if (!zones.some((z) => z.anchor.x === at.x && z.anchor.y === at.y)) out.push({ ...at, group, label: group === OTHER ? areaName(id) : "START" });
+  for (const z of zones) {
+    const plot = PLOT_OF.get(z.id), settled = SETTLED[z.id];
+    out.push({
+      area: id, x: z.anchor.x, y: z.anchor.y, group: zoneFolder(z.id), label: settled ? "WAY IN" : z.name,
+      kind: plot?.kind.toUpperCase(), note: plot ? `${plot.trade}. MARKED OUT, NOT BUILT YET.` : undefined,
+    });
+  }
+  for (const r of base.rooms) {
+    const x = (r.x + r.w / 2) * TS, y = (r.y + r.h / 2) * TS;
+    out.push({ area: id, x, y, group: placeFolder(id, base, x, y), label: r.name });
+  }
+  if (base.ritual) out.push({ area: id, x: base.ritual.x, y: base.ritual.y + 36, group, label: "CIRCLE" });
+  return out;
+}
+/** Kept for good per area: the builders are pure, and the overworld's is slow. */
+const fixedCache = new Map<string, DebugPlace[]>();
+function fixedOf(id: string, base?: AreaData): DebugPlace[] {
+  let list = fixedCache.get(id);
+  if (!list) fixedCache.set(id, (list = fixedPlaces(id, base ?? AREAS[id]())));
+  return list;
+}
+
+/** Somebody to go to: named, with their trade, in the settlement they belong to. */
+function personPlace(a: Actor, base: AreaData): DebugPlace {
+  const zone = a.person?.zone, keeper = a.keeper && SHOPS[a.keeper.shop as Establishment]?.keeper.title;
+  const label = a.person?.name ?? a.keeper?.name ?? npcDef(a.npc)?.name ?? actorDef(a).name;
+  return {
+    area: a.area, x: a.x, y: a.y + 14, sub: "PEOPLE",
+    group: zone ? zoneFolder(zone) : placeFolder(a.area, base, a.x, a.y),
+    label: a.kind === "hauler" ? `${label} ${a.id.split(".").pop()}` : label,
+    kind: a.person ? ARCHETYPES[a.person.archetype]?.title : keeper,
+    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${folkPresent(a) && keeperPresent(a) ? "" : "\nINDOORS JUST NOW: THIS IS THEIR DOOR."}`,
+  };
+}
 
 /**
- * Every place worth jumping to: each area's start, its rooms, the rune sites
- * and circles, and every other actor standing in it. Areas not visited yet
- * offer just their start (read from the pure builder, never instantiated here,
- * so opening the menu changes nothing in the world).
+ * Every place worth jumping to, in folder order: each area's start, zones and
+ * rooms, the rune sites, the houses, and everybody standing in the areas
+ * visited so far. An area not visited yet is read from its pure builder, never
+ * instantiated here, so opening the menu changes nothing in the world.
  */
 export function debugPlaces(w: World): DebugPlace[] {
-  const out: DebugPlace[] = [];
+  const out: DebugPlace[] = [], people: DebugPlace[] = [];
   for (const id of Object.keys(AREAS)) {
-    const name = areaName(id), area = w.areas.get(id);
-    if (!area) {
-      if (!startCache.has(id)) startCache.set(id, AREAS[id]().start);
-      const s = startCache.get(id)!;
-      out.push({ label: `${name}: START (NEW AREA)`, group: name, area: id, x: s.x, y: s.y });
-      continue;
-    }
-    out.push({ label: `${name}: START`, group: name, area: id, x: area.start.x, y: area.start.y });
-    // an area made of zones (the overworld): each place by where one arrives in it, and its named parts under its own name
-    for (const z of zonesOf(area)) out.push({ label: `${z.name}: START`, group: z.name, area: id, x: z.anchor.x, y: z.anchor.y });
-    for (const r of area.rooms) {
-      const x = (r.x + r.w / 2) * TS, y = (r.y + r.h / 2) * TS, g = zoneAt(area, x, y)?.name ?? name;
-      out.push({ label: `${g}: ${r.name}`, group: g, area: id, x, y });
-    }
-    if (area.base.ritual) out.push({ label: `${name}: CIRCLE`, group: name, area: id, x: area.base.ritual.x, y: area.base.ritual.y + 36 });
+    const area = w.areas.get(id);
+    out.push(...fixedOf(id, area?.base));
+    if (!area) continue;
     for (const n of Object.values(RUNE_NODES)) {
       const p = n.area === id ? area.prop(n.prop) : undefined;
-      if (p) out.push({ label: `${name}: RUNE ${n.name}`, group: name, area: id, x: p.x + n.arrive.dx, y: p.y + n.arrive.dy });
+      if (p) { const x = p.x + n.arrive.dx, y = p.y + n.arrive.dy; out.push({ label: `RUNE: ${n.name}`, group: placeFolder(id, area.base, x, y), area: id, x, y }); }
     }
-    for (const a of w.actors) if (a.area === id && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal) out.push({ label: `${name}: ${npcDef(a.npc)?.name ?? actorDef(a).name}`, group: name, area: id, x: a.x, y: a.y + 14 });
+    for (const a of w.actors) if (a.area === id && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal) people.push(personPlace(a, area.base));
   }
-  return out;
+  // by trade, so one of a kind is quick to find
+  people.sort((a, b) => (a.kind ?? "").localeCompare(b.kind ?? "") || a.label.localeCompare(b.label));
+  const all = [...out.filter((p) => !p.sub), ...out.filter((p) => p.sub), ...people];
+  return PLACE_FOLDERS.flatMap((f) => all.filter((p) => p.group === f));
 }
 
 /**

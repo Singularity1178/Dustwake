@@ -129,4 +129,4 @@ The rule to keep when adding to this: nobody should be told to leave by one pers
 
 ## Testing
 
-`tests/reactions.test.ts`, and `tests/homes.test.ts` for the golem in a house (its slow sweep goes into homes all over the town at every hour and checks that obeying never ends in a fight, and that a fight never comes before an order). In play, the debug menu's WORLD tab has **NPC SIGHT**: each NPC's view is outlined in yellow, red while they can see the golem.
+`tests/reactions.test.ts`, and `tests/homes.test.ts` for the golem in a house (its slow sweep goes into homes all over the town at every hour and checks that obeying never ends in a fight, and that a fight never comes before an order). In play, the debug menu's VIEW tab has **NPC SIGHT**: each NPC's view is outlined in yellow, red while they can see the golem.

@@ -8,7 +8,7 @@ installFakeCanvas();
 const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { Game } from "../src/game/game";
-import { DebugUi, DEBUG_PANEL, DEBUG_TABS } from "../src/game/screens/debug";
+import { DebugUi, DEBUG_PANEL, DEBUG_TABS, ITEM_FILTERS } from "../src/game/screens/debug";
 import { ITEM_IDS, ITEMS, maxStack } from "../src/game/content/items";
 import { FLAGS, NPC_AWAKE, npcFlag } from "../src/game/content/flags";
 import { RUNE_NODES } from "../src/game/content/runes";
@@ -20,7 +20,7 @@ import { boxFree, actorBoxes } from "../src/game/sim/collision";
 import { stepPlayer } from "../src/game/sim/step";
 import {
   clearPack, debugFlags, debugPlaces, deleteItem, fillMaterials, flagOn, grantBuildKit, grantStoryKit, setAllSlots,
-  summonItem, summonLoose, teleportTo, allSlotsUnlocked,
+  summonItem, summonLoose, teleportTo, allSlotsUnlocked, placeName, PLACE_FOLDERS, type DebugPlace,
 } from "../src/game/sim/debug";
 import { DT, newWorld } from "./helpers";
 import { screenHost, assertTextFits } from "./support/screenHost";
@@ -102,14 +102,32 @@ test("places: reading them changes nothing; every one is reachable by teleport a
   const areasBefore = w.areas.size;
   const places = debugPlaces(w);
   assert.equal(w.areas.size, areasBefore, "listing instantiates nothing");
-  assert.ok(places.some((p) => p.area === "dungeon" && p.label.includes("THRONE HALL")));
-  assert.ok(places.some((p) => p.area === "surface"), "an unvisited area offers its start");
+  assert.ok(places.some((p) => p.area === "dungeon" && p.label === "THRONE HALL"));
+  assert.ok(places.some((p) => p.area === "surface"), "an unvisited area offers its places");
   assert.ok(places.some((p) => p.label.includes("GUARDIAN")), "NPCs are listed");
   for (const p of places.filter((q) => q.area === "dungeon")) {
     assert.ok(teleportTo(w, pl, p.area, p.x, p.y), p.label);
     const area = currentArea(w);
     assert.ok(boxFree(area, pl.x, pl.y, actorBoxes(w, area.id, pl.id)), `${p.label}: on free ground`);
   }
+});
+
+test("places: every one is in a folder, no two in a folder share a name, and houses and people are named for what they are", () => {
+  const w = newWorld(), pl = player(w);
+  assert.ok(debugPlaces(w).some((p) => placeName(p) === "WESTWAKE: MARKET SQUARE"), "the overworld's places are listed before it is visited");
+  const s = debugPlaces(w).find((p) => p.area === "surface")!;
+  assert.ok(teleportTo(w, pl, s.area, s.x, s.y));
+  assert.ok(teleportTo(w, pl, "town_smithy", 344, 269));
+  const places = debugPlaces(w), names = places.map((p) => `${p.sub ?? ""} ${placeName(p)}`);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "no two alike");
+  for (const p of places) {
+    assert.ok(PLACE_FOLDERS.includes(p.group) && p.group !== "OTHER PLACES", placeName(p));
+    assert.ok(!/^HOME |NEW AREA|TOWNSFOLK/.test(p.label), p.label);
+    if (p.sub === "HOUSES") assert.match(p.note!, /HOME OF: \d/, p.label);
+  }
+  const smith = places.find((p) => p.kind === "SMITH")!;
+  assert.equal(smith.group, "WESTWAKE"); assert.equal(smith.sub, "PEOPLE");
+  assert.ok(places.filter((p) => p.sub === "PEOPLE" && p.kind === "TOWN WATCH").length > 5);
 });
 
 test("teleport crosses into an unvisited area and the player arrives there", () => {
@@ -157,7 +175,7 @@ function menu() {
   Object.assign(sh.host, {
     has: () => false,
     debugSetFlag: (f: string, on: boolean) => { if (on) setFlag(w, f); else clearFlag(w, f); },
-    debugTeleport: (p: { label: string; area: string; x: number; y: number }) => { st.tele.push(p.label); return teleportTo(w, pl, p.area, p.x, p.y); },
+    debugTeleport: (p: DebugPlace) => { st.tele.push(placeName(p)); return teleportTo(w, pl, p.area, p.x, p.y); },
     debugNewGame() {}, debugFoundations() {}, debugTalk: () => false, debugZoom: () => { st.zoom = 1.5; },
     saveGame: () => { st.saved++; }, loadGame: () => false,
   });
@@ -208,6 +226,24 @@ test("ITEMS: search filters by name and tag; Esc clears the search before it clo
   sh.press("escape"); assert.ok(sh.host.screens.is("play"));
 });
 
+test("ITEMS and FLAGS: C steps the filter, Shift+C steps back; a search looks past it", () => {
+  for (const id of ITEM_IDS) assert.equal(ITEM_FILTERS.filter((f) => f.has(id)).length, 1, `${id} is under one filter`);
+  const { w, pl, sh, ui } = menu();
+  sh.press("c"); assert.equal(ui.filter[0], "HELD"); assert.equal(ui.rows.length, 0);
+  summonItem(w, pl, "wood", 3);
+  sh.press("c"); assert.equal(ui.filter[0], "MATERIALS");
+  assert.ok(ui.rows.length > 3 && ui.rows.every((r) => ITEMS[r.item!].tags.includes("material")));
+  sh.host.has = (k: string) => k === "shift";
+  sh.press("c"); assert.deepEqual(ui.rows.map((r) => r.item), ["wood"], "HELD again");
+  sh.host.has = () => false;
+  sh.press("/"); type(sh, "r", "u", "n", "e"); sh.press("enter");
+  assert.ok(ui.rows.some((r) => r.item === "rune_swift"), "the search is not held to the filter");
+  sh.press("3"); assert.equal(ui.search.value, "", "a search does not follow to another tab");
+  sh.press("c"); assert.equal(ui.filter[2], "ON");
+  assert.ok(ui.rows.every((r) => hasFlag(w, r.flag!)));
+  sh.press("c"); assert.ok(ui.rows.length && ui.rows.every((r) => r.group === ui.filter[2]));
+});
+
 test("typing in the search field never fires commands (W A S D E G X are letters there)", () => {
   const { pl, sh, ui } = menu();
   sh.press("/");
@@ -216,7 +252,7 @@ test("typing in the search field never fires commands (W A S D E G X are letters
   assert.equal(pl.inventory.filter(Boolean).length, 0);
 });
 
-test("tabs: Q / R step (wrapping), 1-5 jump", () => {
+test("tabs: Q / R step (wrapping), the numbers jump", () => {
   const { sh, ui } = menu();
   sh.press("r"); assert.equal(ui.tab, 1);
   sh.press("q"); sh.press("q"); assert.equal(ui.tab, DEBUG_TABS.length - 1);
@@ -238,7 +274,12 @@ test("PLAYER: arm, eye, noclip, slots, speed cycling both ways, kits and pack to
   assert.ok(ui.select("slots")); sh.press("e"); assert.ok(allSlotsUnlocked(w, pl));
   assert.ok(ui.select("buildkit")); sh.press("e"); assert.equal(countItem(pl, "planks") > 0, true);
   assert.ok(ui.select("storykit")); sh.press("e"); assert.equal(countItem(pl, "core"), 1);
-  assert.ok(ui.select("clear")); sh.press("e"); assert.ok(pl.inventory.every((s) => !s));
+  // throwing something away takes E twice, on the same row, and A and D never do it
+  const empty = () => pl.inventory.every((s) => !s);
+  assert.ok(ui.select("clear")); sh.press("a"); sh.press("d"); sh.press("a"); assert.ok(!empty() && !ui.status?.text.includes("AGAIN"));
+  sh.press("e"); assert.ok(!empty()); assert.match(ui.status!.text, /AGAIN/);
+  sh.press("w"); sh.press("s"); sh.press("e"); assert.ok(!empty(), "moving off the row forgets it");
+  sh.press("e"); assert.ok(empty());
 });
 
 test("FLAGS: E toggles the flag under the cursor; the list can be searched", () => {
@@ -264,12 +305,40 @@ test("TELEPORT: E on a place moves the golem and closes the menu", () => {
   assert.ok(pl.x > room.x * TS && pl.x < (room.x + room.w) * TS);
 });
 
-test("WORLD: HUD, touch button, zoom and save call through", () => {
+test("TELEPORT: folders open and close, searching looks through all of them, and GO BACK returns", () => {
+  const { pl, sh, ui, st } = menu();
+  sh.press("4");
+  assert.ok(ui.rows.length <= 9 && ui.rows.every((r) => r.key === "folder"), "a short list of folders to begin with");
+  assert.match(ui.rows[0].value!, /HERE/, "the golem's own is marked");
+  assert.ok(ui.select("folder")); sh.press("s"); sh.press("d");
+  assert.deepEqual(ui.path, ["WESTWAKE"]);
+  const houses = ui.rows.findIndex((r) => r.label === "HOUSES");
+  for (let i = 0; i < houses; i++) sh.press("s");
+  sh.press("e"); assert.deepEqual(ui.path, ["WESTWAKE", "HOUSES"]);
+  const at = { x: pl.x, y: pl.y };
+  sh.press("d"); assert.deepEqual(st.tele, [], "D opens folders; only E travels");
+  sh.press("a"); assert.deepEqual(ui.path, ["WESTWAKE"]);
+  sh.press("escape"); assert.deepEqual(ui.path, []); assert.ok(sh.host.screens.is("debug"));
+  sh.press("d"); assert.deepEqual(ui.path, ["WESTWAKE"], "back on the folder it came out of");
+  sh.press("backspace");
+  sh.press("/"); type(sh, ..."bakery"); sh.press("enter");
+  assert.deepEqual(ui.rows.map((r) => r.label), ["BAKERY"]);
+  sh.press("e"); assert.equal(pl.area, "home_westwake_bakery");
+  ui.toggle(); sh.press("escape");
+  assert.equal(ui.rows[0].key, "back");
+  assert.ok(ui.select("back")); sh.press("e");
+  assert.equal(pl.area, "dungeon"); assert.ok(Math.hypot(pl.x - at.x, pl.y - at.y) < 8);
+});
+
+test("VIEW and WORLD: HUD, touch button, zoom, clock and save call through", () => {
   const { sh, ui, st } = menu();
   sh.press("5");
   assert.ok(ui.select("hud")); sh.press("e"); assert.ok(st.hud);
   assert.ok(ui.select("touch")); sh.press("e"); assert.ok(!st.touch); sh.press("e"); assert.ok(st.touch);
   assert.ok(ui.select("zoom")); sh.press("e"); assert.equal(st.zoom, 1.5);
+  sh.press("6");
+  assert.ok(ui.select("clock")); sh.press("d"); assert.equal(sh.host.debugClock, 20); sh.press("a"); assert.equal(sh.host.debugClock, 1);
+  sh.press("a"); assert.equal(sh.host.debugClock, 60);
   assert.ok(ui.select("save")); sh.press("e"); assert.equal(st.saved, 1);
   assert.ok(ui.select("unlock")); sh.press("e");
   assert.match(ui.status!.text, /UNLOCKED/);
@@ -289,6 +358,17 @@ test("every tab draws only font glyphs, inside the panel, with no overlapping te
       assertTextFits(`debug tab ${DEBUG_TABS[t].name} row ${i}`, sh.draw(), DEBUG_PANEL);
     }
   }
+  // every folder of places, with everybody in it
+  assert.ok(teleportTo(w, player(w), "surface", 33320, 18444));
+  ui.setTab(3);
+  for (const f of PLACE_FOLDERS) for (const path of [[f], [f, "HOUSES"], [f, "PEOPLE"]]) {
+    ui.path = path; ui.refresh();
+    // (a screenful at a time: every row is drawn once)
+    for (let i = 0; i < ui.rows.length; i += 9) { assertTextFits(`${path.join()} row ${i}`, sh.draw(), DEBUG_PANEL); sh.press("pagedown"); }
+    (ui as unknown as { cursor: number[] }).cursor[3] = 0;
+  }
+  // every filter's name
+  for (const t of [0, 2]) { ui.setTab(t); do { sh.press("c"); assertTextFits(`filter ${ui.filter[t]}`, sh.draw(), DEBUG_PANEL); } while (ui.filter[t] !== "ALL"); }
   // each item's detail panel, with a long status line
   ui.setTab(0);
   for (const id of ITEM_IDS) { ui.select("item", id); assertTextFits(`item ${id}`, sh.draw(), DEBUG_PANEL); }

@@ -50,7 +50,7 @@ Every site becomes a **zone** (`map.ts: Zone`, `world/zones.ts`): a named rect o
 | People | A census row has a `zone`; a person's home, places, claims and rounds are their zone's (`sim/folk.ts: zoneFor`, `spotsIn`). Census flags are per place (`census.westwake`). |
 | Simulation | A zone says how it wakes (below). |
 | Presentation | `zoneEntered` (emitted by `stepWorld` when the player walks across a zone's edge, 20 px inside it so a border is never named twice) shows the place's name and, for a settlement, autosaves, as arriving in an area does. Lamps are tended by zone (`tendedAt`), so Westwake's lights keep hours and the camp's fire does not. The golem's "ON RECORD: A VILLAGE. OBSERVED: A TOWN." fires on entering the zone. |
-| Debug | The travel menu lists each zone and its named parts under the zone's name. |
+| Debug | The travel menu (`sim/debug.ts: debugPlaces`) has a folder for each settlement, with its named parts, shops, houses and people; the other zones are under ROADS AND COUNTRY, the plots under EMPIRE TOWNS. A new village or plot is listed by itself. |
 
 Lookups do not walk lists. `zoneAt(area, x, y)` reads a coarse cell index built once per area definition; spots are bucketed per zone.
 

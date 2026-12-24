@@ -19,7 +19,7 @@ import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { BookUi } from "../src/game/screens/book";
 import { FLAGS } from "../src/game/content/flags";
-import { debugPlaces } from "../src/game/sim/debug";
+import { debugPlaces, placeName } from "../src/game/sim/debug";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { hasFlag, setFlag, clearFlag, player } from "../src/game/world/world";
 import { makeCanvas } from "../src/game/util";
@@ -142,10 +142,9 @@ test("Game: holding Down in the debug menu keeps going down, after a short wait,
   assert.equal(cursor(), 0, "held up at the top it stops there");
   g.keyDown("s"); tick(30); g.keyUp("s");
   assert.equal(cursor(), ui.rows.length - 1, "held down at the bottom it stops at the last row");
-  // the travel list, the one that matters most: a held key walks it
-  ui.setTab(3);
-  const places = debugPlaces(g.world).length;
-  assert.ok(places > 8, "there are places to walk through");
+  // a folder of the travel list: a held key walks it
+  assert.ok(debugPlaces(g.world).length > 8, "there are places to walk through");
+  ui.setTab(3); ui.path = ["DUNGEON"]; ui.refresh();
   g.keyDown("s"); tick(0.1);
   assert.equal(cursors(ui)[3], 1);
   tick(1.2); g.keyUp("s");
@@ -194,9 +193,9 @@ test("Game: a travel row is only used by a press, not by holding", () => {
   g.debugTeleport = (p) => { teleports.push(p.label); return orig(p); };
   ui.setTab(3);
   const here = g.area.id;
-  const i = debugPlaces(g.world).findIndex((p) => p.area !== here);
-  assert.ok(i >= 0);
-  assert.ok(ui.select("go", debugPlaces(g.world)[i].label));
+  const away = debugPlaces(g.world).find((p) => p.area !== here);
+  assert.ok(away);
+  assert.ok(ui.select("go", placeName(away)));
   g.keyDown("e"); tick(3); g.keyUp("e");
   assert.equal(teleports.length, 1, "held E travelled once");
 });

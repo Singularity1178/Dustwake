@@ -5,11 +5,17 @@
 //   ITEMS      summon any item into the pack or onto the ground, delete, wear
 //   PLAYER     arm, eye, speed, noclip, gear slots, kits, pack tools
 //   FLAGS      every progression flag, rune site, plan and NPC state, toggled
-//   TELEPORT   any area, room, rune site or NPC
-//   WORLD      save / load / new game, the fixture, HUD, the touch button, zoom, the clock, a test talk, unlock everything
+//   TELEPORT   any area, room, rune site, house or person, in folders by settlement (sim/debug.ts: debugPlaces)
+//   VIEW       what is drawn: coordinate HUD, NPC overlays, the touch button, zoom
+//   WORLD      the clock, a test talk, unlock everything, save / load / new game, the fixture
+//
+// ITEMS and FLAGS are narrowed with a filter (C). A search looks through the
+// whole tab, whatever the filter or the folder. E does what the row says; D / A
+// only turn settings on, off, up and down (and open and leave folders), and a
+// row that throws something away asks for E twice.
 //
 // Mouse: click tabs, the search field and rows; double-click a row to apply it
-// (right-click steps SUPER SPEED back); wheel over the list to scroll, over the
+// (right-click turns a setting back); wheel over the list to scroll, over the
 // quantity to change it. The key hints are buttons, and the x closes.
 //
 // Layout (320x180, nothing here is bigger than the panel): a tab row, a
@@ -25,12 +31,12 @@ import { label, labelW, clipLabel, wrapLabel, flow, hints, parseHints, shade } f
 import { clamp } from "../util";
 import type { Sprite } from "../util";
 import {
-  allSlotsUnlocked, clearPack, debugFlags, debugPlaces, deleteItem, fillMaterials, flagOn, grantBuildKit, grantStoryKit,
-  heldCount, learnAllPlans, setAllSlots, summonItem, summonLoose, toggleGearKit, type DebugPlace,
+  PLACE_FOLDERS, allSlotsUnlocked, clearPack, debugFlags, debugPlaces, deleteItem, fillMaterials, flagOn, folderOfActor, grantBuildKit,
+  grantStoryKit, heldCount, learnAllPlans, placeName, setAllSlots, summonItem, summonLoose, toggleGearKit, type DebugPlace,
 } from "../sim/debug";
 import { countItem } from "../sim/inventory";
 import { ensureWorn, wears } from "../sim/gear";
-import { setFlag } from "../world/world";
+import { setFlag, type World } from "../world/world";
 import { clockText, hourOf, phaseAt } from "../content/daycycle";
 
 /** What the menu needs from the host (Game): the debug toggles it owns, and the few things only the host can do. */
@@ -68,6 +74,23 @@ export interface DebugHost extends UiHost {
 
 /** The speeds the PLAYER tab cycles through (multipliers; 1 is off). */
 export const DEBUG_SPEEDS = [1, 3, 6, 12];
+/** The speeds the WORLD tab runs the clock at. */
+export const DEBUG_CLOCKS = [1, 20, 60];
+/** The entry of `list` a step on (or back) from `cur`, round the ends. */
+const cycle = <T,>(list: readonly T[], cur: T, how: number): T => list[(Math.max(0, list.indexOf(cur)) + (how < 0 ? list.length - 1 : 1)) % list.length];
+
+/** The ITEMS filters. Every item is in just one of those after HELD (tests/debugMenu.test.ts). */
+export const ITEM_FILTERS: readonly { name: string; has: (id: ItemId) => boolean }[] = [
+  { name: "MATERIALS", has: (id) => tagged(id, "material") },
+  { name: "TOOLS", has: (id) => tagged(id, "tool") && !id.startsWith("head_") },
+  { name: "TOOL HEADS", has: (id) => id.startsWith("head_") },
+  { name: "GEAR", has: (id) => tagged(id, "part", "rune") },
+  { name: "CORES", has: (id) => tagged(id, "power") },
+  { name: "STORY", has: (id) => tagged(id, "glyph", "key", "relic", "document") },
+];
+const tagged = (id: ItemId, ...tags: string[]) => ITEMS[id].tags.some((t) => tags.includes(t));
+/** A folder with fewer than this many places is not worth opening: they are listed where it would be. */
+const FOLDER_MIN = 4;
 
 interface Row {
   key: string;
@@ -80,32 +103,62 @@ interface Row {
   icon?: Sprite;
   item?: ItemId;
   flag?: string;
+  /** The filter it comes under. */
+  group?: string;
   place?: DebugPlace;
+  /** A folder of places: what opening it goes into. */
+  open?: string[];
+  /** A setting D changes, and A too if it goes back ("both"). Everything else only E does. */
+  step?: "both" | "on";
+  /** Throws something away: E has to be pressed twice. What it will do, for the status line. */
+  warn?: string;
 }
+
+/** Is a row's label a name (an item, a place, a person)? */
+const named = (r: Row) => !!(r.icon || r.open || r.key === "go");
 
 interface Tab { name: string; search: boolean; hint: string }
 export const DEBUG_TABS: Tab[] = [
-  { name: "ITEMS", search: true, hint: "E PACK  G GROUND  X DELETE  F WEAR  A/D QTY (SHIFT X10)  M MAX" },
-  { name: "PLAYER", search: false, hint: "W/S CHOOSE  E OR D APPLY  A BACK (SPEED)" },
-  { name: "FLAGS", search: true, hint: "W/S CHOOSE  E TOGGLE  / SEARCH  PGUP/PGDN SCROLL" },
-  { name: "TELEPORT", search: true, hint: "W/S CHOOSE  E GO  / SEARCH  PGUP/PGDN SCROLL" },
-  { name: "WORLD", search: false, hint: "W/S CHOOSE  E APPLY" },
+  { name: "ITEMS", search: true, hint: "E PACK  G GROUND  X DELETE  F WEAR  C FILTER  A/D QTY  M MAX" },
+  { name: "PLAYER", search: false, hint: "W/S CHOOSE  E APPLY  A/D CHANGE" },
+  { name: "FLAGS", search: true, hint: "W/S CHOOSE  E TOGGLE  C FILTER  / SEARCH" },
+  { name: "TELEPORT", search: true, hint: "W/S CHOOSE  E GO  A BACK  / SEARCH ALL PLACES" },
+  { name: "VIEW", search: false, hint: "W/S CHOOSE  E APPLY  A/D CHANGE" },
+  { name: "WORLD", search: false, hint: "W/S CHOOSE  E APPLY  A/D CHANGE" },
 ];
 const TABS = DEBUG_TABS;
+const T_ITEMS = 0, T_FLAGS = 2, T_PLACES = 3;
 
 /** Panel, list and detail geometry (the 320x180 screen is laid out by hand). */
 export const DEBUG_PANEL = { x: 4, y: 2, w: 312, h: 174 };
 const PX = DEBUG_PANEL.x, PY = DEBUG_PANEL.y, PW = DEBUG_PANEL.w, PH = DEBUG_PANEL.h;
-const LX = 9, LW = 150, DX = 164, DW = 145, TOP = 31, BOTTOM = 153, ROW = 12;
+const LX = 9, LW = 150, DX = 164, DW = 145, TOP = 31, BOTTOM = 153, ROW = 12, ROW_MIN = 10;
+/** The box beside the search field: the filter, or the folder. */
+const CHIP_W = 72;
 
 const ON = UI.ok, OFF = UI.dim;
-const onOff = (b: boolean): Pick<Row, "value" | "vcol"> => ({ value: b ? "ON" : "OFF", vcol: b ? ON : OFF });
+const onOff = (b: boolean): Pick<Row, "value" | "vcol" | "step"> => ({ value: b ? "ON" : "OFF", vcol: b ? ON : OFF, step: "both" });
+
+const FOLDER_TEXT: Record<string, string> = {
+  "DUNGEON": "ITS ROOMS, THE CIRCLE AND THE RUNE, AND WHOEVER IS DOWN THERE.",
+  "ROADS AND COUNTRY": "THE ROADS, THE RUINS AND THE OPEN LAND ROUND WESTWAKE.",
+  "EMPIRE TOWNS": "THE EMPIRE'S OTHER CITIES, TOWNS AND GATES: SO FAR ONLY MARKED OUT ON THE GROUND.",
+  "OTHER PLACES": "TEST AREAS.",
+};
 
 export class DebugUi {
   readonly screen: Screen;
   tab = 0;
-  private cursor = [0, 0, 0, 0, 0];
-  private scroll = [0, 0, 0, 0, 0];
+  private cursor = TABS.map(() => 0);
+  private scroll = TABS.map(() => 0);
+  /** The filter chosen on each tab that has them ("ALL": none). */
+  readonly filter = TABS.map(() => "ALL");
+  /** The folder open on TELEPORT ([]: the list of folders). */
+  path: string[] = [];
+  /** Where the golem was before the last teleport, and in which world. */
+  private back: { place: DebugPlace; world: World } | null = null;
+  /** The row that has been warned about: E does it. */
+  private armed: string | null = null;
   readonly search = new TextField(16);
   qty = 1;
   /** The rows shown now (built and filtered every frame). */
@@ -124,6 +177,7 @@ export class DebugUi {
     if (!g.screens.is("play")) return;
     this.search.active = false;
     this.status = null;
+    this.armed = null;
     this.spots.reset();
     g.screens.push(this.screen);
     g.sfx.tone(440, 0.06, "triangle", 0.03);
@@ -135,11 +189,11 @@ export class DebugUi {
   // ---------------------------------------------------------------- rows
   private build(tab: number): Row[] {
     const g = this.g, w = g.world, pl = g.pl;
-    if (tab === 0) {
+    if (tab === T_ITEMS) {
       return ITEM_IDS.map((id) => {
         const def = ITEMS[id], n = countItem(pl, id), worn = wears(pl, id);
         return {
-          key: "item", item: id, label: def.name, icon: itemIcon(id),
+          key: "item", item: id, group: ITEM_FILTERS.find((f) => f.has(id))?.name, label: def.name, icon: itemIcon(id),
           value: worn ? (n ? `WORN +${n}` : "WORN") : n ? `X${n}` : undefined, vcol: UI.amber,
           desc: (def.desc ?? []).join(" "),
         };
@@ -150,7 +204,7 @@ export class DebugUi {
       return [
         { key: "arm", label: "IRON ARM", ...onOff(g.hasArm), desc: "THE GOLEM'S SECOND ARM. LETS IT BREAK CRACKED WALLS AND WALK FASTER." },
         { key: "eye", label: "MENDED EYE", ...onOff(flagOn(w, FLAGS.golemEye)), desc: "THE REPAIRED EYE. UNLOCKS THE MOUSE WHEEL ZOOM." },
-        { key: "speed", label: "SUPER SPEED", value: speed === 1 ? "OFF" : `X${speed}`, vcol: speed === 1 ? OFF : ON, desc: "WALK FASTER. E OR D STEPS UP, A STEPS DOWN: OFF, X3, X6, X12." },
+        { key: "speed", label: "SUPER SPEED", value: speed === 1 ? "OFF" : `X${speed}`, vcol: speed === 1 ? OFF : ON, step: "both", desc: "WALK FASTER. E OR D STEPS UP, A STEPS DOWN: OFF, X3, X6, X12." },
         { key: "noclip", label: "NOCLIP", ...onOff(g.debugNoclip), desc: "WALK THROUGH WALLS, PROPS AND BODIES. THE EDGE OF THE AREA STILL HOLDS." },
         { key: "slots", label: "ALL GEAR SLOTS", ...onOff(allSlotsUnlocked(w, pl)), desc: "UNLOCK THE LEFT ARM AND THE OTHER RUNE SLOTS. TURNING OFF SENDS WORN GEAR BACK TO THE PACK." },
         { key: "gearkit", label: "GEAR KIT", desc: "BUILD AND MASONRY KNOWLEDGE, THE BASKET WORN, MATERIALS TO 40, THE CHISEL, BOTH RUNES, ALL SLOTS (CTRL+6). AGAIN LOCKS THE SLOTS." },
@@ -159,38 +213,65 @@ export class DebugUi {
         { key: "plans", label: "LEARN ALL PLANS", desc: "READ EVERY ANALYSIS GATED PLAN, SO EVERYTHING SHOWS IN THE BUILD MENU." },
         { key: "mats", label: "FILL MATERIALS", desc: "TOP UP EVERY MATERIAL (WOOD, STONE, PLANKS, CUT STONE, RUBY) TO 40. WHAT DOES NOT FIT LANDS ON THE GROUND." },
         { key: "basket", label: "WEAR BASKET", value: wears(pl, "basket") ? "WORN" : undefined, vcol: ON, desc: "STRAP A BASKET TO THE BACK (ONE FROM THE PACK, ELSE A NEW ONE). THE PACK GROWS." },
-        { key: "clear", label: "CLEAR PACK", value: `${pl.inventory.reduce((n, s) => n + (s ? s.n : 0), 0)} HELD`, vcol: UI.amber, desc: "DELETE EVERYTHING IN THE PACK. WORN GEAR STAYS ON." },
+        { key: "clear", label: "CLEAR PACK", warn: "DELETE THE PACK", value: `${pl.inventory.reduce((n, s) => n + (s ? s.n : 0), 0)} HELD`, vcol: UI.amber, desc: "DELETE EVERYTHING IN THE PACK. WORN GEAR STAYS ON." },
       ];
     }
-    if (tab === 2) {
+    if (tab === T_FLAGS) {
       return debugFlags(w).map((f) => ({
-        key: "flag", flag: f.flag, label: `${f.group}: ${f.label}`, ...onOff(flagOn(w, f.flag)),
+        key: "flag", flag: f.flag, group: f.group, label: f.label, ...onOff(flagOn(w, f.flag)),
         desc: `GROUP: ${f.group}\nFLAG: ${f.flag.toUpperCase().replace(/_/g, "-")}`,
       }));
     }
-    if (tab === 3) {
-      const here = pl.area;
-      return debugPlaces(w).map((p) => ({
-        key: "go", place: p, label: p.label, value: p.area === here ? undefined : "TRAVEL", vcol: UI.amber,
-        desc: `AREA: ${p.group}\nPOSITION: ${Math.round(p.x)}, ${Math.round(p.y)}\nTHE GOLEM IS PUT ON THE NEAREST FREE SPOT.`,
-      }));
-    }
-    return [
+    if (tab === T_PLACES) return this.placeRows();
+    if (TABS[tab].name === "VIEW") return [
       { key: "hud", label: "COORDINATE HUD", ...onOff(g.debugHud), desc: "SHOW THE AREA, THE GOLEM'S POSITION AND TILE, AND THE ACTIVE DEBUG MODES IN THE CORNER." },
       { key: "npcboxes", label: "NPC HITBOXES", ...onOff(g.debugNpcBoxes), desc: "OUTLINE THE BODY BOX OF EVERY NPC IN THE AREA, IN RED." },
       { key: "npcpaths", label: "NPC PATHFINDING", ...onOff(g.debugNpcPaths), desc: "DRAW THE PATH EACH NPC IS FOLLOWING, IN BLUE, ENDING IN A WHITE DOT AT ITS NEXT STOP." },
       { key: "npcsight", label: "NPC SIGHT", ...onOff(g.debugNpcSight), desc: "OUTLINE WHAT EACH NPC CAN SEE, IN YELLOW. IT TURNS RED WHEN THAT NPC CAN SEE THE GOLEM." },
+      { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, step: "on", desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
       { key: "touch", label: "TOUCH PAD BUTTON", ...onOff(g.debugTouchButton), desc: "SHOW THE PAD BUTTON AT THE TOP RIGHT OF THE SCREEN. IT TURNS THE TOUCH CONTROLS ON AND OFF. HIDING IT LEAVES THEM AS THEY ARE." },
-      { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
-      { key: "time", label: "TIME OF DAY", value: `${clockText(hourOf(w.day))} ${phaseAt(hourOf(w.day)).toUpperCase()}`, vcol: UI.amber, desc: "MOVE THE CLOCK ON TO THE NEXT MARK OF THE DAY: MIDNIGHT, DAWN, SIX, SUNRISE, NOON, DUSK, EIGHT, NIGHTFALL. THE CLOCK ONLY RUNS FORWARD." },
-      { key: "clock", label: "CLOCK SPEED", value: `X${g.debugClock ?? 1}`, vcol: UI.amber, desc: "HOW FAST THE DAY RUNS: X1 (A DAY IN 24 MINUTES), X20 OR X60. FOR WATCHING THE TOWN LIGHT ITS LAMPS AND PUT THEM OUT." },
+    ];
+    return [
+      { key: "time", label: "TIME OF DAY", value: `${clockText(hourOf(w.day))} ${phaseAt(hourOf(w.day)).toUpperCase()}`, vcol: UI.amber, step: "on", desc: "MOVE THE CLOCK ON TO THE NEXT MARK OF THE DAY: MIDNIGHT, DAWN, SIX, SUNRISE, NOON, DUSK, EIGHT, NIGHTFALL. THE CLOCK ONLY RUNS FORWARD." },
+      { key: "clock", label: "CLOCK SPEED", value: `X${g.debugClock ?? 1}`, vcol: UI.amber, step: "both", desc: "HOW FAST THE DAY RUNS: X1 (A DAY IN 24 MINUTES), X20 OR X60. FOR WATCHING THE TOWN LIGHT ITS LAMPS AND PUT THEM OUT." },
       { key: "talk", label: "TEST DIALOGUE", desc: "WHOEVER IS NEAREST ASKS THE GOLEM SOMETHING, WITH ANSWERS TO PICK FROM. FOR TRYING THE DIALOGUE WINDOW'S OPTIONS." },
       { key: "unlock", label: "UNLOCK EVERYTHING", desc: "ARM, EYE, ALL SLOTS, ALL KNOWLEDGE AND PLANS, AND THE GEAR, BUILD AND STORY KITS. STORY, RUNE AND NPC FLAGS ARE LEFT ALONE." },
       { key: "save", label: "SAVE GAME", desc: "WRITE THE ONE LOCALSTORAGE SLOT (K ON THE PLAY SCREEN)." },
-      { key: "load", label: "LOAD GAME", desc: "LOAD THE SAVED GAME AND RESUME (L ON THE PLAY SCREEN)." },
-      { key: "new", label: "NEW GAME", desc: "START A FRESH WORLD STRAIGHT IN THE DUNGEON, SKIPPING THE INTRO. THE CURRENT RUN IS DROPPED UNSAVED." },
-      { key: "fixture", label: "FOUNDATION FIXTURE", desc: "LOAD THE TWO AREA FIXTURE: A WORKER GOLEM GATHERS WOOD THROUGH THE RUNES AND DEPOSITS IT IN A CHEST. THE CURRENT RUN IS DROPPED UNSAVED." },
+      { key: "load", label: "LOAD GAME", warn: "DROP THIS RUN", desc: "LOAD THE SAVED GAME AND RESUME (L ON THE PLAY SCREEN). ASKS FIRST." },
+      { key: "new", label: "NEW GAME", warn: "DROP THIS RUN", desc: "START A FRESH WORLD STRAIGHT IN THE DUNGEON, SKIPPING THE INTRO. THE CURRENT RUN IS DROPPED UNSAVED. ASKS FIRST." },
+      { key: "fixture", label: "FOUNDATION FIXTURE", warn: "DROP THIS RUN", desc: "LOAD THE TWO AREA FIXTURE: A WORKER GOLEM GATHERS WOOD THROUGH THE RUNES AND DEPOSITS IT IN A CHEST. THE CURRENT RUN IS DROPPED UNSAVED. ASKS FIRST." },
     ];
+  }
+
+  /** TELEPORT: the open folder's folders and places; while searching, every place with the folder it is in. */
+  private placeRows(): Row[] {
+    const g = this.g, places = debugPlaces(g.world), here = folderOfActor(g.world, g.pl);
+    const row = (p: DebugPlace, value = p.kind): Row => ({
+      key: "go", place: p, label: p.label, value, vcol: UI.mid,
+      desc: [p.kind, p.note, p.area === g.pl.area ? "" : "IN ANOTHER AREA.", `POSITION: ${Math.round(p.x)}, ${Math.round(p.y)}`].filter(Boolean).join("\n"),
+    });
+    if (this.search.value.trim()) return places.map((p) => row(p, p.group));
+    const folder = (path: string[], list: DebugPlace[], what: string): Row => {
+      const name = path[path.length - 1], at = path.length === 1 && name === here;
+      return { key: "folder", open: path, label: name, value: `${at ? "HERE  " : ""}${list.length} >`, vcol: at ? ON : UI.mid, desc: what };
+    };
+    const [group, sub] = this.path;
+    if (!group) {
+      const last = this.back?.world === g.world ? this.back.place : null;
+      return [
+        ...(last ? [{ key: "back", label: "GO BACK", place: last, value: last.group, vcol: UI.amber, desc: "RETURN TO WHERE THE GOLEM WAS BEFORE THE LAST TELEPORT. AGAIN COMES BACK HERE." }] : []),
+        ...PLACE_FOLDERS.map((f) => [f, places.filter((p) => p.group === f)] as const).filter(([, l]) => l.length).map(([f, l]) => folder([f], l, FOLDER_TEXT[f] ?? "ITS STREETS, SHOPS, HOUSES AND PEOPLE. PEOPLE ARE LISTED ONCE THE GOLEM HAS BEEN IN THE AREA THEY ARE IN.")),
+      ];
+    }
+    const inside = places.filter((p) => p.group === group);
+    if (sub) return inside.filter((p) => p.sub === sub).map((p) => row(p));
+    const rows = inside.filter((p) => !p.sub).map((p) => row(p));
+    for (const s of ["HOUSES", "PEOPLE"] as const) {
+      const list = inside.filter((p) => p.sub === s);
+      if (list.length < FOLDER_MIN) rows.push(...list.map((p) => row(p)));
+      else rows.push(folder([group, s], list, s === "HOUSES" ? "THE INSIDE OF EACH HOUSE, WITH WHO LIVES THERE." : "EVERYBODY WHO BELONGS HERE, BY TRADE."));
+    }
+    return rows;
   }
 
   /** Rebuild the rows for the current tab and keep the cursor in range and in view. */
@@ -198,10 +279,11 @@ export class DebugUi {
     const t = this.tab;
     let rows = this.build(t);
     const q = this.search.value.trim();
+    if (TABS[t].search && !q && this.filter[t] !== "ALL") rows = rows.filter((r) => this.passes(r, this.filter[t]));
     if (TABS[t].search && q) {
       const words = q.split(" ");
       rows = rows.filter((r) => {
-        const hay = `${r.label} ${r.item ?? ""} ${r.item ? ITEMS[r.item].tags.join(" ") : ""}`.toUpperCase().replace(/_/g, " ");
+        const hay = `${r.label} ${r.group ?? ""} ${r.place ? `${r.place.group} ${r.place.sub ?? ""} ${r.place.kind ?? ""}` : ""} ${r.item ?? ""} ${r.item ? ITEMS[r.item].tags.join(" ") : ""}`.toUpperCase().replace(/_/g, " ");
         return words.every((x) => hay.includes(x));
       });
     }
@@ -211,14 +293,66 @@ export class DebugUi {
     this.scroll[t] = clamp(this.scroll[t], 0, Math.max(0, rows.length - vis));
     if (this.cursor[t] < this.scroll[t]) this.scroll[t] = this.cursor[t];
     if (this.cursor[t] >= this.scroll[t] + vis) this.scroll[t] = this.cursor[t] - vis + 1;
+    if (this.armed && this.cur()?.key !== this.armed) { this.armed = null; this.status = null; }
+  }
+
+  /** The filters a tab can be narrowed by (none on most). */
+  private filters(): string[] {
+    if (this.tab === T_ITEMS) return ["ALL", "HELD", ...ITEM_FILTERS.map((f) => f.name)];
+    if (this.tab === T_FLAGS) return ["ALL", "ON", ...new Set(debugFlags(this.g.world).map((f) => f.group))];
+    return [];
+  }
+  private passes(r: Row, filter: string): boolean {
+    if (filter === "HELD") return heldCount(this.g.pl, r.item!) > 0;
+    if (filter === "ON") return flagOn(this.g.world, r.flag!);
+    return r.group === filter;
+  }
+  private stepFilter(d: number) {
+    const t = this.tab, list = this.filters();
+    if (!list.length) return;
+    this.search.clear(); this.search.active = false;
+    this.filter[t] = cycle(list, this.filter[t], d);
+    this.cursor[t] = this.scroll[t] = 0;
+    this.g.sfx.tone(560, 0.04, "square", 0.02);
+    this.refresh();
+  }
+  /** Go into a folder of TELEPORT. */
+  private enter(path: string[]) {
+    this.path = path;
+    this.cursor[T_PLACES] = this.scroll[T_PLACES] = 0;
+    this.g.sfx.tone(560, 0.04, "square", 0.02);
+    this.refresh();
+  }
+  /** Out of the open folder, onto its own row in the one above. False if none is open. */
+  private leave(): boolean {
+    if (this.tab !== T_PLACES || !this.path.length || this.search.value) return false;
+    const left = this.path.join("/");
+    this.path = this.path.slice(0, -1);
+    this.refresh();
+    this.cursor[T_PLACES] = Math.max(0, this.rows.findIndex((r) => r.open?.join("/") === left));
+    this.g.sfx.tone(440, 0.04, "square", 0.02);
+    this.refresh();
+    return true;
   }
 
   private top() { return TABS[this.tab].search ? TOP + 13 : TOP; }
-  private rowH() { return this.tab === 0 ? 16 : ROW; }
+  /** A tab of settings closes its rows up a little if that puts them all in view. */
+  private rowH() {
+    if (this.tab === T_ITEMS) return 16;
+    return TABS[this.tab].search ? ROW : clamp(Math.floor((BOTTOM - TOP) / Math.max(1, this.rows.length)), ROW_MIN, ROW);
+  }
   private visible() { return Math.floor((BOTTOM - this.top()) / this.rowH()); }
   private cur(): Row | undefined { return this.rows[this.cursor[this.tab]]; }
-  /** Test hook: put the cursor on the first row matching a key (and item id / flag / label for the lists). */
+  /** Test hook: put the cursor on the first row matching a key (and item id / flag / label for the lists; a place by its full name, opening its folder). */
   select(key: string, pick?: string): boolean {
+    if (key === "go" && pick !== undefined) {
+      const p = debugPlaces(this.g.world).find((x) => placeName(x) === pick);
+      if (!p) return false;
+      this.search.clear();
+      this.path = [p.group]; this.refresh();
+      if (p.sub && this.rows.some((r) => r.open?.[1] === p.sub)) this.path = [p.group, p.sub];
+      pick = p.label;
+    }
     this.refresh();
     const i = this.rows.findIndex((r) => r.key === key && (pick === undefined || r.item === pick || r.flag === pick || r.label === pick));
     if (i < 0) return false;
@@ -231,7 +365,7 @@ export class DebugUi {
   setTab(n: number) {
     const was = this.tab;
     this.tab = (n + TABS.length) % TABS.length;
-    if (this.tab !== was) { this.search.active = false; this.status = null; this.g.sfx.tone(560, 0.04, "square", 0.02); }
+    if (this.tab !== was) { this.search.clear(); this.search.active = false; this.status = null; this.g.sfx.tone(560, 0.04, "square", 0.02); }
     this.refresh();
   }
 
@@ -255,13 +389,15 @@ export class DebugUi {
       return;
     }
     if (g.hit("tab")) { g.screens.popToBase(); return; }
-    if (g.hit("escape")) { this.back(); return; }
+    if (g.hit("escape")) { this.escape(); return; }
     if (this.spots.update(g)) { if (g.screens.is("debug")) this.refresh(); return; }
-    // Tabs: Q / R step, 1-5 jump.
+    // Tabs: Q / R step, the numbers jump.
     const to = tabStep(g, this.tab, TABS.length);
     if (to !== this.tab) return this.setTab(to);
     for (let i = 0; i < TABS.length; i++) if (g.hit(String(i + 1))) return this.setTab(i);
     if (TABS[this.tab].search && g.hit("/")) { this.search.active = true; return; }
+    if (g.hit("c") && this.filters().length) return this.stepFilter(g.has("shift") ? -1 : 1);
+    if (g.hit("backspace") && this.leave()) return;
     this.refresh();
     // Held keys keep moving the cursor; everything below that does something still needs a fresh press.
     if (nav(g, "arrowup", "w")) this.move(-1);
@@ -280,16 +416,23 @@ export class DebugUi {
       if (g.hit("g")) this.act(row, 2);
       if (g.hit("x")) this.act(row, 3);
       if (g.hit("f")) this.act(row, 4);
-    } else if (g.hit("e", "enter", "arrowright", "d")) this.act(row, 1);
-    else if (g.hit("arrowleft", "a")) this.act(row, -1);
+    } else if (g.hit("e", "enter")) this.act(row, 1);
+    else if (g.hit("arrowright", "d")) { if (row.step || row.open) this.act(row, 1); }
+    else if (g.hit("arrowleft", "a")) this.stepBack();
     this.refresh();
   }
 
   // ---------------------------------------------------------------- the mouse
-  /** Esc: clear the search, else close. */
-  private back() {
+  /** Esc: clear the search, else leave the folder, else close. */
+  private escape() {
     if (this.search.value || this.search.active) { this.search.clear(); this.search.active = false; this.refresh(); }
-    else this.g.screens.popToBase();
+    else if (!this.leave()) this.g.screens.popToBase();
+  }
+  /** A: turn the chosen setting back, or leave the folder. */
+  private stepBack() {
+    const row = this.cur();
+    if (row?.step === "both") this.act(row, -1);
+    else this.leave();
   }
   private stepQty(d: number) { this.qty = clamp(this.qty + d * (this.g.has("shift") ? 10 : 1), 1, 99); }
   private maxQty(row: Row) { this.qty = Math.min(99, maxStack(row.item!)); }
@@ -319,6 +462,8 @@ export class DebugUi {
     const g = this.g, w = g.world, pl = g.pl, sfx = g.sfx;
     const chime = (up = true) => sfx.tone(up ? 560 : 380, 0.08, "triangle", 0.04);
     const buzz = () => sfx.tone(180, 0.1, "square", 0.04);
+    if (row.warn && this.armed !== row.key) { this.armed = row.key; this.tell(`E AGAIN TO ${row.warn}`, false); buzz(); return; }
+    this.armed = null;
     switch (row.key) {
       case "item": {
         const id = row.item!, def = ITEMS[id];
@@ -340,8 +485,7 @@ export class DebugUi {
         g.debugSetFlag(flag, on); this.tell(`${row.label} ${on ? "ON" : "OFF"}`); chime(on); return;
       }
       case "speed": {
-        const cur = g.debugSpeed ? DEBUG_SPEEDS.indexOf(g.debugSpeedMult) : 0;
-        const next = DEBUG_SPEEDS[(Math.max(0, cur) + (how < 0 ? DEBUG_SPEEDS.length - 1 : 1)) % DEBUG_SPEEDS.length];
+        const next = cycle(DEBUG_SPEEDS, g.debugSpeed ? g.debugSpeedMult : 1, how);
         g.debugSpeed = next > 1;
         if (next > 1) g.debugSpeedMult = next;
         this.tell(next > 1 ? `SPEED X${next}` : "SPEED NORMAL"); chime(next > 1); return;
@@ -357,10 +501,15 @@ export class DebugUi {
       case "clear": { const n = clearPack(pl); this.tell(`PACK CLEARED: ${n} DELETED`); chime(false); return; }
       case "flag": {
         const on = !flagOn(w, row.flag!);
-        g.debugSetFlag(row.flag!, on); this.tell(`${row.label.split(": ").slice(1).join(": ")} ${on ? "ON" : "OFF"}`); chime(on); return;
+        g.debugSetFlag(row.flag!, on); this.tell(`${row.label} ${on ? "ON" : "OFF"}`); chime(on); return;
       }
-      case "go": {
-        if (g.debugTeleport(row.place!)) { g.screens.popToBase(); g.say(`TELEPORTED: ${row.place!.label}`); }
+      case "folder": this.enter(row.open!); return;
+      case "go": case "back": {
+        const from: DebugPlace = { label: "WHERE IT WAS", group: folderOfActor(w, pl), area: pl.area, x: pl.x, y: pl.y };
+        if (g.debugTeleport(row.place!)) {
+          this.back = { place: from, world: w };
+          g.screens.popToBase(); g.say(`TELEPORTED: ${placeName(row.place!)}`);
+        }
         else { this.tell("NO FREE SPOT THERE", false); buzz(); }
         return;
       }
@@ -371,7 +520,7 @@ export class DebugUi {
       case "touch": g.debugTouchButton = !g.debugTouchButton; this.tell(`PAD BUTTON ${g.debugTouchButton ? "SHOWN" : "HIDDEN"}`); chime(g.debugTouchButton); return;
       case "zoom": g.debugZoom(); this.tell("ZOOM CHANGED"); chime(); return;
       case "time": this.tell(`TIME: ${g.debugAdvanceTime()}`); chime(); return;
-      case "clock": g.debugClock = g.debugClock === 20 ? 60 : g.debugClock === 60 ? 1 : 20; this.tell(`CLOCK SPEED X${g.debugClock}`); chime(g.debugClock > 1); return;
+      case "clock": g.debugClock = cycle(DEBUG_CLOCKS, g.debugClock ?? 1, how); this.tell(`CLOCK SPEED X${g.debugClock}`); chime(g.debugClock > 1); return;
       case "unlock": {
         for (const f of [FLAGS.golemArm, FLAGS.golemEye, FLAGS.knowBuild, FLAGS.knowRepair, FLAGS.knowMasonry, FLAGS.knowSchematic]) if (!flagOn(w, f)) g.debugSetFlag(f, true);
         setFlag(w, FLAGS.tutorialInsight);
@@ -396,7 +545,7 @@ export class DebugUi {
     panel(ctx, PX, PY, PW, PH);
     label(ctx, "Debug menu", PX + 8, PY + 6, UI.gold, "left", { bold: true });
     const close = () => g.screens.popToBase();
-    hintButtons(ctx, this.spots, "top", [["Ctrl+0", ""], ["Tab", "", close], ["Esc", "Close", () => this.back()]], PX + PW - 17, PY + 6, UI.dim, "right");
+    hintButtons(ctx, this.spots, "top", [["Ctrl+0", ""], ["Tab", "", close], ["Esc", this.search.value || this.search.active ? "Clear" : this.tab === T_PLACES && this.path.length ? "Back" : "Close", () => this.escape()]], PX + PW - 17, PY + 6, UI.dim, "right");
     closeButton(ctx, this.spots, PX + PW - 13, PY + 4, close);
 
     // tabs
@@ -411,8 +560,15 @@ export class DebugUi {
     // list
     const tab = TABS[this.tab], top = this.top(), vis = this.visible();
     if (tab.search) {
-      this.search.draw(ctx, LX, TOP, LW, t, "/ SEARCH");
-      this.spots.add("search", { x: LX, y: TOP, w: LW, h: 11 }, { click: () => { this.search.active = true; } });
+      const chip = this.search.value || this.search.active ? null : this.chip(), w = chip ? LW - CHIP_W - 3 : LW;
+      this.search.draw(ctx, LX, TOP, w, t, "/ SEARCH");
+      this.spots.add("search", { x: LX, y: TOP, w, h: 11 }, { click: () => { this.search.active = true; } });
+      if (chip) {
+        const x = LX + LW - CHIP_W;
+        frame(ctx, x, TOP, CHIP_W, 11, "#1c1820", "#3a3540", "#4e4856");
+        hints(ctx, [[chip.key, clipLabel(chip.text, CHIP_W - 18)]], x + 4, TOP + 3, chip.lit ? UI.title : UI.mid);
+        this.spots.add("chip", { x, y: TOP, w: CHIP_W, h: 11 }, { click: chip.click, right: chip.right });
+      }
     }
     const cur = this.cursor[this.tab], sc = this.scroll[this.tab];
     frame(ctx, LX, top - 1, LW, BOTTOM - top + 2, "#0e0c10", "#2a2630", "#3a3540");
@@ -426,13 +582,13 @@ export class DebugUi {
       let tx = LX + 6;
       if (r.icon) { ctx.drawImage(r.icon.a, LX + 4, y - 1, 16, 16); tx = LX + 22; }
       const vw = r.value ? labelW(r.value) + 6 : 0;
-      // an item's row is its name; the rest are options and places, written as sentences
-      label(ctx, clipLabel(r.label, LW - 17 - (tx - LX) - vw, { case: r.icon ? "title" : "sentence" }), tx, ty, sel ? UI.title : UI.text, "left", { case: "raw" });
+      // items, places and people are names; the rest are options, written as sentences
+      label(ctx, clipLabel(r.label, LW - 17 - (tx - LX) - vw, { case: named(r) ? "title" : "sentence" }), tx, ty, sel ? UI.title : UI.text, "left", { case: "raw" });
       if (r.value) label(ctx, r.value, LX + LW - 11, ty, r.vcol ?? UI.amber, "right");
       this.spots.add(`row:${idx}`, { x: LX + 2, y, w: LW - 8, h: rh - 1 }, {
         click: () => this.point(idx),
         double: () => { this.point(idx); this.apply(r.key === "item" ? 0 : 1); },
-        right: r.key === "speed" ? () => { this.point(idx); this.apply(-1); } : undefined,
+        right: r.step === "both" ? () => { this.point(idx); this.apply(-1); } : undefined,
         wheel: (d) => this.wheelList(d),
       });
     }
@@ -450,17 +606,27 @@ export class DebugUi {
 
     // key line and status
     hintButtons(ctx, this.spots, "keys", this.keyLine(), PX + 8, 158, UI.mid, "left", PW - 16);
-    hints(ctx, [["Q/R", "or"], ["1-5", "switch tabs"]], PX + 8, 166, UI.dim);
+    hints(ctx, [["Q/R", "or"], [`1-${TABS.length}`, "switch tabs"]], PX + 8, 166, UI.dim);
     if (this.status) label(ctx, clipText(this.status.text, PW - 110), PX + PW - 8, 166, this.status.ok ? UI.ok : UI.bad, "right");
     this.spots.glow(ctx, g);
   }
 
+  /** The box beside the search field: the tab's filter, or the folder that is open. */
+  private chip(): { key: string; text: string; lit: boolean; click: () => void; right?: () => void } | null {
+    if (this.tab === T_PLACES) {
+      const n = this.path.length;
+      return n ? { key: "A", text: n > 1 ? `${this.path[1]}, ${this.path[0]}` : this.path[0], lit: true, click: () => { this.leave(); } } : null;
+    }
+    const f = this.filter[this.tab];
+    return { key: "C", text: f, lit: f !== "ALL", click: () => this.stepFilter(1), right: () => this.stepFilter(-1) };
+  }
+
   /** The tab's key line (DEBUG_TABS), with a button for each key that does something. */
   private keyLine(): HintButton[] {
-    const item = this.tab === 0, slash = () => { this.search.active = true; };
+    const item = this.tab === T_ITEMS, filter = () => this.stepFilter(1), slash = () => { this.search.active = true; };
     const acts: Record<string, (() => void) | undefined> = item
-      ? { E: () => this.apply(0), G: () => this.apply(2), X: () => this.apply(3), F: () => this.apply(4), M: () => { const r = this.cur(); if (r) this.maxQty(r); } }
-      : { E: () => this.apply(1), A: () => { if (this.cur()?.key === "speed") this.apply(-1); }, "/": slash };
+      ? { E: () => this.apply(0), G: () => this.apply(2), X: () => this.apply(3), F: () => this.apply(4), C: filter, M: () => { const r = this.cur(); if (r) this.maxQty(r); } }
+      : { E: () => this.apply(1), A: () => this.stepBack(), C: filter, "/": slash };
     return parseHints(TABS[this.tab].hint).map(([k, t]): HintButton => [k, t, acts[k]]);
   }
 
@@ -494,13 +660,13 @@ export class DebugUi {
       return;
     }
     let y = TOP + 12;
-    for (const l of wrapLabel(row.label, DW - 10, { bold: true }).slice(0, 2)) { label(ctx, l, x, y, UI.title, "left", { case: "raw", bold: true }); y += 8; }
+    for (const l of wrapLabel(row.label, DW - 10, { bold: true, case: named(row) ? "title" : "sentence" }).slice(0, 2)) { label(ctx, l, x, y, UI.title, "left", { case: "raw", bold: true }); y += 8; }
     y += 5;
-    for (const l of wrapLabel(row.desc, DW - 10)) {
+    for (const l of row.desc.split("\n").flatMap((p) => wrapLabel(p, DW - 10))) {
       if (y > BOTTOM - 16) break;
       label(ctx, l, x, y, UI.text, "left", { case: "raw" });
       y += 8;
     }
-    if (row.value) label(ctx, `NOW: ${row.value}`, x, BOTTOM - 12, row.vcol ?? UI.amber);
+    if (row.value && !row.place && !row.open) label(ctx, `NOW: ${row.value}`, x, BOTTOM - 12, row.vcol ?? UI.amber);
   }
 }

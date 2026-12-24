@@ -1,6 +1,6 @@
 // TESTING AID, not a game feature: on-screen buttons that send the same keys the keyboard does, so the game can be
 // poked at on a phone when no PC is around. The PAD button at the top right turns them on and off; the debug menu
-// (Ctrl+0, WORLD) shows or hides that button. Every other button is a held key: pointer down = keyDown, pointer
+// (Ctrl+0, VIEW) shows or hides that button. Every other button is a held key: pointer down = keyDown, pointer
 // up / cancel = keyUp (multi-touch works, so you can walk and slam at once).
 
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from "react";
