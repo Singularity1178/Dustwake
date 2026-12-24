@@ -47,9 +47,10 @@ The new lanes keep the bearings on sheet III, not a uniform tiles-per-kilometre 
 
 `node scripts/test.mjs overworld` measures each gate-to-green walk at 60 Hz with the real acceleration, changing stride, diagonal input and collisions, no speed runes or time acceleration. The roll is a fictional population, as in Westwake. The simulation follows 25 outdoor residents and one worker inside each of the three workshops. They follow local work and social routines. Examine the produce and signs or talk to the workers; goods are not a buying and selling system.
 
-Open downs, forest and marsh surround the lanes. The drovers' shelter, honey cart and reed stacks mark the approaches. The Throne Road and West Road stop in thicket beyond the turnings; the edge of the playable ground is not a political boundary. There are no tracks or settlement markers for the other atlas villages.
+Open downs, forest and marsh surround the lanes. The drovers' shelter, honey cart and reed stacks mark the approaches. Beyond the turnings the Throne Road and the West Road go on through the thicket that closes this country, into the rest of the Empire, which is laid out to the atlas's scale with its towns marked but not built: [the Empire in rough](kingdom.md). There are no tracks or markers for the atlas's smallest villages.
 
 ## Notes for building here
 
 - Tile coordinates in code that name the overworld are absolute and changed by the expansion; always go through `SITE_AT` (a site's own origin), `STRIP_ORIGIN` or `sitePx`. The strip's own builders and steps work in strip coordinates and know nothing of the country.
-- To grow the map again, change `COUNTRY_PAD` or `FAR_PAD` and bump the save version: the migration (`toWiderLand`) is frozen, so a new pad needs a new migration.
+- To grow the map again, change `COUNTRY_PAD` or `FAR_PAD` and bump the save version: the migration (`toWiderLand`) is frozen, so a new pad needs a new migration. Growing east or south moves nothing (v46 did); growing north or west moves every saved position.
+- The Empire's ground is drawn from the atlas's lines (`content/kingdomMap.ts`). If the atlas changes there, change them too.

@@ -53,8 +53,8 @@ export interface BaseDef { area: AreaData; at: { x: number; y: number } }
 export interface ComposeDef {
   id: string;
   w: number; h: number;
-  /** What the ground no site covers is, if not meadow (the overworld's far ground is solid). */
-  fill?: { tile: number; style: number };
+  /** What the sites are set down on, if not plain meadow: a whole land already laid out at this size (the overworld's: kingdom.ts). Copied, not kept. */
+  ground?: { grid: Uint8Array; style: Uint8Array };
   /** An area composed earlier, set down as it is (its prop ids already carry its sites' prefixes). */
   base?: BaseDef;
   sites: readonly SiteDef[];
@@ -66,10 +66,12 @@ export interface ComposeDef {
 
 export function composeArea(def: ComposeDef): AreaData {
   const W = def.w, H = def.h, n = W * H;
-  const grid = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), plan = new Uint8Array(n).fill(def.fill?.tile ?? T.FLOOR), style = new Uint8Array(n).fill(def.fill?.style ?? 0), tvar = new Uint8Array(n);
+  if (def.ground && (def.ground.grid.length !== n || def.ground.style.length !== n)) throw new Error(`the ground of "${def.id}" is not ${W} x ${H}`);
+  const grid = def.ground?.grid.slice() ?? new Uint8Array(n).fill(T.FLOOR), style = def.ground?.style.slice() ?? new Uint8Array(n);
+  const plan = grid.slice(), tvar = new Uint8Array(n);
   const covered = new Uint8Array(n);
   // ground no site covers: plain meadow, so the land between and beyond sites is simply there to walk on
-  if (!def.fill) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  if (!def.ground) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const h = hash2(x >> 2, y >> 2, 911);
     style[y * W + x] = h > 0.86 ? FS.DIRT : h < 0.12 ? FS.MOSS : FS.GRASS;
   }

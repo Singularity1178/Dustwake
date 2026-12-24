@@ -19,4 +19,4 @@ Loading walks the slot's chain (`chain()`: the slot, then its backups). A record
 Export downloads the v2 record as a `.json` file. Import accepts a v2 record or a bare save (the legacy slot, an old export), checks it by loading it first, and refuses anything that fails with the reason. The legacy single localStorage slot (`dustwake.save`) is imported into the quick slot once.
 
 ## Budgets (tests)
-Fresh world < 24 KB; a visited town < 160 KB; a 300-resident town < 1.5 MB, saved in < 1.5 s and loaded in < 2 s. Tile grids switch to run-length coding past 384 edits (see [dynamic-areas.md](dynamic-areas.md)).
+Fresh world < 24 KB; a visited town < 160 KB; a 300-resident town < 1.5 MB, saved in < 1.5 s and loaded in < 2 s. Tile grids switch to run-length coding past 384 edits, or more on a very large area (see [dynamic-areas.md](dynamic-areas.md)).

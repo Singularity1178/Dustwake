@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v46** (the Empire): the surface grew east and south to 3136 × 3376 ([kingdom.md](kingdom.md)). Nothing saved by position moves. `MIGRATIONS[45]` re-indexes the surface's `tiles` and `tileDmg` for the wider grid, and turns a surface saved as a whole grid into the list of what the player had changed.
+
 **v45** (reputation and the cell): the world may carry `renown` (by settlement: what it knows of the golem, its record there) and `custody` (while it is locked up). An older save has neither: nobody knows it. `MIGRATIONS[44]` starts both empty. The watch house was rebuilt round the cell, so `deserialize` finds whoever was in it a place to stand (`toRebuiltRooms`, `V45_ROOMS`). See [reputation](../sim/reputation.md) and [justice](../sim/justice.md).
 
 **v44** (homes): somebody at home is in a room of their own, so `life` may carry `on` (the bed or chair they are in) and `home` (the step they are at, or empty while nobody has entered the room). `MIGRATIONS[43]` only bumps the version: `deserialize` enlists the five new tenants, and somebody saved on their doorstep goes in on their first tick. No home is built by loading ([homes.md](homes.md#rooms-are-built-when-somebody-walks-in)).

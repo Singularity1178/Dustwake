@@ -4,6 +4,7 @@
 // (tests/support/townAudit.ts) finds nothing wrong in the town or its rooms.
 // Headless: builders, sim and the recording fake canvas only.
 import { OVER, TOWN_AT } from "./support/places";
+import { HOME_LAND } from "../src/game/content/kingdom";
 import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_ORIGIN } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
 import { SITE_BUILDERS } from "./support/places";
@@ -84,7 +85,7 @@ test("both gates stand open: nothing bars the West Bar, and the road runs throug
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) if (outside(x, y)) assert.equal(closed[y * a.w + x], 0, `${x},${y} is outside the wall`);
 });
 
-test("walking past all three village turnings, the golem stops at the thicket", () => {
+test("past all three village turnings the Throne's roads run on into the Empire; everywhere else the country's edge is thicket", () => {
   const w = newWorld(), pl = player(w), o = getArea(w, OVER), W = o.w * TS;
   const walk = (ix: number, iy: number, n = 1500) => { for (let i = 0; i < n; i++) frame(w, { ix, iy, use: false }); };
   const laneT = SITE_AT.throneroad.x + 3, lane = laneT * TS + 8, ROWS = o.w;
@@ -93,24 +94,23 @@ test("walking past all three village turnings, the golem stops at the thicket", 
   let top = COUNTRY_ORIGIN.y; while (open(laneT, top - 1)) top--;
   let bottom = COUNTRY_ORIGIN.y + COUNTRY_H - 1; while (open(laneT, bottom + 1)) bottom++;
   assert.ok(top < COUNTRY_ORIGIN.y - 25 && bottom > COUNTRY_ORIGIN.y + COUNTRY_H + 25, "both ends of the Throne Road reach the new countryside");
-  // north up the Throne Road, to the end of the track
-  enterArea(w, pl, OVER, lane, (top + 25) * TS);
+  assert.ok(top < HOME_LAND.y0 && bottom > HOME_LAND.y1, "and go on through the thicket that closes it");
+  // north up the Throne Road, out of the home land
+  enterArea(w, pl, OVER, lane, (HOME_LAND.y0 + 25) * TS);
   walk(0, -1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.y >= top * TS - 0.01 && pl.y < (top + 8) * TS, `stopped at the north end (${(pl.y / TS).toFixed(1)}, track ends ${top})`);
+  assert.ok(pl.y < HOME_LAND.y0 * TS, `out by the north (${(pl.y / TS).toFixed(1)}, the home land begins at ${HOME_LAND.y0})`);
   // south down it
-  pl.x = lane; pl.y = (bottom - 25) * TS; pl.vx = pl.vy = 0;
+  pl.x = lane; pl.y = (HOME_LAND.y1 - 25) * TS; pl.vx = pl.vy = 0;
   walk(0, 1);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.y <= (bottom + 1) * TS + 0.01 && pl.y > (bottom - 8) * TS, `stopped at the south end (${(pl.y / TS).toFixed(1)}, track ends ${bottom})`);
-  // the west road beyond the Bar runs on across the country to its far end
+  assert.ok(pl.y > HOME_LAND.y1 * TS, `out by the south (${(pl.y / TS).toFixed(1)}, the home land ends at ${HOME_LAND.y1})`);
+  // the west road beyond the Bar runs on across the country, past the turn for Dale and out of it
   const rowY = STRIP_ORIGIN.y + WEST_ROAD.surface.y0 + 1;
-  let west = SITE_AT.westroad.x; while (open(west - 1, rowY)) west--;
-  assert.ok(west >= COUNTRY_ORIGIN.x && west < COUNTRY_ORIGIN.x + 10, "the West Road ends beyond the turn for Dale");
-  pl.x = (west + 25) * TS; pl.y = rowY * TS + 12; pl.vx = pl.vy = 0;
+  pl.x = (HOME_LAND.x0 + 25) * TS; pl.y = rowY * TS + 12; pl.vx = pl.vy = 0;
   walk(-1, 0, 1500);
   assert.equal(pl.area, OVER);
-  assert.ok(pl.x >= west * TS - 0.01 && pl.x < (west + 8) * TS);
+  assert.ok(pl.x < HOME_LAND.x0 * TS, `out by the west (${(pl.x / TS).toFixed(1)}, the home land begins at ${HOME_LAND.x0})`);
   // elsewhere the country's edge is thicket: pushing into it from open ground west of the ruins stops short of it
   const edge = (COUNTRY_ORIGIN.x + COUNTRY_W) * TS;
   pl.x = edge - (COUNTRY_PAD.e + 30) * TS; pl.y = (STRIP_ORIGIN.y + 20) * TS; pl.vx = pl.vy = 0;

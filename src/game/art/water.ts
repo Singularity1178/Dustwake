@@ -40,8 +40,19 @@ function depth(m: WaterMap, x: number, y: number): number {
 
 const SHALLOW: C3 = [62, 84, 72], MID: C3 = [36, 68, 72], DEEP: C3 = [20, 46, 56], MURK: C3 = [58, 60, 44];
 
-function surface(m: WaterMap, wx: number, wy: number, s: number): C3 {
-  const d = depth(m, wx, wy), k = clamp((s - 0.5) * 2.4, 0, 1);
+/** Nothing but water within three tiles, which is as far as `depth` ever looks: so level and depth are both 1 all over the tile.
+ * The answer is kept only along one row of pixels, so a bake after the ground has changed never reads the last one's. */
+let openM: WaterMap | null = null, openX = -1, openWy = -1, openIs = false;
+function isOpen(m: WaterMap, wx: number, wy: number): boolean {
+  const tx = Math.floor(wx / TS), ty = Math.floor(wy / TS);
+  if (m === openM && tx === openX && wy === openWy) return openIs;
+  openM = m; openX = tx; openWy = wy; openIs = false;
+  for (let y = ty - 3; y <= ty + 3; y++) for (let x = tx - 3; x <= tx + 3; x++) if (!wet(m, x, y)) return false;
+  return (openIs = true);
+}
+
+function surface(m: WaterMap, wx: number, wy: number, s: number, d = depth(m, wx, wy)): C3 {
+  const k = clamp((s - 0.5) * 2.4, 0, 1);
   let c = mix(mix(MURK, SHALLOW, k), mix(MID, DEEP, d), clamp(k * 0.6 + d * 0.7, 0, 1));
   // long flat bands of sky, and the short bright strokes where the air touches it
   const band = noise(wx + wy * 0.3, wy, 34, 7, 605) - 0.5, drift = Math.round(3 * Math.sin(wx / 17 + wy / 7));
@@ -56,6 +67,8 @@ function surface(m: WaterMap, wx: number, wy: number, s: number): C3 {
 
 /** One pixel of a water tile. `tex` is the natural ground texture (art/tiles.ts), for what of the tile is still bank. */
 export function waterPix(m: WaterMap, tex: GroundTexture, wx: number, wy: number): C3 {
+  // the open sea, and the middle of a wide river: working out how far the shore is, pixel by pixel, is most of the cost
+  if (isOpen(m, wx, wy)) return surface(m, wx, wy, 1, 1);
   const s = level(m, wx, wy), n = (hash2(wx, wy, 7) - 0.5) * 12;
   if (s < 0.5) {
     // still the bank: wet mud, with grass holding on to the higher part of it

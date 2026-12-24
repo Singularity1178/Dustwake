@@ -25,6 +25,9 @@ const G: Record<string, string> = {
 /** Characters the bitmap font can draw (uppercase only). Anything else renders as "?". */
 export const FONT_GLYPHS: ReadonlySet<string> = new Set(Object.keys(G));
 
+/** Is cell (`col`, `row`) of a character's 3 x 5 grid inked? (For lettering drawn some other way than `drawText`'s.) */
+export const glyphCell = (ch: string, col: number, row: number) => (G[ch] ?? G["?"])[row * 3 + col] === "1";
+
 export function textWidth(s: string, scale = 1) {
   return s.length * 4 * scale - scale;
 }

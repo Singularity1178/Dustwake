@@ -4,6 +4,7 @@
 // Presentation only.
 import type { DecalDef } from "../map";
 import { hash2, Pen, Rng, mulberry } from "../util";
+import { glyphCell } from "../font";
 import { S, WD, IR, GD } from "./palette";
 import { drawTownDecal, townDecalExtent } from "./town";
 import { soilColor } from "./fall";
@@ -44,6 +45,7 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
     case "pebbles": return [-7, -5, 8, 6];
     case "rootfall": return [-9, 0, 9, 22];
     case "stones": return [-7, -5, 12, 9];
+    case "plotletter": return [0, 0, 3 * w + 1, 5 * w + 1];
   }
   return null;
 }
@@ -401,6 +403,19 @@ function drawWildDecal(p: Pen, dc: DecalDef, x: number, y: number, r: Rng) {
         const b = hash2(wx >> 2, wy >> 2, 126) * 0.6 + hash2(wx >> 3, wy >> 3, 127) * 0.4;
         if (b > 0.68 || (v > 0.7 && hash2(wx, wy, 128) < 0.5)) continue;
         p.r(wx, wy, 2, 2, b < 0.3 ? "rgba(4,8,10,0.22)" : "rgba(4,8,10,0.12)");
+      }
+      break;
+    }
+    case "plotletter": {
+      // one letter of a plot's name (kingdom.ts), marked out on the ground in limewash: `v` the character, `w` the side of
+      // one cell of its 3 x 5 grid. Thin at the edges and worn through in places, over a darker line that lifts it off the grass
+      const ch = String.fromCharCode(dc.v), s = dc.w ?? 4;
+      const ink = (i: number, j: number) => i >= 0 && j >= 0 && i < 3 * s && j < 5 * s && glyphCell(ch, Math.floor(i / s), Math.floor(j / s));
+      for (let j = 0; j <= 5 * s; j++) for (let i = 0; i <= 3 * s; i++) {
+        if (!ink(i, j)) { if (ink(i - 1, j - 1)) p.p(x + i, y + j, "rgba(20,18,12,0.5)"); continue; }
+        const h = hash2(x + i, y + j, 61), worn = hash2((x + i) >> 2, (y + j) >> 2, 62), rim = !ink(i - 1, j) || !ink(i + 1, j) || !ink(i, j - 1) || !ink(i, j + 1);
+        if (s > 4 && h < (worn < 0.16 ? 0.4 : rim ? 0.12 : 0.03)) continue;
+        p.p(x + i, y + j, h > 0.8 ? "#f0e8d0" : h > 0.25 ? "#e2d8bc" : "#c8bd9e");
       }
       break;
     }

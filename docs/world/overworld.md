@@ -24,9 +24,11 @@ Ids. Prop, loose item, light and portal ids must be unique in an area, and two s
 
 A site's build is pure data that the compositor copies, so it is built once and kept (`overworld.ts: once`). Composing the overworld again (a load, a route query, a test) costs a copy.
 
-**Country round the strip.** `COUNTRY_PAD` puts 56 tiles north and south and 48 west and east of the original strip, making a central rectangle of 368 × 184. `buildBand` and `openEdges` grow the four bands and open the old strip's borders. `countryAt` inclines east to woods, west to downs and south to wet hollows. The v36 and v37 save migrations still translate the original positions and tile indices. The whole surface keeps its v37 dimensions of 2575 × 2326 so existing sites stay put.
+**Country round the strip.** `COUNTRY_PAD` puts 56 tiles north and south and 48 west and east of the original strip, making a central rectangle of 368 × 184. `buildBand` and `openEdges` grow the four bands and open the old strip's borders. `countryAt` inclines east to woods, west to downs and south to wet hollows. The v36 and v37 save migrations still translate the original positions and tile indices.
 
-**The village lands.** `content/villages.ts` supplies three house plans, road waypoints in country coordinates and trade signs. `village.ts` lays out each settlement in its own coordinates. The compositor translates its buildings, trails, lamps, doorways and work spots. `wildland.ts: finishLand` fits two bands of planted terrain around them, adds Westwake Brook and its bridge, clears lanes and places signs and roadside landmarks. The outer wild zones come after the settlements, so `zoneAt` resolves village ground first, including for gathering orders. Outside the playable ground the grid is impassable thicket. See [the Aligarch region](aligarch-region.md) for travel tests and bearings.
+**The Empire round the country** (v46, [kingdom.md](kingdom.md)). The surface is 3136 × 3376. It grew only east and south from v37's 2575 × 2326, so existing sites stay put. The ground under the sites is no longer one fill but a whole land (`ComposeDef.ground`), made by `kingdom.ts`.
+
+**The village lands.** `content/villages.ts` supplies three house plans, road waypoints in country coordinates and trade signs. `village.ts` lays out each settlement in its own coordinates. The compositor translates its buildings, trails, lamps, doorways and work spots. `wildland.ts: finishLand` fits two bands of planted terrain around them, adds Westwake Brook and its bridge, clears lanes and places signs and roadside landmarks. The outer wild zones come after the settlements, so `zoneAt` resolves village ground first, including for gathering orders. Thicket closes this country all round but where the three roads go through it. See [the Aligarch region](aligarch-region.md) for travel tests and bearings.
 
 **The ground between the old road and the ruins** (`woodGap.ts`). Each of those two sites closes its own side with thicket, and set side by side they made a solid band from north to south with the road the only way past. `buildOverworld` opens that band after composing: thicket in the columns of `WOOD_GAP`, inside the rim that closes the north and south, becomes open country grown by each side's land rules. It is a step over the composed area, not a change to either builder, so their rng streams, prop ids and the sites built alone are as before, and no save needs migrating (new ground simply appears under the old diffs). New props are named `oldroad/gap.<kind>@x,y` or `gap.<kind>@x,y`. Tests: `tests/overworld.test.ts`.
 
@@ -110,6 +112,12 @@ With LOD off (`World.lod` null, the default for behaviour tests) everything in t
 2. **Regions**: within a sector, the connected groups of standable cells, linked across sector borders. A* over the region graph answers at once whether somewhere can be reached at all (`reachable`: what orders ask when choosing between many trees or ways out, instead of a path search to each) and gives the **corridor** of regions to pass through.
 3. **Tiles**: A* over cells, confined to the corridor. A long trip is planned in **legs** (`planPath`): the tile path for the next `LEG` regions only, and the walker plans again when it gets there. Setting out for somewhere a thousand tiles away costs the same as crossing a street, and the route adapts as the land changes on the way.
 
+Since the surface holds the Empire (v46), three things keep that true on ten million tiles:
+
+- A sector's data is a **page**, made when something first looks at it. A body's grid used to be arrays the size of the area, about 230 MB for each body size here; now it is a few kilobytes a sector it has been near.
+- A sector that is all open ground (and the ground round it too), or all solid, is known at a glance (`Grid.sweep`).
+- **A goal that cannot be reached.** The search used to look through everything the walker *could* reach before giving up, which is now an empire. After 256 regions it also spreads out from the goal. If that side runs out first, there is no way. On trips of more than 60 sectors the search leans toward the goal, and may choose a way up to 2% longer than the best.
+
 Dynamic bodies are never baked in; they are checked while planning and at every swept step, as before.
 
 Collision (`sim/collision.ts: boxFree`) asks the area's **collision buckets** (`Area.blockedBy`, 64 px cells) instead of walking every prop in the area. The overworld holds several thousand props; a query looks at the handful near the box. `tests/overworld.test.ts` checks the bucketed answer against brute force at six thousand points.
@@ -154,7 +162,7 @@ On the reference machine, 300 residents in Westwake, mean simulation time per 60
 | In Westwake, among them (`node scripts/soak.mjs --residents 300 --seconds 45 --walk`) | 2.1 ms (p95 2.9 ms) | over budget, as before |
 | At the ruins' rune, the town asleep down the road | 0.19 ms | 3.7 ms |
 
-The soak's mean was 2.7 ms (p95 5.4 ms) before v21, with the town an area of its own a third the size: collision buckets and the corridor search more than pay for the larger map. `node scripts/overworldPreview.mjs` renders the whole overworld and the seams between its sites to `.preview/overworld/`.
+The soak's mean was 2.7 ms (p95 5.4 ms) before v21, with the town an area of its own a third the size: collision buckets and the corridor search more than pay for the larger map. `node scripts/kingdomPreview.mjs` draws the whole overworld as a map.
 
 ## Adding a place
 

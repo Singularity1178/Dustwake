@@ -43,9 +43,10 @@ function bucketBoxes(g: ReachGrid, boxes: Box[]) {
 
 /**
  * Flood fill from the cell containing `start` (px). Returns a per-tile array:
- * 1 = reachable standing cell, 0 = not.
+ * 1 = reachable standing cell, 0 = not. `within`: keep to this rect of tiles (x1, y1 not included), as if the area
+ * ended there. The overworld is ten million tiles, and most questions about it are about one country of it.
  */
-export function reachable(g: ReachGrid, boxes: Box[], start: { x: number; y: number }): Uint8Array {
+export function reachable(g: ReachGrid, boxes: Box[], start: { x: number; y: number }, within: { x0: number; y0: number; x1: number; y1: number } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Uint8Array {
   const near = bucketBoxes(g, boxes);
   const ok = (x: number, y: number) => freeAt(g, near(x, y), x, y);
   const stand = new Int8Array(g.w * g.h).fill(-1);
@@ -64,7 +65,7 @@ export function reachable(g: ReachGrid, boxes: Box[], start: { x: number; y: num
     const a = cellFeet(tx, ty);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = tx + dx, ny = ty + dy;
-      if (nx < 0 || ny < 0 || nx >= g.w || ny >= g.h) continue;
+      if (nx < within.x0 || ny < within.y0 || nx >= within.x1 || ny >= within.y1) continue;
       const nk = ny * g.w + nx;
       if (out[nk] || !canStand(nx, ny)) continue;
       let clear = true;

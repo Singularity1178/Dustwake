@@ -27,7 +27,7 @@ export const STRIP_W = 272, STRIP_H = 72;
 export const COUNTRY_PAD = { n: 56, s: 56, w: 48, e: 48 } as const;
 /** The strip with its country round it: 368 x 184 tiles. */
 export const COUNTRY_W = STRIP_W + COUNTRY_PAD.w + COUNTRY_PAD.e, COUNTRY_H = STRIP_H + COUNTRY_PAD.n + COUNTRY_PAD.s;
-export const FAR_PAD = { n: 1070, s: 1072, w: 1810, e: 397 } as const;
+export const FAR_PAD = { n: 1070, s: 2122, w: 1810, e: 958 } as const;
 /** Where the country's (0, 0) lies on the overworld, in tiles. */
 export const COUNTRY_ORIGIN = { x: FAR_PAD.w, y: FAR_PAD.n } as const;
 /** Where the strip's (0, 0) lies on the overworld, in tiles. */

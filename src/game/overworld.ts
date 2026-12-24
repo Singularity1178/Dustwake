@@ -10,7 +10,7 @@
 // Adding a place is adding a row: a builder, where it goes, what it is called.
 // content/places.ts holds the positions; world/compose.ts does the setting down;
 // world/zones.ts is how the rest of the game refers to the result.
-import { FS, T } from "./content/tiles";
+import { FS } from "./content/tiles";
 import { WEST_ROAD } from "./content/geography";
 import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, SITE_AT, ZONE } from "./content/places";
 import { TOWN_NAME } from "./content/town";
@@ -24,6 +24,7 @@ import { composeArea, type ComposeDef, type SiteDef } from "./world/compose";
 import { openWoodGap } from "./woodGap";
 import { trailAnchor, wearHuntersTrail } from "./huntersTrail";
 import { buildBand, finishLand } from "./wildland";
+import { kingdomLand, markPlots } from "./kingdom";
 import { VILLAGES } from "./content/villages";
 import { buildVillage } from "./village";
 
@@ -105,8 +106,8 @@ export const COUNTRY_SITES: readonly SiteDef[] = [
 /** The overworld's definition: the country's four bands, with the strip set down whole (`base`). */
 export const overworldDef = (): ComposeDef => ({
   id: OVERWORLD_ID, w: OVERWORLD_W, h: OVERWORLD_H, sites: COUNTRY_SITES, start: ZONE.ruins, ambient: [0.32, 0.31, 0.42],
-  base: { area: buildStrip(), at: STRIP_ORIGIN }, fill: { tile: T.THICKET, style: FS.LEAF },
+  base: { area: buildStrip(), at: STRIP_ORIGIN }, ground: kingdomLand(),
 });
 
 /** The overworld: the strip set into its country, with the strip's own closing thicket opened where the country meets it (wildland.ts). */
-export const buildOverworld = (): AreaData => finishLand(composeArea(overworldDef()));
+export const buildOverworld = (): AreaData => markPlots(finishLand(composeArea(overworldDef())));

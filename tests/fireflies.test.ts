@@ -31,7 +31,12 @@ test("a pocket is stable and sits on soft, open ground", () => {
 
 test("a view finds the pockets near it, and a whole screen rarely holds more than a couple", () => {
   const a = area();
-  let most = 0;
-  for (let x = 0; x + 480 < a.w * TS; x += 240) for (let y = 0; y + 270 < a.h * TS; y += 240) most = Math.max(most, fireflyPockets(a, x, y, x + 480, y + 270).length);
-  assert.ok(most <= 4, `at most a few pockets in one view (${most})`);
+  let most = 0, views = 0, crowded = 0;
+  for (let x = 0; x + 480 < a.w * TS; x += 240) for (let y = 0; y + 270 < a.h * TS; y += 240) {
+    const n = fireflyPockets(a, x, y, x + 480, y + 270).length;
+    most = Math.max(most, n); views++;
+    if (n > 2) crowded++;
+  }
+  assert.ok(most <= 6, `at most a few pockets in one view, over a whole empire of them (${most})`);
+  assert.ok(crowded < views * 0.05, `more than a couple is rare (${crowded} of ${views} views)`);
 });

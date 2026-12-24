@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
 import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
+import { HOME_LAND, PLOTS } from "../src/game/content/kingdom";
+import { kingdomLand } from "../src/game/kingdom";
 import { VILLAGES, villageRoad } from "../src/game/content/villages";
 import { HOMES, isHome } from "../src/game/content/homes";
 import { actorSpeed } from "../src/game/sim/actorStats";
@@ -38,6 +40,7 @@ import { isFolk, planAt, STALE } from "../src/game/sim/folk";
 import { preOverworld, withoutVillages } from "./support/preOverworld";
 import { discover, zoneDiscovered } from "../src/game/world/discovery";
 
+const isPlot = (zone: string) => PLOTS.some((p) => p.id === zone);
 const DT = 0.05, WORKER = "npc.worker.artificery";
 const over = (w: World) => getArea(w, OVERWORLD_ID);
 /** The halls' worker golem, cored and quick, set down on the overworld. */
@@ -131,8 +134,9 @@ test("nothing is crossed between the ruins and Westwake: no portal, one road, ev
   for (const p of o.trails![0].pts) assert.ok(!isSolidT(o.grid[Math.floor(p.y / TS) * o.w + Math.floor(p.x / TS)]), `path at ${p.x},${p.y}`);
   // on foot from the rune: every zone's arrival place, every door, every standing place of the town and the camp
   const boxes: Box[] = a.props.filter(propBlocks).map((p) => p.box as Box);
-  const r = flood(a, boxes, o.start);
-  for (const z of zonesOf(o)) assert.ok(nearReached(a, r, z.anchor.x, z.anchor.y), `${z.id}: where one arrives`);
+  // (the Empire's own places, past the home land: tests/kingdom.test.ts)
+  const r = flood(a, boxes, o.start, HOME_LAND);
+  for (const z of zonesOf(o)) if (!isPlot(z.id)) assert.ok(nearReached(a, r, z.anchor.x, z.anchor.y), `${z.id}: where one arrives`);
   for (const p of o.portals!) assert.ok(nearReached(a, r, p.x + p.w / 2, p.y + p.h / 2, 2), `${p.id}`);
   for (const s of o.spots!) assert.ok(nearReached(a, r, s.x, s.y, 2), `${s.zone}: ${s.id}`);
 });
@@ -144,11 +148,16 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   assert.equal(zoneAt(o, road.anchor.x, road.anchor.y), road);
   assert.equal(zoneAt(o, (town.x + 40) * TS, STRIP_ORIGIN.y * TS + 8), null, "the meadow north of the town's own map belongs to no site");
   assert.equal(zoneAt(o, -5, 20), null); assert.equal(zoneAt(o, o.w * TS + 5, 20), null);
-  // every tile of the map agrees with the zones' rects (the index is exact, also where a cell straddles a border)
-  for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
-    const want = zonesOf(o).find((z) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) ?? null;
-    assert.equal(zoneAt(o, x * TS + 8, y * TS + 8), want, `${x},${y}`);
-  }
+  // every tile of the home land agrees with the zones' rects (the index is exact, also where a cell straddles a border),
+  // and so does every tile about the edge of a plot of the Empire, and a sample of the rest of the map
+  const agree = (x: number, y: number) => {
+    const want = zonesOf(o).find((z) => x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h) ?? null, got = zoneAt(o, x * TS + 8, y * TS + 8);
+    if (got !== want) assert.fail(`${x},${y}: ${got?.id} for ${want?.id}`);
+  };
+  for (let y = HOME_LAND.y0 - 6; y < HOME_LAND.y1 + 6; y++) for (let x = HOME_LAND.x0 - 6; x < HOME_LAND.x1 + 6; x++) agree(x, y);
+  for (const z of zonesOf(o).filter((q) => isPlot(q.id))) for (let y = z.y - 6; y < z.y + z.h + 6; y++) for (let x = z.x - 6; x < z.x + z.w + 6; x++)
+    if (Math.min(x - z.x, y - z.y, z.x + z.w - 1 - x, z.y + z.h - 1 - y) < 6) agree(x, y);
+  for (let y = 0; y < o.h; y += 13) for (let x = 0; x < o.w; x += 13) agree(x, y);
   // spot ids are a zone's own
   const door = spotIn(o, "door.tavern", "westwake")!, bed = spotIn(o, "bed.1", "ruins")!;
   assert.ok(door && inZone(town, door.x, door.y) && bed && inZone(ruins, bed.x, bed.y));
@@ -157,7 +166,7 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   assert.equal(spotsIn(o, "oldroad").length, 0);
   assert.ok(tendedAt(o, door.x, door.y) && !tendedAt(o, o.start.x, o.start.y) && !tendedAt(o, road.anchor.x, road.anchor.y));
   for (const zone of zonesOf(o)) assert.equal(zone.wake, zone.kind === "settlement" || zone.id === "ruins" ? "whole" : "bubble");
-  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS", "THE NORTH COUNTRY", "THE SOUTH COUNTRY", "THE WOLD DOWNS", "THE EAST WOOD", "BRACKEN", "DALE", "MARSH END", "THE HIGH WOLDS", "WESTWAKE BROOK"]);
+  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS", "THE NORTH COUNTRY", "THE SOUTH COUNTRY", "THE WOLD DOWNS", "THE EAST WOOD", "BRACKEN", "DALE", "MARSH END", "THE HIGH WOLDS", "WESTWAKE BROOK", ...PLOTS.map((p) => p.name)]);
 });
 
 // ------------------------------------------------------------------ the old road
@@ -195,7 +204,7 @@ test("where the straight track ran, the land is whole again: no worn ground, no 
   const planted = o.props.filter((p) => p.id.includes("heal."));
   assert.ok(planted.some((p) => p.kind === "tree"));
   // and none of it seals anything in
-  const a = new Area(o), r = flood(a, a.props.filter(propBlocks).map((p) => p.box as Box), o.start);
+  const a = new Area(o), r = flood(a, a.props.filter(propBlocks).map((p) => p.box as Box), o.start, HOME_LAND);
   for (let y = y0 - 2; y <= y1 + 2; y++) for (let x = x0; x < x1; x++)
     if (boxFree(a, x * TS + 8, y * TS + 12)) assert.ok(r[y * o.w + x], `${x},${y}`);
 });
@@ -400,7 +409,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 45);
+  assert.equal(SAVE_VERSION, 46);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -441,7 +450,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 45);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 46);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -449,7 +458,7 @@ test("the overworld is the strip set into country: the strip as it was, shifted,
   const o = buildOverworld(), strip = buildStrip(), { x: ox, y: oy } = STRIP_ORIGIN;
   assert.deepEqual([o.w, o.h], [OVERWORLD_W, OVERWORLD_H]);
   assert.deepEqual([COUNTRY_W, COUNTRY_H], [STRIP_W + COUNTRY_PAD.w + COUNTRY_PAD.e, STRIP_H + COUNTRY_PAD.n + COUNTRY_PAD.s]);
-  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [COUNTRY_W + 1810 + 397, COUNTRY_H + 1070 + 1072]);
+  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [COUNTRY_W + 1810 + 958, COUNTRY_H + 1070 + 2122]);
   // every prop, decal, light and spot of the strip is there, moved by the origin and by nothing else
   const byId = new Map(o.props.map((p) => [p.id, p]));
   for (const p of strip.props) {
@@ -484,21 +493,33 @@ test("the overworld is the strip set into country: the strip as it was, shifted,
   for (let y = oy; y < oy + STRIP_H; y++) for (let x = ox; x < ox + STRIP_W; x++) { assert.ok(!covered[y * o.w + x], "the country does not lie on the strip"); covered[y * o.w + x] = 1; }
   for (let y = 0; y < o.h; y++) for (let x = 0; x < o.w; x++) {
     const inside = x >= cx && x < cx + COUNTRY_W && y >= cy && y < cy + COUNTRY_H;
-    assert.equal(covered[y * o.w + x], inside ? 1 : 0, `${x},${y}: the strip and the four bands cover the country, and only it`);
+    if (covered[y * o.w + x] !== (inside ? 1 : 0)) assert.fail(`${x},${y}: the strip and the four bands cover the country, and only it`);
   }
   assert.deepEqual(o.start, { x: strip.start.x + ox * TS, y: strip.start.y + oy * TS });
 });
 
 test("the country opens into the village lands, with no stranded ground or abandoned tracks to old settlements", () => {
   const data = buildOverworld(), area = new Area(data);
-  const reached = flood(area, area.props.filter(propBlocks).map((prop) => prop.box as Box), data.start);
+  const reached = flood(area, area.props.filter(propBlocks).map((prop) => prop.box as Box), data.start, HOME_LAND);
   assert.ok(!data.props.some((prop) => prop.kind.startsWith("stub_") || prop.id.startsWith("far/")));
   const { x: west, y: north } = COUNTRY_ORIGIN;
-  let open = 0, outer = 0;
+  // past the home land the ground is the kingdom's as it was laid: no site has spilled onto it
+  const land = kingdomLand();
   for (let row = 0; row < data.h; row++) for (let col = 0; col < data.w; col++) {
+    if (row >= HOME_LAND.y0 && row < HOME_LAND.y1 && col >= HOME_LAND.x0 && col < HOME_LAND.x1) { col = HOME_LAND.x1 - 1; continue; }
+    if (data.grid[row * data.w + col] !== land.grid[row * data.w + col]) assert.fail(`stray ground at ${col},${row}`);
+  }
+  // within it, the only ways out are the three roads
+  const ways = new Set<string>();
+  for (let col = HOME_LAND.x0; col < HOME_LAND.x1; col++) for (const [row, side] of [[HOME_LAND.y0, "north"], [HOME_LAND.y1 - 1, "south"]] as const)
+    if (!isSolidT(data.grid[row * data.w + col])) { ways.add(side); assert.ok(Math.abs(col - SITE_AT.throneroad.x - 4) < 8, `the ${side} edge stands open at ${col}`); }
+  for (let row = HOME_LAND.y0; row < HOME_LAND.y1; row++) for (const [col, side] of [[HOME_LAND.x0, "west"], [HOME_LAND.x1 - 1, "east"]] as const)
+    if (!isSolidT(data.grid[row * data.w + col]) && !isSolidT(data.grid[row * data.w + col + (side === "west" ? -1 : 1)])) { ways.add(side); assert.ok(Math.abs(row - STRIP_ORIGIN.y - WEST_ROAD.surface.y0 - 1) < 8, `the ${side} edge stands open at ${row}`); }
+  assert.deepEqual([...ways].sort(), ["north", "south", "west"]);
+  let open = 0, outer = 0;
+  for (let row = HOME_LAND.y0; row < HOME_LAND.y1; row++) for (let col = HOME_LAND.x0; col < HOME_LAND.x1; col++) {
     const index = row * data.w + col;
     if (isSolidT(data.grid[index])) continue;
-    assert.ok(col >= west && col < west + COUNTRY_W && row >= north - 134 && row < north + COUNTRY_H + 134, `stray ground at ${col},${row}`);
     const stripX = col - STRIP_ORIGIN.x, stripY = row - STRIP_ORIGIN.y;
     if (stripX >= 0 && stripX < STRIP_W - 11 && stripY >= 0 && stripY < STRIP_H && (stripX < STRIP_AT.oldroad.x || stripY > 10 && stripY < STRIP_H - 11)) continue;
     if (!boxFree(area, col * TS + 8, row * TS + 11)) continue;
@@ -607,7 +628,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 45);
+  assert.equal(SAVE_VERSION, 46);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {
@@ -627,5 +648,5 @@ test("save v37: far ground is set round the country; what was saved by position 
   const m: any = migrate(hand);
   assert.deepEqual(m.areas[OVERWORLD_ID].tiles, [[(100 + fy) * OVERWORLD_W + 70 + fx, T.FLOOR]]);
   // and the surface's world is the size the atlas needs
-  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [2575, 2326]);
+  assert.deepEqual([OVERWORLD_W, OVERWORLD_H], [3136, 3376]);
 });

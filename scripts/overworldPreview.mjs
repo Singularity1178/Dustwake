@@ -1,6 +1,7 @@
 // Developer tool: renders the overworld (the one continuous surface: Westwake, the old road, the ruins) and the
 // places where its sites meet to .preview/overworld/*.png (no type check, no browser).
-// NOTE: the overworld is 2575 x 2326 tiles now (far ground, v37): rendering it whole needs a crop-only rewrite.
+// NOTE: the overworld is 3136 x 3376 tiles now (the Empire, v46): rendering it whole needs a crop-only rewrite. For a map of
+// all of it, one pixel to a few tiles, use scripts/kingdomPreview.mjs.
 // See tests/support/overworldSnapshot.ts and docs/world/overworld.md.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";

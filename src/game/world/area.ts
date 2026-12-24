@@ -270,8 +270,10 @@ export class Area {
   // ---- mutations
   setTile(tx: number, ty: number, t: number) {
     if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return;
-    this.interactiveCells = undefined;
-    this.grid[ty * this.w + tx] = t;
+    const i = ty * this.w + tx;
+    // (the list is a walk of the whole area to make, so it is only thrown away when this tile comes into it or out of it)
+    if (TILE_INTERACT[this.grid[i]] || TILE_INTERACT[t]) this.interactiveCells = undefined;
+    this.grid[i] = t;
     this.tileDmg.delete(ty * this.w + tx);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD);
   }

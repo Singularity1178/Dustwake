@@ -294,7 +294,7 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
   // (v43 drops the rest: building became putting materials into a blueprint, sim/construct.ts)
-  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 45); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 46); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);

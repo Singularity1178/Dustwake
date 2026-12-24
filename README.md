@@ -153,6 +153,10 @@ Three working villages supply Westwake. Read the signs with `E`. The same emblem
 - **Dale:** leave by the West Bar. Follow the white fleece north past the drovers' shelter. Between the sheep folds are the wool hall, sorting yard and mutton stalls.
 - **Marsh End:** take the Throne Road south from the East Gate. Follow the blue eel southwest, cross the timber bridge over Westwake Brook and head down the boardwalk to the Eel House. Deep water blocks movement.
 
+## The Empire (laid out, not built)
+
+Past the villages the three roads run on into the rest of the Aligarch Empire: its coast, rivers, woods and hills, and the roads to the capital. Its towns are only marked out. Each is an outline on the ground with its name and rough size written inside. Elmsford is about three minutes' walk west of Westwake, and **Solmere**, the capital, about eleven to the south-west. To jump to one: `Ctrl+0`, TELEPORT, its name. The map, the scale and how to build a place: [docs/world/kingdom.md](docs/world/kingdom.md).
+
 ## Westwake (the market town)
 
 The Treasury Guardian remembers "a village west of here". Follow the old road from the hunters' camp to the Throne Road, and it comes to the east gate of **Westwake**: the same village, a long time later, grown into a provincial market town of the Aligarch Empire. To jump straight there while testing: `Ctrl+0`, TELEPORT, any `WESTWAKE` row.

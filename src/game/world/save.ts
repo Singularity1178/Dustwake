@@ -113,7 +113,7 @@ import { rleEncode, rleDecode } from "./rle";
   *      save from before v18 are lived in on load, and a v18 save is untouched.
   * v19: shops in use (keepers, visits); nothing older rewritten.
   * v20: dynamic areas and save system v2. `specs`: the areas made at runtime (world/areaSpec.ts), each rebuilt
-  *      from its spec and then diffed like an authored area. An area with more than RLE_MIN_TILES changed tiles,
+  *      from its spec and then diffed like an authored area. An area with more than RLE_MIN_TILES changed tiles (v46: `wholeGridPast`),
   *      or one whose spec keeps its grid (player-built), saves `gridRle` (the whole grid, run-length coded:
   *      world/rle.ts) instead of `tiles`. An area that went unticked under LOD records `lastTicked`. Older saves
   *      gain `specs: []`; nothing else changes, so a v19 save loads as it was.
@@ -199,8 +199,12 @@ import { rleEncode, rleDecode } from "./rle";
  * v45: what each settlement knows of the golem and has written down of it (`renown`: sim/renown.ts), and being locked up
  *      (`custody`: sim/justice.ts). MIGRATIONS[44] starts both empty. The watch house at Westwake's gate has been laid
  *      out again round a cell, so whoever was in it is found a place to stand (toRebuiltRooms).
+ * v46: the Empire (kingdom.ts). The surface grew east and south, 2575 x 2326 tiles to 3136 x 3376, with everything
+ *      already on it where it was. Nothing saved by position moves; what is saved by tile index (`tiles`, `tileDmg`) is
+ *      re-indexed for the wider grid (MIGRATIONS[45]), and a surface saved as a whole grid becomes the list of what
+ *      differed. How many changed tiles make an area save its whole grid now goes by its size (`wholeGridPast`).
  */
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -228,7 +232,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 45;
+  version: 46;
   seed: number;
   rng: number;
   time: number;
@@ -549,6 +553,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   43: (s) => ({ ...s, version: 44 }),
   // v45: nobody knows anything of the golem yet, and it is not locked up
   44: (s) => ({ ...s, version: 45, renown: s.renown ?? {}, custody: s.custody ?? null }),
+  // v46: the surface reaches further east and south (see toWiderLand below)
+  45: (s) => toWiderLand(s, 1, V46),
 };
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
@@ -670,6 +676,8 @@ function toPlantedRoad(s: any): any {
 const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368, version: 36 };
 /** v37: far ground is set round the country (frozen likewise). */
 const V37 = { area: "surface", dx: 1810, dy: 1070, oldW: 368, oldH: 184, newW: 2575, version: 37 };
+/** v46: the surface is widened to hold the Empire, all of it to the east and south, so nothing on it moves (frozen likewise). */
+const V46 = { area: "surface", dx: 0, dy: 0, oldW: 2575, oldH: 2326, newW: 3136, version: 46 };
 
 /**
  * Moves every position on the surface by `dir` times the shift (1: forward, -1: back; tests use the back to make a
@@ -708,6 +716,11 @@ function toWiderLand(s: any, dir: 1 | -1, V: typeof V36): any {
       const g = rleDecode(gridRle, V.oldW * V.oldH), base = buildStrip().grid, held = new Set(tiles.map(([j]) => j));
       for (let i = 0; i < g.length; i++) if (g[i] !== base[i] && !held.has(reindex(i)!)) add(i, g[i]);
     }
+    // (v46's old far ground was all thicket, and nothing in play makes thicket: where a grid has it, there was no edit)
+    if (gridRle && dir === 1 && V.version === 46) {
+      const g = rleDecode(gridRle, V.oldW * V.oldH), base = AREAS[V.area]().grid, held = new Set(tiles.map(([j]) => j));
+      for (let i = 0; i < g.length; i++) if (g[i] !== T.THICKET && g[i] !== base[reindex(i)!] && !held.has(reindex(i)!)) add(i, g[i]);
+    }
     const dmg: [number, number][] = [];
     for (const [i, n] of d.tileDmg ?? []) { const j = reindex(i); if (j !== null) dmg.push([j, n]); }
     areas[V.area] = {
@@ -741,7 +754,12 @@ export function asV35Layout(s: any): any {
 
 /** A v37 save written in v36's layout (for tests): the country's ground and everything on it moved back to the origin. */
 export function asV36Layout(s: any): any {
-  return toWiderLand(s, -1, V37);
+  return toWiderLand(asV45Layout(s), -1, V37);
+}
+
+/** A v46 save written in v45's layout (for tests): tile indices as they were on the narrower surface. */
+export function asV45Layout(s: any): any {
+  return toWiderLand(s, -1, V46);
 }
 
 /**
@@ -1109,14 +1127,16 @@ const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: Ite
   return d;
 };
 
-/** Past this many changed tiles an area saves its whole grid, run-length coded (world/rle.ts), instead of the list. */
+/** Past this many changed tiles an area saves its whole grid, run-length coded (world/rle.ts), instead of the list... */
 export const RLE_MIN_TILES = 384;
+/** ...or more, on a big one: the overworld's grid comes to 150 KB coded, about what a list of ten thousand edits does. */
+export const wholeGridPast = (tiles: number) => Math.max(RLE_MIN_TILES, tiles >> 10);
 
 function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   const base = a.base;
   let tiles: [number, number][] = [];
   for (let i = 0; i < a.grid.length; i++) if (a.grid[i] !== base.grid[i]) tiles.push([i, a.grid[i]]);
-  const gridRle = spec?.store === "grid" || tiles.length > RLE_MIN_TILES ? rleEncode(a.grid) : undefined;
+  const gridRle = spec?.store === "grid" || tiles.length > wholeGridPast(a.grid.length) ? rleEncode(a.grid) : undefined;
   if (gridRle) tiles = [];
   const props: AreaSave["props"] = {};
   const propsAdded: AreaSave["propsAdded"] = [];

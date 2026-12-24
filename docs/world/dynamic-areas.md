@@ -13,7 +13,7 @@ interface AreaSpec { id; kind; seed; w; h; parent?; depth?; link?: { area; x; y 
 - Ids are `gen.<kind>.<n>`, never reused, never colliding with authored ids (the content linter checks the namespace).
 
 ## Saves (v20)
-`SaveData.specs` holds the specs; each runtime area is rebuilt from its spec and then diffed exactly like an authored area. An area whose spec says `store: "grid"` (player-built ground), or any area with more than `RLE_MIN_TILES` (384) changed tiles, saves `gridRle` (the whole grid, run-length coded: `world/rle.ts`) instead of the `tiles` list. `MIGRATIONS[19]` adds `specs: []`; a v19 save loads unchanged.
+`SaveData.specs` holds the specs; each runtime area is rebuilt from its spec and then diffed exactly like an authored area. An area whose spec says `store: "grid"` (player-built ground), or any area with more than `RLE_MIN_TILES` (384) changed tiles (more on a very large area: `wholeGridPast`), saves `gridRle` (the whole grid, run-length coded: `world/rle.ts`) instead of the `tiles` list. `MIGRATIONS[19]` adds `specs: []`; a v19 save loads unchanged.
 
 ## Trying it
 System menu (Esc) > Game > "Create test floor here" / "Create cave here" / "Leave this generated area", or `window.dustwake.createFloor("cave")` with `?debug`. Exit criterion covered by `tests/areaSpec.test.ts`: a floor is created, entered, edited, saved, loaded (round trip exact), left by its stair and entered again.

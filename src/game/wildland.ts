@@ -208,7 +208,6 @@ export function buildBand(zone: Extract<SiteId, keyof typeof BAND_SIZE>): AreaDa
   for (let row = 0; row < H; row++) for (let col = 0; col < W; col++) {
     const index = I(col, row), east = col + o.x, south = row + o.y;
     if (grid[index] === T.THICKET && ((south < 8 && east >= 9 && east < 344) || (south >= COUNTRY_H - 8 && east >= 32 && east < 216))) grid[index] = T.FLOOR;
-    if (east < 6 && nearRoad(east, south, 1)) grid[index] = T.THICKET;
   }
 
   return {

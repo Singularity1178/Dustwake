@@ -7,7 +7,9 @@
 //      lazily and kept per *sector* (SECTOR x SECTOR tiles): a layout change
 //      (a tree felled, a wall built) bumps only the sectors it can affect
 //      (world/area.ts: sectorRev), and only those are thrown away. Felling a
-//      tree in Westwake costs nothing at the ruins.
+//      tree in Westwake costs nothing at the ruins. A sector nobody has walked
+//      near takes no memory at all, and one that is all open ground or all
+//      solid is known for what it is at a glance.
 //
 //   2. Regions. Within a sector, the connected groups of standable cells. Two
 //      regions of neighbouring sectors are linked where a step crosses the
@@ -84,51 +86,89 @@ class Heap {
   }
 }
 
+/** Cells of a sector. */
+const CELLS = SECTOR * SECTOR;
+/**
+ * What is known of one sector. A sector has a page only once something has looked at it, so a body's navigation data is
+ * the size of the ground it has had to do with, not of the area (the overworld is ten million tiles: kingdom.ts).
+ */
+class Page {
+  /** Can it be stood on (1, 0; -1 not worked out yet), and which of its four steps are open (a mask; -1 likewise). */
+  readonly cells = new Int8Array(CELLS).fill(-1);
+  readonly links = new Int8Array(CELLS).fill(-1);
+  /** Per cell: its region id (valid while the sector's regions are current), -1 for none. */
+  readonly region = new Int32Array(CELLS).fill(-1);
+  // A* scratch, reused between searches (stamps instead of clearing)
+  readonly g = new Int32Array(CELLS); readonly from = new Int32Array(CELLS);
+  readonly mark = new Uint32Array(CELLS); readonly done = new Uint32Array(CELLS);
+  /** Open ground from side to side, and the ground round it too: every cell can be stood on and every step taken (Grid.sweep). */
+  open = false;
+}
+/** Where a cell lies in its sector's page. */
+const inPage = (x: number, y: number) => (y % SECTOR) * SECTOR + x % SECTOR;
+/** Sectors to cross beyond which a corridor search leans toward its goal: a way at most a fiftieth longer than the best, for a small part of the looking (open country is nothing but equals). */
+const LONG_WAY = 60;
+/** Regions a corridor search looks at before it starts asking, from the other end, whether the goal is shut in. */
+const DOUBT = 256;
+
 /** Per-area, per-body navigation data. See the file header. */
 class Grid implements NavGrid {
   readonly w: number; readonly h: number;
-  private cells: Int8Array;
-  private links: Int8Array;
+  private pages: (Page | undefined)[];
   /** Per sector: the area's sectorRev + 1 that `cells` / `links` are valid for (0: never filled). */
   private seen: Uint32Array;
-  /** Per cell: its region id (valid for sectors whose regions are current), -1 for none. */
-  readonly region: Int32Array;
   private regSeen: Uint32Array;
   private regCount: Uint16Array;
   private reps = new Map<number, number>();
   private adj = new Map<number, { v: number; list: number[] }>();
-  // A* scratch, reused between searches (stamps instead of clearing)
-  private g: Int32Array; private from: Int32Array; private mark: Uint32Array; private done: Uint32Array;
+  /** Tiles beyond its own that a step out of a cell can touch, for a body this size. */
+  private reach: number;
   private stamp = 0;
   private heap = new Heap();
   /** Instrumentation (tests, the soak report): cells expanded by the last tile search, regions by the last corridor search. */
   readonly stats = { tiles: 0, regions: 0 };
 
   constructor(readonly area: Area, readonly size: readonly [number, number]) {
-    const n = area.w * area.h, s = area.sw * area.sh;
+    const s = area.sw * area.sh;
     this.w = area.w; this.h = area.h;
-    this.cells = new Int8Array(n).fill(-1); this.links = new Int8Array(n).fill(-1);
+    this.pages = new Array(s);
     this.seen = new Uint32Array(s);
-    this.region = new Int32Array(n).fill(-1);
     this.regSeen = new Uint32Array(s); this.regCount = new Uint16Array(s);
-    this.g = new Int32Array(n); this.from = new Int32Array(n); this.mark = new Uint32Array(n); this.done = new Uint32Array(n);
+    this.reach = 1 + Math.ceil(Math.max(size[0] / 2, size[1]) / TS);
   }
 
   get revision() { return this.area.layoutRevision; }
   feet(k: number): Point { const x = k % this.w; return cellFeet(x, (k - x) / this.w); }
-  private sectorOf(k: number) { const x = k % this.w, y = (k - x) / this.w; return Math.floor(y / SECTOR) * this.area.sw + Math.floor(x / SECTOR); }
+  private sectorOf(k: number) { const x = k % this.w, y = (k - x) / this.w; return this.sectorAt(x, y); }
+  private sectorAt(x: number, y: number) { return Math.floor(y / SECTOR) * this.area.sw + Math.floor(x / SECTOR); }
   private rev(s: number) { return this.area.sectorRev[s]; }
+  /** Sectors with a page (instrumentation). */
+  pagesKept(): number { let n = 0; for (const p of this.pages) if (p) n++; return n; }
 
-  /** Throw away a sector's cells if its layout has changed since they were worked out. */
-  private sync(k: number) {
-    const s = this.sectorOf(k), r = this.rev(s) + 1;
-    if (this.seen[s] === r) return;
-    const first = this.seen[s] === 0;
+  /** A sector's page, with its cells thrown away if its layout has changed since they were worked out. */
+  private page(s: number): Page {
+    const p = (this.pages[s] ??= new Page()), r = this.rev(s) + 1;
+    if (this.seen[s] === r) return p;
+    if (this.seen[s] !== 0) { p.cells.fill(-1); p.links.fill(-1); p.open = false; }
     this.seen[s] = r;
-    if (first) return; // never filled: already blank
-    const sx = s % this.area.sw, sy = (s - sx) / this.area.sw;
-    const x1 = Math.min(this.w, (sx + 1) * SECTOR), y1 = Math.min(this.h, (sy + 1) * SECTOR);
-    for (let y = sy * SECTOR; y < y1; y++) { const a = y * this.w + sx * SECTOR, b = y * this.w + x1; this.cells.fill(-1, a, b); this.links.fill(-1, a, b); }
+    this.sweep(s, p);
+    return p;
+  }
+
+  /** A sector that is all open ground, with open ground round it, or all solid, needs no cell of it asked: most of a wide country is one or the other. */
+  private sweep(s: number, p: Page) {
+    const { area, reach } = this, sx = s % area.sw, sy = (s - sx) / area.sw, x0 = sx * SECTOR, y0 = sy * SECTOR, x1 = x0 + SECTOR, y1 = y0 + SECTOR;
+    if (x1 > area.w || y1 > area.h) return;
+    const solid = isSolidT(area.grid[y0 * area.w + x0]);
+    if (solid) {
+      for (let y = y0; y < y1; y++) for (let k = y * area.w + x0, e = k + SECTOR; k < e; k++) if (!isSolidT(area.grid[k])) return;
+      p.cells.fill(0); p.links.fill(0);
+      return;
+    }
+    if (x0 < reach || y0 < reach || x1 + reach > area.w || y1 + reach > area.h) return;
+    for (let y = y0 - reach; y < y1 + reach; y++) for (let k = y * area.w + x0 - reach, e = k + SECTOR + 2 * reach; k < e; k++) if (isSolidT(area.grid[k])) return;
+    if (area.blockedBy((x0 - reach) * TS, (y0 - reach) * TS, (x1 + reach) * TS, (y1 + reach) * TS, propBlocks)) return;
+    p.cells.fill(1); p.links.fill(15); p.open = true;
   }
 
   free = (x: number, y: number): boolean => {
@@ -143,29 +183,32 @@ class Grid implements NavGrid {
   };
 
   stand = (k: number): boolean => {
-    if (k < 0 || k >= this.cells.length) return false;
-    this.sync(k);
-    if (this.cells[k] < 0) { const p = this.feet(k); this.cells[k] = this.free(p.x, p.y) ? 1 : 0; }
-    return this.cells[k] === 1;
+    if (k < 0 || k >= this.w * this.h) return false;
+    const x = k % this.w;
+    return this.standAt(x, (k - x) / this.w);
   };
+  private standAt(x: number, y: number): boolean {
+    const p = this.page(this.sectorAt(x, y)), i = inPage(x, y);
+    if (p.cells[i] < 0) { const f = cellFeet(x, y); p.cells[i] = this.free(f.x, f.y) ? 1 : 0; }
+    return p.cells[i] === 1;
+  }
 
-  edges = (k: number): number => {
-    this.sync(k);
-    if (this.links[k] >= 0) return this.links[k];
-    const x = k % this.w, y = (k - x) / this.w;
+  edges = (k: number): number => { const x = k % this.w; return this.edgesAt(x, (k - x) / this.w); };
+  private edgesAt(x: number, y: number): number {
+    const p = this.page(this.sectorAt(x, y)), at = inPage(x, y);
+    if (p.links[at] >= 0) return p.links[at];
     let mask = 0;
-    if (this.stand(k)) {
-      const p = this.feet(k);
+    if (this.standAt(x, y)) {
+      const f = cellFeet(x, y);
       for (let i = 0; i < 4; i++) {
         const nx = x + DX[i], ny = y + DY[i];
         if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h) continue;
-        const nk = ny * this.w + nx;
-        if (this.stand(nk) && sweptFree(p, this.feet(nk), this.free)) mask |= 1 << i;
+        if (this.standAt(nx, ny) && sweptFree(f, cellFeet(nx, ny), this.free)) mask |= 1 << i;
       }
     }
-    this.links[k] = mask;
+    p.links[at] = mask;
     return mask;
-  };
+  }
 
   // ---------------------------------------------------------------- regions
   /** Work out a sector's regions (flood fills over its standable cells) if they are not current. */
@@ -175,23 +218,23 @@ class Grid implements NavGrid {
     this.regSeen[s] = r;
     const sw = this.area.sw, sx = s % sw, sy = (s - sx) / sw;
     const x0 = sx * SECTOR, y0 = sy * SECTOR, x1 = Math.min(this.w, x0 + SECTOR), y1 = Math.min(this.h, y0 + SECTOR);
-    for (let y = y0; y < y1; y++) this.region.fill(-1, y * this.w + x0, y * this.w + x1);
+    const { region, open } = this.page(s);
+    if (open) { region.fill(s * RMAX); this.reps.set(s * RMAX, y0 * this.w + x0); this.regCount[s] = 1; return; }
+    region.fill(-1);
     let count = 0;
     const stack: number[] = [];
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-      const k = y * this.w + x;
-      if (this.region[k] !== -1 || !this.stand(k)) continue;
-      const id = s * RMAX + count++;
+      if (region[inPage(x, y)] !== -1 || !this.standAt(x, y)) continue;
+      const id = s * RMAX + count++, k = y * this.w + x;
       this.reps.set(id, k);
-      this.region[k] = id; stack.push(k);
+      region[inPage(x, y)] = id; stack.push(k);
       while (stack.length) {
-        const c = stack.pop()!, m = this.edges(c), cx = c % this.w, cy = (c - cx) / this.w;
+        const c = stack.pop()!, cx = c % this.w, cy = (c - cx) / this.w, m = this.edgesAt(cx, cy);
         for (let i = 0; i < 4; i++) {
           if (!(m & (1 << i))) continue;
           const nx = cx + DX[i], ny = cy + DY[i];
           if (nx < x0 || ny < y0 || nx >= x1 || ny >= y1) continue;
-          const nk = ny * this.w + nx;
-          if (this.region[nk] === -1) { this.region[nk] = id; stack.push(nk); }
+          if (region[inPage(nx, ny)] === -1) { region[inPage(nx, ny)] = id; stack.push(ny * this.w + nx); }
         }
       }
     }
@@ -201,8 +244,9 @@ class Grid implements NavGrid {
   /** The region a standable cell belongs to (-1: the cell cannot be stood on). */
   regionOf(k: number): number {
     if (!this.stand(k)) return -1;
-    this.ensureRegions(this.sectorOf(k));
-    return this.region[k];
+    const s = this.sectorOf(k), x = k % this.w;
+    this.ensureRegions(s);
+    return this.page(s).region[inPage(x, (k - x) / this.w)];
   }
   /** A cell of the region to make for (its first, in row order). */
   rep(region: number): number { this.ensureRegions(Math.floor(region / RMAX)); return this.reps.get(region) ?? -1; }
@@ -222,11 +266,16 @@ class Grid implements NavGrid {
     const c = this.adj.get(region);
     if (c && c.v === v) return c.list;
     const x0 = sx * SECTOR, y0 = sy * SECTOR, x1 = Math.min(this.w, x0 + SECTOR), y1 = Math.min(this.h, y0 + SECTOR);
-    const list: number[] = [];
+    const list: number[] = [], own = this.page(s).region, open = this.page(s).open;
+    /** Two sectors of open ground side by side are one region each, joined. */
+    const plain = (n: number) => {
+      if (!open || !this.page(n).open) return false;
+      this.ensureRegions(n); list.push(n * RMAX);
+      return true;
+    };
     const look = (x: number, y: number) => {
-      const k = y * this.w + x;
-      if (this.region[k] !== region) return;
-      const m = this.edges(k);
+      if (own[inPage(x, y)] !== region) return;
+      const m = this.edgesAt(x, y);
       for (let i = 0; i < 4; i++) {
         if (!(m & (1 << i))) continue;
         const nx = x + DX[i], ny = y + DY[i];
@@ -235,8 +284,10 @@ class Grid implements NavGrid {
         if (nr >= 0 && !list.includes(nr)) list.push(nr);
       }
     };
-    for (let x = x0; x < x1; x++) { look(x, y0); if (y1 - 1 !== y0) look(x, y1 - 1); }
-    for (let y = y0 + 1; y < y1 - 1; y++) { look(x0, y); if (x1 - 1 !== x0) look(x1 - 1, y); }
+    if (sy > 0 && !plain(s - sw)) for (let x = x0; x < x1; x++) look(x, y0);
+    if (sy < sh - 1 && !plain(s + sw)) for (let x = x0; x < x1; x++) look(x, y1 - 1);
+    if (sx > 0 && !plain(s - 1)) for (let y = y0; y < y1; y++) look(x0, y);
+    if (sx < sw - 1 && !plain(s + 1)) for (let y = y0; y < y1; y++) look(x1 - 1, y);
     list.sort((a, b) => a - b);
     this.adj.set(region, { v, list });
     return list;
@@ -246,6 +297,10 @@ class Grid implements NavGrid {
    * The corridor: the regions to pass through from `start` to the nearest of `goals`, fewest first (A* over the
    * region graph; each hop crosses one sector border, so sectors still to cross is an exact lower bound). Null:
    * there is no way, known without touching a tile beyond the regions looked at.
+   *
+   * A goal that cannot be got to is usually shut in (a pocket of a wood, a walled yard) while the start has a whole
+   * empire to look through. So once a search has looked at `DOUBT` regions without arriving, it also spreads out from
+   * the goals, a region for a region: if that side runs out of ground first without meeting this one, there is no way.
    */
   corridor(start: number, goals: ReadonlySet<number>, gx: number, gy: number): number[] | null {
     this.stats.regions = 0;
@@ -254,12 +309,22 @@ class Grid implements NavGrid {
     const sw = this.area.sw, gsx = Math.floor(gx / SECTOR_PX), gsy = Math.floor(gy / SECTOR_PX);
     const h = (r: number) => { const s = Math.floor(r / RMAX), x = s % sw, y = (s - x) / sw; return Math.max(0, Math.abs(x - gsx) + Math.abs(y - gsy) - 1); };
     const best = new Map<number, number>([[start, 0]]), prev = new Map<number, number>(), closed = new Set<number>();
-    const heap = new Heap();
-    heap.push(start, h(start));
+    const heap = new Heap(), lean = h(start) > LONG_WAY ? 1.02 : 1;
+    let far: number[] | null = [...goals]; // the goals' side, spreading; null once the two sides have met
+    const farSeen = new Set(far);
+    let next = 0;
+    heap.push(start, h(start) * lean);
     while (heap.size) {
       const r = heap.pop();
       if (closed.has(r)) continue;
       closed.add(r); this.stats.regions++;
+      if (far && closed.size > DOUBT) {
+        if (next === far.length) return null;
+        for (const nb of this.neighbours(far[next++])) {
+          if (best.has(nb)) { far = null; break; }
+          if (!farSeen.has(nb)) { farSeen.add(nb); far.push(nb); }
+        }
+      }
       if (goals.has(r)) {
         const out: number[] = [];
         for (let x: number | undefined = r; x !== undefined; x = prev.get(x)) out.push(x);
@@ -269,7 +334,7 @@ class Grid implements NavGrid {
       for (const nb of this.neighbours(r)) {
         if (closed.has(nb) || (best.get(nb) ?? Infinity) <= g) continue;
         best.set(nb, g); prev.set(nb, r);
-        heap.push(nb, g + h(nb));
+        heap.push(nb, g + h(nb) * lean);
       }
     }
     return null;
@@ -282,30 +347,30 @@ class Grid implements NavGrid {
    * goal cell reached (-1: none); `trace` then reads the way back.
    */
   search(start: number, isGoal: (k: number) => boolean, hx: number, hy: number, slack: number, allowed: ReadonlySet<number>, edgeOk: ((from: number, to: number) => boolean) | null): number {
-    const st = ++this.stamp, { g, from, mark, done, heap, w } = this;
-    const h = (k: number) => { const x = k % w, d = Math.abs(x * TS + 8 - hx) + Math.abs(((k - x) / w) * TS + 11 - hy) - slack; return d > 0 ? d / TS : 0; };
+    const st = ++this.stamp, { heap, w } = this;
+    const h = (x: number, y: number) => { const d = Math.abs(x * TS + 8 - hx) + Math.abs(y * TS + 11 - hy) - slack; return d > 0 ? d / TS : 0; };
     heap.clear();
     this.stats.tiles = 0;
-    g[start] = 0; from[start] = -1; mark[start] = st;
-    heap.push(start, h(start));
+    const sx = start % w, sy = (start - sx) / w, sp = this.page(this.sectorAt(sx, sy)), si = inPage(sx, sy);
+    sp.g[si] = 0; sp.from[si] = -1; sp.mark[si] = st;
+    heap.push(start, h(sx, sy));
     while (heap.size) {
-      const k = heap.pop();
-      if (done[k] === st) continue;
-      done[k] = st; this.stats.tiles++;
+      const k = heap.pop(), x = k % w, y = (k - x) / w, p = this.page(this.sectorAt(x, y)), at = inPage(x, y);
+      if (p.done[at] === st) continue;
+      p.done[at] = st; this.stats.tiles++;
       if (isGoal(k)) return k;
-      const m = this.edges(k);
+      const m = this.edgesAt(x, y);
       if (!m) continue;
-      const gk = g[k] + 1;
+      const gk = p.g[at] + 1;
       for (let i = 0; i < 4; i++) {
         if (!(m & (1 << i))) continue;
-        const n = k + DY[i] * w + DX[i];
-        if (done[n] === st || (mark[n] === st && g[n] <= gk)) continue;
-        if (!allowed.has(this.region[n])) continue;
+        const nx = x + DX[i], ny = y + DY[i], n = ny * w + nx, np = this.page(this.sectorAt(nx, ny)), j = inPage(nx, ny);
+        if (np.done[j] === st || (np.mark[j] === st && np.g[j] <= gk)) continue;
+        if (!allowed.has(np.region[j])) continue;
         if (edgeOk && !edgeOk(k, n)) continue;
-        mark[n] = st; g[n] = gk; from[n] = k;
+        np.mark[j] = st; np.g[j] = gk; np.from[j] = k;
         // (a hair of the heuristic on top: among equals, the one nearer the goal first)
-        const hn = h(n);
-        heap.push(n, gk + hn * 1.0001);
+        heap.push(n, gk + h(nx, ny) * 1.0001);
       }
     }
     return -1;
@@ -313,7 +378,11 @@ class Grid implements NavGrid {
   /** The cells from the last search's start to `end`, as feet positions. */
   trace(end: number): Point[] {
     const path: Point[] = [];
-    for (let n = end; n >= 0; n = this.from[n]) path.push(this.feet(n));
+    for (let n = end; n >= 0;) {
+      path.push(this.feet(n));
+      const x = n % this.w, y = (n - x) / this.w;
+      n = this.page(this.sectorAt(x, y)).from[inPage(x, y)];
+    }
     return path.reverse();
   }
 }
@@ -331,7 +400,7 @@ function gridOf(area: Area, size: readonly [number, number]): Grid {
 /** The navigation grid of an area for a body (cached; kept current sector by sector as the layout changes). */
 export function navGrid(area: Area, a: Actor): NavGrid { return gridOf(area, actorDef(a).body.box); }
 /** Search instrumentation for an area and body: cells and regions the last plan looked at, regions known so far. */
-export function navStats(area: Area, a: Actor) { const g = gridOf(area, actorDef(a).body.box); return { ...g.stats, regionsKnown: g.regionsKnown() }; }
+export function navStats(area: Area, a: Actor) { const g = gridOf(area, actorDef(a).body.box); return { ...g.stats, regionsKnown: g.regionsKnown(), pages: g.pagesKept() }; }
 
 export function sweptFree(from: Point, to: Point, free: (x: number, y: number) => boolean): boolean {
   const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 2));
