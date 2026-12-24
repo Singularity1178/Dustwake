@@ -6,42 +6,35 @@
 // on with a guard at its shoulder, or hitting anybody, is resisting, and then it is a fight like any other.
 //
 // Held (`Stop`), somebody puts it to the golem what it is held for and what it can do about it (content/dialogue.ts:
-// `arrest`). It can only answer a guard golem, so that is who does it if there is one: the one who took it, one near by
-// who walks over, or, if the watch know by now that it cannot speak to them (sim/renown.ts), one that is sent for while
-// the picture is dark. Otherwise a guard asks, and gets no answer.
+// `arrest`). It can only answer a guard golem, but the watch have to find that out: until they know it cannot speak to
+// them (sim/renown.ts) a person asks, if there is one there to. They get no answer, and it comes to them that a golem
+// might talk to a golem. So one is called: one near by walks over, one further off is sent for while the picture is dark.
+// Once they know, that is the first thing they do. World.arrest is saved, and so is everybody's part in it.
 //
 // THE CELL. World.custody (saved): held until an hour of a day, in the watch house at Westwake's gate. It can wait, lie
-// down and let the time go by (`serveTime`), or hit the door: a jailer hears the first blow and comes over after a few.
+// down and let the time go by (`serveTime`), or hit the door: a jailer hears the first blow, mends it after a few, and
+// after a few more opens it and comes in (`storm`), as they do at once if it hits anybody through the bars. Out of the
+// cell by whatever way before its time is an escape (`outOfCell`). The jailer is relieved every so often by somebody who
+// walks in to do it; if they are gone, nobody is there until somebody does.
 import { DAY_SECONDS, hash01 } from "../content/daycycle";
 import { ARCHETYPES } from "../content/folk";
-import { CAPTIONS, JAIL, JUSTICE, JUSTICE_LINES, chargeOf, type ArrestAnswer, type JusticeLine } from "../content/justice";
+import { CAPTIONS, JAIL, JUSTICE, JUSTICE_LINES, chargeOf, type ArrestAnswer, type JusticeLine, type Stop } from "../content/justice";
 import { SOUNDS } from "../content/reactions";
 import type { Area, PropInst } from "../world/area";
 import { actorsIn } from "../world/presence";
 import { actorById, emit, enterArea, getArea, player, type Actor, type World } from "../world/world";
 import { nearestFree } from "./collision";
+import { portalArrival } from "./portals";
+import { wayOut } from "./doors";
 import { golemDead } from "./combat";
 import { assignDuty, calm, folkCatchUp, folkPresent, isFolk, setDown, turnHostile } from "./folk";
 import { wakeAll } from "./homes";
 import { interlude, interluding, passTime } from "./interlude";
-import { awareness, knows, ledgerOf, placeName, settlementOf } from "./renown";
+import { gravityOf } from "./memory";
+import { awareness, circleOf, knows, ledgerOf, placeName, settlementOf } from "./renown";
 import { REACTORS } from "./reactors";
 import { clearLine } from "./senses";
 import { SCRIPTS, TERMS, WORDS } from "./talkTerms";
-
-interface Stop {
-  zone: string; area: string; level: number; charge: string;
-  /** Where it stood when it was taken. */
-  at: { x: number; y: number };
-  /** Who took it, and who does the talking. */
-  captor: string; speaker: string;
-  /** `over`: whoever is to talk is on the way. `fetch`: somebody is about to go for one. `ask`: it has been put to it. `lead`: settled, and about to be marched off. `gone`: the picture is going dark. */
-  phase: "over" | "fetch" | "ask" | "lead" | "gone";
-  t: number; asks: number;
-}
-/** Ordered to halt, and not yet stopped. */
-interface Halt { zone: string; t: number; still: number; at: number }
-const stops = new WeakMap<World, Stop>(), halts = new WeakMap<World, Halt>();
 
 const isConstruct = (a: Actor) => !!ARCHETYPES[a.person?.archetype ?? ""]?.construct;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -62,7 +55,8 @@ export const isResisting = (w: World, zone: string) => (w.renown[zone]?.resistin
 export const inCell = (w: World) => !!w.custody && !w.custody.free;
 /** Nobody minds it being where it is: it was put there. */
 export const excused = (w: World) => !!w.custody && player(w).area === w.custody.area;
-export const stopOf = (w: World): Readonly<Stop> | undefined => stops.get(w);
+export const stopOf = (w: World): Readonly<Stop> | undefined => w.arrest.stop ?? undefined;
+const letGo = (w: World) => { w.arrest = { stop: null, halt: null }; };
 
 /** Would `a` take the golem alive, for a thing as bad as `level`? */
 export function arrestable(w: World, a: Actor, level: number): boolean {
@@ -75,17 +69,22 @@ const arresting = (w: World, zone: string) => w.actors.filter((a) => a.life?.fig
 
 /** It will not come quietly. Whoever was arresting it fights it instead, and goes on wanting to for some hours. */
 export function resist(w: World, zone: string) {
-  const by = arresting(w, zone), S = stops.get(w);
+  const by = arresting(w, zone), S = w.arrest.stop;
   ledgerOf(w, zone).resisting = w.day + JUSTICE.resisting / 24;
-  stops.delete(w); halts.delete(w);
+  letGo(w);
   for (const a of by) { const F = a.life!.fight!; F.arrest = false; F.level = Math.max(F.level, 2); F.cool = Math.max(F.cool, 0.5); }
   speak(w, by.find((a) => a.id === S?.captor) ?? by[0], "resist");
 }
 
-/** The golem has hit somebody (sim/strike.ts). With the watch in the middle of arresting it, that is an answer. */
-export function struckOut(w: World) {
-  if (inCell(w)) return;
-  const zone = stops.get(w)?.zone ?? (halts.has(w) ? halts.get(w)!.zone : undefined);
+/** The golem has hit somebody (sim/strike.ts). With the watch in the middle of arresting it, that is an answer; through the bars, it brings them in. */
+export function struckOut(w: World, killed: boolean) {
+  if (inCell(w)) {
+    const C = w.custody!, J = jailerOf(w);
+    C.blood = Math.max(C.blood ?? 0, gravityOf("struck", killed));
+    if (!C.storming) { C.storming = true; delete C.stepped; speak(w, J, "struck"); }
+    return;
+  }
+  const zone = w.arrest.stop?.zone ?? w.arrest.halt?.zone;
   if (zone) resist(w, zone);
 }
 
@@ -95,7 +94,7 @@ export function struckOut(w: World) {
  * thrust). `run` takes them a step of the chase.
  */
 export function arrestStep(w: World, a: Actor, run: (to: { x: number; y: number }) => void) {
-  const pl = player(w), L = a.life!, F = L.fight!, d = dist(a, pl), S = stops.get(w), zone = settlementOf(a)!;
+  const pl = player(w), L = a.life!, F = L.fight!, d = dist(a, pl), S = w.arrest.stop, zone = settlementOf(a)!;
   const stand = () => { L.goal = null; L.path = []; L.state = "do"; L.pose = "stand"; a.moving = false; REACTORS.get(a.kind)!.face(a, pl.x, pl.y); };
   if (S) {
     // it is held: whoever talks comes close, the rest stand round
@@ -104,9 +103,9 @@ export function arrestStep(w: World, a: Actor, run: (to: { x: number; y: number 
     return;
   }
   if (d > JUSTICE.reach) { run(pl); return; }
-  let H = halts.get(w);
+  let H = w.arrest.halt;
   if (!H || w.time - H.at > 6 || H.zone !== zone) {
-    halts.set(w, (H = { zone, t: 0, still: 0, at: w.time }));
+    w.arrest.halt = H = { zone, t: 0, still: 0, at: w.time };
     speak(w, a, "halt"); F.shout = 6;
     emit(w, { t: "message", text: "STAND STILL TO GIVE YOURSELF UP" });
   }
@@ -124,12 +123,36 @@ function seize(w: World, a: Actor) {
     zone, area: pl.area, level, charge: by.map((g) => g.life!.fight!.charge).find((c) => !!c) ?? chargeOf(undefined, level),
     at: { x: pl.x, y: pl.y }, captor: a.id, speaker: a.id, phase: "over", t: 0, asks: 0,
   };
-  halts.delete(w); stops.set(w, S);
-  if (isConstruct(a)) { speak(w, a, "seize"); return; }
-  const unit = unitFor(w, zone, a);
-  if (unit && unit.area === pl.area && dist(unit, pl) <= JUSTICE.near) { S.speaker = unit.id; summon(w, unit, S); speak(w, a, "over", { UNIT: unit.person!.name }); }
-  else if (unit && (knows(w, a, "voiceless") || awareness(w, zone, "voiceless", "watch") >= JUSTICE.sendFor)) { S.speaker = unit.id; S.phase = "fetch"; speak(w, a, "fetch", { UNIT: unit.person!.name }); }
-  else speak(w, a, "seize");
+  w.arrest = { stop: S, halt: null };
+  const known = knows(w, a, "voiceless") || awareness(w, zone, "voiceless", "watch") >= JUSTICE.sendFor;
+  if (isConstruct(a)) {
+    // (a person does the asking while they still think it can answer one)
+    const man = known ? undefined : personNear(w, zone);
+    if (man) { S.speaker = man.id; summon(w, man, S); speak(w, a, "over", { UNIT: man.person!.name }); }
+    else speak(w, a, "seize");
+    return;
+  }
+  const unit = known ? unitFor(w, zone, a) : undefined;
+  if (unit) call(w, S, unit, a, true); else speak(w, a, "seize");
+}
+
+/** One of the watch, a person, near enough to come over and do the talking. */
+function personNear(w: World, zone: string): Actor | undefined {
+  const pl = player(w);
+  return actorsIn(w, pl.area).filter((a) => a.area === pl.area && isFolk(a) && circleOf(a) === "watch" && settlementOf(a) === zone && folkPresent(a) && a.life!.pose !== "lie"
+    && !a.task && !(a.job && a.job.status !== "done") && dist(a, pl) <= JUSTICE.near).sort((a, b) => dist(a, pl) - dist(b, pl))[0];
+}
+/** The guard golem that could be got to talk to it, now that a person has had no answer. Undefined: there is none, or it has been tried. */
+function kinOf(w: World): Actor | undefined {
+  const S = w.arrest.stop, who = S && actorById(w, S.speaker);
+  return !S || S.called || !who || isConstruct(who) ? undefined : unitFor(w, S.zone, who);
+}
+/** `by` has a guard golem do the talking: over here, if it is near; else somebody goes for it. `known`: they know the golem cannot speak to them. */
+function call(w: World, S: Stop, unit: Actor, by: Actor, known: boolean) {
+  const pl = player(w), near = unit.area === pl.area && dist(unit, pl) <= JUSTICE.near;
+  S.speaker = unit.id; S.called = true; S.t = 0; S.asks = 0; S.phase = near ? "over" : "fetch";
+  if (near) summon(w, unit, S);
+  speak(w, by, near ? (known ? "over" : "kin") : known ? "fetch" : "kinFetch", { UNIT: unit.person!.name });
 }
 
 /** The guard golem of a settlement that is nearest and can come. */
@@ -157,10 +180,12 @@ function approach(area: Area, pl: Actor): { x: number; y: number } {
 
 /** The golem's answer (the `arrest` effect: content/dialogue.ts), to whoever asked. */
 export function answerArrest(w: World, a: Actor, answer: ArrestAnswer) {
-  const S = stops.get(w);
+  const S = w.arrest.stop;
   if (!S || a.id !== w.playerId || S.phase !== "ask") return;
   if (answer === "resist") { resist(w, S.zone); return; }
   if (answer === "fine") { if (payFine(w, a, termsOf(S.level).fine)) settled(w, S); return; }
+  const unit = answer === "quiet" ? kinOf(w) : undefined;
+  if (unit) { call(w, S, unit, actorById(w, S.speaker)!, false); return; }
   S.phase = "lead"; S.t = 0;
   speak(w, actorById(w, S.captor), "march");
 }
@@ -179,7 +204,7 @@ function settled(w: World, S: Stop) {
 
 /** The watch of a settlement want nothing more of the golem. (Whoever it frightened has not forgotten it.) */
 function cleanSlate(w: World, zone: string) {
-  stops.delete(w); halts.delete(w);
+  letGo(w);
   for (const a of w.actors) {
     if (!a.life || settlementOf(a) !== zone) continue;
     if (a.life.fight) calm(a);
@@ -193,8 +218,8 @@ function cleanSlate(w: World, zone: string) {
 
 function tickStop(w: World, S: Stop, dt: number) {
   const pl = player(w);
-  if (S.phase === "gone") return;
-  if (golemDead(pl) || !arresting(w, S.zone).length) { stops.delete(w); return; }
+  if (interluding(w)) return; // (the picture is going dark: whatever is next happens then)
+  if (golemDead(pl) || !arresting(w, S.zone).length) { letGo(w); return; }
   if (pl.area !== S.area || dist(pl, S.at) > JUSTICE.leash) { resist(w, S.zone); return; }
   let captor = actorById(w, S.captor);
   if (!captor?.life?.fight?.arrest) { captor = arresting(w, S.zone)[0]; S.captor = captor.id; }
@@ -205,7 +230,6 @@ function tickStop(w: World, S: Stop, dt: number) {
     case "fetch": {
       if (S.t < JUSTICE.fetch.beat) break;
       const unit = who, name = unit?.person?.name ?? "";
-      S.phase = "gone";
       interlude(w, CAPTIONS.fetch.map((l) => l.replace("{UNIT}", name)), () => {
         S.phase = "over"; S.t = 0;
         if (!unit || !actorById(w, unit.id)) { S.speaker = S.captor; return; }
@@ -228,7 +252,6 @@ function tickStop(w: World, S: Stop, dt: number) {
       break;
     case "lead": {
       if (S.t < JUSTICE.lead) break;
-      S.phase = "gone";
       const near = S.zone === JAIL.zone;
       interlude(w, near ? CAPTIONS.march : CAPTIONS.road.map((l) => l.replace("{PLACE}", placeName(S.zone))), () => imprison(w, S.zone, S.level, S.charge));
       break;
@@ -260,60 +283,146 @@ export function imprison(w: World, zone: string, level: number, charge = chargeO
   pl.facing = "down"; pl.moving = false; pl.sprinting = false; pl.mode = "normal"; pl.queue = []; pl.job = null;
   const door = cellDoor(area);
   if (door) area.setPropState(door.id, { open: false, dmg: 0 });
-  w.custody = { zone, area: area.id, charge, since: w.day, until: w.day + termsOf(level).hours / 24, free: false, blows: 0, added: 0, jailer: null };
+  w.custody = { zone, area: area.id, charge, since: w.day, until: w.day + termsOf(level).hours / 24, free: false, blows: 0, added: 0, mended: 0, jailer: null, next: null, shift: 0 };
   folkCatchUp(w, area);
   postJailer(w, area);
   emit(w, { t: "jailed", actor: pl.id, hours: termsOf(level).hours });
 }
 
-/** One of Westwake's watch sits with a prisoner: whoever is off the gates. */
-function postJailer(w: World, area: Area) {
-  const C = w.custody!, at = spotAt(area, JAIL.spots.guard);
-  if (!at) return;
-  const could = w.actors.filter((a) => isFolk(a) && a.person!.zone === JAIL.zone && a.person!.archetype === "watch" && !a.life!.fight && !a.reaction && !a.life!.post && !a.task && !(a.job && a.job.status !== "done"));
-  const rank = (a: Actor) => (a.life!.pose === "lie" ? 2 : a.area === area.id ? 0 : 1) + hash01(`${w.seed}:${a.id}:${Math.floor(C.since)}`, 72);
-  const a = could.sort((x, y) => rank(x) - rank(y))[0];
-  C.jailer = a?.id ?? null;
-  if (!a) return;
-  setDown(w, a, area.id, at.x, at.y);
-  a.life!.seen = w.time;
-  assignDuty(a, { act: "post", area: area.id, x: at.x, y: at.y, facing: at.facing, until: C.until, label: "jailer" });
+/** Which of Westwake's watch could sit with a prisoner: whoever is off the gates, the likeliest first (up, and in the house already). */
+function couldMind(w: World, area: Area): Actor[] {
+  const C = w.custody!;
+  const could = w.actors.filter((a) => isFolk(a) && a.person!.zone === JAIL.zone && a.person!.archetype === "watch" && a.id !== C.jailer && !a.life!.fight && !a.reaction && !a.life!.post && !a.task && !(a.job && a.job.status !== "done"));
+  const rank = (a: Actor) => (a.life!.pose === "lie" ? 2 : a.area === area.id ? 0 : 1) + hash01(`${w.seed}:${a.id}:${Math.floor(w.day * 24)}`, 72);
+  return could.sort((x, y) => rank(x) - rank(y));
 }
-/** Whoever is minding the cell, if they still are. */
-const jailerOf = (w: World): Actor | undefined => {
-  const a = w.custody?.jailer ? actorById(w, w.custody.jailer) : undefined;
+/** Give `a` the prisoner to mind, standing at (x, y): they go there at once, whatever they were in the middle of. */
+function mind(w: World, a: Actor, area: Area, x: number, y: number, facing: Actor["facing"]) {
+  assignDuty(a, { act: "post", area: area.id, x, y, facing, until: w.custody!.until + 1, label: "jailer" });
+  a.life!.plan = "";
+}
+/** Nobody has a prisoner to mind any more. */
+function dismiss(w: World) {
+  for (const a of w.actors) if (a.life?.duty?.label === "jailer") { assignDuty(a, null); a.life.plan = ""; }
+}
+const minding = (w: World, id: string | null): Actor | undefined => {
+  const a = id ? actorById(w, id) : undefined;
   return a?.life && a.area === w.custody!.area ? a : undefined;
 };
+/** Whoever is minding the cell, if they still are. */
+const jailerOf = (w: World) => minding(w, w.custody?.jailer ?? null);
+
+/** Somebody is with the prisoner from the start: they came in together. */
+function postJailer(w: World, area: Area) {
+  const C = w.custody!, at = spotAt(area, JAIL.spots.guard), a = at && couldMind(w, area)[0];
+  C.shift = w.day + (a ? JUSTICE.turn : JUSTICE.missing) / 24;
+  if (!at || !a) return;
+  C.jailer = a.id;
+  setDown(w, a, area.id, at.x, at.y);
+  mind(w, a, area, at.x, at.y, at.facing);
+}
+
+/** The next to sit there: when it is time, they come in from the street (or get up from where they are in the house) and walk over. */
+function tickRelief(w: World, area: Area) {
+  const C = w.custody!, at = spotAt(area, JAIL.spots.guard);
+  if (!at) return;
+  if (C.jailer && !jailerOf(w)) { C.jailer = null; delete C.stepped; C.shift = w.day + JUSTICE.missing / 24; }
+  const J = jailerOf(w), N = minding(w, C.next);
+  if (!N || N.life!.duty?.label !== "jailer") {
+    C.next = null;
+    // (with nobody at it, whoever is up and about in the house sees that for themselves)
+    const could = couldMind(w, area), here = J ? undefined : could.find((a) => a.area === area.id && a.life!.pose !== "lie");
+    if (here && C.storming) { C.jailer = here.id; return; }
+    if (!here && w.day < C.shift) return;
+    const a = here ?? could[0];
+    if (!a) { C.shift = w.day + JUSTICE.missing / 24; return; }
+    C.next = a.id; C.shift = w.day;
+    const door = wayOut(w, area);
+    if (a.area !== area.id && door) { const p = portalArrival(door); setDown(w, a, area.id, p.x, p.y); a.facing = p.facing; }
+    else if (a.area !== area.id) setDown(w, a, area.id, area.start.x, area.start.y);
+    const side = nearestFree(area, at.x + JUSTICE.beside, at.y, [], [8, 4]) ?? at;
+    mind(w, a, area, side.x, side.y, at.facing);
+    return;
+  }
+  // (nobody changes places in the middle of seeing to the door; and one who cannot get through the crowd is near enough)
+  if (C.stepped !== undefined || (dist(N, N.life!.duty!) > JUSTICE.there && w.day < C.shift + JUSTICE.turn / 24)) return;
+  if (J) { speak(w, J, "off"); assignDuty(J, null); J.life!.plan = ""; speak(w, N, "on"); }
+  else if (C.storming) speak(w, N, "found");
+  C.jailer = N.id; C.next = null; C.shift = w.day + JUSTICE.turn / 24;
+  mind(w, N, area, at.x, at.y, at.facing);
+}
+
+/** Is it on the wrong side of the bars? */
+function outOfCell(area: Area, pl: Actor): boolean {
+  const door = cellDoor(area), rail = area.props.find((p) => p.kind === JAIL.rail), at = spotAt(area, JAIL.spots.in);
+  return !!door && !!rail && !!at && (pl.y > door.y || pl.x > rail.x !== at.x > rail.x);
+}
 
 function tickCustody(w: World) {
   const C = w.custody!, pl = player(w), area = getArea(w, C.area);
-  if (pl.area !== C.area) { w.custody = null; return; } // out of the building: that is the end of it
-  if (C.free) return;
-  if (w.day >= C.until) { release(w); return; }
-  let J = jailerOf(w);
-  if (!J) { postJailer(w, area); J = jailerOf(w); }
-  if (!J || C.stepped === undefined) return;
+  if (C.free) { if (pl.area !== C.area) w.custody = null; return; } // out of the building: that is the end of it
+  if (golemDead(pl)) return;
+  if (pl.area !== C.area || outOfCell(area, pl)) { escape(w, area); return; }
+  if (w.day >= C.until && !C.storming) { release(w); return; }
+  tickRelief(w, area);
+  const J = jailerOf(w), door = cellDoor(area);
+  if (!J) return;
+  if (C.storming && C.stepped === undefined) stepOver(w, area, J);
+  if (C.stepped === undefined) return;
   // on the way over to put a stop to the noise
-  const door = cellDoor(area), there = !door || Math.abs(J.x - door.x) + Math.abs(J.y - door.y) <= JUSTICE.mend;
+  const there = !door || Math.abs(J.x - door.x) + Math.abs(J.y - door.y) <= JUSTICE.mend;
   if (!there && w.time - C.stepped < JUSTICE.mendBy) return;
+  if (C.storming) { storm(w, area); return; }
   delete C.stepped;
-  C.blows = 0;
+  C.blows = 0; C.mended++;
   if (door) area.setPropState(door.id, { dmg: 0 });
-  const more = C.added < JUSTICE.most ? JUSTICE.extra : 0, at = spotAt(area, JAIL.spots.guard);
-  C.added += more; C.until += more / 24;
-  speak(w, J, more ? "stop" : "enough");
-  emit(w, { t: "message", text: more ? `THE DOOR IS MENDED. ${more} HOURS ADDED TO YOUR SENTENCE` : "THE DOOR IS MENDED" });
+  const at = spotAt(area, JAIL.spots.guard), last = C.mended >= JUSTICE.mends;
+  C.added += JUSTICE.extra; C.until += JUSTICE.extra / 24;
+  speak(w, J, last ? "last" : "stop");
+  emit(w, { t: "message", text: `THE DOOR IS MENDED. ${JUSTICE.extra} HOURS ADDED TO YOUR SENTENCE` });
   // (and back to where they were sitting)
-  if (at) assignDuty(J, { act: "post", area: area.id, x: at.x, y: at.y, facing: at.facing, until: C.until, label: "jailer" });
+  if (at) mind(w, J, area, at.x, at.y, at.facing);
+}
+
+/** The jailer gets up and goes to the door. */
+function stepOver(w: World, area: Area, J: Actor) {
+  const door = cellDoor(area);
+  w.custody!.stepped = w.time;
+  if (door) mind(w, J, area, door.x, door.y + 14, "up");
+}
+
+/** It is a prisoner no longer, and has not been let go: nobody in Westwake's watch, or whoever's it was, offers it terms now. */
+function outlaw(w: World) {
+  const C = w.custody!;
+  w.custody = null;
+  dismiss(w);
+  for (const zone of new Set([JAIL.zone, C.zone])) ledgerOf(w, zone).resisting = w.day + JUSTICE.resisting / 24;
+}
+/** Every one of the watch in the house goes for it. (A shout wakes those it reaches.) */
+function allOnIt(w: World, area: Area, level: number) {
+  const pl = player(w);
+  if (pl.area !== area.id) return;
+  wakeAll(w, area, pl, SOUNDS.shout);
+  for (const a of [...actorsIn(w, area.id)]) if (a.area === area.id && a.life && circleOf(a) !== "folk") REACTORS.get(a.kind)?.attack?.(w, a, undefined, level);
+}
+
+/** They have had enough: the door is opened from outside, and they come in after it. */
+function storm(w: World, area: Area) {
+  const level = w.custody!.blood ?? 2, door = cellDoor(area);
+  if (door) area.setPropState(door.id, { open: true, dmg: 0 });
+  outlaw(w);
+  emit(w, { t: "message", text: "THEY ARE COMING IN" });
+  allOnIt(w, area, level);
 }
 
 /** Time served. */
 function release(w: World) {
   const C = w.custody!, area = getArea(w, C.area), door = cellDoor(area), J = jailerOf(w);
-  C.free = true; delete C.stepped;
+  C.free = true; delete C.stepped; C.next = null;
   ledgerOf(w, C.zone).record.served++;
   if (door) area.setPropState(door.id, { open: true, dmg: 0 });
-  if (J) { speak(w, J, "out"); assignDuty(J, null); }
+  speak(w, J, "out");
+  dismiss(w);
   emit(w, { t: "released", actor: w.playerId });
 }
 
@@ -326,7 +435,7 @@ export function serveTime(w: World, a: Actor) {
     const C = w.custody;
     if (!C || C.free) return;
     delete C.stepped;
-    passTime(w, hoursLeft(w) + 1 / DAY_SECONDS, [C.jailer]);
+    passTime(w, hoursLeft(w) + 1 / DAY_SECONDS, [C.jailer, C.next]);
     folkCatchUp(w, getArea(w, C.area));
     release(w);
   });
@@ -339,36 +448,36 @@ export function rattled(w: World, area: Area, p: PropInst, broke: boolean) {
   wakeAll(w, area, p, SOUNDS.breaking);
   if (broke) { escape(w, area); return; }
   C.blows++;
-  const J = jailerOf(w);
-  if (!J || C.stepped !== undefined) return;
-  if (C.blows >= JUSTICE.tolerate) {
-    C.stepped = w.time;
-    assignDuty(J, { act: "post", area: area.id, x: p.x, y: p.y + 14, facing: "up", until: C.until, label: "jailer" });
-    J.life!.plan = ""; // (at once: they do not finish leaning on the wall first)
-  } else speak(w, J, C.blows === 1 ? "noise" : "noise2");
+  const J = jailerOf(w), warned = C.mended >= JUSTICE.mends;
+  if (!J || C.stepped !== undefined || C.storming) return;
+  if (C.blows >= (warned ? JUSTICE.last : JUSTICE.tolerate)) {
+    if (warned) { C.storming = true; speak(w, J, "storm"); }
+    stepOver(w, area, J);
+  } else if (!warned) speak(w, J, C.blows === 1 ? "noise" : "noise2");
 }
 
-/** Out through what was left of the door. Everyone in Westwake's watch knows it at once, and nobody offers terms twice. */
+/** Out before its time, through what was left of the door or any other way. Those in the house see it go; nobody offers terms twice. */
 function escape(w: World, area: Area) {
-  const C = w.custody!, J = jailerOf(w);
+  const C = w.custody!, J = jailerOf(w), level = Math.max(2, C.blood ?? 0);
   ledgerOf(w, C.zone).record.escapes++;
-  w.custody = null;
-  for (const zone of new Set([JAIL.zone, C.zone])) ledgerOf(w, zone).resisting = w.day + JUSTICE.resisting / 24;
-  if (J) { assignDuty(J, null); speak(w, J, "broke"); }
-  for (const a of actorsIn(w, area.id)) if (a.area === area.id && a.life && ARCHETYPES[a.person?.archetype ?? ""]?.reactions === "watch") REACTORS.get(a.kind)?.attack?.(w, a, undefined, 2);
+  outlaw(w);
+  speak(w, J, "broke");
+  allOnIt(w, area, level);
 }
 
 /** stepWorld calls this once everyone has had their step. */
 export function tickJustice(w: World, dt: number) {
-  const S = stops.get(w);
+  const S = w.arrest.stop;
   if (S) tickStop(w, S, dt);
   if (w.custody) tickCustody(w);
 }
 
 // ---------------------------------------------------------------- what the arrest script asks (content/dialogue.ts)
-SCRIPTS.push((w, a) => (stops.get(w)?.speaker === a.id && stops.get(w)!.phase === "ask" ? "arrest" : undefined));
-const fineNow = (w: World) => termsOf(stops.get(w)?.level ?? 1);
+SCRIPTS.push((w, a) => (w.arrest.stop?.speaker === a.id && w.arrest.stop.phase === "ask" ? "arrest" : undefined));
+const fineNow = (w: World) => termsOf(w.arrest.stop?.level ?? 1);
+TERMS.set("kin", (w) => !!kinOf(w));
 TERMS.set("canPay", (w, l) => canPay(w, l, fineNow(w).fine));
-WORDS.set("CHARGE", (w) => stops.get(w)?.charge ?? "NOTHING");
+WORDS.set("UNIT", (w) => { const S = w.arrest.stop, who = S && actorById(w, S.speaker); return (who && isConstruct(who) ? who : kinOf(w))?.person?.name ?? "A GUARD GOLEM"; });
+WORDS.set("CHARGE", (w) => w.arrest.stop?.charge ?? "NOTHING");
 WORDS.set("FINE", (w) => String(fineNow(w).fine));
 WORDS.set("HOURS", (w) => ["NO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX"][fineNow(w).hours] ?? String(fineNow(w).hours));

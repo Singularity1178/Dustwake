@@ -397,7 +397,7 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
   announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0 || !!sturdy);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
-  if (people && a.id === w.playerId) struckOut(w);
+  if (people && a.id === w.playerId) struckOut(w, killed > 0);
   for (const s of slimes) strikeSlime(w, a, s);
   for (const s of skeletons) strikeSkeleton(w, a, s);
   for (const b of animals) strikeAnimal(w, a, b);

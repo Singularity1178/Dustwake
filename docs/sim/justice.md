@@ -18,11 +18,16 @@ A guard who would have attacked the golem now arrests it first. Warnings come be
 
 ## Who does the talking
 
-| | Who | What the golem can answer |
-| --- | --- | --- |
-| A guard golem within `near` px | it walks over | everything |
-| None near, and the watch know the golem [cannot speak](reputation.md) | one is sent for | everything |
-| None near, and they do not know | the guard | only "...": the rest is there, gray, with the reason |
+The golem can only answer another golem. The watch have to find that out.
+
+| Do they know it [cannot speak](reputation.md)? | Who asks first |
+| --- | --- |
+| No | a person: whoever took it, or one within `near` px if a guard golem took it. A guard golem asks only if no person is there |
+| Yes, and a guard golem is within `near` px | it walks over |
+| Yes, and none is near | one is sent for |
+| Yes, and the settlement has none | a person |
+
+To a person the golem can answer only "...": the rest is there, gray, with the reason. That silence gives them the idea that a golem might talk to a golem (`kinOf`), so a guard golem is called over or sent for, once. With none to call, silence means the cell.
 
 "They know" is the guard who took it, or half of that settlement's watch (`sendFor`).
 
@@ -33,18 +38,21 @@ Sending for one takes a quarter of an hour on the clock and a few seconds on the
 - **Pay the fine.** There is no money yet, so it is barred: "NO COIN". `canPay` and `payFine` in `sim/justice.ts` are the only two places to change when there is.
 - **The cell.** It is marched off after `lead` seconds, the last moment to bolt.
 - **Resist.** Also: walking off (`leash`), or hitting anybody. They fight, and that settlement offers nothing for `resisting` hours.
-- **Silence.** Asked `asks` times with the window closed on them, they take it as going quietly.
+- **Silence.** Asked `asks` times with the window closed on them, they take it as going quietly (a person tries a guard golem first).
 
-An arrest is not saved. A load in the middle of one drops it.
+An arrest is saved (`World.arrest`, v47), and so is each guard's part in it. A load in the middle of one carries on.
 
 ## The cell
 
 At the north-west of the [Gate Watch's house](../world/homes.md). Whichever settlement arrests the golem, this is where it is put. One of the watch who is off the gates sits with it (`postJailer`). `World.custody` is saved.
 
+**The jailer** is relieved every `turn` hours on the clock (`tickRelief`). The next one comes in by the street door, or gets up from where they are in the house, walks over, and they swap. If the jailer is gone (dead, say), the chair stays empty for `missing` hours unless somebody else is up in the house; then somebody comes to see.
+
 - **Wait.** The time left is at the bottom right. When it is up, the door is opened and nobody minds the golem until it has left the building.
 - **Lie on the cot.** The rest of the sentence goes by at once (`serveTime`).
-- **Hit the door.** It has `strength` 260 and the first arm does about 8 a blow. The jailer shouts at the first blow and the second. After `tolerate` blows they come over, mend it and add 2 hours (8 at most).
-- **Break out.** Possible only with nobody there to stop it, or a much stronger arm. Everyone in the watch is after it at once, as for resisting.
+- **Hit the door.** It has `strength` 260 and the first arm does about 8 a blow. The jailer shouts at the first blow and the second. After `tolerate` blows they come over, mend it and add 2 hours. They do that `mends` times, the last with a final warning. After `last` more blows they open the door and come in fighting (`storm`), along with every other guard in the house. The golem is then resisting, not a prisoner.
+- **Hit a guard through the bars.** They come in at once. If it killed the jailer, whoever comes next finds them and comes in to kill.
+- **Get out.** Being on the wrong side of the bars before its time is an escape, however it got there (`outOfCell`). Everyone of the watch in the house is after it at once, as for resisting. The door itself gives only with nobody there to mend it, or to a much stronger arm.
 
 ## Pieces to use elsewhere
 

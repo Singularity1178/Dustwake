@@ -24,7 +24,7 @@ A **fact** (`FACTS`) is one thing that can be known of the golem. Each settlemen
 ## What knowing changes
 
 - **Talk.** Whoever does not know is puzzled (`PUZZLED`). Whoever does (`AWARE`) knows what it is, and still says "WHAT?", because nobody can tell why it has come up to them.
-- **Arrest.** The watch send for a guard golem to do the talking ([justice](justice.md#who-does-the-talking)).
+- **Arrest.** The watch have a guard golem do the talking from the start, instead of trying a person first ([justice](justice.md#who-does-the-talking)).
 
 Ask `knows(w, actor, fact)` for one person and `awareness(w, zone, fact, circle?)` for the share of a place.
 

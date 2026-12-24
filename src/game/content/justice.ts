@@ -47,14 +47,20 @@ export const JUSTICE = {
   // ---- being held
   /** Hours on the road to the cell: from Westwake's own streets, and from anywhere else. */
   road: { near: 0.3, far: 1 },
-  /** Blows on the door the jailer puts up with; what the rest cost (hours), and the most that can be added. */
-  tolerate: 4, extra: 2, most: 8,
+  /** Blows on the door the jailer puts up with before they mend it, what that costs (hours), and how many times they do it. */
+  tolerate: 4, extra: 2, mends: 2,
+  /** ...and the blows they put up with after the last of those, before they open the door and come in to put a stop to it. */
+  last: 2,
   /** How near the jailer comes to see to the door (px), and the longest they take about it (s). */
   mend: 22, mendBy: 5,
+  /** Hours on the clock one of them sits there before somebody takes over; and before anybody comes to see why nobody is there. */
+  turn: 1, missing: 0.6,
+  /** Whoever takes over waits this far to the side of the chair (px), and is there once within `there` of that. */
+  beside: 18, there: 6,
 } as const;
 
 /** The one cell there is: in the watch house at Westwake's gate (homeInteriors.ts). Everyone the watch of any settlement takes ends up in it. */
-export const JAIL = { area: "home_westwake_watch", zone: "westwake", door: "celldoor", cot: "cellcot", spots: { in: "cell.in", guard: "cell.guard" } } as const;
+export const JAIL = { area: "home_westwake_watch", zone: "westwake", door: "celldoor", rail: "cellrail", cot: "cellcot", spots: { in: "cell.in", guard: "cell.guard" } } as const;
 
 /** Being held (saved: World.custody). Days are World.day. */
 export interface Custody {
@@ -70,7 +76,31 @@ export interface Custody {
   jailer: string | null;
   /** World.time the jailer started over to put a stop to it. */
   stepped?: number;
+  /** Times the door has been mended (JUSTICE.mends), and whether they are past that: the next to reach the door comes in fighting. */
+  mended: number; storming?: boolean;
+  /** It has hit somebody through the bars: how bad that was (sim/memory.ts: gravityOf). */
+  blood?: number;
+  /** Who is on the way to take over from the jailer, and the day (World.day) somebody is due to set out. */
+  next: string | null; shift: number;
 }
+
+/** The golem held while somebody puts it to it what it is held for. */
+export interface Stop {
+  zone: string; area: string; level: number; charge: string;
+  /** Where it stood when it was taken. */
+  at: { x: number; y: number };
+  /** Who took it, and who does the talking. */
+  captor: string; speaker: string;
+  /** `over`: whoever is to talk is on the way. `fetch`: somebody is about to go for one. `ask`: it has been put to it. `lead`: settled, and about to be marched off. */
+  phase: "over" | "fetch" | "ask" | "lead";
+  t: number; asks: number;
+  /** A guard golem has been called to talk to it: there is nobody else to try. */
+  called?: boolean;
+}
+/** Ordered to halt, and not yet stopped. */
+export interface Halt { zone: string; t: number; still: number; at: number }
+/** Being arrested (saved: World.arrest). */
+export interface Arrest { stop: Stop | null; halt: Halt | null }
 
 /** Lines of the arrest and of the cell that are said in a bubble. {UNIT}: a guard golem; {YOU}: whoever is spoken to. */
 export const JUSTICE_LINES = {
@@ -78,6 +108,9 @@ export const JUSTICE_LINES = {
   seize: { watch: ["GOT YOU. DON'T MOVE.", "THAT'S FAR ENOUGH."], construct: ["SUBJECT HELD."] },
   over: { watch: ["{UNIT}! OVER HERE. TALK TO IT.", "{UNIT}! THIS ONE'S YOURS TO TALK TO."], construct: ["{UNIT}. ATTEND."] },
   fetch: { watch: ["IT CAN'T ANSWER US. SOMEONE GET {UNIT}!", "FETCH {UNIT}. IT ONLY TALKS TO THEM."], construct: ["REQUESTING {UNIT}."] },
+  // (it said nothing, and it has come to them that a golem might talk to a golem)
+  kin: { watch: ["{UNIT}! YOU'RE BOTH GOLEMS. YOU TRY.", "MAYBE IT TALKS TO ITS OWN KIND. {UNIT}!"], construct: ["{UNIT}. ATTEND."] },
+  kinFetch: { watch: ["IT'S A GOLEM. SO GET A GOLEM! FIND {UNIT}!", "SOMEONE GET {UNIT}. THEY'RE THE SAME KIND."], construct: ["REQUESTING {UNIT}."] },
   again: { watch: ["WELL? I'M WAITING."], construct: ["ANSWER."] },
   resist: { watch: ["IT'S RESISTING! TAKE IT DOWN!"], construct: ["RESISTANCE. FORCE AUTHORIZED."] },
   march: { watch: ["COME ON. WALK.", "THIS WAY. NICE AND SLOW."], construct: ["PROCEED."] },
@@ -85,7 +118,12 @@ export const JUSTICE_LINES = {
   noise: { watch: ["QUIET IN THERE!", "OI! LEAVE THE DOOR ALONE!"], construct: ["CEASE."] },
   noise2: { watch: ["I SAID QUIET!", "DON'T MAKE ME COME OVER THERE.", "THAT'S IRON. YOU'RE ONLY STONE."], construct: ["CEASE. SECOND NOTICE."] },
   stop: { watch: ["RIGHT. THAT'S TWO MORE HOURS."], construct: ["SENTENCE EXTENDED."] },
-  enough: { watch: ["KEEP AT IT. YOU'LL WEAR OUT FIRST."], construct: ["FUTILE."] },
+  last: { watch: ["TWO MORE. AND I WON'T SAY IT AGAIN.", "LAST WARNING. NEXT TIME I COME IN."], construct: ["SENTENCE EXTENDED. FINAL NOTICE."] },
+  storm: { watch: ["THAT'S IT! I'M COMING IN THERE!", "RIGHT! YOU ASKED FOR IT!"], construct: ["NOTICE EXPIRED. ENTERING."] },
+  struck: { watch: ["IT HIT ME! GET IN THERE!", "THROUGH THE BARS, IS IT? RIGHT!"], construct: ["ASSAULT LOGGED. ENTERING."] },
+  found: { watch: ["WHAT... WHAT HAVE YOU DONE?!", "IT'S KILLED THEM! IT'S KILLED THEM!"], construct: ["CASUALTY FOUND. ENTERING."] },
+  off: { watch: ["ABOUT TIME. IT'S ALL YOURS.", "YOUR TURN. WATCH ITS HANDS."], construct: ["POST YIELDED."] },
+  on: { watch: ["GO ON, GET SOME AIR. I'VE GOT IT.", "I'LL SIT WITH IT. OFF YOU GO."], construct: ["POST TAKEN."] },
   out: { watch: ["TIME'S UP. OUT YOU GO.", "THAT'S YOU DONE. MIND THE STEP."], construct: ["SENTENCE SERVED."] },
   broke: { watch: ["IT'S OUT! THE GOLEM'S OUT!"], construct: ["BREACH."] },
 } as const;

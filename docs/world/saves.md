@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v47** (the watch after a load): whoever was after the golem still is. `life.fight`, `reaction` and `recall` come back with their people (guards searching together share one team again: `regroup`), and `arrest` holds an arrest in progress. `custody` gains `mended`, `next` and `shift`. Saves from before v47 already carried the first three, but loading always dropped them, and still does for those saves. `MIGRATIONS[46]` starts `arrest` empty and gives `custody` its new fields.
+
 **v46** (the Empire): the surface grew east and south to 3136 × 3376 ([kingdom.md](kingdom.md)). Nothing saved by position moves. `MIGRATIONS[45]` re-indexes the surface's `tiles` and `tileDmg` for the wider grid, and turns a surface saved as a whole grid into the list of what the player had changed.
 
 **v45** (reputation and the cell): the world may carry `renown` (by settlement: what it knows of the golem, its record there) and `custody` (while it is locked up). An older save has neither: nobody knows it. `MIGRATIONS[44]` starts both empty. The watch house was rebuilt round the cell, so `deserialize` finds whoever was in it a place to stand (`toRebuiltRooms`, `V45_ROOMS`). See [reputation](../sim/reputation.md) and [justice](../sim/justice.md).
@@ -39,6 +41,6 @@ Player-facing save/load is deliberately minimal: `K` on the play screen writes t
 
 **v30** (schedules): the save gains `schedules` (the named 24-hour schedules and the next id), and an actor may carry `schedule` ([schedules.md](../sim/schedules.md)). `MIGRATIONS[29]` gives an older save the one schedule STANDARD, every hour Anything.
 
-**v32** (golem health): an actor may carry `hp` ([health.md](../sim/health.md)); absent means full, so `MIGRATIONS[31]` only bumps the version. A guard's `life.fight` is cleared on load.
+**v32** (golem health): an actor may carry `hp` ([health.md](../sim/health.md)); absent means full, so `MIGRATIONS[31]` only bumps the version. A guard's `life.fight` was cleared on load until v47.
 
 **v31** (the larger watch): a guard's `life` may carry `post`, `relieving`, `leg`, `heldFrom` and `handover`. `MIGRATIONS[30]` only bumps the version; `deserialize` enlists the new guards (`recruitWatch`) for an older save that already has Westwake's people. The toll bar is gone from the builder, so nothing saved refers to it.

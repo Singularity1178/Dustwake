@@ -278,7 +278,7 @@ test("a body with no energy store carves runes for nothing: the worker's orders 
 });
 
 test("saves: the store, what waits in the slot and the unit being absorbed all survive; a v34 save loads with none", () => {
-  assert.equal(SAVE_VERSION, 46);
+  assert.equal(SAVE_VERSION, 47);
   const { w, pl } = fresh();
   giveEnergy(pl, 12.5);
   addItems(w, pl, "slime_gel", 4);
@@ -293,7 +293,7 @@ test("saves: the store, what waits in the slot and the unit being absorbed all s
   // an older save has no energy: an empty store
   const old = JSON.parse(JSON.stringify(serialize(newWorld())));
   old.version = 34; for (const a of old.actors) delete a.energy;
-  assert.equal((migrate(old) as { version: number }).version, 46);
+  assert.equal((migrate(old) as { version: number }).version, 47);
   const w3 = deserialize(old);
   assert.equal(manaOf(player(w3)), 0); assert.equal(player(w3).energy, undefined);
 });

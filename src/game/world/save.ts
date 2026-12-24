@@ -13,6 +13,7 @@ import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
 import { populateFolk, recruitWatch, enlist, calm } from "../sim/folk";
+import { regroup } from "../sim/search";
 import { populateHaulers } from "../sim/haulers";
 import { populateSlimes } from "../sim/slimes";
 import { populateSkeletons } from "../sim/skeletons";
@@ -203,8 +204,12 @@ import { rleEncode, rleDecode } from "./rle";
  *      already on it where it was. Nothing saved by position moves; what is saved by tile index (`tiles`, `tileDmg`) is
  *      re-indexed for the wider grid (MIGRATIONS[45]), and a surface saved as a whole grid becomes the list of what
  *      differed. How many changed tiles make an area save its whole grid now goes by its size (`wholeGridPast`).
+ * v47: whoever is after the golem still is after a load: a chase or an arrest (`life.fight`), what people were doing
+ *      about it (`reaction`) and what they hold against it (`recall`) come back, with the arrest itself (`arrest`:
+ *      sim/justice.ts). Older saves carried the first three and every load dropped them; it still does for those.
+ *      `custody` counts the times the door was mended and who is next to mind the cell (MIGRATIONS[46]).
  */
-export const SAVE_VERSION = 46;
+export const SAVE_VERSION = 47;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -232,7 +237,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 46;
+  version: 47;
   seed: number;
   rng: number;
   time: number;
@@ -258,6 +263,8 @@ export interface SaveData {
   /** v45: what each settlement knows of the golem, and its being locked up. */
   renown: World["renown"];
   custody: World["custody"];
+  /** v47: its being arrested. */
+  arrest: World["arrest"];
 }
 
 type Migration = (s: any) => any;
@@ -555,6 +562,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   44: (s) => ({ ...s, version: 45, renown: s.renown ?? {}, custody: s.custody ?? null }),
   // v46: the surface reaches further east and south (see toWiderLand below)
   45: (s) => toWiderLand(s, 1, V46),
+  // v47: nobody is in the middle of arresting it; a cell's door has not been mended, and its jailer is due a relief
+  46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
@@ -1059,7 +1068,7 @@ export function serialize(w: World): SaveData {
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
-    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, custody: w.custody,
+    work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, custody: w.custody, arrest: w.arrest,
   } as SaveData);
 }
 
@@ -1073,7 +1082,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
-    renown: clone(s.renown ?? {}), custody: s.custody ? clone(s.custody) : null,
+    renown: clone(s.renown ?? {}), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)
@@ -1091,8 +1100,9 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateWildlife(w, id);
   if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
   if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
-  // loading is a fresh start: nobody comes back mid-fight or mid-reaction, and no warning is remembered
-  for (const a of w.actors) {
+  // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
+  if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
+  else for (const a of w.actors) {
     if (a.life && (a.life.fight || a.reaction)) calm(a);
     delete a.reaction; delete a.recall;
   }

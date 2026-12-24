@@ -425,7 +425,7 @@ test("having shrugged something off, they are not asked again at the next blow",
   });
 });
 
-test("a load starts afresh: nobody mid-reaction, no warning remembered", () => {
+test("a load changes nothing for them: still mid-reaction, the warning remembered (a save from before v47 starts afresh)", () => {
   fixed("villager", "struck", ["flee", "report"], () => {
     const t = stage();
     atTree(t);
@@ -434,11 +434,13 @@ test("a load starts afresh: nobody mid-reaction, no warning remembered", () => {
     punchAt(t.w);
     consider(t.w, a, ["struck"]);
     assert.ok(a.reaction && g.recall?.warnedAt !== undefined);
-    const back = deserialize(serialize(t.w));
+    const save = JSON.parse(JSON.stringify(serialize(t.w))), back = deserialize(save), old = deserialize({ ...save, version: 46 });
     for (const id of [a.id, g.id]) {
-      const x = back.actors.find((y) => y.id === id)!;
-      assert.ok(!x.reaction && !x.recall && !x.life!.fight, id);
+      const was = save.actors.find((y: Actor) => y.id === id)!, x = back.actors.find((y) => y.id === id)!, o = old.actors.find((y) => y.id === id)!;
+      assert.deepEqual([x.reaction, x.recall], [was.reaction, was.recall], id);
+      assert.ok(!o.reaction && !o.recall && !o.life!.fight, id);
     }
+    frames(back, 120); // (and it is taken up from there)
   });
 });
 

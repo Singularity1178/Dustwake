@@ -7,7 +7,7 @@
 //
 // A reaction is a chain of steps on the actor (`Actor.reaction`), worked through one at a time. `Actor.recall` is
 // what stays with them after: a warning given, something already shrugged off, how badly the golem has frightened
-// them (sim/memory.ts). Neither survives a load.
+// them (sim/memory.ts). Both are saved.
 //
 // A reaction does not stop at a door. Somebody struck in a shop runs out of it, and finds one of the watch in the
 // street; the watch come in by the same door (sim/doors.ts). They are stepped wherever they are until it is over.

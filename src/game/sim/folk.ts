@@ -152,7 +152,7 @@ export interface Life {
   /**
    * The watch, aggroed on the golem: seconds into the thrust (-1: not thrusting), the wait before the next, whether
    * this one has struck, who they have tried to tell, and what they know of where it is (sim/pursuit.ts).
-   * Never survives a load.
+   * Saved (v47).
    */
   fight?: Fight | null;
 }
@@ -1090,7 +1090,15 @@ export function settle(w: World, a: Actor) {
   if ((plan.act === "sleep" || plan.act === "indoors") && indoorsAtHome(w, a) && !atHome(a)) {
     if (g) { a.x = g.x; a.y = g.y; L.state = "indoors"; L.pose = "stand"; return; }
   }
-  if (!g) { L.state = "idle"; return; }
+  if (!g) {
+    // nowhere free (somebody else is at the washstand): still in this room, though, not where they stood in the street
+    if (a.x < 0 || a.y < 0 || a.x >= area.w * TS || a.y >= area.h * TS) {
+      const at = nearestFree(area, area.start.x, area.start.y, [], [8, 4]) ?? area.start;
+      a.x = at.x; a.y = at.y;
+    }
+    L.state = "idle";
+    return;
+  }
   // just started and a walk away: still on the way (out of the house, if they were in it)
   const since = (w.day - plan.startDay) * DAY_SECONDS, prev = planAt(w, a, plan.startDay - 0.0005);
   const travel = Math.hypot(g.x - a.x, g.y - a.y) / speedOf(a), wasIn = desiredArea(w, a, prev), left = wasIn === homeRoom(a) && a.area === a.person!.origin;

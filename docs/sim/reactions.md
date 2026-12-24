@@ -71,7 +71,7 @@ While a guard is giving chase or someone is running in fright, everyone alert lo
 - **Shouts.** A chasing guard shouts as it turns and then every `REACT.shout` seconds; guards within `REACT.chorus` of each other share one voice.
 - **One voice.** Once somebody has said a thing (losing it, spotting it, giving chase, and the other lines in `CHORUS`), others within `REACT.chorus` px leave it unsaid for `REACT.hush` seconds; a strung-out line of people counts as one group. Only the last to leave a search says it is given up. A guard who is only searching tells no one passing to join.
 - **Keepers** (`sim/shops.ts`) take in the golem's own deeds in their shop: they look and have their say, and never leave the counter.
-- None of this is saved.
+- The chase and what each guard knows of it are saved with the guard (v47). Where townsfolk last saw the golem (`sim/memory.ts`: sightings) is not.
 
 > **Since v45 a hostile guard means to arrest the golem, not to strike it.** "Fight" and "attack" below are what they set out to do; what happens when they reach it is in [justice.md](justice.md). They strike if it resists, has lately resisted, or has killed somebody.
 
@@ -119,7 +119,7 @@ The rule to keep when adding to this: nobody should be told to leave by one pers
 - **Reporting.** The reporter runs to the nearest guard of their own town who is out, awake and not already after the golem. The guard makes for the spot the golem was at when the reporter saw it, not for the golem; whether to warn it or to fight it is as under [Called out](#called-out). A guard who saw the same thing and has already warned the golem holds to the warning. With nobody to find (the woods, indoors) the step is dropped.
 - **Passing it on.** A hostile guard still on the way to the golem tells guards within `REACT.hearing` what they know; each gets one chance (`REACT.spread`) per chase.
 - Townsfolk watch, and run from, where they last saw the golem themselves.
-- Reactions end if the golem falls or leaves the area. None of it survives a load.
+- Reactions end if the golem falls or leaves the area. Reactions, warnings and grudges are saved (v47).
 
 ## Adding to it
 

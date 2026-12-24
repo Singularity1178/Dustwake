@@ -99,7 +99,7 @@ test("a guard that loses sight of the golem searches, then gives it up", () => {
   assert.ok(!guard.life!.fight);
 });
 
-test("health is saved; a fight is not carried over a load; an older save is at full health", () => {
+test("health is saved; a fight goes on after a load; an older save is at full health", () => {
   const w = newWorld();
   const guard = besideGuard(w);
   slam(w);
@@ -108,7 +108,8 @@ test("health is saved; a fight is not carried over a load; an older save is at f
   assert.ok(hp < GOLEM_MAX_HP);
   const back = deserialize(serialize(w));
   assert.equal(golemHp(player(back)), hp);
-  assert.ok(!back.actors.find((a) => a.id === guard.id)!.life!.fight);
+  assert.deepEqual(back.actors.find((a) => a.id === guard.id)!.life!.fight, JSON.parse(JSON.stringify(guard.life!.fight)));
+  frames(back, 60 * 5); assert.ok(golemHp(player(back)) < hp, "and they strike again");
   const old = serialize(newWorld()) as unknown as { version: number };
   old.version = 31;
   assert.equal(golemHp(player(deserialize(old))), GOLEM_MAX_HP);

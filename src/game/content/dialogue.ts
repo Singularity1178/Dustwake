@@ -123,7 +123,7 @@ export const BEATS: Record<BeatId, (c: BeatCtx) => Effect | null> = {
   payFine: () => ({ op: "arrest", answer: "fine" }),
   goToJail: () => ({ op: "arrest", answer: "jail" }),
   resistArrest: () => ({ op: "arrest", answer: "resist" }),
-  /** It has nothing to say to a person who is arresting it, and is taken at that. */
+  /** It has nothing to say to a person who is arresting it: they try a guard golem on it, or take it at that. */
   goQuietly: () => ({ op: "arrest", answer: "quiet" }),
 };
 
@@ -253,8 +253,10 @@ export const DIALOGUE: Record<string, DialogueScript> = {
             { text: "I'LL PAY THE FINE.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "payFine", to: "paid" },
             { text: "TAKE ME TO THE CELL.", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "goToJail", to: "jail" },
             { text: "NO. (RESIST ARREST)", barred: { by: "mute", why: "YOU HAVE NO VOICE" }, beat: "resistArrest", to: "resist" },
-            { text: SILENCE.text, beat: "goQuietly", to: "quiet" },
+            { text: SILENCE.text, if: "kin", beat: "goQuietly", to: "kin" },
+            { text: SILENCE.text, if: "!kin", beat: "goQuietly", to: "quiet" },
           ] },
+          { id: "kin", text: "NOT A WORD? ...HANG ON. YOU'RE A GOLEM. {UNIT} IS A GOLEM. LET'S SEE IF YOU TWO CAN TALK.", to: END, options: [SILENCE] },
           { id: "quiet", text: "NOTHING TO SAY? THEN IT'S THE CELL. COME QUIETLY, NOW.", to: END, options: [SILENCE] },
           { id: "paid", text: "THAT'S THE LOT. OFF WITH YOU.", to: END, options: [SILENCE] },
           { id: "jail", text: "WELL, THAT'S A FIRST. AFTER YOU.", to: END, options: [SILENCE] },

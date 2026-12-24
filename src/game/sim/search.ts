@@ -1,6 +1,6 @@
 // The watch searching as one (sim). Those who have lost the golem near the same place share a Team: a set of spots
 // round it, more of them (and further out) the more are looking, each guard taking the wedge of it nearest to them.
-// No DOM, no Math.random, nothing saved: a team lives only as long as someone's hunt points at it (sim/pursuit.ts).
+// No DOM, no Math.random. A team lives only as long as someone's hunt points at it (sim/pursuit.ts), and is saved with that.
 //
 // Where they look is where it could be: at the same distance, a place they could not see from where they lost it (round
 // the corner of a house, behind a wall) comes before one they could, and the nearest doors are looked behind as well. In
@@ -64,6 +64,19 @@ export function teamNear(w: World, a: Actor, at: Point): Team | null {
     if (team && team.area === a.area && dist(team.at, at) <= PURSUIT.share) return team;
   }
   return null;
+}
+
+/** After a load: those who were on one team have a copy of it each. They share one again, and the spots on it (world/save.ts). */
+export function regroup(actors: readonly Actor[]) {
+  const teams = new Map<string, Team>();
+  for (const a of actors) {
+    const H = a.life?.fight;
+    if (!H?.team) continue;
+    const key = JSON.stringify(H.team), team = teams.get(key) ?? H.team, spot = H.spot;
+    teams.set(key, team);
+    H.team = team;
+    if (spot) H.spot = team.spots.find((s) => s.x === spot.x && s.y === spot.y) ?? null;
+  }
 }
 
 /** Join the search near their lead, or start one. Comrades who came on a call and are standing about join in too. */

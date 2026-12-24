@@ -192,7 +192,7 @@ export const PROPS: Record<string, PropKindDef> = {
   bookshelf: { box: [16, 8] }, shelfrow: { box: [16, 10] }, shelf_fallen: { box: [28, 10] }, table: { box: [28, 10] },
   lectern: { box: [10, 6] }, chair: { box: [8, 5] }, bed: { box: [14, 26] }, footlocker: { box: [12, 6] },
   // the cell in the watch house (sim/justice.ts): a run of bars, a door in it, and something to lie down on
-  cellbars: { box: [16, 4] }, cellrail: { box: [4, 60] }, celldoor: { shutBox: [18, 4], strength: 260 }, cellcot: { box: [26, 9], use: "cot" }, slopbucket: { box: [8, 4] },
+  cellbars: { box: [16, 4] }, cellrail: { box: [4, 67] }, celldoor: { shutBox: [18, 4], strength: 260 }, cellcot: { box: [26, 9], use: "cot" }, slopbucket: { box: [8, 4] },
   weaponrack: { box: [24, 6] }, limbrack: { box: [22, 6], alt: "taken" }, armorstand: { box: [10, 5] },
   barrel: { box: [12, 7] }, crate: { box: [14, 8] }, statue: { box: [18, 10] }, statue_fallen: { box: [30, 10] },
   throne: { box: [30, 14] }, maptable: { box: [28, 10], alt: "taken" }, altar: { box: [30, 10] }, pew: { box: [36, 6] },

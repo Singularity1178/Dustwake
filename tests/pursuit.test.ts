@@ -467,7 +467,7 @@ test("whoever it has hit keeps clear of it afterwards, and will not talk to it",
   assert.ok(COMMON_LINES.refuse!.includes(cold[0]), cold.join());
 });
 
-test("a grudge fades, a worse one is not made lighter by a lesser, and none of it survives a load", () => {
+test("a grudge fades, a worse one is not made lighter by a lesser, and it survives a load", () => {
   const t = stage(), a = t.add("resident", 90, 0, "right");
   assert.equal(grudge(t.w, a), 0);
   bear(t.w, a, "struck"); bear(t.w, a, "chase");
@@ -477,7 +477,7 @@ test("a grudge fades, a worse one is not made lighter by a lesser, and none of i
   bear(t.w, a, "chase");
   assert.equal(grudge(t.w, a), 1);
   const back = deserialize(serialize(t.w));
-  assert.ok(!back.actors.find((x) => x.id === a.id)!.recall);
+  assert.deepEqual(back.actors.find((x) => x.id === a.id)!.recall, a.recall);
 });
 
 test("one who hides runs to a house, is not to be found while it lasts, and comes out of that door later", () => {

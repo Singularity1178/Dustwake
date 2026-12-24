@@ -7,7 +7,7 @@
 //              does not wish it good morning a minute later: they keep their distance, or run (stimulus "dread"), and
 //              tell their neighbours (sim/folk.ts: gossip).
 //
-// None of it is saved: a load starts afresh, as it does for a chase or a warning. Sightings are kept beside the World,
+// Grudges are saved with whoever holds them; sightings are not. Those are kept beside the World,
 // not on the actors, so a calm town is exactly the same world with or without anyone looking.
 import { REACT, type Stimulus } from "../content/reactions";
 import { player, type Actor, type World } from "../world/world";

@@ -1,4 +1,4 @@
-import type { Custody } from "../content/justice";
+import type { Arrest, Custody } from "../content/justice";
 import type { Ledger } from "../sim/renown";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
@@ -89,7 +89,7 @@ export interface Actor {
   hp?: number;
   /** The energy a body with a core that stores it has (sim/energy.ts). Absent: none, nothing waiting to be absorbed. Saved (v35). */
   energy?: EnergyState;
-  /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Neither survives a load. */
+  /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Saved (v47). */
   reaction?: ReactionState | null;
   recall?: Recall | null;
 }
@@ -264,6 +264,8 @@ export interface World {
   renown: Record<string, Ledger>;
   /** Locked up, or on its way out of the cell (sim/justice.ts). Saved (v45). */
   custody: Custody | null;
+  /** The golem being arrested (sim/justice.ts). Saved (v47). */
+  arrest: Arrest;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -273,7 +275,7 @@ export function createWorld(seed: number): World {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
     specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
-    renown: {}, custody: null,
+    renown: {}, custody: null, arrest: { stop: null, halt: null },
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

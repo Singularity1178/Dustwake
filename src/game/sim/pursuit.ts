@@ -1,5 +1,5 @@
-// What a hostile guard knows of where the golem is, and what they do about it (sim). No DOM, no Math.random,
-// nothing saved. sim/folk.ts: tickFight does the walking and the thrusting.
+// What a hostile guard knows of where the golem is, and what they do about it (sim). No DOM, no Math.random.
+// Saved with the guard (Life.fight), so it is plain data. sim/folk.ts: tickFight does the walking and the thrusting.
 //
 // A guard never reads the golem's position unless they can see it. Otherwise they work from a LEAD: where they last
 // saw it, where a comrade's shout puts it, what somebody in the street tells them, or the spot somebody reported. With

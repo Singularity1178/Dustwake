@@ -2,15 +2,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { events, frame, frames } from "./helpers";
-import { said, stage, until, type Stage } from "./support/stage";
+import { presenceChanged } from "../src/game/world/presence";
+import { dist, said, stage, until, type Stage } from "./support/stage";
 import { DIALOGUE } from "../src/game/content/dialogue";
-import { JAIL, JUSTICE } from "../src/game/content/justice";
+import { JAIL, JUSTICE, JUSTICE_LINES } from "../src/game/content/justice";
 import { golemHp } from "../src/game/sim/combat";
 import { dialogueBeat, playSegment } from "../src/game/sim/dialogue";
-import { excused, hoursLeft, imprison, inCell, isResisting, stopOf } from "../src/game/sim/justice";
+import { excused, hoursLeft, imprison, inCell, isResisting, stopOf, struckOut } from "../src/game/sim/justice";
+import { interluding } from "../src/game/sim/interlude";
 import { knows, tell } from "../src/game/sim/renown";
 import { REACTORS } from "../src/game/sim/reactors";
 import { deserialize, serialize } from "../src/game/world/save";
+import { advanceDayTo } from "../src/game/sim/daytime";
+import { teleportTo } from "../src/game/sim/debug";
+import { enableLod } from "../src/game/sim/lod";
+import { OVER, townStart } from "./support/places";
 import { boxFree } from "../src/game/sim/collision";
 import { createWorld, enterArea, getArea, player, type Actor } from "../src/game/world/world";
 
@@ -54,14 +60,13 @@ test("with no guard golem about, a guard asks and gets no answer: it is marched 
   assert.equal(t.pl.area, JAIL.area); assert.ok(!g.life!.fight); assert.equal(t.w.renown.westwake.record.arrests, 1);
 });
 
-test("a guard golem near by walks over to do the talking, and can be answered", () => {
+test("once they know it cannot speak, a guard golem near by walks over to do the talking, and can be answered", () => {
   const t = stage(), g = t.add("watch", 60, 0, "left"), u = t.add("guard_golem", 130, 0, "left");
-  chase(t, g);
+  tell(t.w, g, "voiceless"); chase(t, g);
   const q = asked(t);
   assert.deepEqual(q, { npc: u.id, segment: "arrest.golem" });
   assert.ok(Math.hypot(u.x - t.pl.x, u.y - t.pl.y) < 40, "it came close");
   assert.equal(dialogueBeat(t.w, t.pl, u.id, q.segment, "payFine"), false, "there is no money");
-  assert.ok(dialogueBeat(t.w, t.pl, u.id, q.segment, "tellVoiceless")); assert.ok(knows(t.w, u, "voiceless"));
   answer(t, u.id, "TAKE ME TO THE CELL.");
   assert.ok(until(t, 5, () => inCell(t.w)));
   assert.ok(Math.abs(hoursLeft(t.w) - JUSTICE.terms[2].hours) < 0.05);
@@ -78,7 +83,7 @@ test("if they know it cannot speak, a guard golem is sent for, in the dark", () 
 test("refusing, making off and hitting out are all resisting: then they fight, and offer nothing for some hours", () => {
   for (const how of ["say", "run", "hit"]) {
     const t = stage(), g = t.add("watch", 60, 0, "left"), u = t.add("guard_golem", 100, 0, "left"), hp = golemHp(t.pl);
-    chase(t, g); asked(t);
+    tell(t.w, g, "voiceless"); chase(t, g); asked(t);
     if (how === "say") answer(t, u.id, "NO. (RESIST ARREST)");
     else if (how === "run") for (let i = 0; i < 80; i++) frame(t.w, { ...NONE, ix: -1 });
     else { t.put(g.x - 14, g.y, "right"); frame(t.w, { ...NONE, attack: true, aim: { x: 1, y: 0 } }); frames(t.w, 60); }
@@ -96,6 +101,67 @@ test("walking on with a guard at its shoulder is resisting; saying nothing for l
   const q = stage(), h = q.add("watch", 40, 0, "left");
   chase(q, h);
   assert.ok(until(q, 20, () => inCell(q.w)), "taken at its silence");
+});
+
+test("until they know, a person asks even with a guard golem beside them; the silence gives them the idea, and it is called over", () => {
+  const t = stage(), g = t.add("watch", 60, 0, "left"), u = t.add("guard_golem", 100, 0, "left");
+  chase(t, g);
+  const q = asked(t);
+  assert.deepEqual(q, { npc: g.id, segment: "arrest.human" });
+  const seen: string[] = [];
+  playSegment(t.w, t.pl, g.id, seg("arrest.human"), Infinity, (o) => { seen.push(...o.map((x) => x.to ?? "")); return o.findIndex((x) => x.beat === "goQuietly"); });
+  assert.ok(seen.includes("kin") && !seen.includes("quiet"), seen.join());
+  assert.equal(stopOf(t.w)!.speaker, u.id);
+  assert.deepEqual(asked(t), { npc: u.id, segment: "arrest.golem" });
+  assert.ok(dialogueBeat(t.w, t.pl, u.id, "arrest.golem", "tellVoiceless")); assert.ok(knows(t.w, u, "voiceless"));
+  // and nothing said to that one either is the cell
+  assert.ok(until(t, 25, () => inCell(t.w)));
+});
+
+test("...and one that is not near is sent for", () => {
+  const t = stage(), g = t.add("watch", 60, 0, "left"), u = t.add("guard_golem", -900, 0, "left");
+  chase(t, g);
+  assert.equal(asked(t).npc, g.id);
+  assert.ok(dialogueBeat(t.w, t.pl, g.id, "arrest.human", "goQuietly"));
+  assert.deepEqual(asked(t), { npc: u.id, segment: "arrest.golem" });
+});
+
+test("a guard golem that takes it leaves the asking to a person near by, and does it itself if there is none", () => {
+  const t = stage(), u = t.add("guard_golem", 60, 0, "left"), g = t.add("watch", 120, 0, "right");
+  chase(t, u);
+  assert.deepEqual(asked(t), { npc: g.id, segment: "arrest.human" });
+  const k = stage(), v = k.add("guard_golem", 60, 0, "left");
+  chase(k, v);
+  assert.deepEqual(asked(k), { npc: v.id, segment: "arrest.golem" });
+});
+
+/** The same stage after a save and a load. */
+function reloaded(t: Stage): Stage {
+  const s = JSON.parse(JSON.stringify(serialize(t.w))), w = deserialize(s);
+  assert.equal(JSON.stringify(serialize(w)), JSON.stringify(s), "nothing is lost or changed by it");
+  return { ...t, w, pl: player(w) };
+}
+const who = (t: Stage, a: Actor) => t.w.actors.find((b) => b.id === a.id)!;
+
+test("a load does not call them off: a chase, an order to halt, the questioning, the sending for one, the marching off, a fight", () => {
+  const start = () => { const t = stage(), g = t.add("watch", 90, 0, "left"); t.add("guard_golem", -900, 0, "left"); chase(t, g); return { t, g }; };
+  { const { t, g } = start(), b = reloaded(t); assert.ok(who(b, g).life!.fight!.arrest); assert.ok(until(b, 8, () => !!stopOf(b.w)), "chase"); }
+  { const { t } = start(); for (let i = 0; i < 480 && !t.w.arrest.halt; i++) frame(t.w, { ...NONE, ix: i % 60 < 30 ? 1 : -1 }); assert.ok(t.w.arrest.halt); const b = reloaded(t); assert.ok(until(b, 8, () => !!stopOf(b.w)), "halt"); }
+  { const { t, g } = start(); asked(t); const b = reloaded(t); assert.equal(asked(b).npc, g.id); }
+  { const { t, g } = start(); asked(t); dialogueBeat(t.w, t.pl, g.id, "arrest.human", "goQuietly"); assert.equal(stopOf(t.w)!.phase, "fetch");
+    assert.ok(until(t, 3, () => interluding(t.w)), "going dark"); const b = reloaded(t); assert.equal(asked(b).segment, "arrest.golem"); }
+  { const { t } = start(); assert.ok(until(t, 60, () => stopOf(t.w)?.phase === "lead")); assert.ok(until(t, 4, () => interluding(t.w))); const b = reloaded(t); assert.ok(until(b, 5, () => inCell(b.w)), "marched off"); }
+  { const t = stage(), g = t.add("watch", 90, 0, "left"); chase(t, g, 3); frames(t.w, 5); const b = reloaded(t), hp = golemHp(b.pl); assert.ok(until(b, 8, () => golemHp(b.pl) < hp), "fight"); }
+});
+
+test("those searching together still are after a load", () => {
+  const t = stage(), g = t.add("watch", 60, 0, "left"), h = t.add("watch", 90, 0, "left");
+  chase(t, g, 2); chase(t, h, 2);
+  t.put(t.pl.x - 1500, t.pl.y);
+  assert.ok(until(t, 40, () => !!g.life!.fight?.team && g.life!.fight.team === h.life!.fight?.team));
+  const b = reloaded(t), G = who(b, g).life!.fight!, H = who(b, h).life!.fight!;
+  assert.equal(G.team, H.team); assert.ok(!G.spot || G.team!.spots.includes(G.spot));
+  frames(b.w, 120);
 });
 
 test("the cell: shut in, minded, nobody troubled by its being there; the time runs out by itself and the door is opened", () => {
@@ -127,6 +193,93 @@ test("hitting the door: told off at the first blow, stopped after a few with hou
   for (let i = 0; i < 60 * 25 && t.w.custody!.added === 0; i++) { frame(t.w, { ...NONE, hold: { x: 0, y: 1 } }); most = Math.max(most, door(t).dmg); lines.push(...said(t.w).filter((e) => e.folk === jailer.id).map((e) => e.line)); }
   assert.ok(most > 0 && most < 260 / 2, `${most}`); assert.ok(lines.length >= 2, lines.join("|"));
   assert.ok(Math.abs((t.w.custody!.until - before) * 24 - JUSTICE.extra) < 1e-6); assert.equal(door(t).dmg, 0, "mended"); assert.ok(inCell(t.w));
+});
+
+/** Everywhere a body can walk to in the watch house from where the prisoner is put. */
+function reach(t: Stage) {
+  const area = getArea(t.w, JAIL.area), at = area.base.spots!.find((s) => s.id === JAIL.spots.in)!, seen = new Set<string>(), todo: [number, number][] = [[at.x, at.y]];
+  while (todo.length) {
+    const [x, y] = todo.pop()!, k = `${x},${y}`;
+    if (seen.has(k) || !boxFree(area, x, y, [])) continue;
+    seen.add(k); todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  return [...seen].map((k) => k.split(",").map(Number));
+}
+test("there is no way out of the cell round the bars", () => {
+  const { t } = jailed(), rail = getArea(t.w, JAIL.area).props.find((p) => p.kind === JAIL.rail)!, all = reach(t);
+  assert.ok(all.length > 500); assert.ok(all.every(([x, y]) => x < rail.x && y < door(t).y));
+});
+
+/** Hit the door until `done`. */
+function batter(t: Stage, seconds: number, done: () => boolean, each = () => {}) {
+  t.put(door(t).x, door(t).y - 8, "down");
+  for (let i = 0; i < seconds * 60 && !done(); i++) { frame(t.w, { ...NONE, hold: { x: 0, y: 1 } }); each(); }
+  return done();
+}
+
+test("the door is mended so many times, with a last warning; then they open it and come in", () => {
+  const { t, jailer } = jailed(), lines: string[] = [];
+  assert.ok(batter(t, 120, () => !t.w.custody, () => lines.push(...said(t.w).filter((e) => e.folk === jailer.id).map((e) => e.line))), "they come in");
+  assert.ok(JUSTICE_LINES.last.watch.some((l) => lines.includes(l)) && JUSTICE_LINES.storm.watch.some((l) => lines.includes(l)), lines.join("|"));
+  assert.ok(door(t).open && jailer.life!.fight && !jailer.life!.fight.arrest && isResisting(t.w, "westwake"));
+  assert.equal(t.w.renown.westwake.record.escapes, 0);
+  t.put(254, 160, "down"); // (at the back of the cell: they have to come in to it)
+  const hp = golemHp(t.pl);
+  assert.ok(until(t, 12, () => golemHp(t.pl) < hp)); assert.ok(jailer.y < door(t).y, "inside");
+});
+
+test("out of the cell by whatever way is an escape: those in the room turn on it, and hitting them is answered", () => {
+  const { t, jailer } = jailed(), hp = golemHp(t.pl);
+  t.put(jailer.x + 40, jailer.y + 4, "left"); frames(t.w, 2);
+  assert.ok(!t.w.custody && jailer.life!.fight && !jailer.life!.fight.arrest); assert.equal(t.w.renown.westwake.record.escapes, 1);
+  assert.ok(until(t, 10, () => golemHp(t.pl) < hp));
+});
+
+test("hitting the jailer through the bars brings them in", () => {
+  const { t, jailer } = jailed();
+  Object.assign(jailer, { x: door(t).x, y: door(t).y + 6 });
+  t.put(door(t).x, door(t).y - 8, "down");
+  frame(t.w, { ...NONE, attack: true, aim: { x: 0, y: 1 } });
+  assert.ok(until(t, 2, () => !!t.w.custody?.storming || !t.w.custody), "struck");
+  assert.ok(until(t, 8, () => !t.w.custody)); assert.ok(door(t).open && jailer.life!.fight);
+});
+
+test("a jailer who is killed is not replaced on the spot: somebody comes in by the door in a while, and finds them", () => {
+  const { t, jailer } = jailed(), room = getArea(t.w, JAIL.area), at = room.base.spots!.find((s) => s.id === JAIL.spots.guard)!;
+  t.w.actors = t.w.actors.filter((a) => a !== jailer); presenceChanged(); struckOut(t.w, true);
+  frames(t.w, 60 * 10);
+  assert.equal(t.w.custody!.jailer, null); assert.equal(t.w.custody!.next, null);
+  assert.ok(!t.w.actors.some((a) => a.person?.archetype === "watch" && a.area === JAIL.area), "nobody there");
+  assert.ok(until(t, 60, () => !!t.w.custody!.next));
+  const next = t.w.actors.find((a) => a.id === t.w.custody!.next)!;
+  assert.ok(dist(next, at) > 60, "from the door");
+  assert.ok(until(t, 40, () => !t.w.custody), "and sees what it has done"); assert.equal(next.life!.fight!.level, 3);
+});
+
+test("the watch over it changes: the next walks in, they swap, and the one before goes back to their day", () => {
+  const { t, jailer } = jailed(2), seen = new Set<string>(), lines: string[] = [];
+  let far = 0, was = t.w.custody!.jailer;
+  for (let i = 0; i < 60 * 200; i++) {
+    frame(t.w); lines.push(...said(t.w).map((e) => e.line));
+    const C = t.w.custody!;
+    if (C.next && !seen.has(C.next)) { seen.add(C.next); assert.ok(C.jailer, "never left alone"); far = Math.max(far, dist(t.w.actors.find((a) => a.id === C.next)!, jailer)); }
+    if (C.jailer !== was) { const old = t.w.actors.find((a) => a.id === was)!; assert.notEqual(old.life!.duty?.label, "jailer"); was = C.jailer; }
+  }
+  assert.ok(seen.size >= 2 && far > 60, `${seen.size} ${far}`); assert.ok(JUSTICE_LINES.on.watch.some((l) => lines.includes(l)));
+  assert.ok(inCell(t.w)); reloaded(t);
+});
+
+test("in the town as it is, day and night: everyone in the watch house is really in it, and a relief gets to the cell", () => {
+  for (const hour of [12, 23]) {
+    const w = createWorld(7), s = townStart(w), pl = player(w);
+    assert.ok(teleportTo(w, pl, OVER, s.x, s.y)); enableLod(w); advanceDayTo(w, hour); frames(w, 60);
+    imprison(w, "westwake", 2); frames(w, 2);
+    const room = getArea(w, JAIL.area), first = w.custody!.jailer;
+    for (const a of w.actors) if (a.area === room.id) assert.ok(a.x < room.w * 16 && a.y < room.h * 16, `${hour}: ${a.id} at ${a.x}, ${a.y}`);
+    let i = 0;
+    for (; i < 60 * 90 && w.custody!.jailer === first; i++) frame(w);
+    assert.ok(i > 60 * 55 && i < 60 * 80, `${hour}: after ${i / 60} s`);
+  }
 });
 
 test("with nobody to stop it the door does give in the end, and that is an escape", () => {
