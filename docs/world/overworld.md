@@ -15,7 +15,7 @@ What stays a separate area: rooms behind doors and the halls underground. They r
 The overworld is not one hand-made map. It is **composed** from sites (`world/compose.ts: composeArea`):
 
 - A site is an ordinary area builder (`town.ts`, `surface.ts`, `oldRoad.ts`). It lays out its own ground in its own coordinates, as if it were alone in the world. Westwake's builder still thinks its north-west corner is (0, 0).
-- `content/places.ts: SITE_AT` is the only place that says where a site lies. `overworld.ts: SITES` lists the sites: builder, name, kind, id prefix.
+- `content/places.ts: SITE_AT` is the only place that says where a site lies. `overworld.ts: COUNTRY_SITES` lists the sites: builder, name, kind, id prefix.
 - The compositor copies each site into the big grid and translates everything it made: tiles, props, lights, decals, loose items, portals, spots, rooms, NPC spawns. Ground no site covers is plain meadow. `seams` open the few tiles where one site's road runs into the next through what used to be a map edge.
 
 This is the answer to hard-coded positions. A position written in a site's builder, or against it (the census's `door.watch`, the lamplighter's "east of x = 720", `RUNE_T`), can only be local to that site, and the site's origin is added in one place. Moving Westwake, or adding a kingdom two thousand tiles south, is a row in `SITE_AT` and a builder. Nothing else is renumbered.
@@ -159,7 +159,7 @@ The soak's mean was 2.7 ms (p95 5.4 ms) before v21, with the town an area of its
 ## Adding a place
 
 1. Write a builder for the site in its own coordinates (`AreaData`, like `oldRoad.ts`). Give it `spots` for the places people use and `tended: true` if lamps are kept.
-2. Add its origin to `content/places.ts: SITE_AT` (grow `OVERWORLD_W` / `OVERWORLD_H` if it does not fit) and a row to `overworld.ts: SITES`: zone id, name, kind, id prefix, and `wake` if the default for its kind is wrong.
+2. Add its origin to `content/places.ts: SITE_AT` (grow `OVERWORLD_W` / `OVERWORLD_H` if it does not fit) and a row to `overworld.ts: COUNTRY_SITES`: zone id, name, kind, id prefix, and `wake` if the default for its kind is wrong.
 3. If its road meets a neighbour's through a map edge, add a seam.
 4. People: census rows with `area: OVERWORLD_ID, zone: "<id>"`; rounds in `ROUTES["<id>"]`.
 

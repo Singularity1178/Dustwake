@@ -187,9 +187,6 @@ export interface AreaData {
   exits: Exit[];
   drips: { x: number; y: number }[];
 }
-/** @deprecated alias kept for art/schematic signatures */
-export type MapData = AreaData;
-
 /** The dormant worker golem's spawn row (stable id; a save migration places the same one). */
 export const ARTIFICERY_WORKER = { id: "npc.worker.artificery", npc: "worker_golem", x: 7 * TS + 13, y: 37 * TS + 14 } as const;
 
@@ -220,7 +217,7 @@ export function buildDungeon(): AreaData {
   return buildMap(DUNGEON_SEED);
 }
 
-export function buildMap(seed: number): MapData {
+export function buildMap(seed: number): AreaData {
   const rng = mulberry(seed);
   const grid = new Uint8Array(MW * MH);
   const style = new Uint8Array(MW * MH);

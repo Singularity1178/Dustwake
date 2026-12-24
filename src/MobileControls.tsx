@@ -17,7 +17,7 @@ interface KeyDef { label: string; key: string; wide?: boolean }
 const EXTRA_KEYS: KeyDef[] = [
   { label: "C", key: "c" }, { label: "Z", key: "z" },
   { label: "M", key: "m" }, { label: "X", key: "x" }, { label: "T", key: "t" }, { label: "F", key: "f" },
-  { label: "G", key: "g" }, { label: "O", key: "o" }, { label: "K", key: "k" }, { label: "L", key: "l" },
+  { label: "G", key: "g" }, { label: "K", key: "k" }, { label: "L", key: "l" },
   { label: "P", key: "p" }, { label: "/", key: "/" }, { label: "Tab", key: "Tab" }, { label: "Enter", key: "Enter" },
   { label: "⌫", key: "Backspace" }, { label: "PgUp", key: "PageUp" }, { label: "PgDn", key: "PageDown" },
   { label: "1", key: "1" }, { label: "2", key: "2" }, { label: "3", key: "3" }, { label: "4", key: "4" },

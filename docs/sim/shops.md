@@ -1,6 +1,6 @@
 # Shops, keepers, talk and the board (v19)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Shops in use, shopkeepers, talk and the board (v19)
 Westwake's people now go indoors. They walk to a shop's door, go in, browse, queue, deal with the keeper and come out; they talk to each other in words; they read the guild's board. `tests/shops.test.ts` holds all of it, `node scripts/shopPreview.mjs` renders it.

@@ -9,7 +9,6 @@ import type { StripSiteId } from "./places";
 export const DUNGEON_TO_SURFACE = { dx: 12, dy: 6 } as const;
 
 export const dungeonToSurface = (x: number, y: number) => ({ x: x + DUNGEON_TO_SURFACE.dx, y: y + DUNGEON_TO_SURFACE.dy });
-export const surfaceToDungeon = (x: number, y: number) => ({ x: x - DUNGEON_TO_SURFACE.dx, y: y - DUNGEON_TO_SURFACE.dy });
 
 /**
  * The way up to the surface, in dungeon tiles: the south corridor out of the

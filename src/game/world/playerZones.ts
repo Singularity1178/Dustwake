@@ -51,7 +51,6 @@ export const cellY = (k: number) => Math.floor(k / ROW);
 // ------------------------------------------------------------ lookups
 export const zoneWithId = (z: Zoning, id: number | null | undefined): PlayerZone | undefined => (id == null ? undefined : z.zones.find((q) => q.id === id));
 export const zonesInArea = (z: Zoning, area: string): PlayerZone[] => z.zones.filter((q) => q.area === area);
-export const zonesOfType = (z: Zoning, type: string | null): PlayerZone[] => z.zones.filter((q) => q.type === type);
 /** The zone holding a tile, if any. */
 export function zoneOnTile(z: Zoning, area: string, tx: number, ty: number): PlayerZone | undefined {
   const k = cellKey(tx, ty);

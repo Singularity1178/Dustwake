@@ -1,6 +1,6 @@
 # NPCs and dialogue
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## NPCs and dialogue
 **Every NPC is an Actor** with a stable id (`npc.guardian`). Its `definition` selects the unified body/art/capability row; an optional `npc` field selects a dialogue identity in `content/npcs.ts` (`NpcDef`: name, type, script and actor-definition id). The legacy `kind: "npc"` is retained as metadata, not used to determine capacity, jobs or collision. Nothing in the sim, interaction path or renderer branches on a particular NPC:

@@ -15,7 +15,6 @@ export const T = {
   FRONT: 9,
   WATER: 10,
 } as const;
-export type TileId = (typeof T)[keyof typeof T];
 
 /** Floor styles (background art). */
 export const FS = {

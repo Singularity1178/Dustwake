@@ -1,6 +1,6 @@
 # Vision and analysis
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Vision and analysis
 `PlayerInput.toggleScan` toggles `Actor.mode`; the host forwards Z, and **the sim** chooses a scan task before the ordinary prop interaction. Buildable furniture is a scan-only target: it is not a normal interactable, so E on it does nothing unless vision/scan mode is on, and it can still be targeted when it holds no item: `scanTargets` ignores `taken`, which on a buildable only means the item resting on it was picked up. (Before v12 it skipped such props, so the workbench without its chisel and the library table without its Primer could no longer be scanned, although vision still marked them pending.) Analysis revalidates the prop, reach and sight, emits an event and a short line, and grants `analysis.<key>` for every plan the prop's kind teaches (`buildRows`: recipes whose `prop` is that kind, or that name it in `learnFrom`). Taking a buildable apart reads its plans too (`learnPlans`, for actors that can scan), so no plan is lost with the last example of its kind. `Recipe.analysis` is optional: omit it for a plan that cannot be discovered in an area. Catalog status, the build effect and the menu's reason all read one gate, `planLock` (`knowledge` or `analysis`). For an analysis lock the reason names what to scan and that vision is Z ("SCAN A TABLE IN VISION (Z)", at most 36 characters); missing knowledge still reads "UNKNOWN RECIPE - NOT YET LEARNED".

@@ -1,6 +1,6 @@
 # Production rollout (v12)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Production rollout (v12)
 The foundations are part of the real game now:

@@ -1,6 +1,6 @@
 # Inventory and gear
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Inventory
 `Actor.inventory` is an ordered array of slots (`{item, n}` or `null`). Items declare `stack` (max per slot; absent = unique) and `keyItem` in `ITEMS`. **Capacity is derived, never stored**: each `ActorDef.inventory` declares its base size and optional `{requires, slots}` tiers; the highest satisfied tier wins. The player's row reuses `CAPACITY_TIERS` (8 / 16 with its own arm upgrade / 48 wearing the basket); the lesser golem and human fixture have 8, the guardian 0. Tiers read actor upgrades and worn gear, never "owns item X". The iron arm still installs on pickup (attach animation, never a pack slot), but its upgrade belongs to the actor picking it up. `reconcileCapacity` runs for every actor, NPCs included: growth appends empty slots; a shrink repacks then drops overflow next to that actor. Items are never deleted.

@@ -244,7 +244,7 @@ export class Area {
   }
   private bumpBox(p: PropInst) { if (p.box) this.bumpSectors(p.box[0], p.box[1], p.box[2], p.box[3]); }
 
-  // ---- static-ish accessors (pass-through so an Area is usable as MapData)
+  // ---- static-ish accessors (pass-through so an Area is usable as AreaData)
   get rooms() { return this.base.rooms; }
   get exits() { return this.base.exits; }
   get drips() { return this.base.drips; }

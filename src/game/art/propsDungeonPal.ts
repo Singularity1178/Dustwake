@@ -82,17 +82,6 @@ export function cast(p: Pen, x: number, y: number, w: number, h = 2) {
   if (h >= 3 && w > 6) p.r(x + 2, y + 2, w - 4, 1, "rgba(0,0,0,0.16)");
 }
 
-/** Paint a character pixel map ("." is transparent; chars in `glow` also emit). */
-export function stamp(p: Pen, ox: number, oy: number, rows: readonly string[], pal: Record<string, string>, glow = "") {
-  for (let y = 0; y < rows.length; y++)
-    for (let x = 0; x < rows[y].length; x++) {
-      const c = rows[y][x];
-      if (c === ".") continue;
-      if (glow.includes(c)) p.gp(ox + x, oy + y, pal[c]);
-      else p.p(ox + x, oy + y, pal[c]);
-    }
-}
-
 /** Light wispy corner cobweb. */
 export function web(p: Pen, pts: readonly (readonly [number, number, number?])[]) {
   for (const [x, y, a] of pts) p.p(x, y, `rgba(218,218,228,${a ?? 0.3})`);

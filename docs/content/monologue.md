@@ -1,6 +1,6 @@
 # Inner monologue and the opening
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Inner monologue and the opening
 The player golem thinks short lines. A thought is not dialogue (no box, no portrait, nothing pauses) and not a note or toast (those are the game talking to the player). **Lines are data** (`content/monologue.ts: THOUGHTS`): `text`, optional event triggers `on: {event, match?}` (a `SimEvent` type plus field equality), `when` (a `Requirement` on the thinker), `if` (named conditions), `once` (default true), `cooldown` (recurring lines), and the presentation hints `tone` (`status` / `warn` / `void`) and `pace`. Adding a line is a row. Adding a trigger means writing `on` against an existing event. Adding a condition is a row in `sim/monologue.ts: THOUGHT_CONDITIONS`, a predicate over `{w, a, event?, target?}`. The `thoughtSubject` helper there resolves which actor the event is about.

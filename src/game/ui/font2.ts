@@ -97,8 +97,6 @@ for (const [ch, def] of Object.entries(G)) {
 }
 const FALLBACK = GLYPHS.get("?")!;
 
-/** Characters the v2 font can draw (besides space). */
-export const FONT2_GLYPHS: ReadonlySet<string> = new Set(GLYPHS.keys());
 /** Every glyph's rows, for the font's own tests (rows of one glyph must be equally wide). */
 export const font2Rows = (): ReadonlyMap<string, readonly string[]> => new Map([...GLYPHS].map(([k, g]) => [k, g.rows]));
 /** The same for the bold weight. */
@@ -195,12 +193,6 @@ export function drawText2(ctx: Ctx, s: string, x: number, y: number, color: stri
     }
     cx += g.w + 1;
   }
-}
-
-/** The same with a 1 px shadow down and right. */
-export function drawText2S(ctx: Ctx, s: string, x: number, y: number, color: string, align: Align = "left", shadow = "#000", snap = 1) {
-  drawText2(ctx, s, x + 1, y + 1, shadow, align, snap);
-  drawText2(ctx, s, x, y, color, align, snap);
 }
 
 /** Width of `s` in the bold weight (headings: screen and panel titles, the name of the thing under the cursor). */

@@ -26,7 +26,7 @@ import { GATE_HALL, GATE_STAIR, STAIR_CHEEK, GATE_PASSAGE, inGateFall, ENTRANCES
 import { gateRubbleSprite, gateEarthSprite, GATE_RUBBLE_VARIANTS, HEAD_ROCKS, CLEARED, stairRow, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../src/game/art/fall";
 import { SAVE_VERSION } from "../src/game/world/save";
 
-// stair: moved deliberately when the stair below was redrawn with depth (docs/ARCHITECTURE.md: "The stair below, with
+// stair: moved deliberately when the stair below was redrawn with depth (docs/art/stair-depth.md: "The stair below, with
 // depth"): the list it hashes lost `stairfoot` (the three steps that stood out in the Vestibule are gone) and gained
 // the two `stairpost`s. The stair head's six stages in it are pixel for pixel as they were (was "e6925303").
 // stair: moved again for the buried stair retexture (docs/art/stair-fall.md): all six stages of the stair head are

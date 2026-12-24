@@ -1,4 +1,4 @@
-// Developer tool (not a test): rasterises the worker golem (and the maintainer, for scale) into PNG
+// Developer tool (not a test): rasterises the worker golem into PNG
 // contact sheets, albedo + emissive composited the way the engine lights them, so poses and animations
 // can be inspected without a browser. After `npm test` has compiled:
 //   node -e "require('./.test-out/tests/support/workerPreview.js').run('.preview')"
@@ -6,7 +6,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
 import { Pen } from "../../src/game/util";
 import { drawWorker, type WorkerPose } from "../../src/game/workerArt";
-import { drawGolem, type GolemPose } from "../../src/game/golem";
 
 const ctxOf = (c: RCanvas) => c.getContext() as unknown as CanvasRenderingContext2D;
 
@@ -47,7 +46,6 @@ export function save(dir: string, name: string, rows: RCanvas[][], scale = 6) {
 }
 
 export const workerCell = (pose: WorkerPose, w = 40, h = 36) => cell((p) => drawWorker(p, w / 2, h - 7, pose), w, h, h - 7);
-export const golemCell = (pose: GolemPose, w = 40, h = 36) => cell((p) => drawGolem(p, w / 2, 29, pose), w, h);
 
 export function run(dir: string) {
 

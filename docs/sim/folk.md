@@ -1,6 +1,6 @@
 # Townsfolk (v18)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Townsfolk (v18)
 Westwake and the north-west wood are lived in: twenty generic NPCs, seventeen in the town and three at a hunters' camp. The work was interrupted before it was finished; finishing it found two bugs seen in play, both fixed below. `tests/folk.test.ts` holds all of it.

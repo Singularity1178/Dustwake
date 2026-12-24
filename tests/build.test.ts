@@ -1,7 +1,6 @@
 // Building overhaul: catalog data, where blueprints may go, gating, built-prop
 // saves, the crafting bench's station path, and deconstruction (refunds,
-// overflow, caches, persistence of removed authored props, refusals). How a
-// blueprint is built, marked and called off is tests/blueprints.test.ts.
+// overflow, caches, persistence of removed authored props, refusals).
 import { preOverworld, withoutVillages } from "./support/preOverworld";
 import { SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W } from "../src/game/content/places";
 import { test } from "node:test";

@@ -112,7 +112,3 @@ export function tendedAt(a: HasBase, x: number, y: number): boolean {
   const z = zoneAt(a, x, y);
   return z ? !!z.tended : !!base.tended;
 }
-
-/** A position in a zone's own authored coordinates (px): what a site's builder, and anything written against it, calls that point. */
-export const toZoneLocal = (z: Zone, x: number, y: number) => ({ x: x - z.ox, y: y - z.oy });
-export const fromZoneLocal = (z: Zone, x: number, y: number) => ({ x: x + z.ox, y: y + z.oy });

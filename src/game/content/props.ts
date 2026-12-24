@@ -1,4 +1,4 @@
-// Prop kind definitions (data). Sprites stay procedural in art.ts (keyed by
+// Prop kind definitions (data). Sprites stay procedural in art/props.ts (keyed by
 // kind); behaviour that used to be scattered `kind === "..."` checks in the game
 // class lives here.
 

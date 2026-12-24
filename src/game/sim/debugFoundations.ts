@@ -8,10 +8,8 @@ import { assignJob, gatherOrder } from "./jobs";
 import { discover } from "../world/discovery";
 
 /**
- * Registers the two debug areas and their rune link (?debug and tests). The
- * storage chest, ruby and inverse recipes it used to opt into are production
- * rows now (content/build.ts, content/crafting.ts), so nothing here touches a
- * catalog. Idempotent, and performed before loading fixture saves.
+ * Registers the two debug areas and their rune link (?debug and tests).
+ * Idempotent, and performed before loading fixture saves.
  */
 export function registerFoundations() {
   for (const id of ["debug_yard", "debug_workshop"] as const) {

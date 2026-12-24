@@ -35,7 +35,6 @@ const state = (a: Actor): EnergyState => (a.energy ??= blank());
 export const manaOf = (a: Actor) => a.energy?.mana ?? 0;
 /** Whole points of it, as shown. */
 export const manaShown = (a: Actor) => Math.floor(manaOf(a));
-export const manaFull = (a: Actor) => manaOf(a) >= ENERGY.max;
 /** What is waiting in the CORE slot, and what is being absorbed (for the screen). */
 export const feedOf = (a: Actor) => a.energy?.feed ?? null;
 export const burnOf = (a: Actor) => a.energy?.burn ?? null;

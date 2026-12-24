@@ -8,7 +8,6 @@
 import { FONT_GLYPHS } from "../font";
 import { label, labelW, clipLabel, clipLabelLeft, flow, hints, occlude, cellH, fontUnit, type Hint, type HintOpts } from "./text";
 import type { HotSpots, UiMouse } from "./spots";
-import type { Sprite } from "../util";
 import type { Sfx } from "../audio";
 import type { ScreenStack } from "./screens";
 import type { World, Actor } from "../world/world";
@@ -121,19 +120,6 @@ export function closeButton(ctx: CanvasRenderingContext2D, spots: HotSpots, x: n
 
 /** A selection frame colour that pulses like the pack cursor. */
 export const selEdge = (t: number) => (Math.sin(t * 6) > 0 ? "#c8b88a" : "#9a8c66");
-
-/**
- * Draw a sprite centred in a box: 1x if it fits, else halved (integer steps
- * keep the pixel art crisp). `alpha` dims locked entries; `dark` draws a silhouette.
- */
-export function drawFitted(ctx: CanvasRenderingContext2D, s: Sprite, cx: number, cy: number, box: number, alpha = 1) {
-  const w = s.a.width, h = s.a.height;
-  const k = Math.max(w, h) <= box ? 1 : Math.max(w, h) <= box * 2 ? 0.5 : 0.25;
-  const dw = Math.round(w * k), dh = Math.round(h * k);
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(s.a, Math.round(cx - dw / 2), Math.round(cy - dh / 2), dw, dh);
-  ctx.globalAlpha = 1;
-}
 
 /** What the pack, storage and transfer screens say about the thing under the cursor. */
 export interface Blurb {

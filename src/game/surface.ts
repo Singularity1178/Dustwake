@@ -202,7 +202,7 @@ export function buildSurface(opts: { westRoad?: boolean; iron?: boolean; camp?: 
   });
 
   // ---- the rune circle: only bare ground until the golem inscribes it on the first crossing. The prop keeps its
-  // place from the start (saves and routes name it); view/surfaceRune.ts draws nothing of it before then.
+  // place from the start (saves and routes name it); surfaceRune.ts draws nothing of it before then.
   const rc = { x: RUNE_T.x * TS + 8, y: RUNE_T.y * TS + 8 };
   props.push({ id: "rune.surface", kind: "runecircle", x: rc.x, y: rc.y, v: 0 });
   // No baseline glow: presentation drives this light from 0 (not yet written) to full.

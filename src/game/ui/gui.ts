@@ -123,7 +123,6 @@ export class Gui {
     lines.forEach((l, i) => { if (i * LINE_H2 < r.h) drawText2(this.ctx!, l, r.x, r.y + i * LINE_H2, color); });
     return lines.length * LINE_H2;
   }
-  measure(s: string) { return textWidth2(s); }
 
   /** A framed panel, optionally titled. The pointer over it is the UI's, not the world's. */
   panel(r: Rect, title?: string) {

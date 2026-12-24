@@ -1,6 +1,6 @@
 # The entrance (v14)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## The entrance update (v14)
 Tools, the smelter and the anvil, iron ore, digging, and the stair between the surface and the halls. It is data rows plus a few small pure-sim functions; `tests/smithing.test.ts` and `tests/entrance.test.ts` hold it.

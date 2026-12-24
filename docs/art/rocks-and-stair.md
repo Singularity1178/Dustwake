@@ -1,6 +1,6 @@
 # Rocks and the stair, redrawn
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Rocks and the stair, redrawn
 Art only. Nothing here is simulated or saved: no prop moved or changed size, footprint, variant or id, no tile or style changed, both builders give what they gave. So **there is no schema change and no migration** (`SAVE_VERSION` stays 14; `tests/rockArt.test.ts` pins the sizes, boxes and placements that claim rests on). It was done the way the dungeon audit was: render it, look, fix, render again (`scripts/rockPreview.mjs`).

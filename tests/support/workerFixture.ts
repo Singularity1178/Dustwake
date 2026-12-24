@@ -7,7 +7,6 @@ import { cancelJob } from "../../src/game/sim/jobs";
 import { foundationDemo, registerFoundations } from "../../src/game/sim/debugFoundations";
 import { stepWorld } from "../../src/game/sim/step";
 import { frame } from "../helpers";
-import { TS } from "../../src/game/content/tiles";
 
 registerFoundations();
 export const WORKER_ID = "debug.worker";
@@ -49,4 +48,3 @@ export function finishTask(w: World, limit = 900) {
   const pl = player(w);
   for (let i = 0; i < limit && pl.task; i++) frame(w);
 }
-export const tile = (n: number) => n * TS;

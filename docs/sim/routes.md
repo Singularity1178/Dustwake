@@ -1,6 +1,6 @@
 # Routes over runes and portals (v17)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Routes, the severed rune and the pack (v17)
 Asked for by playing it: the worker golem's logic was written when a rune was the only way between two areas. Since then the surface stair can be dug out and a road runs to Westwake, and a worker could use neither. The same history hid a bug in the rune network, and a gather order had nowhere to put things before the first chest. `tests/routes.test.ts` and `tests/runeHost.test.ts` hold all of it.

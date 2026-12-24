@@ -26,7 +26,7 @@ import type { ItemId } from "../src/game/content/items";
 
 // items: updated deliberately for the crown's retexture (its main stone is the High-Grade Ruby now); with the old
 // crown swapped back in the list still hashes to the previous "6253c0e8", so no other legacy icon moved.
-// props and tiles: updated deliberately for the dungeon audit (docs/ARCHITECTURE.md: "The dungeon audit").
+// props and tiles: updated deliberately for the dungeon audit (docs/world/dungeon-audit.md).
 // Compared pixel for pixel with the art as it was: of the prop sprites only `bed` and `brazier` differ
 // (props was "e4c643ed"), and of the tile sprites only the cracked wall, redrawn as a stretch of the wall it
 // stands in (tiles was "5eb324bb"); rubble, both pillars, the door and the bars are untouched.
@@ -35,14 +35,14 @@ import type { ItemId } from "../src/game/content/items";
 // wallhooks, armorpile, stairfoot, stairfall, stairlight); the 123 other sprites hash as before. surface (was
 // "c332aec8"): only tiles inside 46-50,56-62 differ, where the round hollow and hump over the buried stair
 // were taken out (compared pixel by pixel against the bake as it was).
-// The rock and stair retexture (docs/ARCHITECTURE.md: "Rocks and the stair, redrawn"): props (was "b2f6aee3"):
+// The rock and stair retexture (docs/art/rocks-and-stair.md): props (was "b2f6aee3"):
 // compared sprite by sprite with the tree as it was (trace hash per kind, six variants, both states), exactly six
 // kinds differ, all redrawn on purpose: `rock`, `ironore`, `boulder` and `outcrop` (cut stone instead of two
 // ellipses, art/rocks.ts), `stairfoot` (the flight's own steps) and `buriedgate` (the fall as boulders at dig
 // stage 3; stages 4 and 5, the breach and the open stair, are variants this list does not reach and are pinned
 // in tests/rockArt.test.ts). The 135 other sprites hash as before, and no kind was added or removed. surface:
 // unmoved, as it must be: the bake holds no props, and no tile of the surface changed (0 of 6912 differ).
-// The stair below, with depth (docs/ARCHITECTURE.md): props (was "a5f81c69"): compared sprite by sprite with the tree
+// The stair below, with depth (docs/art/stair-depth.md): props (was "a5f81c69"): compared sprite by sprite with the tree
 // as it was (pixel hash per kind, six variants, both states), no sprite that was there changed; `stairfoot` was
 // removed and `stairpost` and `staircheek` added, which is all that moved this hash. surface: unmoved (0 of 6912
 // tiles differ).

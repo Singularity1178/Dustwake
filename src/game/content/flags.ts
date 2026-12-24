@@ -39,8 +39,6 @@ export const FLAGS = {
   tutorialTip: "tutorial.tip.",
 } as const;
 
-export type Flag = string;
-
 /** The note shown once when a knowledge flag is learned (the `learned` event). Unlisted flags show their name. */
 export const LEARNED_TEXT: Record<string, string> = {
   [FLAGS.knowBuild]: "YOU LEARNED TO BUILD.",

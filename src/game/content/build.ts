@@ -1,6 +1,6 @@
 // Things the golem can build (data): the build catalog. Each row is one entry
 // in the build menu. Adding a buildable = a row here (plus its prop kind in
-// props.ts and its sprite in art.ts's PROP_ART if the kind is new).
+// props.ts and its sprite in PROP_ART (art/props.ts) if the kind is new).
 //
 // Knowledge gating: `requires` is a normal Requirement (know.* flags, items).
 // Entries the builder doesn't meet are shown locked ("unknown": "locked",
@@ -164,7 +164,6 @@ export const RECIPES: Record<string, Recipe> = {
   },
 };
 
-export const RECIPE_IDS = Object.keys(RECIPES);
 /** What the build menu tells the player to scan for a plan: the first `learnFrom` example, else the thing itself. */
 export function scanHint(r: Recipe): string {
   const name = r.learnFrom?.[0]?.name ?? r.name;

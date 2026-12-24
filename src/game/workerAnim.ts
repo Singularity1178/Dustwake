@@ -209,9 +209,6 @@ export function stepWorkerAnim(a: WorkerAnim, dt: number, i: WorkerInput): void 
 /** Take the cues that fired since the last call. */
 export function drainCues(a: WorkerAnim): AnimCue[] { const c = a.cues; a.cues = []; return c; }
 
-/** Is the body down (crouched, or lowering itself): it cannot walk or work from here. */
-export const isDown = (a: WorkerAnim) => a.out.rise < 0.9;
-
 // ------------------------------------------------------------------ the pose
 /** What the body is doing with its arms, from the actor's task (`k` = t/dur). Walking and rune channelling add nothing here. */
 export interface TaskMotion { swing: number; reach: number; dip: number; chop?: boolean }

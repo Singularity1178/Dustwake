@@ -28,9 +28,6 @@ export interface AnimalPose {
   lead: boolean;
 }
 
-/** Frames in each cycle. */
-export const FRAMES: Record<AnimalAct, number> = { stand: 16, walk: 8, run: 8, graze: 8, alert: 8, lie: 8, crouch: 8, lunge: 1, eat: 6, sniff: 6, howl: 5, dead: 1 };
-
 export function animalPose(a: Actor, t: number): AnimalPose {
   const A = a.animal!, deer = A.species === "deer", off = hash01(a.id, 8) * 10;
   const tick = (rate: number, n: number) => Math.floor((t + off) * rate) % n;

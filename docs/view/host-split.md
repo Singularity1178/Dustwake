@@ -2,7 +2,7 @@
 
 > Index: [docs/index.md](../index.md).
 
-`game.ts` was about 2,000 lines doing everything. It is now the host only (input, the screen stack, the timestep, settings, saves, the hi-res UI layer) at about 1,500 lines, with the presentation layers beside it in `view/`:
+`game.ts` is the host only (input, the screen stack, the timestep, settings, saves, the hi-res UI layer), with the presentation layers beside it in `view/`:
 
 | Module | What it is |
 | --- | --- |

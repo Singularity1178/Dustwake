@@ -13,7 +13,7 @@ import { buildDungeon } from "../src/game/map";
 import { makeCanvas } from "../src/game/util";
 import type { ItemId } from "../src/game/content/items";
 
-/** Prop kinds that existed before this change (sprite keys in art.ts). */
+/** Prop kinds that existed before this change (sprite keys in art/props.ts). */
 const LEGACY_PROPS = [
   "torch", "banner", "chains", "bookshelf", "shelfrow", "shelf_fallen", "table", "lectern", "chair", "chair_fallen",
   "bed", "footlocker", "weaponrack", "limbrack", "armorstand", "barrel", "crate", "sack", "statue", "statue_fallen",
@@ -31,7 +31,7 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // items: updated deliberately for the crown's retexture (its main stone is now the High-Grade Ruby, set in the
 // band): with the old crown function swapped back in, this list still hashes to the previous "6cae5365", so
 // no other legacy icon moved.
-// props and bake: updated deliberately for the dungeon audit (docs/ARCHITECTURE.md: "The dungeon audit").
+// props and bake: updated deliberately for the dungeon audit (docs/world/dungeon-audit.md).
 // Compared pixel for pixel with the art and the builder as they were before it:
 //   props (was "9b046139"): of every prop sprite only `bed` (no black band across the unmade cot; two new
 //     variants with the head to the south) and `brazier` (a tripod that shows on dark tiles) differ.
@@ -46,13 +46,13 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 //   bake (was "21fe34d"): 35 tiles differ, all meant to: the stair (tiles 34-37,50-55 and the two wall tiles
 //     beside its last row: steps under the fall, where there was earth and wall) and the six decals added to the
 //     two rooms (scorch 5-6,40-41; chalk and paper 6,8,9,44; fallen weapons 65,8 and 63,9).
-// The rock and stair retexture (docs/ARCHITECTURE.md: "Rocks and the stair, redrawn") gave the flight in the
+// The rock and stair retexture (docs/art/rocks-and-stair.md) gave the flight in the
 // halls the same steps as its head and its foot (art/stairs.ts). Checked against the tree as it was, pixel by
 // pixel:
 //   bake (was "d198b0dd"): 24 tiles differ, the stair's own (34-37,50-55) and nothing else; no tile, style or
 //     decal changed, only how a stair tile is drawn.
 //   props: unmoved. None of the legacy sprites was touched (the rocks and the stair's props came later).
-// bake: updated deliberately for the stair below, redrawn with depth (docs/ARCHITECTURE.md): compared tile by tile
+// bake: updated deliberately for the stair below, redrawn with depth (docs/art/stair-depth.md): compared tile by tile
 // with the bake as it was, 32 tiles differ, all within x 34-37, y 48-55: the passage's own 24 (two rows of flags,
 // then the flight with its cheek walls) and the earth laid at its mouth, where the stair's foot used to be drawn.
 // The other 4000 tiles are unchanged (was "e5a0da2e").

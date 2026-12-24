@@ -1,6 +1,6 @@
 # Orders and navigation
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Orders and navigation
 `Actor.job` is a durable order above the short task queue, not a queue of work copied in advance. `content/jobs.ts: JOB_KINDS` gives the initial phase and required capabilities; `sim/jobs.ts: JOB_HANDLERS` validates arguments and advances one kind. The built-in proofs are gather/deposit, craft-at-station and walking. Arguments, phase, completion count, stable prop references, retry state, task receipts and walking waypoints are plain saved data. Any capable actor can run them, including the player; only the walk-up management command requires the target's `worker` capability.

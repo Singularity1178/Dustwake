@@ -126,7 +126,6 @@ export interface TextLayer {
 let L: TextLayer | null = null;
 /** The host binds the layer every frame (Game.render); null unbinds (text falls back to the capitals). */
 export function bindUiText(l: TextLayer | null) { L = l; fx = 0; fy = 0; }
-export const uiTextBound = () => L !== null;
 /**
  * UI px per v2 font px (0 with no layer bound). A constant 2/3 at every scale: the scale changes how big a UI px is on
  * screen, not how many of them a letter takes, so a layout drawn for the capitals fits at Large, Normal and Compact alike.

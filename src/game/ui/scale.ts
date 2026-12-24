@@ -21,8 +21,6 @@ export const HI_W = BASE_W * 6, HI_H = BASE_H * 6;
 
 /** Hi-layer canvas px per font px at each scale (Large 4 = 2/3 of a base px; Normal 3; Compact 2). */
 const FONT_PX: Record<UiScaleId, number> = { compact: 2, normal: 3, large: 4 };
-/** A font px is this much of a UI px at every scale. */
-export const FONT_IN_UI = 2 / 3;
 
 export interface UiMetrics {
   id: UiScaleId;
@@ -33,8 +31,6 @@ export interface UiMetrics {
   s: number;
   /** Hi-layer canvas px per font px (the kit's logical px). */
   k: number;
-  /** The size against Large: 1, 0.75, 0.5. */
-  factor: number;
 }
 
 export function uiScaleId(v: unknown): UiScaleId {
@@ -43,7 +39,7 @@ export function uiScaleId(v: unknown): UiScaleId {
 
 export function uiMetrics(id: UiScaleId | string): UiMetrics {
   const sid = uiScaleId(id), k = FONT_PX[sid], s = k * 1.5;
-  return { id: sid, uw: Math.round(HI_W / s), uh: Math.round(HI_H / s), s, k, factor: k / FONT_PX.large };
+  return { id: sid, uw: Math.round(HI_W / s), uh: Math.round(HI_H / s), s, k };
 }
 
 /** Where fixed-layer text lands: always at the Large size, whatever the setting. */

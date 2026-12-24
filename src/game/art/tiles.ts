@@ -2,7 +2,7 @@
 // decal pass over them) and the sprites that stand on tiles and depth-sort with
 // props (rubble, the cracked wall, pillars, the locked door, gaol bars).
 // Presentation only.
-import type { MapData } from "../map";
+import type { AreaData } from "../map";
 import { TS, T, FS, WS, TV, isWallMassT, isGroundFS } from "../content/tiles";
 import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
@@ -22,7 +22,7 @@ import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<MapData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<MapData, "tvar" | "trails">>;
+export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails">>;
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);

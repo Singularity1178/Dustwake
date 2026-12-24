@@ -10,7 +10,7 @@ import { OVERWORLD_ID, ZONE, sitePx } from "../../src/game/content/places";
 import type { AreaData } from "../../src/game/map";
 
 /** The overworld's area id, and the zones of it the tests name. */
-export const OVER = OVERWORLD_ID, WESTWAKE = ZONE.westwake, RUINS = ZONE.ruins, OLDROAD = ZONE.oldroad;
+export const OVER = OVERWORLD_ID, WESTWAKE = ZONE.westwake, RUINS = ZONE.ruins;
 /** px origins of the two authored sites on the overworld: add to a site-local position. */
 export const TOWN_AT = sitePx("westwake"), RUINS_AT = sitePx("ruins");
 export const townZone = (w: World) => zoneById(getArea(w, OVER), WESTWAKE)!;

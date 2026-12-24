@@ -1,6 +1,6 @@
 # The stair below (v15, v16)
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## The stair below, with depth (v15)
 Asked for by looking at it: render the stair below choked and cleared, and the stair head above, and compare (`node scripts/rockPreview.mjs stages above below`). Two things were wrong below, and both came from the same picture.

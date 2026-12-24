@@ -87,8 +87,6 @@ export interface ScreenHost {
   draw(): TextBox[];
   /** Both canvases, stacked as the browser stacks them. */
   save(path: string): void;
-  /** Switch the UI scale (the hi layer is resized, as Game.applySettings does). */
-  setScale(scale: UiScale): void;
 }
 
 export function screenHost(w: World, scale: UiScale = "large"): ScreenHost {
@@ -127,6 +125,5 @@ export function screenHost(w: World, scale: UiScale = "large"): ScreenHost {
     press(...k) { bind(); for (const x of k) keys.add(x); host.screens.update(1 / 60); keys.clear(); },
     repeat(...k) { bind(); for (const x of k) repeating.add(x); host.screens.update(1 / 60); repeating.clear(); },
     save(path) { require("node:fs").mkdirSync(require("node:path").dirname(path), { recursive: true }); require("node:fs").writeFileSync(path, png(composite(ui, hi), 1)); },
-    setScale(next) { sc = UI_SCALES[next]; ui.width = sc.uw; ui.height = sc.uh; ui.getContext(); bind(); },
   };
 }

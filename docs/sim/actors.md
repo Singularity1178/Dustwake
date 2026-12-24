@@ -1,6 +1,6 @@
 # Actors, bodies and power
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Actor foundations (v10)
 `content/actors.ts: ACTORS` is the one registry for bodies, art keys, speed, harvest power, inventory tiers, gear slots, power requirements and capabilities. The player, guardian, worker golem and non-golem worker are rows. `worker` is an optional capability, not an actor type. `NPCS` only gives a dialogue identity and its actor definition. Since v12 one worker golem stands dormant in the artificery (see "Production rollout (v12)"). The non-golem worker (`npc_worker`, art key `human`) is a test fixture: no builder, NPCS row or migration produces one, so its plain inline drawing in `view/actors.ts` is a stand-in no production path can show (`tests/rollout.test.ts` checks the spawns).

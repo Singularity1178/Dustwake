@@ -26,7 +26,7 @@
 //
 // The beat is a pure function of world time and the actor's id (no per-actor
 // state), so LOD is deterministic, survives a save and load exactly, and gives
-// the same world at 1x and at 8x (tests/timestep.test.ts, tests/lod.test.ts).
+// the same world at 1x and at 8x (tests/timestep.test.ts).
 //
 // Areas the player is not in do not tick their own features (the ritual's
 // charge); entering one catches it up from `area.lastTicked` (catch-up hooks,
@@ -77,8 +77,6 @@ export function enableLod(w: World, policy: Partial<LodPolicy> = {}): LodState {
   w.lod = { policy: { ...DEFAULT_LOD, ...policy }, focusArea: null, awake: new Set(), counts: { active: 0, near: 0, far: 0 }, steps: 0 };
   return w.lod;
 }
-
-export function disableLod(w: World) { w.lod = null; }
 
 /** Which tier `a` is in this tick (the player is always active). */
 export function lodTier(w: World, a: Actor, pl: Actor | undefined): LodTier {

@@ -1,6 +1,6 @@
 # Layers and boundaries
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Layers
 ```
@@ -40,12 +40,11 @@ src/game/
                  shop visits step by step, exchanges said in turn, reading the board
     shops.ts     shops: opening hours, each person's shop trips off the clock, the keepers behind the counters
     step.ts      stepPlayer / stepWorld, locomotion
-  view/        Area presentation, actor drawing, event audience, vision overlay, browser persistence, zoom, the rune's glow by state (runeFx.ts)
+  view/        the world renderer, event reactions, camera, particles, the HUD, Area presentation, actor drawing, event audience, vision overlay, browser persistence, zoom, the rune's glow by state (runeFx.ts)
   ui/          screen stack, overlay kit + UiHost, text wrap, the dialogue window (layout, drawing, who is speaking),
                monologue log, cutscene timeline (no DOM)
   screens/     overlay screens and cards, talking to the host only through UiHost
-  game.ts      host: input, screen stack, camera, particles, audio, event reactions,
-               world rendering, render loop
+  game.ts      host: input, screen stack, the fixed timestep, settings, saves, the UI layers, render loop
   art/         procedural sprites by family: sculpt (the painter for people and creatures), palette, common (cache), tiles (bake +
                tile sprites), decals, props (+ propsSurface / propsDungeon), items,
                rocks (standing rock), stairs (the one stair's steps)

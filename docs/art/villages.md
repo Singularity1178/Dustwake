@@ -55,7 +55,7 @@ A building was a rectangle of repeated roof over a strip of front. Now it is pai
 No field changed shape, but there is solid scenery and furniture where there was none. Scenery and fittings that moved have new ids (ids are positions), so what a save held of the old ones is ignored: a felled tree that the builder now plants elsewhere stands again.
 
 - `MIGRATIONS[41]` raises the wall torches and banners built in a room to `ROOM_HANG`.
-- `toRebuiltVillages` (`world/save.ts`), for a save from before v42 only, once its areas are restored: an authored prop standing in (or hung over) something the player built is removed; an actor or dropped stack left inside something solid is set down on the nearest free ground. It reads the live areas, not a frozen list of footprints, so a later change that moves village scenery needs its own version step.
+- `toRebuiltRooms` (`world/save.ts`), for a save from before v42 only, once its areas are restored: an authored prop standing in (or hung over) something the player built is removed; an actor or dropped stack left inside something solid is set down on the nearest free ground. It reads the live areas, not a frozen list of footprints, so a later change that moves village scenery needs its own version step.
 
 ## Left alone
 

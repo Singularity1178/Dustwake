@@ -207,12 +207,6 @@ export function skyShadows(hour: number, sun: number): SkyShadow[] {
 }
 const SKY_MIN = 0.004;
 
-/** The strongest sky shadow of the hour (the one that reads): the sun's or, by night, the moon's. */
-export function skyShadow(hour: number, sun: number): SkyShadow {
-  const all = skyShadows(hour, sun);
-  return all.reduce((m, x) => (x.k > m.k ? x : m), { kx: MOON_DIR.kx, ky: MOON_DIR.ky, k: 0 });
-}
-
 /** The strongest of the hour's sky shadows (what the compose scales the sun mask by). */
 export const skyK = (shs: SkyShadow[]) => shs.reduce((m, x) => Math.max(m, x.k), 0);
 

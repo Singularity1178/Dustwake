@@ -1,6 +1,6 @@
 # The dungeon audit
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## The dungeon audit
 The tutorial dungeon was audited by rendering all of it and looking: `tests/support/dungeonSnapshot.ts` (run by `scripts/dungeonPreview.mjs`) drives the real host on a pixel canvas, zooms the view out past the area's size so the whole map is one frame, and draws it `lit` (the game's own lighting), `dim` (the same lights over a raised ambient) and `flat` (albedo and glow only). Because it is the host that draws, the frame has what an area-only render misses: the tile sprites (rubble, the cracked wall, pillars, the door, bars), the NPCs, flames and the roof crack's shaft. The town's layout audit (`tests/support/townAudit.ts: auditArea`) is run over the dungeon as well.

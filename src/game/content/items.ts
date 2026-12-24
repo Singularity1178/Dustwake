@@ -1,5 +1,5 @@
 // Item definitions (data). Adding an item = adding an entry here plus its icon
-// in art.ts (ITEM_ART). Interaction, inventory and UI code read behaviour from
+// in art/items.ts (ITEM_ART). Interaction, inventory and UI code read behaviour from
 // these fields instead of switching on item ids.
 import { GLYPHS } from "./glyphs";
 import { FLAGS } from "./flags";

@@ -10,9 +10,6 @@ export interface Particle {
   col: string; emit: boolean; g: number; size: number;
 }
 
-/** Kinds that sort with the scene (drawn in depth order); the rest float over it. */
-export const GROUNDED: ReadonlySet<ParticleKind> = new Set<ParticleKind>(["debris", "dust", "smoke", "splash"]);
-
 export class ParticleSystem {
   list: Particle[] = [];
   /** No more than this many at once (a burst past it is simply thinner). */

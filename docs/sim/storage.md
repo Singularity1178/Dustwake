@@ -1,6 +1,6 @@
 # Storage and shared crafting
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Storage and shared crafting
 `PropKindDef.storage` declares capacity; `PropInst.inventory` holds slots. Builders may declare initial contents in `PropDef.inventory`; runtime copies them, and an emptied authored chest saves an explicit empty diff so its contents cannot respawn. `sim/inventoryOps.ts` contains owner-independent counting, insertion and removal; `repackInto` also accepts any inventory owner. `sim/storage.ts` resolves actor/prop references to short-lived snapshots and commits a transaction only after validating it. Prop commits always call `Area.setInventory`; no caller mutates a live prop's slot array. Transfers stop at capacity and leave the remainder at the source. Deconstruction checks every stored critical item and spills other contents before refunding the prop.

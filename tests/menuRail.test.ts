@@ -1,7 +1,6 @@
 // The management rail on the left of the play screen (view/menuRail.ts), through the real Game: where it sits at every
 // UI scale, how it slides out and opens its windows with the mouse, how the windows are dragged about, and that it leaves
-// the clock, the speed bar, the keyboard and the world alone (and in full light). What the Build window does is
-// tests/buildUi.test.ts.
+// the clock, the speed bar, the keyboard and the world alone (and in full light).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";

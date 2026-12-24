@@ -1,4 +1,4 @@
-import { MapData, T, TS } from "./map";
+import { type AreaData, T, TS } from "./map";
 import { drawText, textWidth } from "./font";
 import { makeCanvas, hash2 } from "./util";
 import { GLYPHS } from "./content/glyphs";
@@ -47,7 +47,7 @@ function label(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, c
   drawText(ctx, s, x, y, col, 1, align);
 }
 
-export function buildSchematic(m: MapData, solution: number[]): HTMLCanvasElement {
+export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasElement {
   const MW = m.w, MH = m.h;
   const { c, ctx } = makeCanvas(320, 180);
   ctx.fillStyle = BG;

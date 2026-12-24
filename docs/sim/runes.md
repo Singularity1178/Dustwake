@@ -1,6 +1,6 @@
 # The rune network
 
-> Split out of the old single `ARCHITECTURE.md` (Phase 0.9). Index: [docs/index.md](../index.md).
+> Index: [docs/index.md](../index.md).
 
 ## Rune network
 (The teleportation runes. Not the equippable runes of the gear slots above.)

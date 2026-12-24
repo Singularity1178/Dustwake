@@ -181,7 +181,6 @@ const BAND_SIZE: Record<"northland" | "southland" | "westland" | "eastland", { w
   westland: { w: COUNTRY_PAD.w, h: STRIP_H },
   eastland: { w: COUNTRY_PAD.e, h: STRIP_H },
 };
-export const bandSize = (zone: keyof typeof BAND_SIZE) => BAND_SIZE[zone];
 
 /** One band of country (a site of the overworld, authored in its own tiles like any other). */
 export function buildBand(zone: Extract<SiteId, keyof typeof BAND_SIZE>): AreaData {
