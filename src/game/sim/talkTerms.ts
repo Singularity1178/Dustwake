@@ -6,6 +6,8 @@ import type { Actor, World } from "../world/world";
 type Term<T> = (w: World, listener: Actor, speaker: Actor) => T;
 export const TERMS = new Map<string, Term<boolean>>();
 export const WORDS = new Map<string, Term<string>>();
+/** Things there may be any number of, to have an answer each (content/dialogue.ts: `each`): what tells one from another, and what the answer calls it. */
+export const LISTS = new Map<string, Term<{ key: string; text: string }[]>>();
 
 /** Does a term hold? "!" before its name: does it not. One nobody has registered never does. */
 export function holds(w: World, listener: Actor, speaker: Actor | undefined, term: string | undefined): boolean {

@@ -10,9 +10,10 @@
 //   - who shops, and when in their day: a SHOP_HABITS row per archetype.
 //   - what is said over a counter: an EXCHANGES row with the deal's context (content/talk.ts).
 //
-// Seams for later work (contracts, recruitment, real shops): the keeper of a shop is one actor with a `keeper`
-// record (sim/shops.ts) whose talk is RULES.keeper (content/interactions.ts); the guild's board is BOARD below (its
-// spots, the gestures of reading it), and anyone can be sent to it with a `duty` whose act is "board".
+// Seams for later work (recruitment, real shops): the keeper of a shop is one actor with a `keeper` record
+// (sim/shops.ts) whose talk is RULES.keeper (content/interactions.ts), or a script of their own (`dialogue`: the guild's
+// clerk). What hangs on the guild's board is content/guild.ts; where people stand to read it, and how, is BOARD below,
+// and anyone can be sent to it with a `duty` whose act is "board".
 import type { Establishment } from "./town";
 import type { Activity, ChatIcon } from "./folk";
 
@@ -27,10 +28,11 @@ export interface KeeperDef {
   title: string;
   /**
    * What the golem coming up to the counter (E) gets out of them, in the dialogue window. It cannot speak and they know
-   * it: they are puzzled by it, not serving it (content/talk.ts: PUZZLED says how). The next task hangs a shop or the
-   * contract desk here.
+   * it: they are puzzled by it, not serving it (content/talk.ts: PUZZLED says how). A real shop would hang here.
    */
   greet: string[];
+  /** ...or a script, for one with business of their own with it (content/dialogue.ts: DIALOGUE). `greet` is then empty. */
+  dialogue?: string;
   /** What comes out when a golem walks into the shop by itself (once, in a bubble). */
   welcome: string[];
   /** Said to a customer coming through the door. */
@@ -120,7 +122,7 @@ export const SHOPS: Record<Establishment, ShopDef> = {
     id: "guild", hours: { open: 7, close: 21 }, wares: "sword",
     keeper: {
       title: "GUILD CLERK",
-      greet: ["..?", "NAME? ...NO. OF COURSE NOT.", "THERE IS NO FORM FOR THIS.", "DID ONE OF THE MEMBERS LEAVE THIS HERE?"],
+      greet: [], dialogue: "guild_clerk",
       welcome: ["IS SOMEBODY WITH THAT?", "NAME AND BUSINESS? ...OH."],
       hello: ["BOARD'S ON THE LEFT.", "SIGN THE BOOK.", "NOTHING NEW SINCE MORNING."],
       closing: ["THE HALL CLOSES AT NINE. OUT."],
@@ -240,7 +242,7 @@ export const TRIP = { minBlock: 0.9, twoIn: 3.6, len: [1.8, 2.6] as [number, num
 
 /**
  * The guild's contract board, and the town's notice board outdoors: where people stand to read them and how they
- * read. Only a look. Nothing is posted, taken or assigned (the next task: contracts hang here).
+ * read. Townsfolk only look: the jobs on it are the golem's to take (sim/guild.ts).
  */
 export const BOARD = {
   /** Spot id prefix of the places in front of a board, in the guild hall and in the square. */

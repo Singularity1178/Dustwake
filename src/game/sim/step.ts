@@ -42,6 +42,7 @@ import { interluding, tickInterlude } from "./interlude";
 import { tickJustice } from "./justice";
 import { tickRenown } from "./renown";
 import { tickWord } from "./word";
+import { trackQuests } from "./quests";
 import { BODIES_RULES } from "../content/bodies";
 
 export interface PlayerInput {
@@ -200,6 +201,8 @@ export function stepWorld(w: World, dt: number) {
   tickInterlude(w, dt);
   // the golem's core gains energy, and absorbs what it was fed (sim/energy.ts)
   if (pl) tickEnergy(pl, dt);
+  // what has happened counts towards the golem's quests (sim/quests.ts)
+  trackQuests(w);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
   reactToEvents(w);
 }

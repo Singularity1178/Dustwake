@@ -125,10 +125,11 @@ export class DialogueUi {
     }
   }
 
-  private beat(beat: string) {
+  /** `arg`: what the answer was about, where there were several alike to give (content/dialogue.ts: `each`). */
+  private beat(beat: string, arg?: string) {
     const g = this.g, d = this.dlg!;
     if (!d.script) return;
-    dialogueBeat(g.world, g.pl, d.npc, d.seg.id, beat);
+    dialogueBeat(g.world, g.pl, d.npc, d.seg.id, beat, arg);
     g.drainEvents();
     // (what is said may turn on it: the words are filled in again, unless it changed which pages there are)
     const now = segmentPages(g.world, g.pl, d.seg, this.speaker());
@@ -163,7 +164,7 @@ export class DialogueUi {
   /** Done with this screen: the rest of the page, or wherever the page (or the answer given to it) leads. */
   private goOn(answer?: DialogueOption) {
     const d = this.dlg!, p = d.pages[d.page];
-    if (answer?.beat) this.beat(answer.beat);
+    if (answer?.beat) this.beat(answer.beat, answer.arg);
     if (p.then) this.beat(p.then);
     if (!this.dlg) return;
     const to = p.last ? pageAfter(d.authored, p.source, answer) : null;
@@ -271,7 +272,7 @@ export class DialogueUi {
     // the Guardian: its visor catches as it wakes, and burns brighter on the beat of its words
     const awake = this.speaker()?.kind === "npc" ? d.script && isAwake(this.g.world, d.npc) : true, waking = p.beat === "wake" && d.hold > 0;
     return {
-      mood: d.mood, mouth: "AO".includes(ch) ? 2 : /[A-Z]/.test(ch) && !"MBP".includes(ch) ? 1 : 0, blink: blinks(d.npc, this.g.t),
+      mood: d.authored[p.source]?.mood ?? d.mood, mouth: "AO".includes(ch) ? 2 : /[A-Z]/.test(ch) && !"MBP".includes(ch) ? 1 : 0, blink: blinks(d.npc, this.g.t),
       light: !awake || (waking && (d.hold > 1 || (d.hold > 0.6 && Math.floor(d.hold * 12) % 2 === 0))) ? 0 : typing && Math.floor(at / 5) % 2 === 0 ? 2 : 1,
       bow: p.gesture === "bow" || p.gesture === "salute",
     };

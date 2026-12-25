@@ -214,8 +214,11 @@ import { rleEncode, rleDecode } from "./rle";
  *      (`recall.resistUntil`); and `word` holds what is on the roads (MIGRATIONS[47]).
  * v49: bodies and money. `corpses`: whoever has died since, where they fell and what is still on them; an actor's
  *      `coins` (copper) is absent until it has some. Saves from before have no bodies: those who died left none.
+ * v50: the golem's quests (`quests`: sim/quests.ts) and the adventurers' guild (`guild`: sim/guild.ts): what hangs on its
+ *      board and which papers the golem has in hand. MIGRATIONS[49] starts both empty (what the menu used to list was
+ *      never saved); the board is stocked the first time it is read.
  */
-export const SAVE_VERSION = 49;
+export const SAVE_VERSION = 50;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -243,7 +246,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 49;
+  version: 50;
   seed: number;
   rng: number;
   time: number;
@@ -275,6 +278,9 @@ export interface SaveData {
   corpses: World["corpses"];
   /** v47: its being arrested. */
   arrest: World["arrest"];
+  /** v50: the golem's quests, and the guild's board. */
+  quests: World["quests"];
+  guild: World["guild"];
 }
 
 type Migration = (s: any) => any;
@@ -576,6 +582,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   47: (s) => toWordOfMouth(s),
   // v49: nobody who died before it left a body, and nobody had any money
   48: (s) => ({ ...s, version: 49, corpses: [] }),
+  // v50: no quest had been taken on, and nobody had looked at the board (frozen: sim/guild.ts newGuild as it was then)
+  49: (s) => ({ ...s, version: 50, quests: [], guild: { day: -1, made: 0, board: [], held: [], counter: null } }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1108,6 +1116,7 @@ export function serialize(w: World): SaveData {
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, corpses: w.corpses, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
     work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, word: w.word, custody: w.custody, arrest: w.arrest,
+    quests: w.quests, guild: w.guild,
   } as SaveData);
 }
 
@@ -1122,6 +1131,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
     renown: clone(s.renown ?? {}), word: clone(s.word), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
+    quests: clone(s.quests), guild: clone(s.guild),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)

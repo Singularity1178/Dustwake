@@ -134,7 +134,8 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   bellows: { box: [18, 8], examine: "THE GREAT BELLOWS. ITS CRANK IS SET HIGH AND STIFF, AND THE FLAGSTONE UNDER IT IS WORN INTO TWO FLAT HOLLOWS. NO APPRENTICE TURNS THIS." },
   cellarhatch: { flat: true, examine: "THE CELLAR HATCH, CUT WIDE. THE RAMP BELOW IS SCORED BY SOMETHING HEAVY AND FLAT-FOOTED THAT CARRIES THE KEGS UP." },
   crownplaque: { wallMounted: true, examine: "A CROWN OF BEATEN TIN, NAILED OVER THE HEARTH. THE REAL ONE, THEY SAY, WENT DOWN WITH THE KEEP." },
-  questboard: { wallMounted: true, examine: "CONTRACTS, PINNED THREE DEEP. ESCORTS. WOLF BOUNTIES. A CELLAR OF RATS. ONE SHEET HAS YELLOWED UNCLAIMED: SURVEY THE SUNKEN KEEP." },
+  /** The guild's board: E reads what is pinned to it (content/guild.ts, screens/board.ts). */
+  questboard: { wallMounted: true, use: "questboard" },
 };
 
 /**

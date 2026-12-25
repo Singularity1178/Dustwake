@@ -16,6 +16,7 @@ import { readTouchPref, writeTouchPref } from "./view/touchPrefs";
 import { ManageUi } from "./screens/manage";
 import { TransferUi } from "./screens/transfer";
 import { LootUi } from "./screens/loot";
+import { BoardUi } from "./screens/board";
 import { BookUi } from "./screens/book";
 import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
@@ -224,7 +225,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "board" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -265,6 +266,7 @@ export class Game {
   transferUi!: TransferUi;
   /** Going through a dead body (screens/loot.ts). */
   lootUi!: LootUi;
+  boardUi!: BoardUi;
   /** The Ctrl+0 debug menu (screens/debug.ts). */
   debugUi!: DebugUi;
   /** Book reading screen (screens/book.ts). */
@@ -417,6 +419,7 @@ export class Game {
     this.manageUi.reset();
     this.transferUi.reset();
     this.lootUi.reset();
+    this.boardUi.reset();
     this.particles = [];
     this.toast = null;
     this.fizzT = 0;
@@ -684,6 +687,7 @@ export class Game {
     this.transferUi = new TransferUi(this, (id) => this.manageUi.open(id));
     this.manageUi.openTransfer = (id) => this.transferUi.open(id);
     this.lootUi = new LootUi(this);
+    this.boardUi = new BoardUi(this);
     this.debugUi = new DebugUi(this);
     this.bookUi = new BookUi(this);
     this.schemUi = new SchematicUi(this);
@@ -724,6 +728,7 @@ export class Game {
       storage: this.storageUi.screen,
       manage: this.manageUi.screen,
       loot: this.lootUi.screen,
+      board: this.boardUi.screen,
       debug: this.debugUi.screen,
       dialogue: this.dialogueUi.screen,
       inv: this.packUi.screen,

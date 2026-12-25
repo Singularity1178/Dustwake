@@ -4,6 +4,7 @@
 // shopkeepers (hours, greeting, serving, tidying, the golem's talk, scan), conversations (in turn, varied, never the
 // same exchange twice running), the guild board (a look only; the duty seam), saves (v18 -> v19, mid-visit), and the
 // invariants over whole days in every room: nobody stuck, no place held by two, no head turned round. Plus timing.
+import { DIALOGUE } from "../src/game/content/dialogue";
 import { OVER, WESTWAKE, townStart, inTown } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -90,7 +91,7 @@ test("shop data resolves: hours, keepers, visits and habits name things that exi
     const def = SHOPS[e], area = getArea(w, interiorId(e)), spots = area.base.spots ?? [];
     assert.equal(FOLK_INTERIORS[e].area, area.id); assert.ok(HABITAT_AREAS.town.includes(area.id), `${e}: townsfolk may go in`);
     assert.ok(def.hours.open < def.hours.close && (!def.hours.lunch || (def.hours.lunch[0] > def.hours.open && def.hours.lunch[1] < def.hours.close)), `${e}: hours`);
-    for (const k of ["greet", "welcome", "hello", "closing"] as const) assert.ok(def.keeper[k].length > 0, `${e}: keeper ${k} lines`);
+    for (const k of ["greet", "welcome", "hello", "closing"] as const) assert.ok(def.keeper[k].length > 0 || (k === "greet" && DIALOGUE[def.keeper.dialogue!]), `${e}: keeper ${k} lines`); // (or a script, to the golem)
     for (const id of ["keeper", "customer", "queue.1", "queue.2", "door"]) assert.ok(spots.some((s) => s.id === id), `${e}: a ${id} spot`);
     assert.ok(spots.filter((s) => s.kind === "tidy").length >= 1, `${e}: shelves for the keeper to tidy`);
     for (const [vid, weight] of Object.entries(def.visits)) {
@@ -475,7 +476,7 @@ test("the guild board is looked at, not used: a duty sends someone to read it (t
 
 // ------------------------------------------------------------------ saves, determinism, timing
 test("saves: v18 loads with a keeper for every shop room it had visited; a save mid-visit carries on exactly; the same seed gives the same afternoon", () => {
-  assert.equal(SAVE_VERSION, 49);
+  assert.equal(SAVE_VERSION, 50);
   const w = at(12.4, "town_tavern", 6); run(w, 6);
   assert.ok(folkOf(w).some((a) => a.area === "town_tavern" && a.life!.act === "shop"), "customers in the middle of a visit");
   // an older save: no keepers, version 18
@@ -483,7 +484,7 @@ test("saves: v18 loads with a keeper for every shop room it had visited; a save 
   old.actors = old.actors.filter((x: any) => x.kind !== "keeper");
   for (const x of old.actors) if (x.life) { delete x.life.step; delete x.life.beat; delete x.life.dealt; delete x.life.lastEx; delete x.life.lastSay; }
   assert.deepEqual(MIGRATIONS[18](old), { ...old, version: 19 }, "nothing older is rewritten");
-  assert.equal((migrate(old) as { version: number }).version, 49);
+  assert.equal((migrate(old) as { version: number }).version, 50);
   const up = deserialize(old);
   for (const id of up.areas.keys()) if (id.startsWith("town_")) assert.equal(up.actors.filter((x) => isKeeper(x) && x.area === id).length, 1, `${id}: its keeper, once`);
   assert.ok(keeperOf(up, "town_tavern"), "the tavern's keeper is made on load");

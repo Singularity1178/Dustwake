@@ -26,6 +26,9 @@ Two overlays behind `UiHost`, registered in `Game.makeScreens` and opened from t
 ## The fade behind a menu
 Every overlay screen fades the world behind it, so the one being used is plainly the one in focus: they call `ui/text.ts: shade` (black at 0.55; the Esc menu and the death prompt use their own tints on the hi layer). The windows of the management rail (`view/menuRail.ts`) do not: they are HUD rather than screens on the stack, so the world keeps running under them in full light and the rest of the HUD stays in reach. `tests/menuRail.test.ts` covers it.
 
+## The guild's board
+`E` on the board in the guild hall opens `screens/board.ts` (screen id `board`): a cork board that fills the screen, a paper to every job, hung over one another. A paper shows its title, what is wanted and the pay; picking one brings it up in the middle with the rest, and ACCEPT and BACK. It is drawn on the fixed 320 x 180 layer (`g.fctx`), so its hot spots are `fixed` and it is the same at every UI size. See [the guild](../sim/guild.md#the-board).
+
 ## The golem menu
 `Tab` / `I` opens one menu for everything about the golem (screen id `inv`, `screens/pack.ts`; the tab bar is `ui/hubTabs.ts`). `R` (pad RB) steps through the tabs; the mouse clicks them. The tab last open is the one it opens on.
 
@@ -36,6 +39,6 @@ Every overlay screen fades the world behind it, so the one being used is plainly
 | QUESTS | `ui/questLog.ts`: a list filtered (`A` / `D`) and sorted (`F`: status, name, progress) beside the chosen quest's description, requirements and rewards. |
 | SKILLS | On the bar only. It does nothing yet. |
 
-**Quests are a placeholder.** `content/quests.ts` is sample content; the sim has no quests. Item and flag requirements are read live, but accepting or abandoning lives in the menu (not saved, forgotten on load or a new game) and no reward is paid.
+The QUESTS tab lists `World.quests`, what the golem has really taken on ([the guild and quests](../sim/guild.md)), and changes nothing. A quest shows as accepted, ready to hand in, or completed. ABANDON is there and does nothing yet (`QuestLog.abandon`).
 
 At the **Large** UI size the menu fills the screen, so it puts the HUD away (`Game.hudPutAway`) and shows health and energy on its own bar. At **Normal** and **Compact** the HUD (health bar, rail, speed bar, clock, notices) stays in view round the menu, out of reach, and the menu's bar leaves health and energy out. The world still runs behind it unless Pause on menu is on.

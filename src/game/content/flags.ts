@@ -8,6 +8,7 @@
 //   npc.<id>.*  — per-NPC runtime state and story progress, namespaced by the
 //                 NPC actor's id (npc.guardian.awake, npc.guardian.met, ...).
 //                 NPC state never lives under golem.* (that is the player).
+//   guild.*     — how the golem stands with the adventurers' guild (sim/guild.ts)
 export const FLAGS = {
   golemArm: "golem.arm",
   /** The golem's flickering eye has been repaired (by the Treasury Guardian). Unlocks zoom. */
@@ -37,6 +38,10 @@ export const FLAGS = {
   tutorialOn: "tutorial.on",
   /** Prefix: a tip that is finished with (tutorial.tip.<id>). */
   tutorialTip: "tutorial.tip.",
+  /** The adventurers' guild (content/guild.ts: GUILD_FLAGS): signed up; been told what the guild is; been seen to nod. */
+  guildMember: "guild.member",
+  guildWelcomed: "guild.welcomed",
+  guildUnderstood: "guild.understood",
 } as const;
 
 /** The note shown once when a knowledge flag is learned (the `learned` event). Unlisted flags show their name. */

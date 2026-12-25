@@ -245,7 +245,7 @@ export function peerLines(archetype: string, traits: string[], act?: Activity): 
 
 // ---------------------------------------------------------------- the golem comes up to them
 /** How they take it: the face in the portrait (portraitArt.ts). Stern: the watch keeping an eye on it. Afraid: it has done them harm. */
-export type FolkMood = "puzzled" | "stern" | "afraid";
+export type FolkMood = "puzzled" | "easy" | "stern" | "afraid";
 
 /**
  * What anybody makes of a golem that walks up and stands there. It cannot speak, it is nobody's that they know of, and

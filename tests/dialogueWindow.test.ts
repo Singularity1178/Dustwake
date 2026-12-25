@@ -31,6 +31,7 @@ import { PORTRAIT, paintBust, paintGuardGolem, paintGuardian, portraitOf, type F
 import { Sculpt } from "../src/game/art/sculpt";
 import { newWorld } from "./helpers";
 import { placeInside, stage, type Stage } from "./support/stage";
+import { QUESTS } from "../src/game/content/quests";
 
 const P = (text: string, o: Partial<DialoguePage> = {}): DialoguePage => ({ text, ...o });
 
@@ -90,14 +91,17 @@ test("a script branches by what is picked: an answer can do something, lead back
 test("scripts resolve: every lead names a page of its segment, every answer is a line the window can show, and the Guardian's question gets silence", () => {
   const talks: [string, DialoguePage[]][] = [["sample", SAMPLE_TALK]];
   for (const [id, s] of Object.entries(DIALOGUE)) for (const seg of s.segments) talks.push([`${id}.${seg.id}`, seg.pages]);
+  const longest = QUESTS.map((q) => q.name).sort((a, b) => b.length - a.length)[0];
   for (const [where, pages] of talks) {
     const ids = pages.flatMap((p) => (p.id ? [p.id] : []));
     assert.equal(new Set(ids).size, ids.length, `${where}: page ids are unique`);
     for (const p of pages) {
       for (const to of [p.to, ...(p.options ?? []).map((o) => o.to)]) assert.ok(to === undefined || to === END || to === LEAVE || ids.includes(to), `${where}: no page "${to}"`);
       for (const o of p.options ?? []) {
-        assert.ok(o.text.length > 0 && o.text.length <= OPTION_COLS, `${where}: "${o.text}" is ${o.text.length} long`);
-        for (const ch of o.text) assert.ok(FONT_GLYPHS.has(ch), `${where}: no glyph for ${JSON.stringify(ch)}`);
+        // (an answer there is one of for each of several things is as long as the longest of their names makes it)
+        const text = o.each ? o.text.replace("{IT}", `: ${longest}`) : o.text;
+        assert.ok(text.length > 0 && text.length <= OPTION_COLS, `${where}: "${text}" is ${text.length} long`);
+        for (const ch of text) assert.ok(FONT_GLYPHS.has(ch), `${where}: no glyph for ${JSON.stringify(ch)}`);
       }
     }
   }
@@ -242,7 +246,8 @@ test("nobody talks to the golem as if it could answer, or knows where it is from
     ...Object.values(ARCHETYPES).map((a): [string, string[]] => [a.id, a.golem]),
     ...Object.values(TRAITS).flatMap((t): [string, string[]][] => (t.golem ? [[t.id, t.golem]] : [])),
     ...Object.entries(ACTIVITY_GOLEM),
-    ...ESTABLISHMENTS.map((e): [string, string[]] => [e, SHOPS[e].keeper.greet]), ...ESTABLISHMENTS.map((e): [string, string[]] => [`${e} welcome`, SHOPS[e].keeper.welcome]),
+    // (one with a script knows what it wants of them: the guild's clerk, tests/guild.test.ts)
+    ...ESTABLISHMENTS.filter((e) => !SHOPS[e].keeper.dialogue).map((e): [string, string[]] => [e, SHOPS[e].keeper.greet]), ...ESTABLISHMENTS.map((e): [string, string[]] => [`${e} welcome`, SHOPS[e].keeper.welcome]),
     ["refuse", COMMON_LINES.refuse!], ["keeper refuse", REACTION_PROFILES.keeper.lines!.refuse!], ["question", COMMON_LINES.question!], ["sentry", MUTTERS.sentry_golem],
   ];
   const addressed = /\b(YOU|YOUR|YOURS|YOURSELF)\b/, history = /\b(THE|OLD|SUNKEN) KEEP\b|\bRUINS?\b|\bHALLS?\b|\bOLD ONES?\b|\bANCIENT\b|\bMAINTAINER\b|UNDER THE HILL/;
@@ -273,7 +278,7 @@ test("everyone who can be talked to has a portrait: a face for each mood, that b
     for (let k = 0; k < 4; k++) {
       const { look } = makePerson(w, { id: `face.${arch.id}.${k}`, area: "town", archetype: arch.id, home: "door.watch" });
       const paint = (f: Partial<Face>) => { const s = new Sculpt(PORTRAIT.w, PORTRAIT.h, PORTRAIT.w >> 1, PORTRAIT.h); paintBust(s, arch.garb, look, arch.age, { ...still, ...f }); return JSON.stringify(s.runs()); };
-      const faces = [paint({}), paint({ mood: "stern" }), paint({ mood: "afraid" }), paint({ mouth: 1 }), paint({ mouth: 2 }), paint({ blink: true })];
+      const faces = [paint({}), paint({ mood: "easy" }), paint({ mood: "stern" }), paint({ mood: "afraid" }), paint({ mouth: 1 }), paint({ mouth: 2 }), paint({ blink: true })];
       assert.equal(new Set(faces).size, faces.length, `${arch.id} ${k}: every face is its own`);
       assert.equal(paint({}), faces[0], "and the same each time");
     }

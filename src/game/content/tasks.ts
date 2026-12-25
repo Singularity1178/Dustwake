@@ -168,7 +168,14 @@ export type Effect =
   /** The actor's answer to being arrested (sim/justice.ts: answerArrest). */
   | { op: "arrest"; answer: ArrestAnswer }
   /** Lie down on the cell's cot and let the sentence go by (sim/justice.ts: serveTime). */
-  | { op: "serveTime" };
+  | { op: "serveTime" }
+  /** Step up to the guild's board: presentation opens it (sim/guild.ts: readBoard). */
+  | { op: "readBoard" }
+  /** Something passes between the actor and the guild's clerk (sim/guild.ts: guildAct). `id`: the listing, or the quest. */
+  | { op: "guild"; act: GuildAct; id?: string };
+
+/** What can be done at the guild's counter. */
+export type GuildAct = "welcome" | "join" | "show" | "accept" | "handBack" | "turnIn";
 
 /** What a task is aimed at. Plain data so it serialises. */
 export interface Target {

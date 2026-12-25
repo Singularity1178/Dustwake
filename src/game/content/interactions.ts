@@ -66,6 +66,8 @@ export const RULES: Record<string, Rule[]> = {
   examine: [{ task: { kind: "reach", dur: 0.4, effect: { op: "examine" } } }],
   /** The cot in the cell: lie down on it, and let the sentence go by (sim/justice.ts). */
   cot: [{ task: { kind: "reach", dur: 0.5, effect: { op: "serveTime" } } }],
+  /** The guild's board: read what is pinned to it, and take a job down (sim/guild.ts). */
+  questboard: [{ task: { kind: "reach", dur: 0.35, effect: { op: "readBoard" } } }],
   // ---- digging (content/digging.ts): the row is picked by the material of the layer reached. A stroke is the
   // harvesting blow driven into the ground; without the tool the golem only learns what it would take.
   digDirt: [
@@ -90,7 +92,7 @@ export const RULES: Record<string, Rule[]> = {
   npc: [{ task: { kind: "talk", dur: 0.3, effect: { op: "talk" } } }],
   // ---- townsfolk (sim/folk.ts): they stop, turn to the golem and say a line, in the dialogue window; "..." is all it can answer
   folk: [{ task: { kind: "talk", dur: 0.3, effect: { op: "folkTalk" } } }],
-  // ---- shopkeepers (sim/shops.ts): the same, across the counter. The seam for a shop screen or the guild's contract desk.
+  // ---- shopkeepers (sim/shops.ts): the same, across the counter. One with a script of their own has that instead (the guild's clerk). The seam for a shop screen.
   keeper: [{ task: { kind: "talk", dur: 0.3, effect: { op: "keeperTalk" } } }],
 };
 

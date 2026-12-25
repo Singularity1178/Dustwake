@@ -54,6 +54,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Health, damage types, death and the watch's attack](sim/health.md)
 - [The dead: bodies, and what is on them (v49)](sim/corpses.md)
 - [Money: the coins, what they buy, purses (v49)](sim/money.md)
+- [The adventurers' guild and quests: the board, the clerk, adding a job (v50)](sim/guild.md)
 - [The golem's energy: absorbing, mending, runes (v35)](sim/energy.md)
 - [Slimes](sim/slimes.md)
 - [Skeletons (v41)](sim/skeletons.md)

@@ -18,6 +18,7 @@ import { PUNCH, golemBlow } from "../content/combat";
 import { witness } from "./reactions";
 import { answerArrest, rattled, serveTime, struckOut } from "./justice";
 import { tell } from "./renown";
+import { guildAct, readBoard } from "./guild";
 import { strikeSturdy, sturdyReach } from "./sturdy";
 import { meets } from "./requirements";
 import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
@@ -371,6 +372,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
     }
     case "arrest": answerArrest(w, a, e.answer); break;
     case "serveTime": serveTime(w, a); break;
+    case "readBoard": readBoard(w, a); break;
+    case "guild": guildAct(w, a, e.act, e.id); break;
     case "talk": case "npcAwake": case "repairEye": case "npcGive": case "segmentDone":
       applyDialogueEffect(w, a, e, target);
       break;

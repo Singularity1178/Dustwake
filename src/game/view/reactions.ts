@@ -5,6 +5,7 @@
 // (Game.noteEvent). Presentation only: it never changes the World except through
 // the sim's own entry points.
 import { moneyText } from "../content/money";
+import { questDef } from "../content/quests";
 import { ITEMS, ITEM_NAMES } from "../content/items";
 import { coreCheck } from "../sim/power";
 import { isStation } from "../content/crafting";
@@ -234,6 +235,21 @@ export class EventReactions {
         break;
       case "openCorpse":
         if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.lootUi.open(e.corpse);
+        break;
+      case "openBoard":
+        if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.boardUi.open();
+        break;
+      case "joinedGuild":
+        this.g.sfx.pickup();
+        this.g.say("YOU ARE NOW A MEMBER OF THE ADVENTURER'S GUILD");
+        break;
+      case "questTaken":
+        this.g.sfx.pickup();
+        this.g.say(`QUEST ACCEPTED: ${questDef(e.quest)?.name ?? ""}`);
+        break;
+      case "questReady":
+        this.g.sfx.tone(660, 0.12, "triangle", 0.05); this.g.sfx.tone(880, 0.2, "triangle", 0.05, undefined, 0.1);
+        this.g.say(`${questDef(e.quest)?.name ?? ""}: READY TO HAND IN`);
         break;
       case "coins":
         // money come by, or handed over: a chink of coin, and how much

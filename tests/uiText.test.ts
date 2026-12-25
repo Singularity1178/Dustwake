@@ -24,6 +24,10 @@ import { setFlag, player, type World } from "../src/game/world/world";
 import { PackUi } from "../src/game/screens/pack";
 import { StorageUi } from "../src/game/screens/storage";
 import { LootUi } from "../src/game/screens/loot";
+import { BoardUi } from "../src/game/screens/board";
+import { JOBS } from "../src/game/content/guild";
+import { stockBoard } from "../src/game/sim/guild";
+import { takeQuest } from "../src/game/sim/quests";
 import { leaveBody } from "../src/game/sim/corpses";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
@@ -133,6 +137,7 @@ test("measuring: at every UI scale interface text is no wider and no taller than
   }
 });
 
+const WHOLE = { x: 0, y: 0, w: 320, h: 180 };
 /** Open every base-grid screen in a busy state and hand each to `each`. */
 function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<typeof screenHost>, panel?: { x: number; y: number; w: number; h: number }) => void) {
   const pl = player(w);
@@ -149,8 +154,12 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
   let core: PackUi;
   open("pack core", (sh) => { core = new PackUi(sh.host); core.open("view"); sh.press("r"); },
     (sh) => { core.cursor = player(w).inventory.findIndex((x) => x?.item === "slime_gel"); for (const k of ["e", "a", "d"]) { sh.press(k); each("pack core fed", sh); } });
+  open("quests none", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); });
+  JOBS.forEach((q, i) => takeQuest(w, pl, `t.${i}`, q.id)); w.quests[0].done = 1; w.quests[4].done = 2;
   open("quests", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); },
     (sh) => { for (const k of ["s", "s", "e", "f", "s", "f", "d", "s", "d", "d", "d"]) { sh.press(k); each("quests moved", sh); } });
+  open("board", (sh) => { const area = pl.area; pl.area = "town_guild"; w.quests = []; stockBoard(w); pl.area = area; new BoardUi(sh.host).open(); },
+    undefined, WHOLE); // (a paper brought up lies over the others: tests/guild.test.ts)
   open("storage", (sh) => { besideChest(w); new StorageUi(sh.host).open(CHEST.prop); }, (sh) => { sh.press("d"); sh.press("d"); each("storage chest side", sh); });
   const dead = w.actors.find((a) => a.person?.archetype === "watch") ?? worker(w);
   const body = leaveBody(w, { ...dead, area: pl.area, x: pl.x, y: pl.y, inventory: [{ item: "planks", n: 8 }] });
@@ -190,7 +199,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "pack core", "quests", "storage", "loot", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "quests none", "quests", "board", "storage", "loot", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 

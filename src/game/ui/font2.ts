@@ -127,14 +127,14 @@ export function clipText2(s: string, maxW: number): string {
 }
 
 /** Word-wrap to `maxW` px. "\n" breaks a line; a word longer than a line is cut. */
-export function wrapText2(s: string, maxW: number): string[] {
-  const out: string[] = [];
+export function wrapText2(s: string, maxW: number, bold = false): string[] {
+  const out: string[] = [], width = bold ? textWidth2B : textWidth2, clip = (t: string) => { while (t.length > 1 && width(t) > maxW) t = t.slice(0, -1); return t; };
   for (const para of normText2(s).split("\n")) {
     let line = "";
     for (const word of para.split(/ +/)) {
       const next = line ? `${line} ${word}` : word;
-      if (textWidth2(next) <= maxW || !line) line = textWidth2(next) <= maxW ? next : clipText2(word, maxW);
-      else { out.push(line); line = textWidth2(word) <= maxW ? word : clipText2(word, maxW); }
+      if (width(next) <= maxW || !line) line = width(next) <= maxW ? next : bold ? clip(word) : clipText2(word, maxW);
+      else { out.push(line); line = width(word) <= maxW ? word : bold ? clip(word) : clipText2(word, maxW); }
     }
     out.push(line);
   }

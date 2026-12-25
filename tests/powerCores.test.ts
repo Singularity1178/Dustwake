@@ -61,7 +61,7 @@ test("placeholder cores come from the debug menu only: no recipe, reward, kit or
   assert.equal(PLACEHOLDERS.length, CORES.length - 1); assert.ok(!PLACEHOLDERS.includes("ruby_core"));
   const isOne = (id: string | null | undefined) => PLACEHOLDERS.includes(id as ItemId);
   for (const r of CRAFT_RECIPES) assert.ok(!isOne(r.output.item) && !r.inputs.some((i) => isOne(i.item)), r.id);
-  for (const q of QUESTS) assert.ok(!q.rewards.some((r) => isOne(r.item)), q.id);
+  for (const q of QUESTS) assert.ok(!q.reward.items?.some((r) => isOne(r.item)), q.id);
   const w = newWorld(), saved = JSON.stringify(serialize(w));
   for (const id of PLACEHOLDERS) assert.ok(!saved.includes(id), `${id} is nowhere in a new world`);
   const pl = player(w);

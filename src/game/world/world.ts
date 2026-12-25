@@ -2,6 +2,8 @@ import type { Arrest, Custody } from "../content/justice";
 import type { Ledger } from "../sim/renown";
 import type { WordState } from "../sim/word";
 import type { Corpse } from "../sim/corpses";
+import type { QuestRecord } from "../sim/quests";
+import { newGuild, type GuildState } from "../sim/guild";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
@@ -195,6 +197,14 @@ export type SimEvent =
   | { t: "openStorage"; actor: string; prop: string }
   /** `actor` stooped over the body `corpse` (sim/corpses.ts); presentation opens its screen. */
   | { t: "openCorpse"; actor: string; corpse: string }
+  /** `actor` stepped up to the guild's board (sim/guild.ts); presentation opens its screen. */
+  | { t: "openBoard"; actor: string }
+  /** `actor` signed up as an adventurer. */
+  | { t: "joinedGuild"; actor: string }
+  /** `actor` took a quest on, has everything it asks for, handed it in (sim/quests.ts). `quest`: which (content/quests.ts). */
+  | { t: "questTaken"; actor: string; quest: string }
+  | { t: "questReady"; actor: string; quest: string }
+  | { t: "questDone"; actor: string; quest: string }
   /** `actor` came by `n` coppers (or parted with them: negative). */
   | { t: "coins"; actor: string; n: number }
   | { t: "analyzed"; actor: string; prop: string; flag: string }
@@ -278,6 +288,10 @@ export interface World {
   custody: Custody | null;
   /** The golem being arrested (sim/justice.ts). Saved (v47). */
   arrest: Arrest;
+  /** Every quest the golem has taken on, the finished ones with them (sim/quests.ts). Saved (v50). */
+  quests: QuestRecord[];
+  /** The adventurers' guild's board, and the papers taken off it (sim/guild.ts). Saved (v50). */
+  guild: GuildState;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
   focus?: { area: string; zone: string | null };
 }
@@ -288,6 +302,7 @@ export function createWorld(seed: number): World {
     areas: new Map(), actors: [], corpses: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
     specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
     renown: {}, word: { step: START_HOUR * 20, road: [] }, custody: null, arrest: { stop: null, halt: null },
+    quests: [], guild: newGuild(),
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows

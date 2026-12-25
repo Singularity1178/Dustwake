@@ -24,7 +24,8 @@
 // the world that flags cannot answer (is this the one it told? is there a fine to
 // pay?), "!" before it for its opposite. An option that is `barred` by a term is
 // shown and cannot be picked, with the reason beside it. {NAMES} in a page's text
-// are filled in from the same place.
+// are filled in from the same place. An option with `each` names a LIST there: it is
+// offered once for each thing on it ({IT} in its text), and its beat is told which.
 //
 // A segment with no `done` is never over: it is what talking to them is, every
 // time (a guard golem's questions and answers).
@@ -38,7 +39,9 @@
 // (OPTION_COLS). The wrapped output is linted (tests).
 import type { Requirement } from "./interactions";
 import type { Effect } from "./tasks";
+import type { FolkMood } from "./talk";
 import { FLAGS, NPC_AWAKE, npcFlag } from "./flags";
+import { GUILD_FLAGS } from "./guild";
 
 export type BeatId = string;
 /** Held for the whole page, including its pauses. Unlike a beat this has no effect on the world. */
@@ -57,6 +60,10 @@ export interface DialogueOption {
   if?: string;
   /** Shown, but not to be picked, while the term `by` holds: `why` is said beside it. */
   barred?: { by: string; why: string };
+  /** One like it for each thing on this list (sim/talkTerms.ts: LISTS), none if there is nothing on it. {IT}: what the list calls the thing. */
+  each?: string;
+  /** Which thing it is about: filled in for the ones `each` makes, and handed to the beat. */
+  arg?: string;
   /** Fired when it is picked, before the page's own `then`. */
   beat?: BeatId;
   /** Where it leads: the `id` of a page of this segment, END or LEAVE. Absent: on, as the page would go by itself. */
@@ -78,6 +85,8 @@ export interface DialoguePage {
   /** Speaker tag; defaults to the NPC's name. */
   speaker?: string;
   gesture?: DialogueGesture;
+  /** The look on their face while they say it (people). Absent: the one they began with. */
+  mood?: FolkMood;
   /** Fired when the page is shown (before its text types out). */
   beat?: BeatId;
   /** Fired when the page is dismissed. */
@@ -102,8 +111,8 @@ export interface DialogueScript {
   idle: string;
 }
 
-/** Context a beat handler gets: the NPC actor's id (flags are namespaced by it). */
-export interface BeatCtx { npc: string }
+/** Context a beat handler gets: the NPC actor's id (flags are namespaced by it), and what the answer was about, if it was one of several (`each`). */
+export interface BeatCtx { npc: string; arg?: string }
 
 /** Named beat handlers. Return the Effect to apply (or null for presentation-only beats). */
 export const BEATS: Record<BeatId, (c: BeatCtx) => Effect | null> = {
@@ -125,6 +134,13 @@ export const BEATS: Record<BeatId, (c: BeatCtx) => Effect | null> = {
   resistArrest: () => ({ op: "arrest", answer: "resist" }),
   /** It has nothing to say to a person who is arresting it: they try a guard golem on it, or take it at that. */
   goQuietly: () => ({ op: "arrest", answer: "quiet" }),
+  /** At the guild's counter (sim/guild.ts: guildAct). `arg`: the listing handed over, the quest handed in. */
+  guildWelcome: () => ({ op: "guild", act: "welcome" }),
+  guildJoin: () => ({ op: "guild", act: "join" }),
+  guildShow: ({ arg }) => ({ op: "guild", act: "show", id: arg }),
+  guildAccept: () => ({ op: "guild", act: "accept" }),
+  guildHandBack: () => ({ op: "guild", act: "handBack" }),
+  guildTurnIn: ({ arg }) => ({ op: "guild", act: "turnIn", id: arg }),
 };
 
 const G = "npc.guardian";
@@ -135,6 +151,32 @@ export const GUARDIAN_FLAGS = {
   coreGiven: npcFlag(G, "coreGiven"),
   farewell: npcFlag(G, "farewell"),
 } as const;
+
+// ---- the guild clerk's script (below), in the pieces more than one part of it uses
+/** The form is on the counter. */
+const FORM: DialogueOption[] = [
+  { text: SILENCE.text, if: "!guild.knows", to: "later" },
+  { text: SILENCE.text, if: "guild.knows", to: "later.known" },
+  { text: "*SIGN UP AS AN ADVENTURER*", if: "!guild.knows", beat: "guildJoin", to: "signed" },
+  { text: "*SIGN UP AS AN ADVENTURER*", if: "guild.knows", beat: "guildJoin", to: "signed.known" },
+];
+/** It left the form alone, or it did not. */
+const FORM_PAGES: DialoguePage[] = [
+  { id: "later", text: "...RIGHT. WELL. THE FORM'S NOT GOING ANYWHERE.", then: "guildWelcome", to: LEAVE },
+  { id: "later.known", mood: "easy", text: "THAT'S ALL RIGHT. THINK IT OVER. THE FORM WILL BE HERE.", then: "guildWelcome", to: LEAVE },
+  { id: "signed", text: "OH! YOU'RE ACTUALLY... FILLING IT OUT." },
+  { text: "NAME... THAT'S A THUMBPRINT. THAT'S A VERY LARGE THUMBPRINT. ...IT'LL DO.", to: "member" },
+  { id: "signed.known", mood: "easy", text: "A THUMBPRINT WILL DO FOR A NAME. PRESS HERE. ...GENTLY. THERE." },
+  { id: "member", mood: "easy", text: "THAT'S IT, THEN. YOU'RE AN ADVENTURER. OFFICIALLY." },
+  { mood: "easy", text: "TAKE ANY LISTING YOU LIKE OFF THE BOARD AND HAND IT TO ME. ONCE I'VE ACCEPTED IT, THE JOB IS YOURS.", to: LEAVE },
+];
+/** What a member can want at the desk. */
+const DESK: DialogueOption[] = [
+  { text: "*HAND OVER JOB LISTING{IT}*", each: "guild.held", if: "!guild.knows", beat: "guildShow", to: "ask.first" },
+  { text: "*HAND OVER JOB LISTING{IT}*", each: "guild.held", if: "guild.knows", beat: "guildShow", to: "ask" },
+  { text: "*COMPLETE QUEST: {IT}*", each: "guild.ready", beat: "guildTurnIn", to: "settled" },
+  { text: SILENCE.text, to: END },
+];
 
 export const DIALOGUE: Record<string, DialogueScript> = {
   guardian: {
@@ -261,6 +303,69 @@ export const DIALOGUE: Record<string, DialogueScript> = {
           { id: "paid", text: "THAT'S THE LOT. OFF WITH YOU.", to: END, options: [SILENCE] },
           { id: "jail", text: "WELL, THAT'S A FIRST. AFTER YOU.", to: END, options: [SILENCE] },
           { id: "resist", text: "HAVE IT YOUR WAY!", to: END, options: [SILENCE] },
+        ],
+      },
+    ],
+  },
+  /**
+   * The adventurers' guild's clerk, at the counter (content/shops.ts: KeeperDef.dialogue). It is a person, so the golem
+   * has no words for them; it has a thumb to sign with, papers to hand over, and a head to nod and shake. They are at a
+   * loss with it until they know it cannot speak (`guild.knows`): because they have heard, or because it has nodded to
+   * them over its first job. What the jobs are about is no business of this script: it reads them out ({JOB}, {ASK}...).
+   */
+  guild_clerk: {
+    idle: "THE CLERK IS BUSY WITH THE BOOKS.",
+    segments: [
+      {
+        id: "guild.welcome", done: GUILD_FLAGS.welcomed,
+        pages: [
+          { if: "!guild.knows", text: "..?" },
+          { if: "!guild.knows", text: "AHEM. WELCOME TO THE ADVENTURER'S GUILD." },
+          { if: "guild.knows", mood: "easy", text: "AH, THE GOLEM THAT CAN'T SPEAK. NO NEED TO WORRY, I'VE HEARD ALL ABOUT IT." },
+          { if: "guild.knows", mood: "easy", text: "WELCOME TO THE ADVENTURER'S GUILD." },
+          { text: "PEOPLE PIN THEIR JOBS TO THE BOARD OVER THERE. OUR ADVENTURERS DO THEM, AND GET PAID FOR IT." },
+          { if: "!guild.knows", text: "UH.. IF YOU'D LIKE TO SIGN UP AS AN ADVENTURER, YOU CAN FILL OUT THIS FORM.", options: FORM },
+          { if: "guild.knows", mood: "easy", text: "IF YOU'D LIKE TO SIGN UP AS AN ADVENTURER, YOU CAN FILL OUT THIS FORM. NO TALKING REQUIRED.", options: FORM },
+          ...FORM_PAGES,
+        ],
+      },
+      {
+        id: "guild.form", when: { flags: [GUILD_FLAGS.welcomed] }, done: GUILD_FLAGS.member,
+        pages: [
+          { if: "!guild.knows", text: "..? OH. YOU AGAIN. DID YOU WANT TO SIGN UP AFTER ALL? THE FORM'S RIGHT HERE.", options: FORM },
+          { if: "guild.knows", mood: "easy", text: "YOU'RE BACK. DID YOU WANT TO SIGN UP AFTER ALL? THE FORM'S RIGHT HERE.", options: FORM },
+          ...FORM_PAGES,
+        ],
+      },
+      {
+        id: "guild.desk", when: { flags: [GUILD_FLAGS.member] },
+        pages: [
+          { if: "!guild.knows", text: "..? OH, IT'S OUR NEW ADVENTURER. ER. CAN I HELP?", options: DESK },
+          { if: "guild.knows", mood: "easy", text: "WELCOME BACK, ADVENTURER. WHAT HAVE YOU GOT FOR ME?", options: DESK },
+          { id: "more", mood: "easy", text: "ANYTHING ELSE?", options: DESK },
+          { id: "more.first", text: "WAS THERE... ANYTHING ELSE?", options: DESK },
+          // the first time, with no idea why it does not say
+          { id: "ask.first", text: "THIS IS ONE OF OURS. OFF THE BOARD. ...ARE YOU GIVING IT TO ME?" },
+          { text: "{JOB}, FOR {CLIENT}. {ASK}. IT PAYS {PAY}." },
+          { text: "UM.. DO YOU WANT TO ACCEPT THIS QUEST?", options: [
+            { text: "*NOD*", beat: "guildAccept", to: "taken.first" },
+            { text: "*SHAKE YOUR HEAD*", beat: "guildHandBack", to: "back.first" },
+          ] },
+          { id: "taken.first", text: "YOU NODDED. SO YOU UNDERSTAND EVERY WORD I SAY. YOU JUST DON'T... OH." },
+          { mood: "easy", text: "OH, I SEE. YOU CAN'T SPEAK. YOU MIGHT HAVE SAID SO. ...NO. I SUPPOSE NOT." },
+          { mood: "easy", text: "A NOD IS AS GOOD AS A SIGNATURE HERE. THE JOB IS YOURS. COME BACK TO ME WHEN IT'S DONE, AND I'LL SEE THAT YOU'RE PAID.", to: "more" },
+          { id: "back.first", text: "THEN... WHY DID YOU GIVE IT TO ME?" },
+          { text: "HERE. YOU'D BETTER HAVE IT BACK.", to: "more.first" },
+          // and from then on
+          { id: "ask", mood: "easy", text: "LET'S HAVE A LOOK. {JOB}, FOR {CLIENT}. {ASK}. IT PAYS {PAY}." },
+          { mood: "easy", text: "DO YOU WANT TO ACCEPT THIS QUEST?", options: [
+            { text: "*NOD*", beat: "guildAccept", to: "taken" },
+            { text: "*SHAKE YOUR HEAD*", beat: "guildHandBack", to: "back" },
+          ] },
+          { id: "taken", mood: "easy", text: "ACCEPTED. THE JOB IS YOURS. COME BACK TO ME WHEN IT'S DONE.", to: "more" },
+          { id: "back", text: "NO? THEN WHY DID YOU GIVE IT TO ME? ...HERE. TAKE IT BACK.", to: "more" },
+          { id: "settled", mood: "easy", text: "LET'S SEE. {SETTLED}" },
+          { mood: "easy", text: "THAT'S {JOB} DONE, THEN. {PAY}, AS PROMISED. GOOD WORK, ADVENTURER.", to: "more" },
         ],
       },
     ],

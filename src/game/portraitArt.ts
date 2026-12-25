@@ -97,7 +97,7 @@ export function paintBust(s: Sculpt, garb: Outfit, l: FolkLook, age: Age, f: Fac
 function face(s: Sculpt, y: number, skin: Ramp, hair: Ramp, l: FolkLook, f: Face, o: { fem: boolean; old: boolean; young: boolean }) {
   const iris = IRIS[(l.hair * 3 + l.skin + l.cloth) % IRIS.length], brow = o.old ? hair[2] : hair[0];
   // how open the eyes are: narrowed, open, wide (and the young are all eyes)
-  const top = y + 2 - ({ stern: 2, puzzled: 3, afraid: 4 }[f.mood] + (o.young && f.mood !== "stern" ? 1 : 0)), lid = o.fem || o.young ? EYE : "#43291f";
+  const top = y + 2 - ({ stern: 2, puzzled: 3, easy: 3, afraid: 4 }[f.mood] + (o.young && f.mood !== "stern" ? 1 : 0)), lid = o.fem || o.young ? EYE : "#43291f";
   // the shade of the brow over the eyes
   for (const m of [-1, 1]) for (let i = 2; i <= 6; i++) s.tint(m * i, top - 2, -1);
   for (const [m, x0] of [[-1, -6], [1, 3]] as const) {
@@ -112,6 +112,7 @@ function face(s: Sculpt, y: number, skin: Ramp, hair: Ramp, l: FolkLook, f: Face
   // brows: [x, up] from the outer end in, for the left of the picture and the right
   const B: Record<FolkMood, [number[], number[]]> = {
     puzzled: [[4, 6, 7, 7, 6], [3, 4, 4, 4, 3]], // one up, one down
+    easy: [[4, 5, 6, 6, 5], [4, 5, 6, 6, 5]], // level, and a little raised
     stern: [[5, 4, 4, 3, 2], [5, 4, 4, 3, 2]],
     afraid: [[5, 5, 6, 7, 8], [5, 5, 6, 7, 8]],
   };
@@ -128,6 +129,7 @@ function face(s: Sculpt, y: number, skin: Ramp, hair: Ramp, l: FolkLook, f: Face
   const m = y + 7, lip = o.fem ? "#a84e48" : skin[0];
   if (f.mouth === 0) {
     if (f.mood === "puzzled") { s.rect(-3, m + 1, 4, 1, lip); s.rect(1, m, 2, 1, lip); }
+    else if (f.mood === "easy") { s.rect(-2, m + 1, 5, 1, lip); s.px(-3, m, lip); s.px(3, m, lip); }
     else if (f.mood === "stern") { s.rect(-2, m, 5, 1, lip); s.px(-3, m + 1, lip); s.px(3, m + 1, lip); }
     else { s.rect(-2, m, 5, 1, lip); s.rect(-2, m + 1, 5, 1, "#4a1c1c"); }
     s.rect(-1, m + 2, 3, 1, skin[1]);

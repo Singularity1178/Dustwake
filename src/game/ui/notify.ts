@@ -7,6 +7,8 @@ import { actorById, type Actor, type SimEvent, type World } from "../world/world
 import { actorDef } from "../content/actors";
 import { learnedText } from "../content/flags";
 import { RECIPES } from "../content/build";
+import { questDef } from "../content/quests";
+import { titled } from "./text";
 
 export type NoteLevel = "info" | "warn" | "alert";
 
@@ -91,6 +93,10 @@ export function noteForEvent(w: World, e: SimEvent): { text: string; level: Note
     case "packFull": return e.actor === w.playerId ? { text: "Your pack is full", level: "warn", key: "packFull" } : null;
     case "dayPhase": return { text: `${sentence(e.phase.toUpperCase())}, day ${e.day + 1}`, level: "info", key: `phase:${e.day}:${e.phase}` };
     case "learned": return { text: sentence(learnedText(e.flag)), level: "info", key: `learned:${e.flag}` };
+    case "joinedGuild": return { text: "Joined the adventurers' guild", level: "info", key: "guild" };
+    case "questTaken": return { text: `Quest accepted: ${titled(questDef(e.quest)?.name ?? "")}`, level: "info", key: `quest:${e.quest}` };
+    case "questReady": return { text: `${titled(questDef(e.quest)?.name ?? "")}: ready to hand in`, level: "info", key: `quest:${e.quest}` };
+    case "questDone": return { text: `Quest completed: ${titled(questDef(e.quest)?.name ?? "")}`, level: "info", key: `quest:${e.quest}` };
     case "entranceOpened": return { text: "A way in has been opened", level: "info", key: `entrance:${e.entrance}` };
     case "powerChanged": {
       const a = actorById(w, e.actor);

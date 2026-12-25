@@ -15,8 +15,8 @@
 // and with a purpose chosen by hash for that person and day, and only while that shop is open. So trips need no
 // catching up, survive a save for free, and arriving at any hour finds the right people inside.
 //
-// Seams: `keeper.with` / keeperServe is where a real sale will happen; keeperTalk is where a shop screen or the
-// guild's contract desk opens; a keeper's art is KEEPER_ART (keeperArt.ts).
+// Seams: `keeper.with` / keeperServe is where a real sale will happen; keeperTalk is where a shop screen would open (the
+// guild's clerk has a script there: content/dialogue.ts); a keeper's art is KEEPER_ART (keeperArt.ts).
 import { awareLines } from "./renown";
 import { sayFor, tickReaction } from "./reactions";
 import { registerReactor } from "./reactors";
@@ -32,6 +32,7 @@ import { actorById, emit, getArea, makeActor, player, type Actor, type World } f
 import type { Facing } from "../golem";
 import { ATTEND, isFolk, shiftOf, spotById, type Person } from "./folk";
 import { slainFlag } from "./combat";
+import { talkTo } from "./dialogue";
 
 // ---------------------------------------------------------------- hours
 export const SHOP_BY_AREA: Record<string, ShopDef> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), SHOPS[e]]));
@@ -313,13 +314,16 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
   }
 }
 
-/** The `keeperTalk` effect (RULES.keeper): the keeper turns to the golem and wonders what it is doing in the shop (the host shows it in the dialogue window). */
+/** The `keeperTalk` effect (RULES.keeper): the keeper turns to the golem and wonders what it is doing in the shop, or gets down to business (the host shows it in the dialogue window). */
 export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isKeeper(a) || a.area !== by.area || !keeperPresent(a) || a.reaction) return;
-  const K = a.keeper!, cold = grudge(w, a) >= 2, lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : awareLines(w, a) ?? SHOPS[K.shop as Establishment].keeper.greet;
-  const line = lines[inTurn(lines.length, hash01(`${w.seed}:${a.id}`, 5000), K.talks++)];
+  const K = a.keeper!, def = SHOPS[K.shop as Establishment].keeper, cold = grudge(w, a) >= 2;
   K.attend = ATTEND.civil; K.greet = 0; a.facing = faceTo(by.x - a.x, by.y - a.y);
+  // (one with a script has that to say, as long as they are on speaking terms)
+  if (def.dialogue && !cold) { talkTo(w, by, a.id); return; }
+  const lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : awareLines(w, a) ?? def.greet;
+  const line = lines[inTurn(lines.length, hash01(`${w.seed}:${a.id}`, 5000), K.talks++)];
   emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
   emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line, mood: cold ? "stern" : "puzzled" });
 }

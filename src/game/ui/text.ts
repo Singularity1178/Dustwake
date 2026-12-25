@@ -201,7 +201,7 @@ export function clipLabelLeft(s: string, maxW: number, o?: LabelOpts): string {
 /** `s` as shown, word-wrapped to `maxW` base px. */
 export function wrapLabel(s: string, maxW: number, o?: LabelOpts): string[] {
   if (!L) return capsWrap(s, Math.max(1, Math.floor((maxW + 1) / 4)));
-  return wrapText2(show(s, o?.case), maxW / fontUnit());
+  return wrapText2(show(s, o?.case), maxW / fontUnit(), o?.bold);
 }
 /**
  * Lines authored for the capital font (hand-wrapped at a column count) as one paragraph, cased as running text and

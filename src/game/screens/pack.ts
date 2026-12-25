@@ -12,7 +12,7 @@
 //            empty slot, a locked slot and the reason it is locked.
 //   CORE       beside the same pack grid: the golem's energy meter, the socket
 //              that holds its own core, and the slot it absorbs magic from.
-//   QUESTS     ui/questLog.ts (placeholder content).
+//   QUESTS     ui/questLog.ts: what the golem has taken on (sim/quests.ts).
 //   SKILLS     on the bar only: there is no menu behind it yet.
 //
 // The cursor is either on a pack slot (`cursor`) or on a doll slot (`slot`).
