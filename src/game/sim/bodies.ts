@@ -1,20 +1,26 @@
 // Bodies in each other's way (sim): the golem and NPCs, and NPCs and each other. No DOM, no Math.random, nothing saved.
 // content/bodies.ts says how big and how heavy each is; nothing here knows a guard from a deer.
 //
-//   the player   is stopped by a body as by a wall (sim/step.ts: move asks `inWay`), unless it is at a run and the
-//                other is lighter than it: then it goes through, slower, and they are knocked aside.
+//   the player   walking into a body pushes it along (sim/step.ts: move calls `leanOn`), slowly, both at one pace.
+//                What cannot be pushed stops it as a wall does (`inWay`). At a run it goes through whoever is
+//                lighter than it, slower, and they are knocked aside.
 //   NPCs         are kept apart after everyone has moved (`tickBodies`): two that overlap are pushed off each other, the
 //                lighter further, so a street or a pack of guards never stands stacked in one spot.
 //
 // This is apart from sim/collision.ts, whose boxes are what walks are PLANNED round and things are set down clear of
-// (props, workers, the Guardian). People move, so nobody plans round them: they are met, and got past.
+// (props, workers, the Guardian). People move, so nobody plans round them: they are met, and got past. A powered
+// worker is planned round by NPCs like any box, but the golem meets it as it meets a person.
 //
-// Nobody can be walled in by somebody else's body. Walked at, a person steps aside (sim/folk.ts: makeWay); one who has
-// nowhere to step to is squeezed past after a moment; and whoever ends up overlapping can always walk out of it.
-// Whoever is after the golem gives no way at all.
+// Nobody can be walled in by somebody else's body. People step out of the golem's way of their own accord if they can
+// (sim/folk.ts: makeWay); somebody who cannot be pushed on (a wall behind them) slides off to the side, or is squeezed
+// past after a moment; and whoever ends up overlapping can always walk out of it. Whoever is after the golem gives no
+// way, though the golem can still shove them a little.
 import { BODIES_RULES as R, BUILDS, BUILD_BY_ARCHETYPE, BUILD_BY_DEFINITION, type Build } from "../content/bodies";
+import { actorDef, capable } from "../content/actors";
 import { actorsIn } from "../world/presence";
 import { getArea, player, type Actor, type World } from "../world/world";
+import { powered } from "./actorStats";
+import { actorBoxes, boxFree } from "./collision";
 import { golemDead } from "./combat";
 import { SEATED, folkPresent } from "./folk";
 import { lodTier } from "./lod";
@@ -51,32 +57,49 @@ interface Memory { press: Press | null; past: Set<string>; jams: Map<string, Con
 const memories = new WeakMap<World, Memory>();
 const memoryOf = (w: World) => { let m = memories.get(w); if (!m) memories.set(w, (m = { press: null, past: new Set(), jams: new Map() })); return m; };
 
+/** A powered worker: met and pushed like anybody else. A dormant one stands where it stands, as solid as a chest. */
+export const yieldingWorker = (a: Actor): boolean => capable(a, "worker") && powered(a);
+
+/**
+ * Can the golem push `a` along? Not out of a seat or a bed, from behind a counter, off a stand it has sunk onto, or
+ * away from work it is in the middle of: those keep their place, and are squeezed past.
+ */
+function pushable(a: Actor): boolean {
+  const L = a.life;
+  return !a.keeper && !a.task && !(L && (L.on || SEATED.has(L.pose))) && a.hauler?.state !== "parked" && a.animal?.state !== "rest";
+}
+/** How fast `a` is pushed (px/s). */
+const leanRate = (w: World, a: Actor) => (hostile(w, a) ? R.leanHostile[buildOf(a).heft] : R.lean);
+
 export interface InWay {
   /** Can `mover` stand at (x, y), as far as other bodies go? (Getting further out of one it already overlaps is always allowed.) */
   free(x: number, y: number): boolean;
-  /** The body that stopped it last, if any. */
+  /** The body that stopped it, if any: the first, which is the one in its straight way and not one a corner nudge felt for. */
   hit(): Actor | null;
   /** At a run, and going through somebody. */
   barging: boolean;
+  /** Those that can stop it this step (`leanOn` takes out whoever it pushes), and everybody near enough to be pushed into. */
+  near: Actor[]; about: Actor[];
 }
 
 /** The bodies in the way of the player's next step. `run`: it is sprinting. */
 export function inWay(w: World, mover: Actor, run: boolean): InWay {
-  const M = memoryOf(w), near: Actor[] = [];
+  const M = memoryOf(w), near: Actor[] = [], about: Actor[] = [];
   let barging = false, last: Actor | null = null;
   for (const id of M.past) { const b = w.actors.find((x) => x.id === id); if (!b || b.area !== mover.area || hostile(w, b) || apart(mover, b) > 1.15) M.past.delete(id); }
   for (const b of actorsIn(w, mover.area)) {
-    // (kinds with a box of their own are stopped at that: sim/collision.ts)
-    if (b === mover || b.area !== mover.area || b.kind === "npc" || b.kind === "worker" || Math.abs(b.x - mover.x) > 28 || Math.abs(b.y - mover.y) > 24 || !bodied(b)) continue;
+    // (the Guardian and a dormant golem are stopped at their boxes: sim/collision.ts)
+    if (b === mover || b.area !== mover.area || (b.kind === "npc" && !yieldingWorker(b)) || Math.abs(b.x - mover.x) > 48 || Math.abs(b.y - mover.y) > 40 || !bodied(b)) continue;
+    about.push(b);
     if (run && outweighs(mover, b)) { if (touching(mover, b)) barging = true; continue; }
     if (!M.past.has(b.id)) near.push(b);
   }
   return {
-    barging,
+    barging, near, about,
     free(x, y) {
       for (const b of near) {
         const d = apart(mover, b, x, y);
-        if (d < 1 && d < apart(mover, b) - 1e-6) { last = b; return false; }
+        if (d < 1 && d < apart(mover, b) - 1e-6) { last ??= b; return false; }
       }
       return true;
     },
@@ -84,16 +107,83 @@ export function inWay(w: World, mover: Actor, run: boolean): InWay {
   };
 }
 
-/** The golem walked on into `b`, going (ix, iy). Kept up, they are asked to move, and then squeezed past. */
+/** Would `a`, moved by (dx, dy), come up against `b`? */
+const into = (a: Actor, b: Actor, dx: number, dy: number) => { const d = apart(a, b, a.x + dx, a.y + dy); return d < 1 && d < apart(a, b) - 1e-9; };
+
+/** Has `a` ground to be moved on to, by (dx, dy)? Never into a wall, a prop, water or a solid body. */
+function stands(w: World, a: Actor, dx: number, dy: number): boolean {
+  const area = getArea(w, a.area), grid = navGrid(area, a);
+  // (on a stool, or squeezed between things: not a place to be pushed about in)
+  if (!grid.free(a.x, a.y)) return false;
+  const x = a.x + dx, y = a.y + dy;
+  return grid.free(x, y) && boxFree(area, x, y, actorBoxes(w, a.area, a.id, yieldingWorker), actorDef(a).body.box);
+}
+
+function shift(a: Actor, dx: number, dy: number) {
+  a.x += dx; a.y += dy;
+  // (a slime's hop is drawn from where it set off: pushed, it comes down where it is)
+  if (a.slime?.state === "hop") { a.slime.state = "rest"; a.slime.t = 0; }
+}
+
+/**
+ * The golem walks on into somebody, going (ix, iy): they are pushed along that way, and whoever they are pushed into,
+ * and the golem goes at the pace of the push (its velocity is set to what they moved, so the two never part or
+ * overlap). `free`: can the golem itself stand at (x, y), bodies aside. Where the push cannot go (a wall behind them,
+ * somebody seated), one caught off centre or square against it slides off to the side, and otherwise the golem is
+ * left to be stopped by them.
+ */
+export function leanOn(w: World, way: InWay, mover: Actor, ix: number, iy: number, dt: number, free: (x: number, y: number) => boolean) {
+  const speed = Math.hypot(mover.vx, mover.vy);
+  // (looks a little past the next step: one it has just been stopped against is still being leaned on)
+  const probe = Math.max(speed * dt, 1.2), first = way.near.filter((b) => into(mover, b, ix * probe, iy * probe));
+  if (!first.length) return;
+  // one pushed into the next pushes that one too, and so on down the row
+  const row = [...first];
+  for (let i = 0; i < row.length; i++) for (const c of way.about) if (!row.includes(c) && way.near.includes(c) && into(row[i], c, ix * probe, iy * probe)) row.push(c);
+  if (row.every(pushable)) {
+    // the row goes at the pace of the one hardest to shift
+    const step = Math.min(speed, ...row.map((b) => leanRate(w, b))) * dt;
+    const rest = way.near.filter((b) => !row.includes(b));
+    const clear = (x: number, y: number) => free(x, y) && rest.every((b) => !into(mover, b, x - mover.x, y - mover.y));
+    const dx = clear(mover.x + ix * step, mover.y) ? ix * step : 0, dy = clear(mover.x + dx, mover.y + iy * step) ? iy * step : 0;
+    // as it is going; failing that, along whichever side of a wall the row can be slid
+    for (const [x, y] of [[dx, dy], [dx, 0], [0, dy]]) {
+      if ((!x && !y) || !row.every((b) => stands(w, b, x, y))) continue;
+      for (const b of row) shift(b, x, y);
+      mover.vx = x / dt; mover.vy = y / dt;
+      way.near.splice(0, way.near.length, ...rest);
+      return;
+    }
+  }
+  // no way on: aside, to the side of the golem's line they are on already (either, if square on it)
+  for (const b of first) {
+    if (!pushable(b)) continue;
+    const off = (b.x - mover.x) * -iy + (b.y - mover.y) * ix, step = leanRate(w, b) * dt;
+    for (const side of Math.abs(off) < 0.5 ? [1, -1] : [Math.sign(off)]) {
+      const x = -iy * side * step, y = ix * side * step;
+      if (apart(b, mover, b.x + x, b.y + y) < apart(b, mover) || way.about.some((c) => c !== b && into(b, c, x, y)) || !stands(w, b, x, y)) continue;
+      shift(b, x, y);
+      break;
+    }
+  }
+}
+
+/** The golem walked on into `b` and could not push them on, going (ix, iy). Kept up, they are asked to move, and then squeezed past. */
 export function pressOn(w: World, b: Actor, ix: number, iy: number, dt: number) {
   const M = memoryOf(w), p = M.press, on = p?.id === b.id && w.time - p.at < 0.2;
   M.press = { id: b.id, t: (on ? p.t : 0) + dt, at: w.time, dx: ix, dy: iy };
   if (M.press.t >= R.squeeze && !hostile(w, b)) { M.past.add(b.id); M.press = null; }
 }
-/** Is the golem leaning on `a`, meaning to get by? Which way it is going, if so. */
+const STAY = { dx: 0, dy: 0 };
+/**
+ * Is `a` asked to get out of the golem's way, and which way is it going? (Null: not asked, and they may still step
+ * aside of their own accord.) Somebody on a post who can be pushed gives no way at all until pushing has got nowhere:
+ * they are leaned off it and walk back, rather than hopping aside at a gate, which can be the far side of its wall.
+ */
 export function pressedBy(w: World, a: Actor): { dx: number; dy: number } | null {
   const p = memories.get(w)?.press;
-  return p && p.id === a.id && p.t >= R.ask && w.time - p.at < 0.2 ? p : null;
+  if (p && p.id === a.id && p.t >= R.ask && w.time - p.at < 0.2) return p;
+  return a.life?.post && !player(w).sprinting && pushable(a) ? STAY : null;
 }
 
 // ---------------------------------------------------------------- everyone else

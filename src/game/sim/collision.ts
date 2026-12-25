@@ -22,11 +22,14 @@ export function actorBox(a: Actor): Box | null {
   return [a.x - w / 2, a.y - h, a.x + w / 2, a.y];
 }
 
-/** Blocking bodies of the actors in an area, except one (usually the mover). */
-export function actorBoxes(w: World, areaId: string, except?: string): Box[] {
+/**
+ * Blocking bodies of the actors in an area, except one (usually the mover). `soft`: those to leave out because the
+ * mover meets them as it meets townsfolk (the golem and a powered worker: sim/bodies.ts).
+ */
+export function actorBoxes(w: World, areaId: string, except?: string, soft?: (a: Actor) => boolean): Box[] {
   const out: Box[] = [];
   for (const a of solidActors(w)) {
-    if (a.area !== areaId || a.id === except) continue;
+    if (a.area !== areaId || a.id === except || soft?.(a)) continue;
     const b = actorBox(a);
     if (b) out.push(b);
   }
