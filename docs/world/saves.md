@@ -15,6 +15,8 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v52** (trees come back): an area may save `growth`, the builder's trees on their way back as `[tree id, stage, due day]` ([regrowth.md](regrowth.md)); the saplings and young trees are ordinary `propsAdded`. `MIGRATIONS[51]` only bumps the version: a v51 save already says which trees are stumps (`props`) or gone (`propsRemoved`), they are noted as the diff is applied and dated on the first tick. Tested in `tests/regrowth.test.ts`.
+
 **v51** (goblins): a person may be of a `tribe`, and their `life` carry a `raid`: what that goblin is doing about the golem ([goblins.md](../sim/goblins.md)). Who is dead or gone is the flags `<id>.slain` and `<id>.fled`. Two camps stand where there was only wood: an older save gains them and their people on load, and whatever the player had built there stays, with the camp's own things out of its way. `MIGRATIONS[50]` takes two papers off a full guild board, so that the new jobs have somewhere to hang. Tested in `tests/goblins.test.ts`.
 
 **v50** (the guild): `quests` lists every quest the golem has taken on, and `guild` what hangs on the board and which papers it has in hand ([guild.md](../sim/guild.md)). `MIGRATIONS[49]` starts both empty.

@@ -96,6 +96,7 @@ export const SURFACE_PROP_ART: Record<string, PropArt> = {
     leafBlob(p, r, 7, 7, 4, pal); leafBlob(p, r, 4, 10, 3, pal); leafBlob(p, r, 10, 9, 3, pal);
   }),
   stump: TREE_ART.stump,
+  youngtree: TREE_ART.youngtree,
   log: (v, alt, M) => {
     if (alt) return M(30, 9, (p, r) => {
       for (let i = 0; i < 6; i++) { const x = (r() * 24) | 0, y = 3 + ((r() * 5) | 0); p.r(x, y, 4, 1, WD.m); p.p(x, y, WD.l); p.p(x + 3, y + 1, WD.o); }

@@ -22,6 +22,7 @@ import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
+import { isGrowthKind, growthId, type GrowthStage } from "../content/regrowth";
 import { propDef } from "../content/props";
 import { RECIPES, isBarePlan } from "../content/build";
 import { RUNE_T } from "../surface";
@@ -221,8 +222,12 @@ import { rleEncode, rleDecode } from "./rle";
  *      doing about the golem (sim/goblins.ts). Two camps stand where there was only wood, so whatever the player had
  *      there is made room for (toRebuiltRooms), and MIGRATIONS[50] takes two papers down off a full board, for the jobs
  *      that have come up to hang there the next time it is looked at.
+ * v52: trees come back (content/regrowth.ts, sim/regrowth.ts). An area may save `growth`: the builder's trees that are
+ *      on their way back, each with its stage and the day it is next due; the saplings and young trees themselves are
+ *      ordinary built props. Nothing older is rewritten (MIGRATIONS[51] only bumps the version): a save from before
+ *      already says which trees are stumps or gone, and they are dated from the day it is loaded.
  */
-export const SAVE_VERSION = 51;
+export const SAVE_VERSION = 52;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -247,10 +252,12 @@ export interface AreaSave {
   gridRle?: string;
   /** v20: world time the area's own features were last ticked, when that is not the save's own time (LOD). */
   lastTicked?: number;
+  /** v52: trees on their way back (content/regrowth.ts), [the tree's id, stage, the day it is due]. Absent: none. */
+  growth?: [string, GrowthStage, number][];
 }
 
 export interface SaveData {
-  version: 51;
+  version: 52;
   seed: number;
   rng: number;
   time: number;
@@ -590,6 +597,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   49: (s) => ({ ...s, version: 50, quests: [], guild: { day: -1, made: 0, board: [], held: [], counter: null } }),
   // v51: room on the guild's board, which is only ever filled where a pin is bare
   50: (s) => ({ ...s, version: 51, guild: { ...s.guild, day: -1, board: s.guild.board.slice(0, 8) } }),
+  // v52: the trees felled before now are dated on the first tick (sim/regrowth.ts)
+  51: (s) => ({ ...s, version: 52 }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1229,6 +1238,7 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
     ritual: a.ritual,
     ...(a.tileDmg.size ? { tileDmg: [...a.tileDmg].sort((p, q) => p[0] - q[0]) } : {}),
     ...(gridRle ? { gridRle } : {}),
+    ...(a.growth.size ? { growth: [...a.growth].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map(([id, g]): [string, GrowthStage, number] => [id, g.stage, g.due]) } : {}),
     ...(a.lastTicked !== time ? { lastTicked: a.lastTicked } : {}),
   };
 }
@@ -1261,6 +1271,12 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   a.restoreCounters(d.looseSeq, d.propSeq);
   for (const decal of d.decalsAdded) a.addDecal(decal);
   a.setRitual(d.ritual);
+  // Trees on their way back. A stump or a missing tree with no date (a save from before v52) has been noted by the
+  // area as the diff took it, and is dated on the first tick. A date for a tree the builder no longer plants goes.
+  for (const [tree, stage, due] of d.growth ?? []) {
+    if (a.treeSlot(tree)) a.setGrowth(tree, { stage, due });
+    else for (const n of [1, 2]) a.removeProp(growthId(tree, n));
+  }
   return a;
 }
 
@@ -1321,7 +1337,7 @@ function toRebuiltRooms(w: World, rooms: readonly string[], villages: readonly s
     if (!room && !zones.length) continue;
     const here = (o: { x: number; y: number }) => room || zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
     // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes
-    for (const b of area.props.filter((p) => p.dyn && here(p))) {
+    for (const b of area.props.filter((p) => p.dyn && !isGrowthKind(p.kind) && here(p))) {
       const hung = !!propDef(b.kind).wallMounted;
       const inWay = area.props.filter((q) => !q.dyn && (hung
         ? propDef(q.kind).wallMounted && Math.abs(q.x - b.x) < 12 && Math.abs(q.y - b.y) < 8

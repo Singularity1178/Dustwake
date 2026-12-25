@@ -244,10 +244,10 @@ test("the script: every way through it ends, no answer leads nowhere, and all it
 test("a save keeps the board, the papers in hand and the quests; one from before v50 has none of them", () => {
   const h = hall(); member(h); take(h, "firewood"); talk(h, HAND, NOD); take(h);
   const s = JSON.parse(JSON.stringify(serialize(h.w))), w = deserialize(s);
-  assert.equal(SAVE_VERSION, 51);
+  assert.equal(SAVE_VERSION, 52);
   assert.deepEqual([w.guild, w.quests], [h.w.guild, h.w.quests]); assert.ok(hasFlag(w, FLAGS.guildMember));
   const { quests: _q, guild: _g, ...old } = s, m = migrate({ ...old, version: 49 }) as typeof s;
-  assert.deepEqual([m.version, m.quests, m.guild.board, m.guild.held], [51, [], [], []]);
+  assert.deepEqual([m.version, m.quests, m.guild.board, m.guild.held], [52, [], [], []]);
   const w2 = deserialize(m); w2.day = Math.floor(w2.day) + 1.4; stockBoard(w2); assert.equal(w2.guild.board.length, PINS.length);
 });
 

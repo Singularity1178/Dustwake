@@ -36,3 +36,7 @@ One hash moved, checked against the tree as it was. Sprite by sprite (trace hash
 `node scripts/treePreview.mjs` (`tests/support/treeSnapshot.ts`) renders it all through the real art and the real host: a labelled sheet of every sprite beside its neighbours, a sheet that holds each tree, its felled stump and the standing stumps against one ruler on a shared ground line, close-ups, and the surface at noon and at night with trees felled among standing ones.
 
 **Left alone on purpose.** `sapling`, `bush`, `log` and `fern` (still the older leaf blobs), the sprite sizes and anchors, and the `shade` and `roots` decals the surface builder lays under trees.
+
+### The young tree (v52)
+
+A felled tree [comes back](../world/regrowth.md) as a sapling (the scenery sapling's own sprite) and then a young tree, `youngtree` (`art/trees.ts`, 22 x 30). It is the tree in little: the same crown painter and leaf ramp as the variant it will grow into, over fewer and smaller masses (`YOUNG_SHAPES`), on a stem four pixels wide in the same bark, darker under the crown. The crown covers the row the host sways it at. Held in `tests/treeArt.test.ts`; it is the one kind added to `tests/artRegistry.test.ts`'s props golden.

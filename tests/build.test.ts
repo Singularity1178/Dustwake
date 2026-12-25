@@ -247,6 +247,9 @@ test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, kee
   assert.equal(interactables(a2).find((i) => i.propId === bench.id)!.kind, "station");
   const expected = withoutVillages(w);
   for (const f of ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"].map((id) => `analysis.${id}`)) if (!expected.flags.includes(f)) expected.flags.push(f);
+  // (the trees cleared to make the clearing have been dated since: a save from before v52 holds no dates, and gets them
+  // on its first tick: tests/regrowth.test.ts)
+  for (const d of Object.values(expected.areas)) delete d.growth;
   assert.deepEqual(withoutVillages(w2), expected, "same world, plus v10's frozen legacy analysis grants");
 });
 
