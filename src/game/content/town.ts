@@ -233,10 +233,13 @@ export const TOWN_FOLK_SPOTS: FolkSpot[] = [
   FS_("work.dig.1", "work", 660, 948), FS_("work.dig.2", "work", 1150, 870, "left"),
   // the smithy's yard: the apprentices' anvil work
   FS_("work.hammer.1", "work", 968, 709, "up"), FS_("work.hammer.3", "work", 1300, 746, "up"),
-  // the labour golems' runs (content/haulers.ts): where each loads up and where it sets down
-  FS_("haul.stone.from", "haul", 1076, 848), FS_("haul.stone.to", "haul", 718, 892),
-  FS_("haul.timber.from", "haul", 1006, 946), FS_("haul.timber.to", "haul", 724, 948),
-  FS_("haul.crate.from", "haul", 1306, 944), FS_("haul.crate.to", "haul", 860, 950),
+  // the labour golems' rounds (content/haulers.ts): each beside the pile, cart or door it is for, and facing it
+  FS_("haul.quarry", "haul", 1100, 815, "left"), FS_("haul.stack", "haul", 1026, 890, "up"), FS_("haul.timber", "haul", 1080, 922, "up"), FS_("haul.crates", "haul", 1314, 927, "right"),
+  FS_("haul.site.stone", "haul", 745, 869, "left"), FS_("haul.site.timber", "haul", 743, 921, "left"),
+  FS_("haul.store", "haul", 880, 939, "up"), FS_("haul.grain", "haul", 920, 981, "down"),
+  FS_("haul.cooper.in", "haul", 1312, 731, "up"), FS_("haul.cooper.out", "haul", 1261, 738, "up"), FS_("haul.smithy", "haul", 955, 673, "up"),
+  FS_("haul.tavern", "haul", 602, 738, "up"), FS_("haul.square", "haul", 683, 596, "up"), FS_("haul.square.cart", "haul", 672, 605, "left"),
+  FS_("haul.tally", "haul", 1147, 901, "up"),
   // the guard golems' posts, outside each gate (content/folk.ts: CENSUS)
   FS_("watch.golem.e", "post", 1482, 521, "right"), FS_("watch.w.golem", "post", 54, 521, "left"),
   // the watch's rounds

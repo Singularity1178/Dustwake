@@ -257,10 +257,16 @@ export function buildTown(): AreaData {
   fenceRow(62, 64, 48, 1); fenceRow(70, 83, 48, 1);
   for (const [kind, x, y, v] of [
     ["stonestack", 63.4, 51, 0], ["stonestack", 65.8, 51, 1], ["stonestack", 63.6, 54, 1], ["timberstack", 64, 57], ["timberstack", 67, 56], ["crane", 68.6, 53],
-    ["wagon", 66.6, 50, 2], ["golempad", 73.5, 55.2, 0], ["golempad", 76.5, 55.2, 1], ["golempad", 79.5, 55.2, 2], ["yokerack", 82.4, 55.4], ["tallyboard", 71.2, 54.6], ["crate", 82.6, 57, 1],
+    ["wagon", 66.6, 50, 2], ["yokerack", 82.4, 55.4], ["tallyboard", 71.2, 54.6], ["crate", 82.6, 57, 1],
   ] as [string, number, number, number?][]) Pt(kind, x, y, { v: v ?? 0 });
   spot("work.hoist", "work", 68.6 * TS + 8, 54.6 * TS, "up");
-  for (let i = 0; i < 3; i++) spot(`stand.${i + 1}`, "work", (73.5 + i * 3) * TS + 8, 56.3 * TS, "down");
+  // the golem stands: a slab before each of the shed's first three bays (art/houses: four bays, 40 px each), and the golem
+  // on it with its feet in the two hollows worn there. The ids are the slabs' first ones, whatever tile they are on now.
+  for (let i = 0; i < 3; i++) {
+    const x = 72 * TS + 20 + i * 40, y = 55.2 * TS + 16;
+    P("golempad", x, y, { v: i, id: `golempad@${74 + i * 3},56` });
+    spot(`stand.${i + 1}`, "work", x, y - 4, "down");
+  }
   // a house going up at the end of the lane; the market store with its wide doors
   Pt("scaffold", 40.5, 57.9); Pt("woodpile", 44.6, 56.6); Pt("stonestack", 44.7, 53.4, { v: 1 }); D("straw", 44.5 * TS, 58.6 * TS, 0, 30);
   Pt("crate", 51.2, 57.5); Pt("crate", 52.2, 57.5, { v: 1 }); Pt("barrel", 58.6, 57.44); Pt("sack", 57.6, 57.5); Pt("wagon", 57, 61.4, { v: 0 });

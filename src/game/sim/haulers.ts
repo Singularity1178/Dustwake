@@ -1,14 +1,15 @@
 // Westwake's labour golems (sim), made from content/haulers.ts. No DOM, no Math.random.
 //
 // A hauler is an Actor of kind "hauler" (definition `labour_golem`) carrying `hauler`: its clay colour (rolled once
-// from the world seed, saved) and where it is in its run (saved, so a load resumes mid-stride).
+// from the world seed, saved) and where it is in its round (saved, so a load resumes mid-stride).
 //
-// In the working hours it walks its run: heave a load up, carry it over, set it down, walk back. Outside them it
-// walks to its stand and sinks down on it. Like townsfolk it is soft (sim/collision.ts: actorBox gives none), so it
+// In the working hours it works its round (content/haulers.ts): walk to the next load, heave it up, carry it over, set
+// it down, on to the one after. At the end of the day it stops at the slate to be counted, walks to its stand and
+// sinks down on it. Two never crowd one pile: the second waits a little way off until the first is done there. Like townsfolk it is soft (sim/collision.ts: actorBox gives none), so it
 // can never block a street; it stops rather than walk into the maintainer. Only the player's area is stepped, and
 // one not stepped for a while is set down where the hour says.
-import { HAULERS, HAUL_HOURS, HAUL_SPEED, HEAVE_S, type HaulerRow } from "../content/haulers";
-import { hash01, hourOf } from "../content/daycycle";
+import { HAULERS, HAUL_HOURS, HAUL_SPEED, HEAVE_S, TALLY_S, TALLY_SPOT, type HaulLeg, type HaulerRow } from "../content/haulers";
+import { DAY_SECONDS, hash01, hourOf } from "../content/daycycle";
 import { OVERWORLD_ID, ZONE } from "../content/places";
 import { actorById, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { spotIn } from "../world/zones";
@@ -21,10 +22,14 @@ import { slainFlag } from "./combat";
 export interface Hauler {
   /** Clay colour, "#rrggbb". */
   color: string;
-  state: "parked" | "walk" | "lift" | "set";
+  state: "parked" | "walk" | "lift" | "set" | "tally";
   /** A load is up (overhead). */
   carry: boolean;
-  /** Seconds into a lift or a set-down. */
+  /** Which load of its round it is on (none in a save from before the rounds: the first). */
+  leg?: number;
+  /** Counted at the slate since it last worked. */
+  counted?: boolean;
+  /** Seconds into a lift, a set-down or a count. */
   t: number;
   /** Posture 0 sunk on its stand .. 1 standing. */
   up: number;
@@ -43,6 +48,17 @@ const NEVER = -1e9;
 
 export const isHauler = (a: Actor) => a.kind === HAULER_KIND && !!a.hauler;
 export const haulerRow = (a: Actor): HaulerRow => HAULERS.find((r) => r.id === a.id)!;
+/** The load it is carrying, or going for. */
+export const haulerLeg = (a: Actor): HaulLeg => { const r = haulerRow(a).round; return r[(a.hauler!.leg ?? 0) % r.length]; };
+const LOADS: Record<HaulLeg["load"], string> = { stone: "stone", timber: "timber", crate: "a crate", barrel: "a cask", sack: "a sack" };
+/** What it is doing, in words (view/hudHi.ts). */
+export function haulerDoing(w: World, a: Actor): string {
+  const H = a.hauler!, leg = haulerLeg(a);
+  if (H.state === "parked") return "standing idle";
+  if (H.state === "tally") return "being counted";
+  if (H.carry || H.state === "lift") return `hauling ${LOADS[leg.load]} to ${leg.dest}`;
+  return !onShift(hourOf(w.day)) ? "done for the day" : `fetching ${LOADS[leg.load]}`;
+}
 export const onShift = (hour: number) => hour >= HAUL_HOURS.from && hour < HAUL_HOURS.to;
 
 function hslHex(h: number, s: number, l: number): string {
@@ -75,7 +91,7 @@ export function populateHaulers(w: World, area: string) {
     const a = makeActor(row.id, HAULER_DEF, area, at.x, at.y);
     a.kind = HAULER_KIND;
     a.facing = at.facing;
-    a.hauler = { color: haulerColor(w.seed, i), state: "parked", carry: false, t: 0, up: 0, path: [], seen: NEVER };
+    a.hauler = { color: haulerColor(w.seed, i), state: "parked", carry: false, leg: 0, t: 0, up: 0, path: [], seen: NEVER };
     w.actors.push(a);
   });
 }
@@ -95,42 +111,81 @@ export function joltHauler(a: Actor, by: { x: number; y: number }) {
   a.moving = false; a.vx = 0; a.vy = 0;
 }
 
-/** Set a golem down where the hour says: on its stand at night, at one end of its run by day. */
+/** About how long each load of a round takes (s): the walk to it, the walk with it (streets have corners), and the heaving. */
+function legTimes(w: World, row: HaulerRow): { fetch: number; bring: number }[] {
+  const walk = (a: string, b: string, v: number) => { const p = spotOf(w, a), q = spotOf(w, b); return (Math.abs(p.x - q.x) + Math.abs(p.y - q.y)) / v + HEAVE_S; };
+  return row.round.map((leg, i) => ({
+    fetch: walk(row.round[(i || row.round.length) - 1].to, leg.from, HAUL_SPEED.empty), bring: walk(leg.from, leg.to, HAUL_SPEED.laden),
+  }));
+}
+
+/** Set a golem down where the hour says: on its stand at night, by day at whichever end of whichever load it would have got to. */
 function settle(w: World, a: Actor) {
-  const H = a.hauler!, row = haulerRow(a), hour = hourOf(w.day), working = onShift(hour);
+  const H = a.hauler!, row = haulerRow(a), hour = hourOf(w.day);
   // (at the very start of the day they are still on the stands, and walk out from there)
-  const out = working && hour >= HAUL_HOURS.from + 0.2;
-  const delivering = out && hash01(`${a.id}:${Math.floor(w.day * 96)}`, 5) < 0.5;
-  const at = spotOf(w, !out ? row.stand : delivering ? row.to : row.from);
+  const out = onShift(hour) && hour >= HAUL_HOURS.from + 0.2;
+  H.leg = 0;
+  let delivering = false;
+  if (out) {
+    const times = legTimes(w, row), whole = times.reduce((n, t) => n + t.fetch + t.bring, 0);
+    let left = ((hour - HAUL_HOURS.from) / 24 * DAY_SECONDS) % whole;
+    while (H.leg < times.length - 1 && left >= times[H.leg].fetch + times[H.leg].bring) { left -= times[H.leg].fetch + times[H.leg].bring; H.leg++; }
+    delivering = left >= times[H.leg].fetch;
+  }
+  const leg = haulerLeg(a), at = spotOf(w, !out ? row.stand : delivering ? leg.to : leg.from);
   a.x = at.x; a.y = at.y; a.facing = at.facing; a.moving = false; a.vx = 0; a.vy = 0;
-  H.path = []; H.t = 0; H.carry = delivering;
+  H.path = []; H.t = 0; H.carry = delivering; H.counted = !out;
   H.state = !out ? "parked" : delivering ? "set" : "lift";
   H.up = out ? 1 : 0;
 }
+
+/** Is another of them busy at the place this one is about to step up to? */
+const taken = (w: World, a: Actor, goal: { x: number; y: number }) => actorsIn(w, a.area).some((b) =>
+  b !== a && isHauler(b) && (b.hauler!.state === "lift" || b.hauler!.state === "set" || b.hauler!.state === "tally") && Math.hypot(b.x - goal.x, b.y - goal.y) < 14);
+/** How far off it waits its turn (px). */
+const QUEUE = 26;
 
 function tickHauler(w: World, a: Actor, dt: number) {
   const H = a.hauler!, row = haulerRow(a), working = onShift(hourOf(w.day));
   a.moving = false; a.vx = 0; a.vy = 0;
   if (H.state === "parked") {
     if (working) H.state = "walk";
-    else { H.up = Math.max(0, H.up - dt / RISE_S); return; }
+    else {
+      H.up = Math.max(0, H.up - dt / RISE_S);
+      // pushed off it in the night: up again, and back onto it
+      const at = spotOf(w, row.stand);
+      if (Math.hypot(at.x - a.x, at.y - a.y) >= 2) { H.state = "walk"; H.counted = true; }
+      return;
+    }
   }
   if (H.up < 1) { H.up = Math.min(1, H.up + dt / RISE_S); return; }
   if (H.daze) { H.daze = Math.max(0, H.daze - dt); if (H.state === "walk") return; }
-  if (H.state === "lift" || H.state === "set") {
+  if (H.state !== "walk") {
     H.t += dt;
-    if (H.t >= HEAVE_S) { H.carry = H.state === "lift"; H.state = "walk"; H.t = 0; }
+    if (H.t < (H.state === "tally" ? TALLY_S : HEAVE_S)) return;
+    if (H.state === "tally") H.counted = true;
+    // set down where it was meant to go: on to the next. (Put down anywhere else, at a blow: it goes back for another of the same)
+    else if (H.state === "set" && near(a, spotOf(w, haulerLeg(a).to))) H.leg = ((H.leg ?? 0) + 1) % row.round.length;
+    H.carry = H.state === "lift"; H.state = "walk"; H.t = 0;
     return;
   }
-  const goal = spotOf(w, H.carry ? row.to : working ? row.from : row.stand);
-  if (Math.hypot(goal.x - a.x, goal.y - a.y) < 2) {
+  if (working) H.counted = false;
+  const leg = haulerLeg(a), then = H.carry ? "set" : working ? "lift" : H.counted ? "parked" : "tally";
+  const goal = spotOf(w, then === "set" ? leg.to : then === "lift" ? leg.from : then === "tally" ? TALLY_SPOT : row.stand);
+  const d = Math.hypot(goal.x - a.x, goal.y - a.y);
+  if (d < 2) {
     a.x = goal.x; a.y = goal.y; a.facing = goal.facing; H.path = [];
-    H.state = H.carry ? "set" : working ? "lift" : "parked";
-    H.t = 0;
+    H.state = then; H.t = 0;
+    // a fresh day starts at the top of the round
+    if (then === "parked") H.leg = 0;
     return;
   }
+  if (d < QUEUE && then !== "parked" && taken(w, a, goal)) { a.facing = faceTo(goal.x - a.x, goal.y - a.y); return; }
   walk(w, a, goal, dt);
 }
+
+/** Set down where it was meant to be? (Pushed about a little while it heaved still counts.) */
+const near = (a: Actor, p: { x: number; y: number }) => Math.hypot(a.x - p.x, a.y - p.y) < 24;
 
 function walk(w: World, a: Actor, goal: { x: number; y: number }, dt: number) {
   const H = a.hauler!, grid = navGrid(getArea(w, a.area), a);
@@ -144,7 +199,7 @@ function walk(w: World, a: Actor, goal: { x: number; y: number }, dt: number) {
     H.path = pts.map((p) => ({ x: p.x, y: p.y, gx: goal.x, gy: goal.y }));
   }
   const pl = player(w), start = { x: a.x, y: a.y };
-  let budget = HAUL_SPEED * dt;
+  let budget = (H.carry ? HAUL_SPEED.laden : HAUL_SPEED.empty) * dt;
   while (H.path.length && budget > 0.001) {
     const p = H.path[0], dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
     if (d < 0.001) { H.path.shift(); continue; }

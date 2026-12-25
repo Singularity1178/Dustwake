@@ -14,6 +14,7 @@ import { GAME_SPEEDS, speedLabel } from "../core/clock";
 import { actorName } from "../ui/notify";
 import { keyLabel } from "../ui/settings";
 import { folkLabel } from "../sim/folk";
+import { haulerDoing } from "../sim/haulers";
 import { keeperLabel } from "../sim/shops";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { hasFlag, type Actor } from "../world/world";
@@ -195,7 +196,7 @@ export class HiHud {
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
     if (a.skeleton) return SKELETON_DOING[a.skeleton.state];
     if (a.animal) return ANIMAL_DOING[a.animal.state];
-    if (a.hauler) return a.hauler.state === "parked" ? "stood for the night" : "hauling";
+    if (a.hauler) return haulerDoing(this.g.world, a);
     if (a.job && a.job.status !== "done") return `order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`;
     if (a.task) return `busy: ${a.task.kind}`;
     return "";
