@@ -14,6 +14,7 @@ import { advanceDayTo } from "../src/game/sim/daytime";
 import { teleportTo } from "../src/game/sim/debug";
 import { isFolk, turnHostile } from "../src/game/sim/folk";
 import { serialize } from "../src/game/world/save";
+import { spotIn } from "../src/game/world/zones";
 import { actorById, createWorld, getArea, makeActor, player, type Actor, type World } from "../src/game/world/world";
 import { T, TS } from "../src/game/content/tiles";
 import { assignJob } from "../src/game/sim/jobs";
@@ -250,6 +251,9 @@ test("pushed off a post, a sentry walks back to it: a watchman and a guard golem
 
 test("a hauler sunk on its stand keeps it", () => {
   const { w, pl, them: [h] } = street(HAULER);
+  // (on its own stand: found anywhere else at night it would walk back there)
+  const stand = spotIn(getArea(w, OVER), "stand.1", "westwake")!;
+  h.x = stand.x; h.y = stand.y;
   Object.assign(h.hauler!, { state: "parked", up: 0, seen: w.time });
   advanceDayTo(w, 23);
   h.hauler!.seen = w.time;
