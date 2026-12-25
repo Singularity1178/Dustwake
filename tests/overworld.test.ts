@@ -292,7 +292,8 @@ test("long ways are planned coarse first: a corridor of regions, the fine search
   // a walker asks only for the next leg: a few regions' worth, however far the goal
   const leg = planPath(w, pl, goal, false)!;
   assert.ok(leg.partial && leg.path.length < whole.length * 0.8, `a leg of ${leg.path.length} cells`);
-  assert.ok(navStats(a, pl).tiles <= (LEG + 1) * SECTOR * SECTOR, "bounded by the leg, not by the map");
+  // (the leg's own regions and, beside each, the two sectors off to its sides where a road runs through them)
+  assert.ok(navStats(a, pl).tiles <= 3 * (LEG + 1) * SECTOR * SECTOR, "bounded by the leg, not by the map");
   // legs join up: walking them in turn gets there, by about the same length as the whole way
   const at = { x: pl.x, y: pl.y };
   let cells = 0, legs = 0;

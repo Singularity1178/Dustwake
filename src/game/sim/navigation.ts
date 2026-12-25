@@ -18,8 +18,12 @@
 //      once whether somewhere can be reached at all, and through which
 //      regions: the corridor.
 //
-//   3. Tiles. A* over cells, confined to the corridor, so the fine search
-//      never floods the map. A long trip is planned in legs: the tile path is
+//   3. Tiles. A* over cells, confined to the corridor and the regions with a
+//      road in them beside it, so the fine search never floods the map. A step
+//      costs what its ground costs (sim/terrain.ts), so the way found keeps to
+//      paving and paths where that is not much farther. The corridor leans the
+//      same way, and less: a region with a road through it counts for a little
+//      less than one without. A long trip is planned in legs: the tile path is
 //      made for the next LEG regions only and the walker plans again when it
 //      gets there, so setting out for somewhere a thousand tiles away costs
 //      the same as crossing a street, and a route adapts as the land changes.
@@ -40,12 +44,18 @@ import { actorBoxes, propBlocks } from "./collision";
 import { cellFeet, type Box } from "./reach";
 import { actorSpeed } from "./actorStats";
 import { isAbstract } from "./lod";
+import { groundCost, groundSpeed } from "./terrain";
+import { GROUND, MIN_COST } from "../content/terrain";
 
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 /** Region ids are `sector * RMAX + n`: a sector of 256 cells has at most 128 regions. */
 const RMAX = 256;
 /** Regions of corridor a single leg's tile path covers. */
 export const LEG = 8;
+/** What a hop of the corridor counts for into a region with a road through it, and into one without (GROUND.paved). */
+const ROAD_HOP = 10, ROUGH_HOP = 12;
+/** Cells of paving, lane or worn path that make a region one with a road in it (a path crossing a sector has sixteen). */
+const ROAD_CELLS = 8;
 const SECTOR_PX = SECTOR * TS;
 
 export interface NavGrid {
@@ -98,6 +108,8 @@ class Page {
   readonly links = new Int8Array(CELLS).fill(-1);
   /** Per cell: its region id (valid while the sector's regions are current), -1 for none. */
   readonly region = new Int32Array(CELLS).fill(-1);
+  /** Per cell: what a step onto it costs (sim/terrain.ts; 0 not asked yet). The ground never changes, so it is kept. */
+  readonly cost = new Uint8Array(CELLS);
   // A* scratch, reused between searches (stamps instead of clearing)
   readonly g = new Int32Array(CELLS); readonly from = new Int32Array(CELLS);
   readonly mark = new Uint32Array(CELLS); readonly done = new Uint32Array(CELLS);
@@ -111,6 +123,12 @@ const LONG_WAY = 60;
 /** Regions a corridor search looks at before it starts asking, from the other end, whether the goal is shut in. */
 const DOUBT = 256;
 
+/** The area each grid's `free` answers for, so that `smooth`, which is handed only that, can see the ground. */
+const areaBehind = new WeakMap<NavGrid["free"], Area>();
+
+/** A box in px that a search makes for (a point: both corners the same). */
+type Aim = readonly [number, number, number, number];
+
 /** Per-area, per-body navigation data. See the file header. */
 class Grid implements NavGrid {
   readonly w: number; readonly h: number;
@@ -119,8 +137,9 @@ class Grid implements NavGrid {
   private seen: Uint32Array;
   private regSeen: Uint32Array;
   private regCount: Uint16Array;
-  private reps = new Map<number, number>();
   private adj = new Map<number, { v: number; list: number[] }>();
+  /** Per sector: which of its regions have a road in them, for the sector revision `v`. */
+  private roads = new Map<number, { v: number; with: Set<number> }>();
   /** Tiles beyond its own that a step out of a cell can touch, for a body this size. */
   private reach: number;
   private stamp = 0;
@@ -135,6 +154,7 @@ class Grid implements NavGrid {
     this.seen = new Uint32Array(s);
     this.regSeen = new Uint32Array(s); this.regCount = new Uint16Array(s);
     this.reach = 1 + Math.ceil(Math.max(size[0] / 2, size[1]) / TS);
+    areaBehind.set(this.free, area);
   }
 
   get revision() { return this.area.layoutRevision; }
@@ -219,14 +239,13 @@ class Grid implements NavGrid {
     const sw = this.area.sw, sx = s % sw, sy = (s - sx) / sw;
     const x0 = sx * SECTOR, y0 = sy * SECTOR, x1 = Math.min(this.w, x0 + SECTOR), y1 = Math.min(this.h, y0 + SECTOR);
     const { region, open } = this.page(s);
-    if (open) { region.fill(s * RMAX); this.reps.set(s * RMAX, y0 * this.w + x0); this.regCount[s] = 1; return; }
+    if (open) { region.fill(s * RMAX); this.regCount[s] = 1; return; }
     region.fill(-1);
     let count = 0;
     const stack: number[] = [];
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       if (region[inPage(x, y)] !== -1 || !this.standAt(x, y)) continue;
       const id = s * RMAX + count++, k = y * this.w + x;
-      this.reps.set(id, k);
       region[inPage(x, y)] = id; stack.push(k);
       while (stack.length) {
         const c = stack.pop()!, cx = c % this.w, cy = (c - cx) / this.w, m = this.edgesAt(cx, cy);
@@ -248,8 +267,6 @@ class Grid implements NavGrid {
     this.ensureRegions(s);
     return this.page(s).region[inPage(x, (k - x) / this.w)];
   }
-  /** A cell of the region to make for (its first, in row order). */
-  rep(region: number): number { this.ensureRegions(Math.floor(region / RMAX)); return this.reps.get(region) ?? -1; }
   /** How many regions the area's sectors hold, for those worked out so far (instrumentation). */
   regionsKnown(): number { let n = 0; for (let s = 0; s < this.regCount.length; s++) if (this.regSeen[s]) n += this.regCount[s]; return n; }
 
@@ -293,10 +310,31 @@ class Grid implements NavGrid {
     return list;
   }
 
+  /** Is there paving, a lane or a worn path to speak of in a region? */
+  private hasRoad(region: number): boolean {
+    const s = Math.floor(region / RMAX), v = this.rev(s);
+    let known = this.roads.get(s);
+    if (!known || known.v !== v) {
+      this.ensureRegions(s);
+      const p = this.page(s), sw = this.area.sw, x0 = (s % sw) * SECTOR, y0 = Math.floor(s / sw) * SECTOR, cells = new Map<number, number>();
+      known = { v, with: new Set() };
+      for (let i = 0; i < CELLS; i++) {
+        const r = p.region[i];
+        if (r < 0 || (p.cost[i] || (p.cost[i] = groundCost(this.area, (y0 + Math.floor(i / SECTOR)) * this.w + x0 + i % SECTOR))) > GROUND.path.cost) continue;
+        const n = (cells.get(r) ?? 0) + 1;
+        cells.set(r, n);
+        if (n === ROAD_CELLS) known.with.add(r);
+      }
+      this.roads.set(s, known);
+    }
+    return known.with.has(region);
+  }
+
   /**
-   * The corridor: the regions to pass through from `start` to the nearest of `goals`, fewest first (A* over the
-   * region graph; each hop crosses one sector border, so sectors still to cross is an exact lower bound). Null:
-   * there is no way, known without touching a tile beyond the regions looked at.
+   * The corridor: the regions to pass through from `start` to the nearest of `goals`, fewest first, leaning to those
+   * with a road in them (A* over the region graph; each hop crosses one sector border and counts for no less than a
+   * road hop, so that times the sectors still to cross is a lower bound). Null: there is no way, known without
+   * touching a tile beyond the regions looked at.
    *
    * A goal that cannot be got to is usually shut in (a pocket of a wood, a walled yard) while the start has a whole
    * empire to look through. So once a search has looked at `DOUBT` regions without arriving, it also spreads out from
@@ -307,9 +345,10 @@ class Grid implements NavGrid {
     if (start < 0) return null;
     if (goals.has(start)) return [start];
     const sw = this.area.sw, gsx = Math.floor(gx / SECTOR_PX), gsy = Math.floor(gy / SECTOR_PX);
-    const h = (r: number) => { const s = Math.floor(r / RMAX), x = s % sw, y = (s - x) / sw; return Math.max(0, Math.abs(x - gsx) + Math.abs(y - gsy) - 1); };
+    const sectors = (r: number) => { const s = Math.floor(r / RMAX), x = s % sw, y = (s - x) / sw; return Math.max(0, Math.abs(x - gsx) + Math.abs(y - gsy) - 1); };
+    const h = (r: number) => sectors(r) * ROAD_HOP;
     const best = new Map<number, number>([[start, 0]]), prev = new Map<number, number>(), closed = new Set<number>();
-    const heap = new Heap(), lean = h(start) > LONG_WAY ? 1.02 : 1;
+    const heap = new Heap(), lean = sectors(start) > LONG_WAY ? 1.02 : 1;
     let far: number[] | null = [...goals]; // the goals' side, spreading; null once the two sides have met
     const farSeen = new Set(far);
     let next = 0;
@@ -330,9 +369,11 @@ class Grid implements NavGrid {
         for (let x: number | undefined = r; x !== undefined; x = prev.get(x)) out.push(x);
         return out.reverse();
       }
-      const g = best.get(r)! + 1;
+      const spent = best.get(r)!;
       for (const nb of this.neighbours(r)) {
-        if (closed.has(nb) || (best.get(nb) ?? Infinity) <= g) continue;
+        if (closed.has(nb)) continue;
+        const g = spent + (this.hasRoad(nb) ? ROAD_HOP : ROUGH_HOP);
+        if ((best.get(nb) ?? Infinity) <= g) continue;
         best.set(nb, g); prev.set(nb, r);
         heap.push(nb, g + h(nb) * lean);
       }
@@ -341,14 +382,29 @@ class Grid implements NavGrid {
   }
 
   // ---------------------------------------------------------------- tiles
+  /** The corridor and the regions beside it with a road in them: the road to take is often one sector to the side. */
+  widen(corridor: readonly number[]): Set<number> {
+    const out = new Set(corridor);
+    for (const r of corridor) for (const n of this.neighbours(r)) if (this.hasRoad(n)) out.add(n);
+    return out;
+  }
+  /** The px box of the sector a region is in. */
+  boxOf(region: number): Aim {
+    const s = Math.floor(region / RMAX), sx = s % this.area.sw, sy = (s - sx) / this.area.sw;
+    return [sx * SECTOR_PX, sy * SECTOR_PX, (sx + 1) * SECTOR_PX, (sy + 1) * SECTOR_PX];
+  }
+
   /**
-   * A* over cells from `start` until `isGoal`, never leaving the `allowed` regions. `hx, hy, slack`: the goal point
-   * (px) and how near counts, for the heuristic. `edgeOk`: a further test of a step (dynamic bodies). Returns the
-   * goal cell reached (-1: none); `trace` then reads the way back.
+   * A* over cells from `start` until `isGoal`, never leaving the `allowed` regions. `aim, slack`: where the goal lies
+   * (px) and how near counts, for the heuristic, which prices what is left as if it were all paved. `edgeOk`: a
+   * further test of a step (dynamic bodies). Returns the goal cell reached (-1: none); `trace` then reads the way back.
    */
-  search(start: number, isGoal: (k: number) => boolean, hx: number, hy: number, slack: number, allowed: ReadonlySet<number>, edgeOk: ((from: number, to: number) => boolean) | null): number {
-    const st = ++this.stamp, { heap, w } = this;
-    const h = (x: number, y: number) => { const d = Math.abs(x * TS + 8 - hx) + Math.abs(y * TS + 11 - hy) - slack; return d > 0 ? d / TS : 0; };
+  search(start: number, isGoal: (k: number) => boolean, aim: Aim, slack: number, allowed: ReadonlySet<number>, edgeOk: ((from: number, to: number) => boolean) | null): number {
+    const st = ++this.stamp, { heap, w, area } = this, [ax0, ay0, ax1, ay1] = aim;
+    const h = (x: number, y: number) => {
+      const px = x * TS + 8, py = y * TS + 11, d = Math.max(ax0 - px, 0, px - ax1) + Math.max(ay0 - py, 0, py - ay1) - slack;
+      return d > 0 ? d / TS * MIN_COST : 0;
+    };
     heap.clear();
     this.stats.tiles = 0;
     const sx = start % w, sy = (start - sx) / w, sp = this.page(this.sectorAt(sx, sy)), si = inPage(sx, sy);
@@ -361,16 +417,18 @@ class Grid implements NavGrid {
       if (isGoal(k)) return k;
       const m = this.edgesAt(x, y);
       if (!m) continue;
-      const gk = p.g[at] + 1;
+      const gk = p.g[at];
       for (let i = 0; i < 4; i++) {
         if (!(m & (1 << i))) continue;
         const nx = x + DX[i], ny = y + DY[i], n = ny * w + nx, np = this.page(this.sectorAt(nx, ny)), j = inPage(nx, ny);
-        if (np.done[j] === st || (np.mark[j] === st && np.g[j] <= gk)) continue;
+        if (np.done[j] === st) continue;
+        const g = gk + (np.cost[j] || (np.cost[j] = groundCost(area, n)));
+        if (np.mark[j] === st && np.g[j] <= g) continue;
         if (!allowed.has(np.region[j])) continue;
         if (edgeOk && !edgeOk(k, n)) continue;
-        np.mark[j] = st; np.g[j] = gk; np.from[j] = k;
+        np.mark[j] = st; np.g[j] = g; np.from[j] = k;
         // (a hair of the heuristic on top: among equals, the one nearer the goal first)
-        heap.push(n, gk + h(nx, ny) * 1.0001);
+        heap.push(n, g + h(nx, ny) * 1.0001);
       }
     }
     return -1;
@@ -421,13 +479,44 @@ function clearCut(from: Point, to: Point, free: (x: number, y: number) => boolea
   return true;
 }
 
-/** String pulling: from each point, jump to the farthest later point in a straight free line (looks ahead 8). */
+/** How often a straight line's ground is looked at (px). */
+const SAMPLE = 4;
+/** The cost of walking straight from `from` to `to`: each px of it counted at what its ground costs. */
+function lineCost(area: Area, from: Point, to: Point): number {
+  const len = Math.hypot(to.x - from.x, to.y - from.y), n = Math.max(1, Math.ceil(len / SAMPLE));
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const x = from.x + (to.x - from.x) * (i + 0.5) / n, y = from.y + (to.y - from.y) * (i + 0.5) / n;
+    const tx = Math.floor(x / TS), ty = Math.floor((y - 3) / TS);
+    sum += tx < 0 || ty < 0 || tx >= area.w || ty >= area.h ? MIN_COST : groundCost(area, ty * area.w + tx);
+  }
+  return sum / n * len;
+}
+/**
+ * Is the straight line from `from` to `to` over rougher going than the way it would cut off, which costs `cost` over
+ * `length` px? By the average, px for px: a way that keeps to a road is not straightened across the grass at its
+ * bends, and one that is on the grass already may be straightened freely.
+ */
+const rougher = (area: Area, from: Point, to: Point, cost: number, length: number) =>
+  lineCost(area, from, to) * length > (cost + 0.01 * length) * Math.hypot(to.x - from.x, to.y - from.y);
+
+/** Would going straight to `to`, leaving out the bend at `bend`, take `from` over rougher going? */
+const cutsRough = (area: Area, from: Point, bend: Point, to: Point) => rougher(area, from, to,
+  lineCost(area, from, bend) + lineCost(area, bend, to), Math.hypot(bend.x - from.x, bend.y - from.y) + Math.hypot(to.x - bend.x, to.y - bend.y));
+
+/** String pulling: from each point, jump to the farthest later point in a straight free line (looks ahead 8) over ground no worse. */
 export function smooth(from: Point, pts: Point[], free: (x: number, y: number) => boolean) {
-  const out: Point[] = [];
+  const out: Point[] = [], area = areaBehind.get(free);
+  const cost: number[] = [], length: number[] = [];
   let cur = from, i = 0;
   while (i < pts.length) {
     let j = Math.min(pts.length - 1, i + 8);
-    while (j > i && !clearCut(cur, pts[j], free)) j--;
+    // what the path itself costs, and how long it is, to each point in reach
+    if (area) for (let k = i, prev = cur, c = 0, l = 0; k <= j; prev = pts[k++]) {
+      cost[k - i] = c += lineCost(area, prev, pts[k]);
+      length[k - i] = l += Math.hypot(pts[k].x - prev.x, pts[k].y - prev.y);
+    }
+    while (j > i && (!clearCut(cur, pts[j], free) || (area && rougher(area, cur, pts[j], cost[j - i], length[j - i])))) j--;
     out.push(pts[j]); cur = pts[j]; i = j + 1;
   }
   return out;
@@ -540,7 +629,7 @@ export function walkStraight(w: World, a: Actor, to: Point, short: number, dt: n
   // (the line is tested as far as `short` allows for: the target's own body stands at its end)
   const line = Math.max(0, dist - short) / dist;
   if (!lineOfSight(area, a, to) || !clearCut(a, { x: a.x + dx * line, y: a.y + dy * line }, free)) return false;
-  const step = Math.min(actorSpeed(w, a) * dt, dist - short), mx = dx / dist * step, my = dy / dist * step;
+  const step = Math.min(actorSpeed(w, a) * groundSpeed(area, a.x, a.y) * dt, dist - short), mx = dx / dist * step, my = dy / dist * step;
   a.x += mx; a.y += my;
   heading(a, dx, dy);
   a.moving = true; a.vx = mx / Math.max(dt, 1e-6); a.vy = my / Math.max(dt, 1e-6);
@@ -611,12 +700,13 @@ function plan(w: World, a: Actor, goal: Goal, avoidActors: boolean, legs: boolea
   if (!corridor) return null;
   const edgeOk = s.bodies.length ? (from: number, to: number) => sweptFree(grid.feet(from), grid.feet(to), s.free) : null;
   if (legs && corridor.length > LEG + 2) {
-    // a long way: the tile path for the next LEG regions only, to a cell of the last of them
-    const target = grid.rep(corridor[LEG]), t = grid.feet(target);
-    const end = grid.search(s.start, (k) => k === target, t.x, t.y, 0, new Set(corridor.slice(0, LEG + 1)), edgeOk);
+    // a long way: the tile path for the next LEG regions only, to whichever cell of the last of them is cheapest to
+    // get to (on the road, where one crosses it, and not to some corner of the sector)
+    const last = corridor[LEG];
+    const end = grid.search(s.start, (k) => grid.regionOf(k) === last, grid.boxOf(last), 0, grid.widen(corridor.slice(0, LEG + 1)), edgeOk);
     return end < 0 ? null : { path: grid.trace(end), partial: true };
   }
-  const end = grid.search(s.start, s.isGoal, goal.x, goal.y, s.R * Math.SQRT2, new Set(corridor), edgeOk);
+  const end = grid.search(s.start, s.isGoal, [goal.x, goal.y, goal.x, goal.y], s.R * Math.SQRT2, grid.widen(corridor), edgeOk);
   if (end < 0) return null;
   const path = grid.trace(end), p = grid.feet(end);
   if (!atDestination(area, p, goal) && s.exact(p)) path.push({ x: goal.x, y: goal.y });
@@ -688,20 +778,23 @@ export function walkTo(w: World, a: Actor, goal: Destination, dt: number): WalkR
   // A body that finds itself inside another (two abstract walkers set down in one place) may always step out of it.
   if (bodies.length && hits(bodies, a.x, a.y, grid.size)) bodies = [];
   const free = bodies.length ? (x: number, y: number) => grid.free(x, y) && !hits(bodies, x, y, grid.size) : grid.free;
+  // (what it could cover on paving: rougher ground spends more of it to the px, far off as much as near, so that
+  // an abstract walker arrives when one walking in view would)
   let budget = actorSpeed(w, a) * dt;
   if (fresh) dropBacktrack(a, nav.path, free);
   // A follower cuts the corners of its path (cells are four-way, so a slant would be walked as a staircase).
-  if (job.kind === "follow" && !nav.yielding) while (nav.path.length > 1 && clearCut(a, nav.path[1], free)) nav.path.shift();
-  while (nav.path.length && budget > 0) {
+  if (job.kind === "follow" && !nav.yielding) while (nav.path.length > 1 && clearCut(a, nav.path[1], free) && !cutsRough(area, a, nav.path[0], nav.path[1])) nav.path.shift();
+  while (nav.path.length && budget > 1e-9) {
     const p = nav.path[0], dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy);
     if (dist < 0.01) { nav.path.shift(); continue; }
-    const step = abstract ? Math.min(dist, budget) : Math.min(dist, budget, 2), next = { x: a.x + dx / dist * step, y: a.y + dy / dist * step };
+    const pace = groundSpeed(area, a.x, a.y), reach = budget * pace;
+    const step = abstract ? Math.min(dist, reach) : Math.min(dist, reach, 2), next = { x: a.x + dx / dist * step, y: a.y + dy / dist * step };
     if (!sweptFree(a, next, free)) {
       // Replan changed scenery immediately; keep the yield timer for traffic.
       if (!nav.yielding && !grid.free(next.x, next.y)) nav.path = [];
       break;
     }
-    a.x = next.x; a.y = next.y; budget -= step;
+    a.x = next.x; a.y = next.y; budget -= step / pace;
     heading(a, dx, dy);
     if (step >= dist - 0.01) nav.path.shift();
   }

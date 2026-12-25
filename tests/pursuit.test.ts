@@ -28,6 +28,7 @@ import { consider, seesGolem, witness } from "../src/game/sim/reactions";
 import { serialize, deserialize } from "../src/game/world/save";
 import { folkArtPose } from "../src/game/view/actors";
 import { events, frame, frames, punchAt, slamDown } from "./helpers";
+import { navGrid, sweptFree } from "../src/game/sim/navigation";
 import { OVER } from "./support/places";
 import { AT, chaser, dist, fixed, placeInside, said, shopDoor, stage, until, walkOut, type Stage } from "./support/stage";
 
@@ -445,7 +446,10 @@ test("having lost it they know it again on sight; much later they only keep an e
 
 test("the watch pass the word: one who was never in the chase knows it too", () => {
   const t = stage(), g = gaveUp(t);
-  const other = t.addAt("watch", OVER, g.x + 30, g.y, "right");
+  // (beside it on whichever side is open: where it gives up may be a doorway, or hard against a house)
+  const free = navGrid(getArea(t.w, g.area), g).free;
+  const [dx, dy] = [[30, 0], [-30, 0], [0, 30], [0, -30]].find(([x, y]) => sweptFree(g, { x: g.x + x, y: g.y + y }, free))!;
+  const other = t.addAt("watch", OVER, g.x + dx, g.y + dy, "right");
   assert.ok(until(t, 8, () => (other.recall?.wantedUntil ?? 0) > t.w.time));
 });
 

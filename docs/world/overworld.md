@@ -110,7 +110,7 @@ With LOD off (`World.lod` null, the default for behaviour tests) everything in t
 
 1. **Cells**, lazily, per sector. A sector is 16 x 16 tiles. `Area.sectorRev` counts the layout changes that can affect each sector (a prop's box, a tile, padded by a body and a step); only those sectors' cells are worked out again. Felling a tree in Westwake costs nothing at the ruins. (Before, any change in an area rebuilt its whole grid.)
 2. **Regions**: within a sector, the connected groups of standable cells, linked across sector borders. A* over the region graph answers at once whether somewhere can be reached at all (`reachable`: what orders ask when choosing between many trees or ways out, instead of a path search to each) and gives the **corridor** of regions to pass through.
-3. **Tiles**: A* over cells, confined to the corridor. A long trip is planned in **legs** (`planPath`): the tile path for the next `LEG` regions only, and the walker plans again when it gets there. Setting out for somewhere a thousand tiles away costs the same as crossing a street, and the route adapts as the land changes on the way.
+3. **Tiles**: A* over cells, confined to the corridor and the regions beside it that have a road in them, weighted by the ground so that ways keep to roads ([sim/terrain.md](../sim/terrain.md)). A long trip is planned in **legs** (`planPath`): the tile path for the next `LEG` regions only, and the walker plans again when it gets there. Setting out for somewhere a thousand tiles away costs the same as crossing a street, and the route adapts as the land changes on the way.
 
 Since the surface holds the Empire (v46), three things keep that true on ten million tiles:
 

@@ -5,7 +5,7 @@ export const GROUPS = {
   world: [
     "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "dungeonAudit", "entrance",
     "drops", "entranceHost", "foundation", "foundationEdges", "kingdom", "overworld", "rollout", "routes", "rubble", "runeHost",
-    "runeTransit", "runes", "saveStore", "surface", "town", "townHost", "townWall", "wild", "zoning",
+    "runeTransit", "runes", "saveStore", "surface", "terrain", "town", "townHost", "townWall", "wild", "zoning",
   ],
   // townsfolk, the watch, shops, workers and other actors
   folk: [

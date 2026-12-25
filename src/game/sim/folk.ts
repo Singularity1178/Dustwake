@@ -61,6 +61,7 @@ import { campCleared, isHostile, isTribal } from "./tribes";
 import type { Raid } from "./goblins";
 import { COMMON_LINES, REACT, STIMULI } from "../content/reactions";
 import { findPath, localPath, navGrid, planPath, smooth, sweptFree } from "./navigation";
+import { groundSpeed } from "./terrain";
 import { nearestFree } from "./collision";
 import { bodied, pressedBy, touching } from "./bodies";
 import { portalArrival, portalsOf } from "./portals";
@@ -699,7 +700,7 @@ function tickSwing(w: World, a: Actor, dt: number) {
   life.pose = "strike";
   if (aim && fight.swing < blow.windup + 0.08) {
     const ahead = (target.x - a.x) * aim.x + (target.y - a.y) * aim.y;
-    const distance = Math.min((ahead - CONTACT_GAP) * dt / Math.max(dt, blow.windup - fight.swing), style.advance.speed * dt);
+    const distance = Math.min((ahead - CONTACT_GAP) * dt / Math.max(dt, blow.windup - fight.swing), style.advance.speed * groundSpeed(getArea(w, a.area), a.x, a.y) * dt);
     const next = { x: a.x + distance * aim.x, y: a.y + distance * aim.y };
     if (distance > 0 && sweptFree(a, next, navGrid(getArea(w, a.area), a).free)) {
       a.vx = (next.x - a.x) / dt; a.vy = (next.y - a.y) / dt;
@@ -759,7 +760,7 @@ function tickFight(w: World, a: Actor, dt: number) {
   if (F.cool <= 0 && d > how.reach) {
     const aim = { x: dx / d, y: dy / d }, rush = how.advance;
     const retreat = Math.max(0, pl.vx * aim.x + pl.vy * aim.y);
-    const launch = rush.reach - 2 + (rush.speed - retreat) * rush.windup;
+    const launch = rush.reach - 2 + (rush.speed * groundSpeed(area, a.x, a.y) - retreat) * rush.windup;
     if (d <= launch && clearAdvance(w, a, aim, d - CONTACT_GAP)) {
       a.facing = faceTo(dx, dy);
       startSwing(w, a, aim);
@@ -1377,6 +1378,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   const remaining = L.path.reduce((s, p, i) => s + Math.hypot(p.x - (i ? L.path[i - 1].x : a.x), p.y - (i ? L.path[i - 1].y : a.y)), 0);
   if (remaining < 10) speed *= 0.55 + remaining / 22;
   if (L.act === "hunt" && remaining < 36) speed *= 0.5; // stalking the last stretch
+  // (what they could cover on paving: rougher ground spends more of it to the px)
   let budget = speed * dt;
   const start = { x: a.x, y: a.y };
   const avoid = obstacles(w, a);
@@ -1397,7 +1399,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
         }
       }
     }
-    const step = Math.min(d, budget, 2), nx = a.x + ux * step, ny = a.y + uy * step;
+    const pace = groundSpeed(area, a.x, a.y), step = Math.min(d, budget * pace, 2), nx = a.x + ux * step, ny = a.y + uy * step;
     if (grid.free(nx, ny)) { a.x = nx; a.y = ny; }
     else {
       // the veer would clip something: take the plain step instead (or, standing inside a seat's box, just go)
@@ -1406,7 +1408,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
       // Replan from here instead of oscillating along the face of a prop.
       else { L.path = []; break; }
     }
-    budget -= step;
+    budget -= step / pace;
     if (Math.hypot(p.x - a.x, p.y - a.y) < 0.001) L.path.shift();
     a.facing = faceTo(dx, dy);
   }

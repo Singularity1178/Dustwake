@@ -35,6 +35,7 @@ import type { Facing } from "../golem";
 import type { Portal } from "../map";
 import type { Area } from "../world/area";
 import { navGrid, pursuitStep, sweptFree, type Detour } from "./navigation";
+import { groundSpeed } from "./terrain";
 import { doorInto, doorstep } from "./doors";
 import { inPortal, portalById, portalOpen, portalStand, walkThrough } from "./portals";
 import { recoilFrom } from "./reactions";
@@ -153,6 +154,7 @@ function step(w: World, a: Actor, dx: number, dy: number, len: number): boolean 
   const d = Math.hypot(dx, dy);
   if (d < 1e-6 || len <= 0) return false;
   const area = getArea(w, a.area), S = a.skeleton!, base = Math.atan2(dy, dx);
+  len *= groundSpeed(area, a.x, a.y); // the same drag on bones as on anything else
   const next = pursuitStep(w, a, { x: a.x + dx, y: a.y + dy }, len);
   if (next) {
     face(a, { x: a.x + (next.x - a.x) * 8 / len, y: a.y + (next.y - a.y) * 8 / len });

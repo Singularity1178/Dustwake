@@ -28,6 +28,7 @@ import { damageGolem, golemDead } from "./combat";
 import { breakOff, calm, faceTo } from "./folk";
 import { lodDue, lodTier, stepIn } from "./lod";
 import { navGrid, pursuitStep, sweptFree, type Detour } from "./navigation";
+import { groundSpeed } from "./terrain";
 import { registerListener } from "./reactors";
 import { clearLine, inSight } from "./senses";
 import { campCleared, fledFlag, isHostile, isTribal } from "./tribes";
@@ -169,7 +170,7 @@ function tickRattles(w: World, area: Area, pl: Actor) {
 // ---------------------------------------------------------------- moving
 /** One step of `len` px towards `to`, its eyes on `look` if there is something to watch. False: it could not. */
 function step(w: World, a: Actor, to: Point, speed: number, dt: number, look?: Point): boolean {
-  const next = pursuitStep(w, a, to, speed * dt);
+  const next = pursuitStep(w, a, to, speed * groundSpeed(getArea(w, a.area), a.x, a.y) * dt);
   if (!next) return false;
   const dx = next.x - a.x, dy = next.y - a.y, d = Math.hypot(dx, dy);
   if (d < 1e-4) return false;

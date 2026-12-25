@@ -16,6 +16,7 @@ import { actorDef } from "../content/actors";
 import { holdPunch, requestPunch, tickPunch, type Aim } from "./punch";
 import { canSlam, requestSlam } from "./slam";
 import { actorSpeed, sprintSpeed } from "./actorStats";
+import { groundSpeed } from "./terrain";
 import { SPRINT } from "../content/sprint";
 import { manaOf } from "./energy";
 import { cancelJob, tickJob } from "./jobs";
@@ -264,6 +265,7 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   // people and creatures stop it too, unless it is at a run and they are lighter than it: then it shoulders through (sim/bodies.ts)
   const others = noclip ? null : inWay(w, pl, sprint);
   if (others?.barging) base *= BODIES_RULES.barge;
+  if (!noclip) base *= groundSpeed(area, pl.x, pl.y); // grass, earth and mud drag a little (sim/terrain.ts)
   const limp = sprint ? 1 : 0.55 + 0.6 * Math.abs(Math.sin(pl.phase));
   const tx = ix * base * limp, ty = iy * base * limp;
   const acc = mag > 0 ? 7 : 10;

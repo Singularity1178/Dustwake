@@ -50,6 +50,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Inventory and gear](sim/inventory.md)
 - [Simulation level of detail: active / near / far, catch-up on entry (0.2)](sim/lod.md)
 - [Orders and navigation](sim/orders.md)
+- [The going: grass, earth and mud, and keeping to the roads](sim/terrain.md)
 - [Progression](sim/progression.md)
 - [Routes over runes and portals (v17)](sim/routes.md)
 - [The rune network](sim/runes.md)
