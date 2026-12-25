@@ -22,7 +22,6 @@
 // The CPU engine is the fallback and the reference: it is used when there is no WebGL2 (or no float render targets),
 // when the context is lost, when anything here throws, and in Node, where the snapshot tests hold it byte for byte.
 // docs/view/gpu-lighting.md has the whole account; scripts/gpuCheck.mjs compares the two engines in a real browser.
-import { TS, isWallMassT } from "../../content/tiles";
 import { AO_BY_RECV, type Light } from "../../light";
 import type { BuildingBox } from "../shadows";
 import * as S from "./shaders";
@@ -47,8 +46,8 @@ export interface GpuEpic {
 
 /** Enhanced lighting: the shadow masks (ShadowPass; `lamp` is four values a pixel, the others one) and their strengths. */
 export interface GpuFx {
-  /** The area's tiles (the receiver map reads the walls from them). */
-  grid: Uint8Array; aw: number; ah: number;
+  /** What each pixel of the ground layer is, sprites aside (ShadowPass.classes): the receiver map lays the sprites over it. */
+  cls: Uint8Array;
   sun: Float32Array; lamp: Float32Array; ao: Float32Array;
   any: { sun: boolean; lamp: boolean; ao: boolean };
   sunK: number; lampK: number; aoK: number;
@@ -154,25 +153,12 @@ export function packLights(lights: readonly Light[], camX: number, camY: number,
 /** How many lights `packLights` would pack (to size its buffer). */
 export const lightCapacity = (lights: readonly Light[]) => lights.length * LIGHT_STRIDE;
 
-/**
- * The wall tiles of a window of the tile grid, as the receiver map reads them: 0 not wall mass, 2 a wall's face (the
- * tile below it is open), 3 a wall's top. `out` is `tw` x `th`, its first tile (tx0, ty0); tiles outside the area are 0.
- */
-export function tileClasses(grid: Uint8Array, aw: number, ah: number, tx0: number, ty0: number, tw: number, th: number, out: Uint8Array) {
-  for (let j = 0; j < th; j++) for (let i = 0; i < tw; i++) {
-    const tx = tx0 + i, ty = ty0 + j;
-    let v = 0;
-    if (tx >= 0 && ty >= 0 && tx < aw && ty < ah && isWallMassT(grid[ty * aw + tx])) v = ty + 1 < ah && !isWallMassT(grid[(ty + 1) * aw + tx]) ? 2 : 3;
-    out[j * tw + i] = v;
-  }
-}
-
 // ---------------------------------------------------------------- the GL side
 
 /** The texture unit each texture lives on (bound once; a pass's samplers point at the units it reads). */
 const U = {
   scene: 0, emit: 1, ground: 2, recv: 3, light: 4, dir: 5, sun: 6, lamp: 7, ao: 8, surf: 9, bloom: 10, vis: 11,
-  tiles: 12, wallSun: 13, blurSrc: 14, blurBase: 15, bloomA: 16, bloomB: 17, bloomC: 18,
+  cls: 12, wallSun: 13, blurSrc: 14, blurBase: 15, bloomA: 16, bloomB: 17, bloomC: 18,
 } as const;
 
 /** The side of the visibility atlas (texels): room for some five hundred of the largest lights. */
@@ -198,11 +184,10 @@ export class GpuLighting {
   private atlas = new VisAtlas(ATLAS);
   private inst = new Float32Array(LIGHT_STRIDE * 64);
   private roofBuf = new Float32Array(8 * 16);
-  private tilesBuf = new Uint8Array(0);
   /** Frames left on which GL's error flag is read (the first few after the buffers are made: it is not free). */
   private checks = 3;
 
-  private tex!: Record<"recv" | "light" | "dir" | "surf" | "sun" | "lamp" | "ao" | "wallSun" | "bloomA" | "bloomB" | "bloomC" | "tiles" | "vis", WebGLTexture>;
+  private tex!: Record<"recv" | "light" | "dir" | "surf" | "sun" | "lamp" | "ao" | "wallSun" | "bloomA" | "bloomB" | "bloomC" | "cls" | "vis", WebGLTexture>;
   private cv!: Record<"scene" | "emit" | "ground", CanvasTex>;
   private fb!: Record<"recv" | "light" | "lightDir" | "surf" | "bloomA" | "bloomB" | "bloomC", WebGLFramebuffer>;
   private pr!: Record<"recv" | "light" | "lightDir" | "surf" | "roof" | "down" | "blur" | "fold" | "compose", Prog>;
@@ -288,7 +273,7 @@ export class GpuLighting {
 
     const P = (vs: string, fs: string, samplers: Record<string, number>) => this.program(vs, fs, samplers);
     this.pr = {
-      recv: P(S.VS_FULL, S.FS_RECV, { uGround: U.ground, uScene: U.scene, uTiles: U.tiles }),
+      recv: P(S.VS_FULL, S.FS_RECV, { uGround: U.ground, uScene: U.scene, uCls: U.cls }),
       light: P(S.VS_LIGHT, S.fsLight(false), { uVis: U.vis }),
       lightDir: P(S.VS_LIGHT, S.fsLight(true), { uVis: U.vis }),
       surf: P(S.VS_FULL, S.FS_SURF, { uRecv: U.recv, uWallSun: U.wallSun }),
@@ -323,7 +308,7 @@ export class GpuLighting {
     [this.vaoRoof, this.bufRoof] = instanced(8, 2);
     gl.bindVertexArray(null);
 
-    const names = ["recv", "light", "dir", "surf", "sun", "lamp", "ao", "wallSun", "bloomA", "bloomB", "bloomC", "tiles", "vis"] as const;
+    const names = ["recv", "light", "dir", "surf", "sun", "lamp", "ao", "wallSun", "bloomA", "bloomB", "bloomC", "cls", "vis"] as const;
     this.tex = Object.fromEntries(names.map((n) => [n, this.texture(U[n])])) as typeof this.tex;
     this.cv = { scene: { t: this.texture(U.scene), w: 0, h: 0 }, emit: { t: this.texture(U.emit), w: 0, h: 0 }, ground: { t: this.texture(U.ground), w: 0, h: 0 } };
     gl.activeTexture(gl.TEXTURE0 + U.vis);
@@ -405,7 +390,7 @@ export class GpuLighting {
     alloc(U.lamp, gl.RGBA32F, cw, ch, gl.RGBA, gl.FLOAT);
     const bcapW = Math.max(2, ((cw + 2) >> 2) + 1), bcapH = Math.max(2, ((ch + 2) >> 2) + 1);
     for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, bcapW, bcapH, gl.RGBA, this.floatType);
-    alloc(U.tiles, gl.R8, Math.ceil(cw / TS) + 1, Math.ceil(ch / TS) + 1, gl.RED, gl.UNSIGNED_BYTE);
+    alloc(U.cls, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
     for (const f of Object.values(this.fb)) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error("framebuffer incomplete");
@@ -513,16 +498,9 @@ export class GpuLighting {
     let bw = 0, bh = 0, bloom = false;
     if (fx) {
       // ---- the receiver map
-      const tw = Math.ceil(W / TS) + 1, th = Math.ceil(H / TS) + 1, tx0 = Math.floor(camX / TS), ty0 = Math.floor(camY / TS);
-      if (this.tilesBuf.length !== tw * th) this.tilesBuf = new Uint8Array(tw * th);
-      tileClasses(fx.grid, fx.aw, fx.ah, tx0, ty0, tw, th, this.tilesBuf);
-      gl.activeTexture(gl.TEXTURE0 + U.tiles);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, tw, th, gl.RED, gl.UNSIGNED_BYTE, this.tilesBuf, 0);
-      const pr = this.pr.recv;
-      this.full(pr, this.fb.recv, W, H);
-      gl.uniform2i(pr.u("uCam"), camX, camY);
-      gl.uniform2i(pr.u("uTileOrg"), tx0, ty0);
-      gl.uniform2i(pr.u("uTileSize"), tw, th);
+      gl.activeTexture(gl.TEXTURE0 + U.cls);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.UNSIGNED_BYTE, fx.cls, 0);
+      this.full(this.pr.recv, this.fb.recv, W, H);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       // ---- the shadow masks (ShadowPass rasterised them; only those that hold a shadow are sent)
@@ -547,7 +525,7 @@ export class GpuLighting {
           roofs.forEach((b, i) => {
             const o = i * 8;
             rb[o] = b.x - camX; rb[o + 1] = b.y - camY; rb[o + 2] = b.w; rb[o + 3] = b.h;
-            rb[o + 4] = b.rh; rb[o + 5] = b.ridge; rb[o + 6] = b.ns ? 1 : 0; rb[o + 7] = b.flat ? 1 : 0;
+            rb[o + 4] = b.rh; rb[o + 5] = b.ridge; rb[o + 6] = b.ns ? 1 : 0; rb[o + 7] = (b.flat ? 1 : 0) + 2 * (b.ov ?? 0);
           });
           const pf = this.pr.roof;
           gl.useProgram(pf.p);

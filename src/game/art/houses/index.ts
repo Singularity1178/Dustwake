@@ -172,10 +172,32 @@ function attic(p: Raster, b: Building, W: number, y0: number, top: number) {
   upperWindow(p, b, cx, y - 2);
 }
 
-const built = new Map<string, HTMLCanvasElement>();
-/** A building's painting, PAD larger than its footprint on every side; drawn once and kept. */
-export function houseCanvas(b: Building): HTMLCanvasElement {
-  let c = built.get(b.id);
-  if (!c) built.set(b.id, (c = paintHouse(b).canvas()));
-  return c;
+/**
+ * What of its painting is house, pixel by pixel (the lighting reads it: view/shadows.ts, art/tiles.ts). A roof is not
+ * its footprint: its eaves hang out over the ground beside it, and the far corners of a ridge running away from the
+ * street fall short of it and show the ground behind.
+ */
+export interface HouseShape {
+  /** The painting's size (PAD larger than the footprint on every side), and per pixel 0 (not house), 2 (front) or 3 (roof): shadows.ts RECV. */
+  w: number; h: number; cls: Uint8Array;
+  /** Per column of the footprint: how far below the footprint's top edge the house begins (px; its full height where nothing is painted). */
+  back: Int16Array;
 }
+function shapeOf(p: Raster, b: Building): HouseShape {
+  const W = b.w * 16, H = b.h * 16, front = PAD.t + roofH(b), cls = new Uint8Array(p.w * p.h), back = new Int16Array(W).fill(H);
+  // (what is painted fainter than this is the shade it throws at its foot, not the house: Raster.has)
+  for (let i = 0; i < cls.length; i++) if (p.d[i * 4 + 3] > 200) cls[i] = i >= front * p.w ? 2 : 3;
+  for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (cls[(y + PAD.t) * p.w + x + PAD.l]) { back[x] = y; break; }
+  return { w: p.w, h: p.h, cls, back };
+}
+
+const built = new Map<string, { c: HTMLCanvasElement; shape: HouseShape }>();
+function house(b: Building) {
+  let k = built.get(b.id);
+  if (!k) { const p = paintHouse(b); built.set(b.id, (k = { c: p.canvas(), shape: shapeOf(p, b) })); }
+  return k;
+}
+/** A building's painting, PAD larger than its footprint on every side; drawn once and kept. */
+export const houseCanvas = (b: Building): HTMLCanvasElement => house(b).c;
+/** What of that painting is house (kept with it). */
+export const houseShape = (b: Building): HouseShape => house(b).shape;

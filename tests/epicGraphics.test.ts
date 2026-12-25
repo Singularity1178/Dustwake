@@ -16,7 +16,9 @@ import { gfx } from "../src/game/view/gfx";
 import { bakeStyle } from "../src/game/art/tiles";
 import { computeVis, makeLight, lightOpts, Lighting } from "../src/game/light";
 import { T, TS } from "../src/game/content/tiles";
-import { ShadowPass, paintedMask, RECV, type BuildingBox } from "../src/game/view/shadows";
+import { ShadowPass, paintedMask, buildingBoxes, RECV, type BuildingBox } from "../src/game/view/shadows";
+import { houseShape, PAD } from "../src/game/art/houses";
+import { BUILDINGS, building } from "../src/game/content/town";
 import type { Pen } from "../src/game/util";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
@@ -119,12 +121,50 @@ test("houses throw their traced shadow away from the sun, and sprites take only 
   assert.ok(sh.sun[60 * W + 110] > sh.sun[95 * W + 150] || sh.sun[95 * W + 150] === 0, "fainter toward its far end");
   // a sprite standing in that shadow (a column of sprite pixels) takes it top to toe; one in the open takes none,
   // even where a caster's shadow is later thrown across it
+  for (let y = 20; y < 84; y++) sh.recv.fill(y < 52 ? RECV.top : RECV.face, y * W + 40, y * W + 88); // (the house itself: ShadowPass.classes)
   for (let y = 40; y < 60; y++) { sh.recv[y * W + 110] = RECV.sprite; sh.recv[y * W + 20] = RECV.sprite; }
   sh.surface(true, true, [box], 0, 0);
   assert.ok(sh.spr[42 * W + 110] > 0.5 && sh.spr[59 * W + 110] > 0.5, "in the house's shade");
   assert.equal(sh.spr[45 * W + 20], 0, "in the sun");
   assert.ok(sh.ny[40 * W + 110] < 0, "its top edge faces up");
   assert.ok(sh.ny[25 * W + 60] < 0 && sh.ny[45 * W + 60] > 0, "the roof slopes away from its ridge");
+});
+
+test("a house is where it is painted: eaves are roof, and the ground behind a sloping roof's corners takes shadows but not the house's own", () => {
+  const b = building("jeweler"), s = houseShape(b), W = 260, H = 220, cam = { x: b.x * TS - 60, y: b.y * TS - 50 };
+  assert.equal(b.ridge, "ns");
+  assert.ok(s.back[0] >= 4 && s.back[(b.w * TS) / 2] <= 1, `the roof falls away from its ridge (${s.back[0]})`);
+  const w = BUILDINGS.reduce((n, x) => Math.max(n, x.x + x.w), 0) + 8, h = 90, grid = new Uint8Array(w * h).fill(T.FLOOR);
+  for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) grid[y * w + x] = T.FRONT;
+  const decals = [{ kind: "building", x: b.x * TS, y: b.y * TS, v: BUILDINGS.indexOf(b), w: b.w * TS, h: b.h * TS }] as unknown as Parameters<typeof buildingBoxes>[0];
+  const boxes = buildingBoxes(decals, 0, 0, w * TS, h * TS);
+  assert.equal(boxes.length, 1);
+  const sh = new ShadowPass();
+  sh.begin(W, H);
+  sh.classes(grid, w, h, cam.x, cam.y, boxes);
+  const at = (lx: number, ly: number) => (ly + 50) * W + lx + 60, bw = b.w * TS, bh = b.h * TS;
+  for (const x of [0, bw - 1]) {
+    assert.equal(sh.cls[at(x, 0)], RECV.floor, "the far corner of the footprint is ground");
+    assert.equal(sh.cls[at(x, s.back[x])], RECV.top, "and the roof begins where it is painted");
+  }
+  assert.equal(sh.cls[at(-2, 40)], RECV.top, "the eave past the footprint is roof");
+  assert.equal(sh.cls[at(-PAD.l, 40)], RECV.floor);
+  assert.equal(sh.cls[at(bw / 2, bh - 2)], RECV.face, "the front");
+  // cut by the view's edge on any side, it is the same map, shifted
+  for (const [dx, dy] of [[100, 0], [157, 0], [160, 0], [-200, 0], [-196, 0], [0, 90], [0, 163], [90, -160]]) {
+    const cut = new ShadowPass();
+    cut.begin(W, H);
+    cut.classes(grid, w, h, cam.x + dx, cam.y + dy, boxes);
+    for (let y = Math.max(0, -dy); y < Math.min(H, H - dy); y++) for (let x = Math.max(0, -dx); x < Math.min(W, W - dx); x++)
+      if (cut.cls[y * W + x] !== sh.cls[(y + dy) * W + x + dx]) assert.fail(`pixel ${x},${y} with the camera ${dx},${dy} off`);
+  }
+  // traced or as a block, morning, noon or evening, its own shadow leaves the ground behind it in the light
+  for (const block of [0, 30]) for (const kx of [-1, 0, 1]) {
+    sh.begin(W, H);
+    sh.buildings(boxes, [{ kx, ky: 0.35, k: 0.5 }], cam.x, cam.y, block);
+    assert.equal(sh.sun[at(1, 0)], 0); assert.equal(sh.sun[at(bw - 2, 0)], 0);
+    assert.ok(sh.sun[at(bw / 2, bh + 4)] > 0.5, "and falls in front of it");
+  }
 });
 
 test("the world renders under Epic indoors, underground and outdoors at every hour mark", () => {

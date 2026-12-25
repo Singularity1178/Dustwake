@@ -484,12 +484,15 @@ export class WorldRenderer {
     // what is floor and what is sprite (the shadow pass's receiver map; surface relief gathers the lamps' direction
     // with their light, on what is not floor)
     // (the GPU pass works both out itself, per pixel: the receiver map and the lamps' sum)
+    const exposure = exposureOf(area), outdoor = exposure === "outdoor";
+    // the houses in view and those whose shadows reach it (what they are painted on, their shadows, and the relief of their fronts and roofs)
+    const boxes: BuildingBox[] = fx && outdoor ? buildingBoxes(area.decals, camX - CAST_X, camY - CAST_UP, camX + W + CAST_X, camY + H + 16) : [];
+    if (fx && gpu) sh.classes(area.grid, area.w, area.h, camX, camY, boxes);
     if (!gpu) {
-      if (fx) sh.receivers(ground!, sImg!.data, area.grid, area.w, area.h, camX, camY);
+      if (fx) sh.receivers(ground!, sImg!.data, area.grid, area.w, area.h, camX, camY, boxes);
       this.g.lighting.accumulate(active, camX, camY, fx && gfx.relief, fx ? sh.recv : null);
     }
     // the hour: the sky's share of the ambient by how much of it this area sees, and lamps counting for less in daylight
-    const exposure = exposureOf(area);
     // the ambient light and the lamps, scaled by Graphics > Ambient light and Lamp strength (100%: as designed)
     const base = ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure);
     const amb: RGB = [base[0] * gfx.ambient, base[1] * gfx.ambient, base[2] * gfx.ambient];
@@ -504,15 +507,12 @@ export class WorldRenderer {
     } else {
       // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
       if (gfx.contact) sh.contact(camX, camY, 1, gfx.richContact);
-      const outdoor = exposure === "outdoor";
-      // the houses in view and those whose shadows reach it (traced roof shadows, and the relief of fronts and roofs)
       const traced = outdoor && gfx.walls && gfx.roofShadows;
-      const boxes: BuildingBox[] = traced || gfx.relief ? buildingBoxes(area.decals, camX - CAST_X, camY - CAST_UP, camX + W + CAST_X, camY + H + 16) : [];
       let sunK = 0, splitK = 0;
       const sky = outdoor && (gfx.sun || gfx.walls) ? skyShadows(hour, daylight) : null;
       if (sky && gfx.walls) {
-        sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H, traced ? boxes : undefined);
-        if (traced) sh.buildings(boxes, sky, camX, camY);
+        sh.walls(area.grid, area.w, area.h, sky, camX, camY, WALL_SHADOW_H, boxes);
+        sh.buildings(boxes, sky, camX, camY, traced ? 0 : WALL_SHADOW_H);
       }
       // (after the walls and houses, before the casters: a sprite takes the shadow on the ground at its foot, so only
       // theirs, never its own)
@@ -560,7 +560,7 @@ export class WorldRenderer {
         sunK: Math.min(split ? 0.98 : 0.95, sunK), lampK: Math.min(1, 0.9 * gfx.shadowK), aoK: Math.min(0.95, aoBase * gfx.shadowK),
         bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette,
       };
-      if (gpu) lit = gpu.render({ ...frame, fx: { grid: area.grid, aw: area.w, ah: area.h, sun: sh.sun, lamp: sh.lamp, ao: sh.ao, any: sh.any, ...k, aoBy: gfx.richContact ? RICH_AO_BY : undefined, epic: gEpic } });
+      if (gpu) lit = gpu.render({ ...frame, fx: { cls: sh.cls, sun: sh.sun, lamp: sh.lamp, ao: sh.ao, any: sh.any, ...k, aoBy: gfx.richContact ? RICH_AO_BY : undefined, epic: gEpic } });
       else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic }, camX, camY);
     }
     if (gpu && !lit) {

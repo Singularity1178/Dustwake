@@ -37,7 +37,7 @@ The world itself is still drawn with the 2D canvas: the art is procedural painte
 
 1. **Upload** the scene and emissive canvases.
 2. **Lamps.** `packLights` culls the lights by the tests `accumulate` uses and packs twelve floats each. A light's visibility grid lives in the `VisAtlas` (one 1024x1024 `R32F` texture, a slot per light on shelves); a grid is sent again only when the light is traced again (`ver`) or switches between its hard and soft grid, and the atlas is emptied and refilled if it ever fills. The shader reads the four grid cells round the pixel and blends them itself, as `falloff` does. With surface relief, a second render target gathers where the light comes from.
-3. **Receivers.** The wall tiles in view are sent as a small texture (`tileClasses`); a pixel that differs between the ground copy and the scene is a sprite.
+3. **Receivers.** What the ground layer is, pixel by pixel (`ShadowPass.classes`: walls by their tiles, houses by their paintings), is sent as a byte texture; a pixel that differs between the ground copy and the scene is a sprite.
 4. **Masks.** `sun` and `ao` are uploaded as they are (`R32F`), `lamp` as `RGBA32F` (light kept off, and the least share), each only if it holds a shadow.
 5. **Surface** (Epic). A sprite pixel walks down its column to its lowest pixel and takes the wall shadow just under it; with relief it finds the ends of its run along the row and how far it is below the sprite's top. The wall shadow is the sun mask *as the walls and houses left it*: on the CPU `surface()` runs at that moment, so here `ShadowPass.keepWalls()` keeps a copy (`wallSun`) before the casters throw theirs.
 6. **Bloom.** Quartered, then one separable 5-tap box; the wide halo is two more, and the last pass lays it into the tight one, so the compose reads one texture. Its alpha carries the brightest channel: the compose adds no bloom where that is faint, as the CPU engine's `bon` cells do.
@@ -88,6 +88,8 @@ Measured for this change, in a sandbox with no graphics card. Read them for what
 
 What is left on the CPU each frame with the GPU pass on: drawing the world with the 2D canvas, the shadow masks above, and uploading the canvases and masks (at most three canvases and four float masks at 640x360).
 
+**Since then** each light keeps its shadows between frames ([lighting.md](lighting.md#lamps)), which was the largest part of what stays on the CPU. Measured before and after on one machine (Node, square at night, 640x360): lamps 10.0 to 1.7 ms on High, 15.6 to 3.2 ms on Epic.
+
 ## Changing the lighting
 
 A change to what a pixel looks like has to be made in both engines: the loop in `light.ts` or `shadows.ts`, and its shader in `view/gpu/shaders.ts` (each shader names the CPU method it mirrors). Then:
@@ -101,4 +103,4 @@ npm run build && node scripts/gpuCheck.mjs [scene] [preset] --images
 
 ## Tests
 
-`tests/gpuLighting.test.ts` covers what does not need a graphics card. A scripted stand-in for WebGL2 plays the browser: every preset's frame, by day and night and at two view sizes, goes through the pass's own code; a lost context has the same frame lit on the CPU and the GPU back when the context returns; a GL error drops the pass for good; Auto asks for hardware only, GPU asks again with software allowed, CPU never asks. The lights packed for the light shader are worked through the shader's formula in software and add up to what `Lighting.accumulate` sums, hard and soft; the wall tiles sent to the receiver shader are the ones `ShadowPass.receivers` reads; the atlas places, re-sends and empties as it should; and the shaders carry the engine's constants. What a shader actually draws is `scripts/gpuCheck.mjs`'s to say: it needs a browser, so it is a developer tool beside `npm test`, not part of it.
+`tests/gpuLighting.test.ts` covers what does not need a graphics card. A scripted stand-in for WebGL2 plays the browser: every preset's frame, by day and night and at two view sizes, goes through the pass's own code; a lost context has the same frame lit on the CPU and the GPU back when the context returns; a GL error drops the pass for good; Auto asks for hardware only, GPU asks again with software allowed, CPU never asks. The lights packed for the light shader are worked through the shader's formula in software and add up to what `Lighting.accumulate` sums, hard and soft; the ground classes sent to the receiver shader are the ones `ShadowPass.receivers` reads; the atlas places, re-sends and empties as it should; and the shaders carry the engine's constants. What a shader actually draws is `scripts/gpuCheck.mjs`'s to say: it needs a browser, so it is a developer tool beside `npm test`, not part of it.

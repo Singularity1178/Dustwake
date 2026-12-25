@@ -5,8 +5,8 @@
 //     pass for good. (A scripted stand-in for WebGL2 plays the browser.)
 //   - every preset's frame goes through the pass's own code without a throw;
 //   - the data the shaders are fed: the lights packed for the light shader add up to what Lighting.accumulate sums
-//     (worked through the shader's formula in software), and the wall tiles handed to the receiver shader are the
-//     ones ShadowPass.receivers reads;
+//     (worked through the shader's formula in software), and the ground classes handed to the receiver shader
+//     are the ones ShadowPass.receivers reads;
 //   - the option: registered, a choice of machine and not of look (no preset sets it);
 //   - the shaders are cut from the engine's own constants.
 import { test } from "node:test";
@@ -26,7 +26,7 @@ import { gfx, GFX_DEFAULTS, applyGfx } from "../src/game/view/gfx";
 import { computeVis, makeLight, lightOpts, Lighting, BAYER, BLOOM_KNEE, BLOOM_CAP, type Light } from "../src/game/light";
 import { T, TS } from "../src/game/content/tiles";
 import { ShadowPass } from "../src/game/view/shadows";
-import { VisAtlas, packLights, tileClasses, LIGHT_STRIDE } from "../src/game/view/gpu/gpuLighting";
+import { VisAtlas, packLights, LIGHT_STRIDE } from "../src/game/view/gpu/gpuLighting";
 import * as S from "../src/game/view/gpu/shaders";
 import { slow } from "./support/slow";
 
@@ -323,7 +323,7 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
   assert.equal(packLights(lights, camX, camY, W, H, false, () => null, new Float32Array(lights.length * LIGHT_STRIDE)), -1);
 });
 
-test("the wall tiles handed to the receiver shader are the ones ShadowPass.receivers reads", () => {
+test("the ground classes handed to the receiver shader are what ShadowPass.receivers starts from", () => {
   const a = area(20, 14);
   for (let x = 2; x < 12; x++) { a.grid[2 * a.w + x] = T.WALL; a.grid[3 * a.w + x] = T.WALL; }
   a.grid[7 * a.w + 6] = T.FRONT; a.grid[8 * a.w + 6] = T.LOCKED; a.grid[13 * a.w + 3] = T.WALL; a.grid[12 * a.w + 16] = T.WALL; a.grid[9 * a.w + 15] = T.PILLAR;
@@ -333,17 +333,10 @@ test("the wall tiles handed to the receiver shader are the ones ShadowPass.recei
     sh.begin(W, H);
     const same = new Uint8ClampedArray(W * H * 4);
     sh.receivers(same, same, a.grid, a.w, a.h, camX, camY);
-    const tw = Math.ceil(W / TS) + 1, th = Math.ceil(H / TS) + 1, tx0 = Math.floor(camX / TS), ty0 = Math.floor(camY / TS), out = new Uint8Array(tw * th);
-    tileClasses(a.grid, a.w, a.h, tx0, ty0, tw, th, out);
-    let seen = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      // (the shader's lookup: the tile under the pixel, in the window)
-      const tx = Math.floor((x + camX) / TS) - tx0, ty = Math.floor((y + camY) / TS) - ty0;
-      assert.ok(tx >= 0 && ty >= 0 && tx < tw && ty < th, "every pixel's tile is in the window");
-      const v = out[ty * tw + tx];
-      if (v !== sh.recv[y * W + x]) assert.fail(`pixel ${x},${y} at camera ${camX},${camY}: ${v} against ${sh.recv[y * W + x]}`);
-      if (v) seen++;
-    }
+    const read = sh.recv.slice();
+    sh.classes(a.grid, a.w, a.h, camX, camY);
+    assert.ok(sh.cls.every((v, i) => v === read[i]), `at camera ${camX},${camY}`);
+    const seen = read.reduce((n, v) => n + (v ? 1 : 0), 0);
     assert.ok(seen > 0, `walls in view at ${camX},${camY}`);
   }
 });
@@ -368,7 +361,7 @@ test("the shaders are GLSL ES 3.00 and are cut from the engine's own constants",
   for (const v of BAYER) assert.ok(S.FS_COMPOSE.includes(String(v)), `the dither matrix (${v})`);
   assert.ok(S.FS_COMPOSE.includes(`vec3(${BLOOM_CAP}.0)`), "the bloom's cap");
   assert.ok(S.FS_BLOOM_DOWN.includes(`mx > ${BLOOM_KNEE}.0`), "the bloom's knee");
-  assert.ok(S.FS_RECV.includes(`/ ${TS}.0`) && S.fsLight(false).includes(`/ ${TS}.0`), "the tile size");
+  assert.ok(S.fsLight(false).includes(`/ ${TS}.0`), "the tile size");
   assert.ok(S.fsLight(true).includes("oDir") && !S.fsLight(false).includes("oDir"), "the lamps' direction only where relief asks for it");
   assert.ok(S.fsBlur(true).includes("uBase") && !S.fsBlur(false).includes("uBase"), "the fold reads the tight halo; the plain blur must not (it may be drawing into it)");
   assert.ok(S.FS_BLOOM_DOWN.includes("uCam") && S.FS_BLOOM_DOWN.includes("j < 4") && S.FS_BLOOM_DOWN.includes("i < 4"), "bloom samples all 16 pixels of each world-aligned 4x4 cell");

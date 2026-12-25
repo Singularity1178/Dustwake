@@ -35,28 +35,17 @@ const RC = `int rcAt(ivec2 q) { return int(texelFetch(uRecv, q, 0).r * 255.0 + 0
 // ---------------------------------------------------------------- the receiver map (ShadowPass.receivers)
 /**
  * Floor, sprite, wall face or wall top. A pixel the frame's sprites changed (the scene now against the ground as it
- * was before anything stood on it) is a sprite; otherwise the tile under it says (`uTiles`: the tiles in view, 0, 2
- * or 3).
+ * was before anything stood on it) is a sprite; otherwise the ground layer's own class says (`uCls`: ShadowPass.classes).
  */
 export const FS_RECV = `${FRAG}
 uniform sampler2D uGround;
 uniform sampler2D uScene;
-uniform sampler2D uTiles;
-uniform ivec2 uCam;
-uniform ivec2 uTileOrg;
-uniform ivec2 uTileSize;
+uniform sampler2D uCls;
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  vec3 g = texelFetch(uGround, p, 0).rgb;
-  vec3 s = texelFetch(uScene, p, 0).rgb;
-  float rc = 0.0;
-  if (any(notEqual(g, s))) rc = 1.0;
-  else {
-    ivec2 t = ivec2(floor(vec2(p + uCam) / ${fl(TS)})) - uTileOrg;
-    if (t.x >= 0 && t.y >= 0 && t.x < uTileSize.x && t.y < uTileSize.y) rc = floor(texelFetch(uTiles, t, 0).r * 255.0 + 0.5);
-  }
-  o = vec4(rc / 255.0, 0.0, 0.0, 1.0);
+  bool sprite = any(notEqual(texelFetch(uGround, p, 0).rgb, texelFetch(uScene, p, 0).rgb));
+  o = vec4(sprite ? 1.0 / 255.0 : texelFetch(uCls, p, 0).r, 0.0, 0.0, 1.0);
 }
 `;
 
@@ -171,13 +160,14 @@ void main() {
 export const VS_ROOF = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aBox;    // x, y (view px), w, h
-layout(location = 2) in vec4 aRoof;   // roof depth, the ridge's row, ridge runs north-south, flat
+layout(location = 2) in vec4 aRoof;   // roof depth, the ridge's row, ridge runs north-south, flat (1) + twice how far the eaves hang out
 uniform vec2 uView;
 flat out vec4 vBox;
 flat out vec4 vRoof;
 void main() {
-  vec2 lo = floor(aBox.xy);
-  vec2 hi = ceil(aBox.xy + aBox.zw);
+  float ov = floor(aRoof.w * 0.5);
+  vec2 lo = floor(aBox.xy - vec2(ov, 0.0));
+  vec2 hi = ceil(aBox.xy + aBox.zw + vec2(ov, 0.0));
   vec2 px = mix(lo, hi, aCorner);
   vBox = aBox; vRoof = aRoof;
   gl_Position = vec4(px / uView * 2.0 - 1.0, 0.0, 1.0);
@@ -193,11 +183,11 @@ out vec4 o;
 ${RC}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  if (rcAt(p) == 1) discard;
+  if (rcAt(p) < 2) discard;
   vec2 l = vec2(p) - vBox.xy;
   float nx = 0.0, ny = 0.0;
   if (l.y >= vRoof.x) { ny = 76.0; nx = l.x < 3.0 ? -42.0 : (l.x >= vBox.z - 3.0 ? 42.0 : 0.0); }
-  else if (vRoof.w > 0.5) { ny = -24.0; }
+  else if (mod(vRoof.w, 2.0) > 0.5) { ny = -24.0; }
   else if (vRoof.z > 0.5) { nx = l.x < vBox.z * 0.5 ? -58.0 : 58.0; ny = 18.0; }
   else { ny = l.y < vRoof.y ? -56.0 : 46.0; }
   o = vec4(0.0, nx, ny, 0.0);

@@ -1,10 +1,10 @@
 // The lamps' shadows and the way every cast shadow ends (view/shadows.ts): every light that reaches a thing throws a
 // shadow of it, however many there are, and another light coming near takes none of them away; a shadow removes only
-// its own light's light; shadows thin out toward their tips instead of stopping at an edge; and with Graphics > Soft
+// its own light's light; shadows ease toward their tips but keep their shape to the end; and with Graphics > Soft
 // distant shadows a far light's shadow is softer than a near one's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ShadowPass, bodyMask, penumbra, tipFade, leastShare, type Caster } from "../src/game/view/shadows";
+import { ShadowPass, bodyMask, penumbra, tipFade, leastShare, SKY_FADE, LAMP_FADE, type Caster } from "../src/game/view/shadows";
 import { makeLight, computeVis, Lighting, unshadowed, type Light } from "../src/game/light";
 import { Settings, GRAPHICS_PRESETS, settingDef } from "../src/game/ui/settings";
 import { applyGfx, gfx } from "../src/game/view/gfx";
@@ -99,11 +99,15 @@ test("a shadow leans away from where the lamp stands, not from where its head sh
   assert.ok(w > 0 && Math.abs(wy / w - 99) < 6, `it runs due east (centre row ${(wy / w).toFixed(1)})`);
 });
 
-test("shadows thin toward their tips: lamps, sun, walls and thin posts alike", () => {
-  assert.equal(tipFade(0, 30), 1);
-  assert.ok(tipFade(1, 30) < 0.1, "a long throw ends in nearly nothing");
-  assert.ok(tipFade(1, 3) > 0.4, "a short one has no room to");
-  for (let u = 0; u < 1; u += 0.01) assert.ok(tipFade(u, 30) - tipFade(u + 0.01, 30) < 0.04, "without a step");
+test("shadows ease toward their tips but can be read to the end: lamps, sun, walls and thin posts alike", () => {
+  for (const f of [SKY_FADE, LAMP_FADE]) {
+    assert.equal(tipFade(0, 30, f), 1);
+    assert.equal(tipFade(f.hold, 30, f), 1, "full for the first part of the throw");
+    assert.ok(tipFade(1, 30, f) > 0.25, "a long throw's end still shows");
+    assert.ok(tipFade(1, 3, f) > tipFade(1, 30, f), "a short one hardly thins");
+    for (let u = 0; u < 1; u += 0.01) { const d = tipFade(u, 30, f) - tipFade(u + 0.01, 30, f); assert.ok(d >= 0 && d < 0.04, "without a step"); }
+  }
+  assert.ok(tipFade(1, 30, SKY_FADE) > tipFade(1, 30, LAMP_FADE), "the sun's hold longest");
   const sp = new ShadowPass();
   sp.begin(W, H);
   sp.add({ m: bodyMask(6, 30), x: 60, y: 100, depth: 4 });
@@ -112,7 +116,8 @@ test("shadows thin toward their tips: lamps, sun, walls and thin posts alike", (
   assert.ok(column(sp.sun, 66) > 0.9, "dark at the foot");
   let last = 66;
   while (column(sp.sun, last + 1) > 0) last++;
-  assert.ok(column(sp.sun, last) < 0.2, `faint at the tip (${column(sp.sun, last)})`);
+  const tip = column(sp.sun, last);
+  assert.ok(tip > 0.5 && tip < 0.8, `paler at the tip, not gone (${tip})`);
   // a post 1 px wide thrown far sideways is a line, not a row of dots
   sp.begin(W, H);
   sp.add({ m: bodyMask(1, 30), x: 60, y: 100, depth: 0 });
@@ -124,7 +129,7 @@ test("shadows thin toward their tips: lamps, sun, walls and thin posts alike", (
   sp.begin(W, H);
   sp.walls(grid, 15, 13, [{ kx: 1.4, ky: 0.6, k: 0.5 }], 0, 0, 30);
   const x0 = 4 * TS, along = [2, 14, 26, 38].map((d) => column(sp.sun, x0 + d));
-  assert.ok(along[0] > 0.9 && along[3] < 0.3 && along[3] > 0, `${along}`);
+  assert.ok(along[0] > 0.9 && along[3] < 0.8 && along[3] > 0.5, `${along}`);
   for (let i = 1; i < along.length; i++) assert.ok(along[i] <= along[i - 1], "ever fainter");
 });
 
@@ -197,4 +202,29 @@ test("a feeble light's shadow takes little of the brighter lamps' light, and fad
     assert.ok(most <= s / 0.7 + 1e-6);
     prev = most;
   }
+});
+
+/** Whether two masks agree (counted, not diffed: a failing deepEqual of a whole mask takes minutes to print). */
+const off = (a: Float32Array, b: Float32Array) => { let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) n++; return n; };
+
+test("a light's shadows are kept while nothing near it moves, whatever it flickers and wherever the camera goes, and are the same as fresh ones", () => {
+  const L = lamp(60, 100), far = lamp(700, 100), sp = new ShadowPass();
+  const golem = post(100, 110, { id: "golem" });
+  const frame = (s: number, cam = 0) => { sp.begin(W, H); sp.add(post(110, 100)); sp.add(golem); sp.lamps([L, far], () => s, cam, 0, { blur: true }); return sp.lamp.slice(); };
+  const fresh = (s: number, cam = 0) => { const f = new ShadowPass(); f.begin(W, H); f.add(post(110, 100)); f.add(golem); f.lamps([L, far], () => s, cam, 0, { blur: true }); return f.lamp; };
+  assert.equal(off(frame(1), fresh(1)), 0);
+  const n = sp.lampsCast;
+  for (const [s, cam] of [[0.8, 0], [0.3, 0], [1, 37], [0.9, -20]]) assert.equal(off(frame(s, cam), fresh(s, cam)), 0, `strength ${s}, camera ${cam}`);
+  assert.equal(sp.lampsCast, n, "nothing moved: nothing worked out again");
+  golem.x += 1;
+  assert.equal(off(frame(1), fresh(1)), 0, "a step: its shadow follows");
+  assert.equal(sp.lampsCast, n + 1, "and only the light it stands in was worked out again");
+  golem.castK = 0.5;
+  assert.equal(off(frame(1), fresh(1)), 0, "leaving the ground");
+  const was = frame(1);
+  const walled = { grid: open.grid.slice(), w: 32, h: 32 };
+  walled.grid[6 * 32 + 5] = T.WALL; walled.grid[5 * 32 + 5] = T.WALL;
+  computeVis(L, walled);
+  assert.ok(off(frame(1), was) > 0, "a wall going up between: the light is traced again, and so are its shadows");
+  assert.equal(off(frame(1), fresh(1)), 0);
 });
