@@ -26,7 +26,7 @@ export const PROP_LIGHT_TRANS: Record<string, number> = {
   bookshelf: 0.34, shelfrow: 0.4, statue: 0.38, keepstatue: 0.38, marketcross: 0.42,
   forge: 0.32, smithforge: 0.32, fireplace: 0.36, hearth: 0.38, throne: 0.4, altar: 0.45,
   well: 0.44, stonestack: 0.42, boulder: 0.42, outcrop: 0.4, wallstub: 0.4, standingstone: 0.42,
-  tree: 0.52, towntree: 0.52, stall: 0.5, wagon: 0.55, cart: 0.58, counter: 0.52, bar: 0.5,
+  tree: 0.52, towntree: 0.52, youngtree: 0.75, stall: 0.5, wagon: 0.55, cart: 0.58, counter: 0.52, bar: 0.5,
   crate: 0.62, barrel: 0.64, chest: 0.66, storage_chest: 0.66, workbench: 0.62, table: 0.66,
   longtable: 0.64, maptable: 0.64, runetable: 0.64, loom: 0.58, kegrack: 0.5, armordisplay: 0.58,
   goblin_hall: 0.45, goblin_tent: 0.55, goblin_burrow: 0.6, goblin_hoard: 0.6,

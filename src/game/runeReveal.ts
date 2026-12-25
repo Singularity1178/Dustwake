@@ -74,7 +74,7 @@ export interface Obstacle { x: number; y: number; rx: number; ry: number; /** Th
  * the foot of its sprite]. What a pen cannot cross. A kind with no row does not get in a rune's way.
  */
 export const OBSTRUCTS: Record<string, readonly [number, number, number]> = {
-  tallgrass: [8, 5, 3], fern: [7, 4, 2], bush: [9, 6, 4], sapling: [5, 4, 3],
+  tallgrass: [8, 5, 3], fern: [7, 4, 2], bush: [9, 6, 4], sapling: [5, 4, 3], sprout: [5, 4, 3], youngtree: [7, 5, 3],
   tree: [11, 7, 4], stump: [8, 5, 3], log: [13, 5, 3],
   rock: [10, 7, 4], boulder: [15, 10, 6], outcrop: [19, 12, 7], ironore: [10, 7, 4],
   cairn: [9, 6, 4], masonry: [17, 9, 5], wallstub: [17, 8, 4], standingstone: [7, 5, 3], stoneslab: [14, 8, 3], statue_toppled: [18, 9, 4],

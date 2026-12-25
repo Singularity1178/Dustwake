@@ -75,7 +75,7 @@ const CANOPY_PROPS = new Set([
 /** Rich contact shadows: lights held up on their own post or bowl; lit, their base shades the floor right under it. */
 const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire", "goblin_fire"]);
 /** Rich contact shadows: low soft growth, a light pool only. */
-const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling", "undergrowth", "bulrush"]);
+const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling", "sprout", "undergrowth", "bulrush"]);
 /** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
  * pixels take less of them than the plain contact shadow gives (the crease at the foot does the grounding). */
 const RICH_AO_BY = new Float32Array([1, 0.2, 0.6, 0]);
