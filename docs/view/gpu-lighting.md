@@ -36,9 +36,9 @@ The world itself is still drawn with the 2D canvas: the art is procedural painte
 `renderWorld` draws the ground, calls `gpu.keepGround(scene)` (a texture copy of the scene before anything stands on it), draws the sprites, lets `ShadowPass` rasterise its masks exactly as before, and hands the frame over (`GpuFrame`). `GpuLighting.draw` then runs:
 
 1. **Upload** the scene and emissive canvases.
-2. **Lamps.** `packLights` culls the lights by the tests `accumulate` uses and packs twelve floats each. A light's visibility grid lives in the `VisAtlas` (one 1024x1024 `R32F` texture, a slot per light on shelves); a grid is sent again only when the light is traced again (`ver`) or switches between its hard and soft grid, and the atlas is emptied and refilled if it ever fills. The shader reads the four grid cells round the pixel and blends them itself, as `falloff` does. With surface relief, a second render target gathers where the light comes from.
+2. **Lamps.** `packLights` culls the lights by the tests `accumulate` uses and packs twelve floats each. A light's visibility grid lives in the `VisAtlas` (one 1024x1024 `R32F` texture, a slot per light on shelves); a grid is sent again only when the light is traced again (`ver`), and the atlas is emptied and refilled if it ever fills. The shader reads the four grid cells round the pixel and blends them itself, as `falloff` does. With surface relief, a second render target gathers where the light comes from.
 3. **Receivers.** What the ground layer is, pixel by pixel (`ShadowPass.classes`: walls by their tiles, houses by their paintings), is sent as a byte texture; a pixel that differs between the ground copy and the scene is a sprite.
-4. **Masks.** `sun` and `ao` are uploaded as they are (`R32F`), `lamp` as `RGBA32F` (light kept off, and the least share), each only if it holds a shadow.
+4. **Masks.** `sun` and `ao` are uploaded as they are (`R32F`), `lamp` as `RGB32F` (the light kept off), each only if it holds a shadow.
 5. **Surface** (Epic). A sprite pixel walks down its column to its lowest pixel and takes the wall shadow just under it; with relief it finds the ends of its run along the row and how far it is below the sprite's top. The wall shadow is the sun mask *as the walls and houses left it*: on the CPU `surface()` runs at that moment, so here `ShadowPass.keepWalls()` keeps a copy (`wallSun`) before the casters throw theirs.
 6. **Bloom.** Quartered, then one separable 5-tap box; the wide halo is two more, and the last pass lays it into the tight one, so the compose reads one texture. Its alpha carries the brightest channel: the compose adds no bloom where that is faint, as the CPU engine's `bon` cells do.
 7. **Compose**, onto the pass's canvas. `uMode` 0 is the classic compose; 1 is the full one, with whichever masks and options the frame has as flags.
@@ -47,7 +47,7 @@ Then `gpu.blit(wctx)` copies the frame onto the world canvas and the vision over
 
 Everything is read a pixel at a time (`texelFetch`), never filtered, in the units the CPU engine uses. Render targets keep row 0 at the top, as the typed arrays do; only the compose flips, because a canvas's row 0 is its bottom. Buffers are sized to the view rounded up to 64 px and only grow, so an eased zoom re-makes them a few times, not every frame; the passes draw into, and read, the corner in use.
 
-The numbers both engines share (the tile size, the dither matrix, the bloom's knee and cap, the contact shadow by receiver) are exported from `light.ts` and written into the shader source, so they cannot drift.
+The numbers both engines share (the tile size, the dither matrix, the bloom's knee and cap, the contact shadow by receiver, how a lamp's shadow counts) are exported from `light.ts` and written into the shader source, so they cannot drift.
 
 ## The same picture
 
@@ -80,11 +80,11 @@ Settings > Display > Show performance names the engine that lit the last frame (
 
 ## Cost
 
-Measured for this change, in a sandbox with no graphics card. Read them for what they are.
+The first two were measured in a sandbox with no graphics card. Read them for what they are.
 
 - **What leaves the CPU** (`node scripts/perfBench.mjs`, Node, lighting and shadow passes only, 640x360, Westwake's square at night). Epic: 28.8 ms a frame on the CPU engine, of which about 4.1 ms is the shadow masks that stay (lamps 2.1, contact 0.5, sky 0.5, buildings 0.5, the rest under 0.4). High: 19.5 ms, of which about 3.5 ms stays. Medium: 12.3 ms, about 1 ms stays. Classic and Low: 8.9 ms, nothing stays. On top of the bench's figures, the CPU engine in a browser also reads the canvases back three times a frame and writes the frame once; the GPU pass does neither.
 - **The whole frame in a browser** (`scripts/gpuCheck.mjs`, headless Chromium, WebGL *software-rendered* by SwiftShader, so the "GPU" here is also the CPU). Even so, the GPU pass was the faster in nearly every scene and preset: Westwake at night on Epic about 59 ms against 42 ms, the halls on Epic about 45 ms against 11 ms. These timings are noisy and say nothing certain about a real graphics card, where the shader work itself is expected to be a small fraction of a millisecond at this resolution.
-- **Not measured:** a frame on real graphics hardware. Run `node scripts/gpuCheck.mjs` with `CHROME_PATH` pointed at a desktop Chrome to get those numbers, or turn on Show performance and switch Renderer between GPU and CPU in the same place.
+- **On a real graphics card** (a laptop's GeForce RTX 2050, a desktop Chromium, 640x360, the golem walking; the whole world frame with the GPU's work waited for), CPU engine against GPU pass: the square at night 35 against 12 ms on High and 58 against 14 on Epic, the halls 20 against 7 and 30 against 8.
 
 What is left on the CPU each frame with the GPU pass on: drawing the world with the 2D canvas, the shadow masks above, and uploading the canvases and masks (at most three canvases and four float masks at 640x360).
 

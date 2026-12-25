@@ -38,7 +38,7 @@ import { golemStyle } from "./golemStyle";
 import { SPRINT } from "./content/sprint";
 import { SprintBlend } from "./view/sprintBlend";
 import { gfx, applyGfx } from "./view/gfx";
-import { Light, makeLight, computeVis, applyGlow, Lighting, lightOpts } from "./light";
+import { Light, makeLight, computeVis, followLight, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
 import { coreSeated } from "./sim/ritual";
@@ -1243,7 +1243,7 @@ export class Game {
     gl.gy = pl.y; gl.src = pl.id;
     // The glow is the sim's (sim/gear.ts: golemGlow: the standard glow, or what a worn rune of glow makes of it); the light system applies it.
     applyGlow(gl, golemGlow(this.world, pl));
-    if (Math.abs(gl.x - gl.vx) > 2 || Math.abs(gl.y - gl.vy) > 2) computeVis(gl, area);
+    followLight(gl, area);
     const base = this.screens.is("tele") ? gl.int : 1.0;
     gl.cur = base * this.look.core * (0.95 + 0.05 * Math.sin(et * 13) * Math.sin(et * 3.1)) + this.eyeBoost * 0.3;
     // a golem part way through a rune lights only as much as there is of it
@@ -1600,7 +1600,7 @@ export class Game {
     const lt = this.view.dynamicLight("npc:" + a.id, () => makeLight(a.x, a.y - 9, 38, [1, 1, 1], 0, 0.07, "npc:" + a.id));
     [lt.r, lt.g, lt.b] = coreRamp(L.worker.gem).light;
     lt.x = a.x; lt.y = a.y - 9; lt.src = a.id; lt.gy = a.y;
-    if (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2) computeVis(lt, this.area);
+    followLight(lt, this.area);
     lt.int = (L.worker.out.core * 0.2 + L.worker.out.eye * 0.1 + (a.task?.kind === "channel" ? 0.3 : 0)) * this.bodies.solidity(a);
   }
 
@@ -1612,7 +1612,7 @@ export class Game {
     const lx = a.x + side * 4, ly = a.y - 6;
     const lt = this.view.dynamicLight("folk:" + a.id, () => makeLight(lx, ly, 70, [1, 0.7, 0.38], 0, 0.14, "folk:" + a.id));
     lt.x = lx; lt.y = ly; lt.src = a.id; lt.gy = a.y;
-    if (on && (Math.abs(lt.x - lt.vx) > 2 || Math.abs(lt.y - lt.vy) > 2)) computeVis(lt, this.area);
+    if (on) followLight(lt, this.area);
     lt.int = on ? 0.62 : 0;
   }
 

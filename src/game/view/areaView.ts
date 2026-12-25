@@ -36,7 +36,7 @@ import { socketPositions } from "../content/ritual";
 import { GLYPHS } from "../content/glyphs";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
-import { computeVis, makeLight, lightOpts, LAMP_OVERRUN, type Light } from "../light";
+import { computeVis, makeLight, lightOpts, type Light } from "../light";
 import type { Area, TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
@@ -142,10 +142,9 @@ export class AreaView {
     this.lastCam = { x: camX, y: camY };
     this.seen = v;
     this.evict();
-    const m = LAMP_OVERRUN;
-    for (const L of this.lightsNear(camX - m, camY - m, camX + w + m, camY + h + m)) {
+    for (const L of this.lightsNear(camX, camY, camX + w, camY + h)) {
       if (L.n > 0) continue;
-      if (L.x + L.rad < camX - m || L.x - L.rad > camX + w + m || L.y + L.rad < camY - m || L.y - L.rad > camY + h + m) continue;
+      if (L.x + L.rad < camX || L.x - L.rad > camX + w || L.y + L.rad < camY || L.y - L.rad > camY + h) continue;
       computeVis(L, this.area); this.stats.visTraced++;
     }
   }

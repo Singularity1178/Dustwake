@@ -16,8 +16,8 @@ export interface TileGrid {
 /**
  * Presentation options of the light trace (Settings > Display > Graphics: view/gfx.ts sets them). `soft`: soft light
  * blocking, so pillars, rubble and the tall props (shelves, statues, forges, trees...) dim the light behind them
- * instead of stopping it dead or letting it through. It is traced into `Light.svis` beside the hard `vis`, which
- * stays exactly as it was: golem vision, the sim's reads and the tests see no change.
+ * instead of stopping it dead or letting it through. It only changes how much each thing lets past (`computeVis`); what
+ * the golem can see goes by `lightReaches`, which no option touches.
  */
 export const lightOpts = { soft: false };
 
@@ -32,9 +32,6 @@ export const PROP_LIGHT_TRANS: Record<string, number> = {
 };
 /** Soft light blocking by tile: a pillar lets a little past its edges, a broken one half, a heap of rubble more. */
 const PILLAR_TRANS = 0.16, BROKEN_PILLAR_TRANS = 0.5, RUBBLE_TRANS = 0.56;
-/** What stops light dead even with soft blocking. */
-const hardOpaque = (t: number) => t === T.WALL || t === T.CRACKED || t === T.LOCKED || t === T.THICKET;
-let transBuf = new Float32Array(0);
 
 export interface Light {
   x: number; y: number; rad: number;
@@ -44,11 +41,11 @@ export interface Light {
   on: boolean;
   cur: number;
   seed: number;
+  /** How much of each tile round it the light reaches, 0..1 (computeVis): `n` x `n` tiles from tile (`ox`, `oy`). */
   vis: Float32Array;
-  /** Soft light blocking (lightOpts.soft): the same grid as `vis`, dimmed by pillars, rubble and tall props. */
-  svis?: Float32Array;
   ox: number; oy: number; n: number;
-  vx: number; vy: number;
+  /** Where it was last traced from, and how many times it has been (what is worked out from `vis` is kept by it). */
+  vx: number; vy: number; ver: number;
   /** Strength multiplier on top of `cur` (the golem's glow: a rune of glow burns brighter). Absent: 1. */
   glow?: number;
   /** The prop that emits this light and how its kind is tended (set only in `tended` areas): the host dims it by the hour. */
@@ -67,7 +64,7 @@ export interface Light {
 }
 
 export function makeLight(x: number, y: number, rad: number, col: [number, number, number], int: number, flick: number, id?: string): Light {
-  return { x, y, rad, r: col[0], g: col[1], b: col[2], int, flick, id, on: true, cur: int, seed: Math.random() * 100, vis: new Float32Array(0), ox: 0, oy: 0, n: 0, vx: -999, vy: -999 };
+  return { x, y, rad, r: col[0], g: col[1], b: col[2], int, flick, id, on: true, cur: int, seed: Math.random() * 100, vis: new Float32Array(0), ox: 0, oy: 0, n: 0, vx: -999, vy: -999, ver: 0 };
 }
 
 /**
@@ -84,98 +81,191 @@ export function applyGlow(L: Light, g: GolemLight): boolean {
   return changed;
 }
 
+/**
+ * How far to either side of a light's middle its rays start (px). A flame or a glowing body has a width, so no edge of
+ * its light swings round all at once as it passes close by a corner.
+ */
+const LIGHT_HALF = 5;
+/** Rays per px of reach: enough that the edges of a carried light slide, and do not tick from ray to ray. */
+const RAYS = 6;
+/** Where across that width each ray starts (-1..1), in turn. (A few places over and over: spread any finer, whole rows of rays line up and pass a corner in the same px.) */
+const ASIDE = [-0.8, 0, 0.8, -0.4, 0.4];
+/** The rays of a trace of `n` (cos, sin, and how far aside of the light's middle each starts), kept by how many there are. */
+const rayDirs = new Map<number, Float64Array>();
+function raysOf(n: number): Float64Array {
+  let d = rayDirs.get(n);
+  if (!d) {
+    d = new Float64Array(n * 3);
+    // (half a step round, so that none runs dead along an axis)
+    for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; d[i * 3] = Math.cos(a); d[i * 3 + 1] = Math.sin(a); d[i * 3 + 2] = LIGHT_HALF * ASIDE[i % ASIDE.length]; }
+    rayDirs.set(n, d);
+  }
+  return d;
+}
+/** Scratch of the trace, over the light's window of tiles and a ring round it: what each tile lets past, the light that came to it, and the rays that crossed it. */
+let trans = new Float64Array(0), got = new Float64Array(0), crossed = new Float64Array(0);
+/** The tall props in a light's reach (soft blocking): per ray, the nearest few they stand in the way of (where it leaves each, and what is left of it). */
+const RAY_PROPS = 4;
+let propAt = new Float32Array(0), propLeft = new Float32Array(0), propN = new Uint8Array(0);
+
+/**
+ * Trace how much of every tile in its reach light `L` lights (`L.vis`, 0..1).
+ *
+ * Rays go out all round from the light, tile by tile, each carrying what is left of it past the things it has met (a
+ * wall stops it, soft blocking dims it), and every tile averages the rays that cross it by how much of the tile each
+ * covers. So the grid is the share of a tile that is lit, not whether its middle is: as a light is carried past a pillar
+ * or a doorway, the edge of what it lights slides over the floor a little each px. (One ray to each tile's middle, as
+ * it used to be, put whole tiles of light on and off between two frames.)
+ *
+ * No light goes into a wall, so what lights it is what lights the open ground before it, on its sides that face the light.
+ */
 export function computeVis(L: Light, area: TileGrid) {
-  const { grid, w: MW, h: MH } = area;
-  const R = Math.ceil(L.rad / TS) + 1;
-  const ltx = Math.floor(L.x / TS), lty = Math.floor(L.y / TS);
-  const n = 2 * R + 1;
-  L.ox = ltx - R; L.oy = lty - R; L.n = n;
+  const { grid, w: MW, h: MH } = area, soft = lightOpts.soft;
+  const R = Math.ceil(L.rad / TS) + 1, n = 2 * R + 1;
+  L.ox = Math.floor(L.x / TS) - R; L.oy = Math.floor(L.y / TS) - R; L.n = n;
   if (L.vis.length !== n * n) L.vis = new Float32Array(n * n);
-  const vis = L.vis;
-  L.vx = L.x; L.vy = L.y;
-  (L as any).ver = ((L as any).ver ?? 0) + 1;
-  // soft light blocking: how much each tile of the window lets through (tiles, then the props standing on them)
-  const soft = lightOpts.soft;
-  let svis: Float32Array | null = null, trans: Float32Array | null = null;
-  if (soft) {
-    if (!L.svis || L.svis.length !== n * n) L.svis = new Float32Array(n * n);
-    svis = L.svis;
-    if (transBuf.length < n * n) transBuf = new Float32Array(n * n);
-    trans = transBuf;
-    trans.fill(1, 0, n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const tx = L.ox + i, ty = L.oy + j;
-      if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+  L.vx = L.x; L.vy = L.y; L.ver++;
+  const { vis } = L, ox = L.ox - 1, oy = L.oy - 1, m = n + 2, cells = m * m, mid = (R + 1) * m + R + 1;
+  if (trans.length < cells) { trans = new Float64Array(cells); got = new Float64Array(cells); crossed = new Float64Array(cells); }
+  // what each tile lets past: all of it, none, or (soft blocking) some. Off the map and out of the window: -1, where a ray ends
+  let open = true;
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+    const tx = ox + i, ty = oy + j;
+    let v = -1;
+    if (i > 0 && j > 0 && i <= n && j <= n && tx >= 0 && ty >= 0 && tx < MW && ty < MH) {
       const t = grid[ty * MW + tx];
-      if (t === T.PILLAR) trans[j * n + i] = area.tvar?.[ty * MW + tx] === 1 ? BROKEN_PILLAR_TRANS : PILLAR_TRANS;
-      else if (t === T.RUBBLE) trans[j * n + i] = RUBBLE_TRANS;
+      v = !isOpaqueT(t) ? 1 : !soft ? 0 : t === T.PILLAR ? (area.tvar?.[ty * MW + tx] === 1 ? BROKEN_PILLAR_TRANS : PILLAR_TRANS) : t === T.RUBBLE ? RUBBLE_TRANS : 0;
+      if (v < 1) open = false;
     }
-    if (area.propsIn) {
-      const pad = L.rad + 16;
-      for (const p of area.propsIn(L.x - pad, L.y - pad, L.x + pad, L.y + pad)) {
-        const tr = PROP_LIGHT_TRANS[p.kind];
-        if (tr === undefined || p.id === (L.src ?? L.owner)) continue;
-        const box = propDef(p.kind).box;
-        if (!box) continue;
-        const hw = box[0] * 0.46, hd = Math.max(4, box[1]);
-        const x0 = p.x - hw, x1 = p.x + hw, y0 = p.y - hd, y1 = p.y;
-        // (a light inside the thing's own footprint, a candle on a table, is not blocked by it)
-        if (L.x >= x0 - 2 && L.x <= x1 + 2 && L.y >= y0 - 2 && L.y <= y1 + 2) continue;
-        const i0 = Math.floor((x0 + 2) / TS) - L.ox, i1 = Math.floor((x1 - 2) / TS) - L.ox, j0 = Math.floor((y0 + 1) / TS) - L.oy, j1 = Math.floor((y1 - 1) / TS) - L.oy;
-        for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) if (trans[j * n + i] > tr) trans[j * n + i] = tr;
-      }
+    trans[j * m + i] = v;
+  }
+  // (a light set into a wall shines out of it)
+  if (trans[mid] >= 0) trans[mid] = 1;
+  const N = Math.min(1080, Math.max(128, Math.ceil((L.rad * RAYS) / 20) * 20)), dirs = raysOf(N), far = L.rad + TS * 1.5;
+  const props = soft && !!area.propsIn && blockProps(L, area, N, dirs);
+  // (nothing stands in its way: it lights all there is)
+  if (open && !props) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) vis[j * n + i] = trans[(j + 1) * m + i + 1] > 0 ? 1 : 0;
+    return;
+  }
+  got.fill(0, 0, cells); crossed.fill(0, 0, cells);
+  const ax = L.x - ox * TS, ay = L.y - oy * TS;
+  for (let q = 0; q < N; q++) {
+    const dx = dirs[q * 3], dy = dirs[q * 3 + 1], aside = dirs[q * 3 + 2], sx = dx > 0 ? 1 : -1, sy = dy > 0 ? m : -m;
+    const bx = ax - dy * aside, by = ay + dx * aside, i0 = Math.floor(bx / TS), j0 = Math.floor(by / TS);
+    let c = j0 * m + i0, tr = trans[c];
+    // (the part of the light's width that would be inside a wall it stands by gives none)
+    if (tr <= 0) continue;
+    // (px along the ray to the next tile across and down, and from one to the next)
+    const stepX = TS / Math.abs(dx), stepY = TS / Math.abs(dy);
+    let nextX = ((dx > 0 ? i0 + 1 : i0) * TS - bx) / dx, nextY = ((dy > 0 ? j0 + 1 : j0) * TS - by) / dy;
+    let r = 0, left = 1;
+    const met = props ? propN[q] : 0;
+    while (tr >= 0 && r < far) {
+      const across = nextX < nextY, end = across ? nextX : nextY, cover = (end - r) * (r + end);
+      // (the props it has come out from behind by the middle of this tile)
+      for (let k = q * RAY_PROPS, z = k + met; k < z; k++) if (propAt[k] <= (r + end) * 0.5) { left *= propLeft[k]; propAt[k] = Infinity; }
+      crossed[c] += cover;
+      if (tr === 0) left = 0;
+      else { got[c] += left * cover; if (tr < 1) left *= Math.pow(tr, (end - r) / TS); }
+      if (across) { c += sx; nextX += stepX; } else { c += sy; nextY += stepY; }
+      r = end; tr = trans[c];
     }
   }
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const tx = L.ox + i, ty = L.oy + j;
-      let v = 0, sv = 0;
-      if (tx >= 0 && ty >= 0 && tx < MW && ty < MH) {
-        const t = grid[ty * MW + tx];
-        const x0 = tx * TS, y0 = ty * TS;
-        let px: number, py: number;
-        if (isOpaqueT(t)) {
-          px = Math.min(Math.max(L.x, x0 + 1), x0 + 14);
-          py = Math.min(Math.max(L.y, y0 + 1), y0 + 14);
-        } else { px = x0 + 8; py = y0 + 8; }
-        const dx = px - L.x, dy = py - L.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist <= L.rad + 16) {
-          v = 1; sv = 1;
-          let last = -1;
-          const steps = Math.ceil(dist / 3);
-          for (let s = 1; s < steps; s++) {
-            const sx = L.x + (dx * s) / steps, sy = L.y + (dy * s) / steps;
-            const cx = Math.floor(sx / TS), cy = Math.floor(sy / TS);
-            if (cx === tx && cy === ty) break;
-            if (cx === ltx && cy === lty) continue;
-            const ct = grid[cy * MW + cx];
-            if (!trans) { if (isOpaqueT(ct)) { v = 0; break; } continue; }
-            // (soft: the hard answer as before, and beside it the light dimmed by each soft tile it passes once)
-            if (isOpaqueT(ct)) { v = 0; if (hardOpaque(ct)) { sv = 0; break; } }
-            const ci = (cy - L.oy) * n + (cx - L.ox);
-            if (ci !== last) { last = ci; sv *= trans[ci]; if (sv < 0.02) { sv = 0; if (v === 0) break; } }
-          }
-        }
-      }
-      vis[j * n + i] = v;
-      if (svis) svis[j * n + i] = sv;
+  for (let c = 0; c < cells; c++) got[c] = crossed[c] > 0 ? got[c] / crossed[c] : 0;
+  for (let j = 1; j <= n; j++) for (let i = 1; i <= n; i++) {
+    const c = j * m + i;
+    let v = got[c];
+    if (trans[c] === 0) {
+      // how far the light is round to each side of the wall (0..1 across its tile: a light going by turns from one side to the next)
+      const e = unit(ax / TS - i), w = unit(i + 1 - ax / TS), s = unit(ay / TS - j), u = unit(j + 1 - ay / TS);
+      v = Math.max(e * got[c + 1], w * got[c - 1], s * got[c + m], u * got[c - m]);
+      // (the inner corner of a room has walls on both sides, and is as lit as the floor in the corner)
+      const h = e > w ? 1 : -1, k = s > u ? m : -m;
+      if (trans[c + h] === 0 && trans[c + k] === 0) v = Math.max(v, Math.max(e, w) * Math.max(s, u) * got[c + h + k]);
     }
+    vis[(j - 1) * n + i - 1] = v;
+  }
+}
+const unit = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** Soft blocking: which rays each tall prop near `L` stands in the way of, and how much of them it lets past (by how far they go through its footprint). */
+function blockProps(L: Light, area: TileGrid, N: number, dirs: Float64Array): boolean {
+  if (propN.length < N) { propN = new Uint8Array(N); propAt = new Float32Array(N * RAY_PROPS); propLeft = new Float32Array(N * RAY_PROPS); }
+  propN.fill(0, 0, N);
+  const pad = L.rad + 16;
+  let any = false;
+  for (const p of area.propsIn!(L.x - pad, L.y - pad, L.x + pad, L.y + pad)) {
+    const tr = PROP_LIGHT_TRANS[p.kind];
+    if (tr === undefined || p.id === (L.src ?? L.owner)) continue;
+    const box = propDef(p.kind).box;
+    if (!box) continue;
+    const x0 = p.x - box[0] * 0.46 - L.x, x1 = p.x + box[0] * 0.46 - L.x, y0 = p.y - Math.max(4, box[1]) - L.y, y1 = p.y - L.y;
+    // (a light inside the thing's own footprint, a candle on a table, is not blocked by it)
+    if (x0 - 2 <= 0 && x1 + 2 >= 0 && y0 - 2 <= 0 && y1 + 2 >= 0) continue;
+    // the rays between its corners
+    const mid = Math.atan2((y0 + y1) / 2, (x0 + x1) / 2);
+    let half = 0;
+    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) { let d = Math.abs(Math.atan2(y, x) - mid); if (d > Math.PI) d = Math.PI * 2 - d; if (d > half) half = d; }
+    const per = N / (Math.PI * 2), q1 = Math.floor((mid + half) * per);
+    for (let q0 = Math.floor((mid - half) * per); q0 <= q1; q0++) {
+      const q = ((q0 % N) + N) % N, ix = 1 / dirs[q * 3], iy = 1 / dirs[q * 3 + 1];
+      const xa = x0 * ix, xb = x1 * ix, ya = y0 * iy, yb = y1 * iy;
+      const into = Math.max(Math.min(xa, xb), Math.min(ya, yb), 0), out = Math.min(Math.max(xa, xb), Math.max(ya, yb));
+      if (out <= into || propN[q] >= RAY_PROPS) continue;
+      const k = q * RAY_PROPS + propN[q]++;
+      propAt[k] = out; propLeft[k] = Math.pow(tr, Math.min(1, (out - into) / 6));
+      any = true;
+    }
+  }
+  return any;
+}
+
+/** Keep the trace of a light that moves (the golem's glow, a lantern in a hand) up with it. */
+export function followLight(L: Light, area: TileGrid) {
+  if (L.n === 0 || Math.abs(L.x - L.vx) > 0.5 || Math.abs(L.y - L.vy) > 0.5) computeVis(L, area);
+}
+
+/**
+ * Whether light `L` has a clear line to tile (`tx`, `ty`): to its middle, or for a wall to its nearest side. What the
+ * golem's scan can see by its own glow (view/vision.ts). It is a rule of play, so it is yes or no and the graphics
+ * options do not come into it.
+ */
+export function lightReaches(L: Light, area: TileGrid, tx: number, ty: number): boolean {
+  const { grid, w: MW, h: MH } = area;
+  if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) return false;
+  const x0 = tx * TS, y0 = ty * TS, wall = isOpaqueT(grid[ty * MW + tx]);
+  const px = wall ? Math.min(Math.max(L.x, x0 + 1), x0 + 14) : x0 + 8, py = wall ? Math.min(Math.max(L.y, y0 + 1), y0 + 14) : y0 + 8;
+  const dx = px - L.x, dy = py - L.y, dist = Math.sqrt(dx * dx + dy * dy), ltx = Math.floor(L.x / TS), lty = Math.floor(L.y / TS);
+  if (dist > L.rad + 16) return false;
+  const steps = Math.ceil(dist / 3);
+  for (let s = 1; s < steps; s++) {
+    const cx = Math.floor((L.x + (dx * s) / steps) / TS), cy = Math.floor((L.y + (dy * s) / steps) / TS);
+    if (cx === tx && cy === ty) break;
+    if ((cx !== ltx || cy !== lty) && isOpaqueT(grid[cy * MW + cx])) return false;
+  }
+  return true;
 }
 
 const SH = new Float32Array(4096).map((_, i) => 1.1 + 0.6 * (1 - Math.exp((-(i + 0.5) / 512) * 1.6667)));
 /** The 4x4 ordered dither the light bands are cut with (also read by the GPU compose: view/gpu/shaders.ts). */
 export const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 /**
- * The lamplight left of `lit` (one channel) under the lamps' shadows. `blocked` is the light the shadows keep off the
- * pixel, each its own light's (the physical shadow: the other lights still fill it). `floor` is the least share of the
- * lamplight the shadows there take whatever else shines on it (view/shadows.ts): a lamp far off adds little beside a
- * near one, and taking exactly that little away is a shadow nobody sees, though the eye reads even a faint second
- * shadow. The shadows take the larger of the two, so a lamp alone casts just what the throw drew, and light arriving
- * from elsewhere never makes a shadow take less. `k`: how much a full shadow takes. The GPU compose does the same
- * (view/gpu/shaders.ts).
+ * The lamplight left of `lit` (one channel) under the lamps' shadows, where `blocked` of it is what those shadows keep off:
+ * the light their own lamps would have given the pixel (view/shadows.ts), so never more than there is.
+ *
+ * How dark a shadow is goes by what share of the light there is its own lamp's: all of it beside a lamp that is alone,
+ * less and less as the lamp is left behind or another shines in, nothing where its light ends. Nothing else sets it, so
+ * a shadow cannot stay dark while its light runs out and then go all at once. The eye is quicker to see a faint shadow
+ * than the plain share would have it, so the small shares count for more (`SHADOW_EYE`: the less, the more so): a tenth
+ * of the light takes half as much as all of it, and the way down to none stays even. `k`: how much a full shadow
+ * takes. The GPU compose does the same (view/gpu/shaders.ts).
  */
-export const unshadowed = (lit: number, blocked: number, floor: number, k: number) => lit - k * Math.max(Math.min(blocked, lit), floor * lit);
+export function unshadowed(lit: number, blocked: number, k: number): number {
+  const b = blocked < lit ? blocked : lit;
+  return b > 0 ? lit - (k * (1 + SHADOW_EYE) * b * lit) / (b + SHADOW_EYE * lit) : lit;
+}
+export const SHADOW_EYE = 0.12;
 
 /** Contact shadow by receiver (floor, sprite, face, top): full on the floor, a touch on a sprite's foot, some up a wall's face. */
 export const AO_BY_RECV = new Float32Array([1, 0.4, 0.6, 0]);
@@ -184,35 +274,25 @@ export const BLOOM_KNEE = 90;
 /** The most the bloom adds to a channel (0..255). */
 export const BLOOM_CAP = 84;
 
-/**
- * How far past its own circle (px) a light's shadows can run into what is drawn: a thing lit near the edge throws its
- * shadow on beyond it (view/shadows.ts: ShadowPass.lamps). Lights this near the view are traced and cast, so no shadow
- * appears only when its lamp's light scrolls into sight.
- */
-export const LAMP_OVERRUN = 64;
-
 /** A light's falloff times its traced visibility, per pixel of its reach (area px, its first pixel at `x0`, `y0`). */
 export interface FalloffMap {
   x: number; y: number; rad: number; ver: number; vis: Float32Array; x0: number; y0: number; size: number;
-  /** The share of the light's strength that reaches each pixel, and that over distance (for surface relief). */
-  f: Float32Array; g: Float32Array;
+  /** The share of the light's strength that reaches each pixel. */
+  f: Float32Array;
+  /** That over the distance, for surface relief (worked out when it is first asked for). */
+  g: Float32Array | null;
   /** Per row: the first and last pixel it lights (lo > hi: none). */
   lo: Int16Array; hi: Int16Array;
 }
 
 const falloffs = new WeakMap<Light, FalloffMap>();
-/**
- * The falloff map of `L` (soft: through its soft visibility), made again only when the light moves, changes reach or is
- * traced again. The lamp sum (Lighting.accumulate) and the lamps' shadows (view/shadows.ts) read the same one, so a
- * shadow takes from a pixel exactly what that light gave it.
- */
-export function falloffMap(L: Light, soft: boolean): FalloffMap {
-  const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
-  const ver: number = (L as any).ver;
+/** The falloff map of `L`, made again only when the light moves, changes reach or is traced again. */
+export function falloffMap(L: Light): FalloffMap {
+  const vis = L.vis, ver = L.ver;
   const old = falloffs.get(L);
   if (old && old.x === L.x && old.y === L.y && old.rad === L.rad && old.ver === ver && old.vis === vis) return old;
   const rad = L.rad, x0 = Math.floor(L.x - rad), y0 = Math.floor(L.y - rad), S = Math.ceil(rad * 2) + 2, n = L.n;
-  const m: FalloffMap = { x: L.x, y: L.y, rad, ver, vis, x0, y0, size: S, f: new Float32Array(S * S), g: new Float32Array(S * S), lo: new Int16Array(S).fill(S), hi: new Int16Array(S).fill(-1) };
+  const m: FalloffMap = { x: L.x, y: L.y, rad, ver, vis, x0, y0, size: S, f: new Float32Array(S * S), g: null, lo: new Int16Array(S).fill(S), hi: new Int16Array(S).fill(-1) };
   for (let j = 0; j < S; j++) {
     const dy = y0 + j - L.y, gy = (y0 + j) / TS - 0.5 - L.oy, gy0 = Math.floor(gy);
     if (dy * dy >= rad * rad || gy0 < 0 || gy0 >= n - 1) continue;
@@ -225,12 +305,21 @@ export function falloffMap(L: Light, soft: boolean): FalloffMap {
       if (v <= 0.001) continue;
       v = v * v * (3 - 2 * v);
       const d = Math.sqrt(d2); let f = 1 - d / rad; f = f * f * v;
-      m.f[j * S + i] = f; m.g[j * S + i] = f / (d + 4);
+      m.f[j * S + i] = f;
       if (i < m.lo[j]) m.lo[j] = i; m.hi[j] = i;
     }
   }
   falloffs.set(L, m);
   return m;
+}
+function reliefMap(m: FalloffMap): Float32Array {
+  if (m.g) return m.g;
+  const S = m.size, g = (m.g = new Float32Array(S * S));
+  for (let j = 0; j < S; j++) {
+    const dy = m.y0 + j - m.y;
+    for (let i = m.lo[j]; i <= m.hi[j]; i++) { const dx = m.x0 + i - m.x; g[j * S + i] = m.f[j * S + i] / (Math.sqrt(dx * dx + dy * dy) + 4); }
+  }
+  return g;
 }
 
 export class Lighting {
@@ -247,9 +336,7 @@ export class Lighting {
 
   /**
    * Sum the lamps into `ar`, `ag`, `ab`. `dir`: also gather where the light comes from (`dX`, `dY`, for surface relief).
-   * With soft light blocking (lightOpts.soft) a light reads its soft visibility. What does not change along a column
-   * (the grid cell and the distance across) is worked out once per light, the same sums as before, so the result is
-   * the same to the bit.
+   * Each light's falloff is kept while it stands still (falloffMap); a frame only scales it and adds it in.
    */
   accumulate(lights: Light[], camX: number, camY: number, dir = false, recv: Uint8Array | null = null) {
     const { W, H, ar, ag, ab } = this;
@@ -258,7 +345,7 @@ export class Lighting {
       if (this.dX.length !== W * H) { this.dX = new Float32Array(W * H); this.dY = new Float32Array(W * H); }
       else { this.dX.fill(0); this.dY.fill(0); }
     }
-    const dXb = this.dX, dYb = this.dY, soft = lightOpts.soft;
+    const dXb = this.dX, dYb = this.dY;
     for (const L of lights) {
       const k = L.cur * (L.glow ?? 1) * (L.day ?? 1);
       if (!L.on || L.cur <= 0.01 || k <= 0.004) continue;
@@ -266,19 +353,20 @@ export class Lighting {
       const x0 = Math.max(0, Math.floor(L.x - rad - camX)), x1 = Math.min(W - 1, Math.ceil(L.x + rad - camX));
       const y0 = Math.max(0, Math.floor(L.y - rad - camY)), y1 = Math.min(H - 1, Math.ceil(L.y + rad - camY));
       if (x0 > x1 || y0 > y1) continue;
-      const m = falloffMap(L, soft), F = m.f, G = m.g, S = m.size;
+      const m = falloffMap(L), F = m.f, G = dir ? reliefMap(m) : F, S = m.size;
       const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb;
       for (let sy = y0; sy <= y1; sy++) {
         const my = sy + camY - m.y0;
         if (my < 0 || my >= S) continue;
         const a = Math.max(x0, m.x0 - camX + m.lo[my]), z = Math.min(x1, m.x0 - camX + m.hi[my]);
         let i = sy * W + a, j = my * S + a + camX - m.x0;
+        if (!dir) { for (let sx = a; sx <= z; sx++, i++, j++) { const f = F[j]; ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb; } continue; }
         const dy = sy + camY - L.y;
         for (let sx = a; sx <= z; sx++, i++, j++) {
           const f = F[j];
           if (f === 0) continue;
           ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb;
-          if (dir && (recv === null || recv[i] !== 0)) { const w = G[j] * lsum; dXb[i] -= (sx + camX - L.x) * w; dYb[i] -= dy * w; }
+          if (recv === null || recv[i] !== 0) { const w = G[j] * lsum; dXb[i] -= (sx + camX - L.x) * w; dYb[i] -= dy * w; }
         }
       }
     }
@@ -463,8 +551,8 @@ export class Lighting {
         if (sun && rc === 0) { const s = sun[i] * sunK; if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; } }
         let pr = ar[i], pg = ag[i], pb = ab[i];
         if (lamp && rc === 0) {
-          const j = i * 4, least = lamp[j + 3];
-          if (least > 0 || lamp[j] + lamp[j + 1] + lamp[j + 2] > 0) { pr = unshadowed(pr, lamp[j], least, lampK); pg = unshadowed(pg, lamp[j + 1], least, lampK); pb = unshadowed(pb, lamp[j + 2], least, lampK); }
+          const j = i * 3;
+          pr = unshadowed(pr, lamp[j], lampK); pg = unshadowed(pg, lamp[j + 1], lampK); pb = unshadowed(pb, lamp[j + 2], lampK);
         }
         let lr = aR + pr * gain, lg = aG + pg * gain, lb = aB + pb * gain;
         let m = 1;
@@ -555,8 +643,8 @@ export class Lighting {
         let lf = gain;
         let pr = ar[i], pg = ag[i], pb = ab[i];
         if (lamp && rc === 0) {
-          const j = i * 4, least = lamp[j + 3];
-          if (least > 0 || lamp[j] + lamp[j + 1] + lamp[j + 2] > 0) { pr = unshadowed(pr, lamp[j], least, lampK); pg = unshadowed(pg, lamp[j + 1], least, lampK); pb = unshadowed(pb, lamp[j + 2], least, lampK); }
+          const j = i * 3;
+          pr = unshadowed(pr, lamp[j], lampK); pg = unshadowed(pg, lamp[j + 1], lampK); pb = unshadowed(pb, lamp[j + 2], lampK);
         }
         // which way it faces the lamps
         if (dX !== null && rc !== 0) {
@@ -602,9 +690,8 @@ export interface ComposeFx {
   sun: Float32Array; lamp: Float32Array; ao: Float32Array; recv: Uint8Array;
   any: { sun: boolean; lamp: boolean; ao: boolean };
   /**
-   * `sun` and `ao` are one value a pixel (the share taken). `lamp` is four: r g b, the light the lamps' shadows keep
-   * off, in the units of the lamp sum, each shadow adding only its own light's; and the least share of the lamplight
-   * they take (`unshadowed`).
+   * `sun` and `ao` are one value a pixel (the share taken). `lamp` is three: r g b, the light the lamps' shadows keep
+   * off, in the units of the lamp sum, each shadow adding only its own light's (`unshadowed`).
    */
   /** How much of the sky light a full sun shadow takes, how much of its light a full lamp shadow takes, how dark a full contact shadow is. */
   sunK: number; lampK: number; aoK: number;

@@ -230,32 +230,32 @@ test("the visibility atlas: a slot per light, sent again only when the light is 
   const L1 = makeLight(100, 100, 40, [1, 1, 1], 1, 0), L2 = makeLight(200, 100, 40, [1, 1, 1], 1, 0);
   computeVis(L1, a); computeVis(L2, a);
   const n = L1.n;
-  const s1 = at.place(L1, L1.vis, up)!, s2 = at.place(L2, L2.vis, up)!;
+  const s1 = at.place(L1, up)!, s2 = at.place(L2, up)!;
   assert.deepEqual([s1.x, s1.y], [0, 0]);
   assert.deepEqual([s2.x, s2.y], [n, 0], "side by side on the shelf");
   assert.equal(sent.length, 2);
-  at.place(L1, L1.vis, up);
+  at.place(L1, up);
   assert.equal(sent.length, 2, "the same trace is not sent twice");
   computeVis(L1, a);
-  const again = at.place(L1, L1.vis, up)!;
+  const again = at.place(L1, up)!;
   assert.equal(sent.length, 3, "traced again: sent again");
   assert.deepEqual([again.x, again.y], [0, 0], "into the same slot");
-  // its soft grid is another grid: sent in its place
+  // traced with soft blocking, it is another grid: sent in its place
   lightOpts.soft = true; computeVis(L1, a); lightOpts.soft = false;
-  at.place(L1, L1.svis!, up);
-  at.place(L1, L1.svis!, up);
+  at.place(L1, up);
+  at.place(L1, up);
   assert.equal(sent.length, 4);
   // fill it: 64 texels a side holds few grids of this size
   const many: Light[] = [];
   let full = false;
-  for (let i = 0; i < 64 && !full; i++) { const L = makeLight(100, 100, 40, [1, 1, 1], 1, 0); computeVis(L, a); many.push(L); full = at.place(L, L.vis, up) === null; }
+  for (let i = 0; i < 64 && !full; i++) { const L = makeLight(100, 100, 40, [1, 1, 1], 1, 0); computeVis(L, a); many.push(L); full = at.place(L, up) === null; }
   assert.ok(full, "it fills");
   at.reset();
-  const before = sent.length, fresh = at.place(L2, L2.vis, up)!;
+  const before = sent.length, fresh = at.place(L2, up)!;
   assert.deepEqual([fresh.x, fresh.y], [0, 0], "emptied: the next light starts the first shelf");
   assert.equal(sent.length, before + 1, "and is sent afresh, though this trace was sent before");
   const big = Object.assign(makeLight(0, 0, 40, [1, 1, 1], 1, 0), { n: 65, vis: new Float32Array(65 * 65) });
-  assert.equal(at.place(big, big.vis, up), null, "a grid larger than the atlas has no place");
+  assert.equal(at.place(big, up), null, "a grid larger than the atlas has no place");
 });
 
 /** The light shader's arithmetic (shaders.ts: fsLight), for every pixel of every packed light, reading the atlas as the shader does. */
@@ -301,12 +301,12 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
     const size = 128, atlas = new Float32Array(size * size), at = new VisAtlas(size);
     const up = (x: number, y: number, n: number, data: Float32Array) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) atlas[(y + j) * size + x + i] = data[j * n + i]; };
     const inst = new Float32Array(lights.length * LIGHT_STRIDE);
-    const count = packLights(lights, camX, camY, W, H, soft, (L, vis) => at.place(L, vis, up), inst);
+    const count = packLights(lights, camX, camY, W, H, (L) => at.place(L, up), inst);
     assert.equal(count, 2, "only the lights that add to the view: not the one that is off, too faint, out of view or never traced");
     assert.equal(inst[0], Math.fround(lit.x)); assert.equal(inst[LIGHT_STRIDE], tinted.x);
     assert.ok(Math.abs(inst[LIGHT_STRIDE + 4] - 0.3 * 0.9 * 1.5 * 0.5) < 1e-6, "its colour times its strength, its glow and the hour");
     assert.ok(Math.abs(inst[LIGHT_STRIDE + 7] - (0.3 + 0.6 + 1) * 0.9 * 1.5 * 0.5) < 1e-6);
-    if (soft) assert.ok(lit.svis!.some((v) => v > 0 && v < 1), "the soft grid is the one that dims behind the pillar");
+    if (soft) assert.ok(lit.vis.some((v) => v > 0 && v < 1), "the soft grid is the one that dims behind the pillar");
     const cpu = new Lighting(W, H);
     cpu.accumulate(lights, camX, camY);
     const gpu = shade(inst, count, atlas, size, camX, camY, W, H);
@@ -320,7 +320,7 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
   }
   lightOpts.soft = false;
   // an atlas with no room says so, so the pass can empty it and place the frame's lights again
-  assert.equal(packLights(lights, camX, camY, W, H, false, () => null, new Float32Array(lights.length * LIGHT_STRIDE)), -1);
+  assert.equal(packLights(lights, camX, camY, W, H, () => null, new Float32Array(lights.length * LIGHT_STRIDE)), -1);
 });
 
 test("the ground classes handed to the receiver shader are what ShadowPass.receivers starts from", () => {

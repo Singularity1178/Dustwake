@@ -28,7 +28,7 @@ import { drawHit, hitShift } from "./hitFx";
 import { drawFallen } from "./fallen";
 import { golemDead } from "../sim/combat";
 import { punchGuard } from "../sim/punch";
-import { Light, lightOpts, LAMP_OVERRUN } from "../light";
+import type { Light } from "../light";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
@@ -497,7 +497,7 @@ export class WorldRenderer {
     const base = ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure);
     const amb: RGB = [base[0] * gfx.ambient, base[1] * gfx.ambient, base[2] * gfx.ambient];
     const gain = lampGain(hour, exposure) * gfx.lamps;
-    const frame: GpuFrame = { W, H, camX, camY, scene: this.g.scene.c, emit: this.g.emit.c, lights: active, soft: lightOpts.soft, amb, steps: gfx.steps, gain };
+    const frame: GpuFrame = { W, H, camX, camY, scene: this.g.scene.c, emit: this.g.emit.c, lights: active, amb, steps: gfx.steps, gain };
     /** GPU: whether it lit the frame. */
     let lit = true;
     if (!fx) {
@@ -525,12 +525,8 @@ export class WorldRenderer {
         // (split: a shadow takes the direct light, all of it at full strength: the sun's level, or the moon's share)
         splitK = Math.min(1, skyK(sky) / 0.52) * gfx.shadowK;
       }
-      if (gfx.lampShadows) {
-        // (a lamp whose light stops just short of the view can still throw a shadow into it)
-        const casting: Light[] = this.g.hideGolem ? [] : [this.g.glight], m = LAMP_OVERRUN;
-        for (const L of this.g.view.lightsNear(camX - m, camY - m, camX + W + m, camY + H + m)) if (L.on) casting.push(L);
-        sh.lamps(casting, (L) => (L.on ? L.cur * (L.glow ?? 1) * (L.day ?? 1) : 0), camX, camY, { soft: lightOpts.soft, blur: gfx.softShadows });
-      }
+      // (a shadow takes from what its light gives, so only the lights that light the view throw any into it)
+      if (gfx.lampShadows) sh.lamps(active, (L) => L.cur * (L.glow ?? 1) * (L.day ?? 1), camX, camY, { blur: gfx.softShadows });
       let epic: EpicFx | null = null, gEpic: GpuEpic | null = null;
       const split = epicOn && gfx.skySplit && outdoor ? skySplit(amb, hour, daylight) : null;
       if (epicOn) {

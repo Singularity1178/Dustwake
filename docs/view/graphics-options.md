@@ -24,7 +24,7 @@ The ones that bring back how the game looked before the lighting and retexture c
 | | Traced roof shadows | `ShadowPass.buildings`: each house's front and roof prism thrown as convex polygons; sprites in a house's shadow take it at their foot (`surface`) |
 | | Exact actor shadows | `paintedMask` (pose-hashed and cached) for painted bodies, the folk sprite's own mask |
 | | Soft distant shadows | `gfx.softShadows` (`gfxSoftSh`, needs lamp shadows): `ShadowPass.lamps(..., {blur})` blurs each lamp shadow more and fades it a little more the farther its light is from the caster. Lamp shadows only, not the sun or moon. On in Epic | a summed-area-table box blur per shadow; shapes cached |
-| | Soft light blocking | `lightOpts.soft`: `Light.svis` beside the untouched `vis` |
+| | Soft light blocking | `lightOpts.soft`: pillars, rubble and tall props dim the light behind them in the trace (`computeVis`) |
 | | Surface relief | screen-space normals from the receiver map (`surface`), the lamps' direction from `accumulate(..., dir)`, the floor's relief baked (`bakeStyle.relief`) |
 | | Sky and sun light | `EpicFx.split`: cool sky light in the shade, warm direct sun (golden at dusk), cool moon |
 | | Wide bloom halo, Doorway daylight | a second quarter-size halo folded into the first; the daylight wedge inside interior doors |

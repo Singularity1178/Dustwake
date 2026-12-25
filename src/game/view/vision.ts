@@ -3,8 +3,8 @@
 // analysis (sim/analysis.ts: visionTargets); this file reads them and draws.
 //
 // - Toggling on sends a scanner sweep out from the golem to the edge of its
-//   sight (its core light's radius and line of sight, the same `vis` grid the
-//   lighting traces). The world desaturates and dims behind the front, and each
+//   sight (its core light's radius and a clear line from it: light.ts,
+//   lightReaches). The world desaturates and dims behind the front, and each
 //   detected thing pings in as the front reaches it.
 // - Highlights are holograms built from the sprite's own pixels: they follow
 //   the silhouette and the texture's internal edges. Each category has its own
@@ -26,7 +26,7 @@ import { propDef } from "../content/props";
 import { visionTargets, type AnalysisState, type VisionTarget } from "../sim/analysis";
 import { areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
-import type { Light } from "../light";
+import { lightReaches, type Light } from "../light";
 import { propSprite } from "../art/props";
 import { looseIcon, propItemIcon } from "../art/items";
 import { crackedSprite, doorSprite } from "../art/tiles";
@@ -381,7 +381,7 @@ export class VisionView {
     for (const t of visionTargets(w, area, { x: this.cx, y: this.cy + 4, radius: this.R, tracked: this.tracks })) {
       const dx = t.x - this.cx, dy = t.y - 4 - this.cy, d = Math.hypot(dx, dy);
       const tp = t.source === "prop" ? area.prop(t.id) : undefined, wall = !!tp && !!propDef(tp.kind).wallMounted;
-      const inSight = d <= this.R && inLineOfSight(light, t.x, t.y, wall);
+      const inSight = d <= this.R && inLineOfSight(light, area, t.x, t.y, wall);
       let tr = this.tracks.get(t.id);
       if (!tr && !inSight) continue;
       if (!tr) { tr = { seen: 0, ping: 99, lock: 99, pinged: false, state: t.analysis, target: t, holo: null, hx: 0, hy: 0, visited: true }; this.tracks.set(t.id, tr); }
@@ -670,18 +670,14 @@ export class VisionView {
 }
 
 /**
- * Line of sight from the golem's light: its traced visibility grid (light.ts:
- * computeVis), at the target's tile or the one above it. Wall-mounted props sit
- * on an opaque wall tile, so the floor in front of the wall counts for them.
+ * Line of sight from the golem's light to the target's tile or the one above
+ * it (light.ts: lightReaches). Wall-mounted props sit on an opaque wall tile,
+ * so the floor in front of the wall counts for them.
  */
-function inLineOfSight(L: Light, x: number, y: number, wallMounted = false) {
+function inLineOfSight(L: Light, area: Area, x: number, y: number, wallMounted = false) {
   if (!L.n) return false;
-  const tx = Math.floor(x / TS) - L.ox;
-  for (const yy of wallMounted ? [y - 1, y + TS / 2] : [y - 1, y - 1 - TS]) {
-    const ty = Math.floor(yy / TS) - L.oy;
-    if (tx >= 0 && ty >= 0 && tx < L.n && ty < L.n && L.vis[ty * L.n + tx] > 0) return true;
-  }
-  return false;
+  const tx = Math.floor(x / TS), [a, b] = wallMounted ? [y - 1, y + TS / 2] : [y - 1, y - 1 - TS];
+  return lightReaches(L, area, tx, Math.floor(a / TS)) || lightReaches(L, area, tx, Math.floor(b / TS));
 }
 
 function hashId(s: string) {

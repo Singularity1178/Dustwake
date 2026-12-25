@@ -44,7 +44,7 @@ export interface GpuEpic {
   relief: boolean; roofs: readonly BuildingBox[];
 }
 
-/** Enhanced lighting: the shadow masks (ShadowPass; `lamp` is four values a pixel, the others one) and their strengths. */
+/** Enhanced lighting: the shadow masks (ShadowPass; `lamp` is three values a pixel, the others one) and their strengths. */
 export interface GpuFx {
   /** What each pixel of the ground layer is, sprites aside (ShadowPass.classes): the receiver map lays the sprites over it. */
   cls: Uint8Array;
@@ -63,8 +63,6 @@ export interface GpuFrame {
   /** The albedo and emissive layers (the host's 2D canvases). */
   scene: TexImageSource; emit: TexImageSource;
   lights: readonly Light[];
-  /** Soft light blocking: a light reads its soft visibility (light.ts: lightOpts.soft). */
-  soft: boolean;
   amb: RGB3; steps: number; gain: number;
   /** Absent: the classic compose. */
   fx?: GpuFx | null;
@@ -73,12 +71,11 @@ export interface GpuFrame {
 // ---------------------------------------------------------------- the pure parts (no GL: tested in Node)
 
 /** Where a light's visibility grid sits in the atlas, and which trace of it was sent. */
-interface Slot { gen: number; x: number; y: number; n: number; ver: number; vis: Float32Array | null }
+interface Slot { gen: number; x: number; y: number; n: number; ver: number }
 
 /**
  * The atlas of the lights' traced visibility grids: one float texture, each light's `n` x `n` grid in a slot of its
- * own on a shelf. A grid is sent again only when its light is traced again (`ver`) or switches between its hard and
- * soft grid. When the atlas fills (the lights of a long walk), it is emptied and the lights in view are sent afresh.
+ * own on a shelf. A grid is sent again only when its light is traced again (`ver`). When the atlas fills (the lights of a long walk), it is emptied and the lights in view are sent afresh.
  */
 export class VisAtlas {
   gen = 1;
@@ -90,19 +87,19 @@ export class VisAtlas {
   reset() { this.x = 0; this.y = 0; this.rowH = 0; this.gen++; }
 
   /**
-   * The slot of `L`'s grid `vis`, sent through `upload` if the atlas does not hold this trace of it. Null: the atlas
+   * The slot of `L`'s grid, sent through `upload` if the atlas does not hold this trace of it. Null: the atlas
    * is full (reset it and place the frame's lights again).
    */
-  place(L: Light, vis: Float32Array, upload: (x: number, y: number, n: number, data: Float32Array) => void): { x: number; y: number } | null {
-    const n = L.n, ver = (L as { ver?: number }).ver ?? 0;
+  place(L: Light, upload: (x: number, y: number, n: number, data: Float32Array) => void): { x: number; y: number } | null {
+    const n = L.n;
     let s = this.slots.get(L);
     if (!s || s.gen !== this.gen || s.n !== n) {
       const at = this.alloc(n);
       if (!at) return null;
-      s = { gen: this.gen, x: at.x, y: at.y, n, ver: -1, vis: null };
+      s = { gen: this.gen, x: at.x, y: at.y, n, ver: -1 };
       this.slots.set(L, s);
     }
-    if (s.ver !== ver || s.vis !== vis) { upload(s.x, s.y, n, vis); s.ver = ver; s.vis = vis; }
+    if (s.ver !== L.ver) { upload(s.x, s.y, n, L.vis); s.ver = L.ver; }
     return s;
   }
 
@@ -122,11 +119,11 @@ export const LIGHT_STRIDE = 12;
 
 /**
  * The lights that add to this view, packed for the light shader (LIGHT_STRIDE floats each), in the order given: the
- * same lights, culled by the same tests, as Lighting.accumulate sums. `slot(L, vis)` says where the light's grid is
+ * same lights, culled by the same tests, as Lighting.accumulate sums. `slot(L)` says where the light's grid is
  * in the atlas (null: full). Returns how many were packed, or -1 if the atlas filled.
  */
-export function packLights(lights: readonly Light[], camX: number, camY: number, W: number, H: number, soft: boolean,
-  slot: (L: Light, vis: Float32Array) => { x: number; y: number } | null, out: Float32Array): number {
+export function packLights(lights: readonly Light[], camX: number, camY: number, W: number, H: number,
+  slot: (L: Light) => { x: number; y: number } | null, out: Float32Array): number {
   let n = 0;
   for (const L of lights) {
     const k = L.cur * (L.glow ?? 1) * (L.day ?? 1);
@@ -137,8 +134,7 @@ export function packLights(lights: readonly Light[], camX: number, camY: number,
     if (x0 > x1 || y0 > y1) continue;
     // (a light never traced has no grid: it adds nothing on the CPU either)
     if (L.n < 2 || L.vis.length < L.n * L.n) continue;
-    const vis = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis;
-    const at = slot(L, vis);
+    const at = slot(L);
     if (!at) return -1;
     if ((n + 1) * LIGHT_STRIDE > out.length) return n;
     const o = n * LIGHT_STRIDE, lr = L.r * k, lg = L.g * k, lb = L.b * k;
@@ -387,7 +383,7 @@ export class GpuLighting {
     alloc(U.recv, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
     for (const u of [U.light, U.dir, U.surf]) alloc(u, this.floatFmt, cw, ch, gl.RGBA, this.floatType);
     for (const u of [U.sun, U.ao, U.wallSun]) alloc(u, gl.R32F, cw, ch, gl.RED, gl.FLOAT);
-    alloc(U.lamp, gl.RGBA32F, cw, ch, gl.RGBA, gl.FLOAT);
+    alloc(U.lamp, gl.RGB32F, cw, ch, gl.RGB, gl.FLOAT);
     const bcapW = Math.max(2, ((cw + 2) >> 2) + 1), bcapH = Math.max(2, ((ch + 2) >> 2) + 1);
     for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, bcapW, bcapH, gl.RGBA, this.floatType);
     alloc(U.cls, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
@@ -475,9 +471,9 @@ export class GpuLighting {
       gl.activeTexture(gl.TEXTURE0 + U.vis);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, n, n, gl.RED, gl.FLOAT, data, 0);
     };
-    const slot = (L: Light, vis: Float32Array) => this.atlas.place(L, vis, send);
-    let count = packLights(f.lights, camX, camY, W, H, f.soft, slot, this.inst);
-    if (count < 0) { this.atlas.reset(); count = packLights(f.lights, camX, camY, W, H, f.soft, slot, this.inst); }
+    const slot = (L: Light) => this.atlas.place(L, send);
+    let count = packLights(f.lights, camX, camY, W, H, slot, this.inst);
+    if (count < 0) { this.atlas.reset(); count = packLights(f.lights, camX, camY, W, H, slot, this.inst); }
     if (count < 0) throw new Error("the lights in view do not fit the visibility atlas");
     const dir = !!epic?.relief, pl = dir ? this.pr.lightDir : this.pr.light;
     gl.bindFramebuffer(gl.FRAMEBUFFER, dir ? this.fb.lightDir : this.fb.light);
@@ -505,7 +501,7 @@ export class GpuLighting {
 
       // ---- the shadow masks (ShadowPass rasterised them; only those that hold a shadow are sent)
       if (fx.any.sun) this.mask(U.sun, W, H, fx.sun);
-      if (fx.any.lamp) this.mask(U.lamp, W, H, fx.lamp, gl.RGBA);
+      if (fx.any.lamp) this.mask(U.lamp, W, H, fx.lamp, gl.RGB);
       if (fx.any.ao) this.mask(U.ao, W, H, fx.ao);
 
       // ---- the sprites' building shadow and the relief

@@ -6,11 +6,11 @@
 //         and raking at morning and evening, short at noon, swinging from west to east through the day; a faint
 //         moon shadow by night), and the long shadows of house blocks and town walls. Only outdoors.
 //   lamp  what the lamps cannot reach: each caster's silhouette thrown away from EVERY light that reaches it, one
-//         shadow a light and no limit on how many. This mask holds light, not just a share (r, g, b: what each shadow
-//         keeps off of its own light) and the least share the shadows take even where other light fills them (light.ts:
-//         unshadowed), so a pillar between two braziers throws two shadows, a third light adds a third without taking
-//         the others away, and each fades out toward the edge of its light. Optionally (Graphics > Soft distant
-//         shadows) a shadow is softer and paler the farther its light stands from what throws it.
+//         shadow a light and no limit on how many. This mask holds light, not a share (r, g, b: what each shadow keeps
+//         off of its own light), so a pillar between two braziers throws two shadows, a third light adds a third
+//         without taking the others away, and each is as dark as its light matters there: it thins evenly as the
+//         thing gets farther from the light, and is gone where the light is (light.ts: unshadowed). Optionally
+//         (Graphics > Soft distant shadows) a shadow is softer and paler the farther its light stands from what throws it.
 //   ao    contact shadow: a soft dark ellipse under each caster's footprint, scaled by how tall it is, so nothing
 //         floats on the floor. It darkens every light, the sky's and the lamps'.
 //
@@ -30,7 +30,7 @@
 // browser and in the Node snapshot canvas.
 import { TS, T, isWallMassT } from "../content/tiles";
 import { makeCanvas, Pen, type Sprite } from "../util";
-import { LAMP_OVERRUN, type Light } from "../light";
+import type { Light } from "../light";
 import { ridgeY, roofH } from "../content/town";
 import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
 import { decalsNear } from "../art/decals";
@@ -213,7 +213,7 @@ const SKY_MIN = 0.004;
 export const skyK = (shs: SkyShadow[]) => shs.reduce((m, x) => Math.max(m, x.k), 0);
 
 /** Scratch of `castOf`: the casters in a light's reach, and their shapes. */
-const NEAR: number[] = [], LAID: { sh: Shape; X: number; Y: number; w: number; share: number }[] = [];
+const NEAR: number[] = [], LAID: { sh: Shape; X: number; Y: number; w: number }[] = [];
 const NONE_I = new Int32Array(0), NONE_F = new Float32Array(0);
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -242,29 +242,16 @@ function fadeTable(len: number, scale: number): Float32Array {
   return t;
 }
 
-/**
- * The least share of all the lamplight a lamp's shadow takes where it falls (light.ts: unshadowed): `LEAST` for a thing
- * well inside its reach, easing to nothing over the last `LEAST_FULL` of the reach as the thing stands farther out
- * (`f`: 1 at the light, 0 at the edge). It goes by where the thing stands, not the shadowed pixel, so the shadow of a
- * thing near the edge is not cut off where the light's circle ends: it runs its length and thins toward its tip.
- * A feeble light takes less, in step with how bright it is (`bright`: its output times its colour's strongest channel,
- * full from `LEAST_BRIGHT` up, which every lamp and flame is): a mushroom's glow beside a brazier casts a faint
- * shadow, and a light going out takes its shadows with it.
- */
-const LEAST = 0.76, LEAST_FULL = 0.22, LEAST_BRIGHT = 0.7;
-export const leastShare = (f: number, bright = 1) => LEAST * Math.min(1, Math.max(0, f) / LEAST_FULL) * Math.min(1, Math.max(0, bright) / LEAST_BRIGHT);
-
 /** Soft distant shadows: how wide (px, either side) the soft edge of a shadow is, its light `d` px from what throws it. */
 export const penumbra = (d: number) => Math.min(MAX_PENUMBRA, Math.max(0, (d - 24) / 34));
 const MAX_PENUMBRA = 2.75;
 
 /**
  * Everything one light's shadows take, kept from frame to frame: which pixels (from `x0`, `y0`, area px, packed y * 4096
- * + x), the share of the light's strength kept off each, and the least share they take there. It holds for as long as
- * nothing about the light or about any caster in its reach changes (`k1`, `k2`: a hash of all of it), so a street of
+ * + x) and the share of the light's strength kept off each. It holds for as long as nothing about the light or about any caster in its reach changes (`k1`, `k2`: a hash of all of it), so a street of
  * lamps standing over a street of stalls is worked out once, not sixty times a second.
  */
-interface LampCast { k1: number; k2: number; x: number; y: number; rad: number; ver: number; x0: number; y0: number; x1: number; y1: number; n: number; at: Int32Array; take: Float32Array; least: Float32Array }
+interface LampCast { k1: number; k2: number; x: number; y: number; rad: number; ver: number; x0: number; y0: number; x1: number; y1: number; n: number; at: Int32Array; take: Float32Array }
 
 /** A lamp shadow's shape, ready to lay down: how much of its light is blocked, per pixel, from the caster's anchor. */
 interface Shape { x0: number; y0: number; w: number; h: number; a: Float32Array }
@@ -274,7 +261,7 @@ const SHAPE_CACHE = 3_000_000;
 export class ShadowPass {
   W = 0; H = 0;
   sun = new Float32Array(0);
-  /** The lamps' shadows, four a pixel: the light they keep off (r, g, b, in the units of the lamp sum) and the least share of the lamplight they take. */
+  /** The lamps' shadows, three a pixel: the light they keep off (r, g, b, in the units of the lamp sum). */
   lamp = new Float32Array(0);
   ao = new Float32Array(0);
   recv = new Uint8Array(0);
@@ -287,7 +274,7 @@ export class ShadowPass {
   begin(W: number, H: number) {
     if (W !== this.W || H !== this.H || this.sun.length !== W * H) {
       this.W = W; this.H = H;
-      this.sun = new Float32Array(W * H); this.lamp = new Float32Array(W * H * 4); this.ao = new Float32Array(W * H); this.recv = new Uint8Array(W * H);
+      this.sun = new Float32Array(W * H); this.lamp = new Float32Array(W * H * 3); this.ao = new Float32Array(W * H); this.recv = new Uint8Array(W * H);
       this.cls = new Uint8Array(W * H);
     } else {
       // (a mask nothing was drawn into last frame is still empty)
@@ -544,18 +531,17 @@ export class ShadowPass {
    * How much of light `L` reaches the point (x, y), 0..1: its traced visibility, blended between the tiles the way the
    * light itself is (light.ts: falloffMap), so a caster walking out of a light's sight fades out of it.
    */
-  private lightSees(L: Light, x: number, y: number, soft: boolean): number {
+  private lightSees(L: Light, x: number, y: number): number {
     if (L.n <= 0) return 0;
     const n = L.n, gx = x / TS - 0.5 - L.ox, gy = y / TS - 0.5 - L.oy, gx0 = Math.floor(gx), gy0 = Math.floor(gy);
     if (gx0 < 0 || gy0 < 0 || gx0 >= n - 1 || gy0 >= n - 1) return 0;
-    const fx = gx - gx0, fy = gy - gy0, v = soft && L.svis && L.svis.length === L.vis.length ? L.svis : L.vis, i = gy0 * n + gx0;
+    const fx = gx - gx0, fy = gy - gy0, v = L.vis, i = gy0 * n + gx0;
     const t = (v[i] + (v[i + 1] - v[i]) * fx) * (1 - fy) + (v[i + n] + (v[i + n + 1] - v[i + n]) * fx) * fy;
     return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
   }
 
-  /** Scratch for one lamp at a time, over the box its shadows can reach: how much of it each pixel is blocked from, the least share its shadows take there, and which pixels hold any. */
+  /** Scratch for one lamp at a time, over the box its shadows can reach: how much of it each pixel is blocked from, and which pixels hold any. */
   private occ = new Float32Array(0);
-  private least = new Float32Array(0);
   private touched = new Int32Array(0);
   private casts = new WeakMap<Light, LampCast>();
   private maskIds = new WeakMap<ShadowMask, number>();
@@ -569,22 +555,21 @@ export class ShadowPass {
    * The lamps' shadows: every caster throws a shadow away from every light that reaches it, however many there are.
    * One light at a time, the shadows it throws are laid into a scratch mask (max: two things in the way block it no
    * more than one), and then each blocked pixel has that share of what the light gave it (its falloff, as the lamp sum
-   * works it out) added to `lamp`, and the least share of everything it takes laid over what the lamps
-   * before it left. So no light's shadow depends on any other light: walking the golem's
+   * works it out) added to `lamp`. So no light's shadow depends on any other light: walking the golem's
    * glow up to a lamp adds shadows and takes none away, and a shadow fades out exactly as its light does.
    *
    * What a light's shadows are depends on where it and the things round it stand, not on how brightly it burns, so
    * they are kept (`LampCast`) until one of those moves; a flicker, the hour and the camera only scale and shift them.
    *
-   * `soft`: the lights are read through their soft light blocking (lightOpts.soft). `blur`: Graphics > Soft distant
-   * shadows (`penumbra`). `strength(L)`: the light's current output, as the lamp sum scales it.
+   * `blur`: Graphics > Soft distant shadows (`penumbra`). `strength(L)`: the light's current output, as the lamp sum
+   * scales it.
    *
-   * Nothing switches: a shadow eases in as its light reaches its caster, with the trace as the walls hide the light,
-   * and out where the light stands in the caster's own footprint (a candle on a table, whose shadow has no direction).
+   * Nothing switches: a shadow is what its light gives, so it comes and goes with it; it eases with the trace as the
+   * walls hide the light, and out where the light stands in the caster's own footprint (a candle on a table, whose shadow has no direction).
    * A light the caster holds (`Light.src`: a lamp post's lamp, a brazier's fire, the golem's own eye) throws none.
    */
-  lamps(lights: readonly Light[], strength: (L: Light) => number, camX: number, camY: number, o: { soft?: boolean; blur?: boolean } = {}) {
-    const { W, H, lamp, casters } = this, soft = !!o.soft, blur = !!o.blur;
+  lamps(lights: readonly Light[], strength: (L: Light) => number, camX: number, camY: number, o: { blur?: boolean } = {}) {
+    const { W, H, lamp, casters } = this, blur = !!o.blur;
     if (this.sigs.length < casters.length) this.sigs = new Int32Array(casters.length * 2);
     for (let i = 0; i < casters.length; i++) {
       const c = casters[i];
@@ -598,31 +583,29 @@ export class ShadowPass {
     for (const L of lights) {
       const s = strength(L);
       if (!L.on || L.cur <= 0.01 || s <= 0.004) continue;
-      const out = L.rad + LAMP_OVERRUN;
-      if (L.x + out <= camX || L.x - out >= camX + W || L.y + out <= camY || L.y - out >= camY + H) continue;
-      const k = this.castOf(L, soft, blur);
+      if (L.x + L.rad <= camX || L.x - L.rad >= camX + W || L.y + L.rad <= camY || L.y - L.rad >= camY + H) continue;
+      const k = this.castOf(L, blur);
       if (!k.n) continue;
-      const lr = L.r * s, lg = L.g * s, lb = L.b * s, bright = Math.min(1, Math.max(0, s * Math.max(L.r, L.g, L.b)) / LEAST_BRIGHT);
-      const { at, take, least, n } = k, ox = k.x0 - camX, oy = k.y0 - camY;
+      const lr = L.r * s, lg = L.g * s, lb = L.b * s;
+      const { at, take, n } = k, ox = k.x0 - camX, oy = k.y0 - camY;
       if (ox + k.x1 < 0 || oy + k.y1 < 0 || ox >= W || oy >= H) continue;
       const whole = ox >= 0 && oy >= 0 && ox + k.x1 < W && oy + k.y1 < H;
       this.any.lamp = true;
       for (let t = 0; t < n; t++) {
         const p = at[t], x = (p & 4095) + ox, y = (p >> 12) + oy;
         if (!whole && (x < 0 || y < 0 || x >= W || y >= H)) continue;
-        const j = (y * W + x) * 4, f = take[t];
+        const j = (y * W + x) * 3, f = take[t];
         lamp[j] += f * lr; lamp[j + 1] += f * lg; lamp[j + 2] += f * lb;
-        lamp[j + 3] += (1 - lamp[j + 3]) * least[t] * bright;
       }
     }
   }
 
   /** The shadows light `L` throws of the frame's casters, for a strength of 1: the kept ones, or worked out now if anything in its reach has changed. */
-  private castOf(L: Light, soft: boolean, blur: boolean): LampCast {
-    const { casters, sigs } = this, rad = L.rad, rad2 = rad * rad, gy = L.gy ?? L.y, ver = (L as { ver?: number }).ver ?? 0;
+  private castOf(L: Light, blur: boolean): LampCast {
+    const { casters, sigs } = this, rad = L.rad, rad2 = rad * rad, gy = L.gy ?? L.y, ver = L.ver;
     // (which casters it reaches, and all that shapes their shadows)
     const near = NEAR;
-    let nn = 0, k1 = (soft ? 1 : 0) + (blur ? 2 : 0) + Math.round(gy * 16) * 4, k2 = 0x1234567;
+    let nn = 0, k1 = (blur ? 1 : 0) + Math.round(gy * 16) * 2, k2 = 0x1234567;
     for (let i = 0; i < casters.length; i++) {
       const c = casters[i], rx = c.x - L.x, ry = c.y - L.y;
       if (rx * rx + ry * ry >= rad2 || c.cast === false || (c.castK ?? 1) <= 0 || (L.src !== undefined && c.id === L.src)) continue;
@@ -638,65 +621,61 @@ export class ShadowPass {
     laid.length = 0;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let q = 0; q < nn; q++) {
-      const c = casters[near[q]], castK = c.castK ?? 1, rx = c.x - L.x, ry = c.y - L.y;
-      // (too faint to see at the caster: eased away before the light's edge)
-      const f = 1 - Math.sqrt(rx * rx + ry * ry) / rad, reach = smooth(0.004, 0.03, f * f);
-      if (reach <= 0) continue;
+      const c = casters[near[q]];
       // the light inside the thing's own footprint (or all but): no side to throw a shadow to
       const m = c.m, depth = c.depth ?? 4;
       const ox = Math.max(c.x + m.fx0 - L.x, 0, L.x - (c.x + m.fx1 + 1));
       const oy = Math.max(c.y - depth - gy, 0, gy - c.y);
-      let w = castK * reach * smooth(0, 5, Math.hypot(ox, oy));
+      let w = (c.castK ?? 1) * smooth(0, 5, Math.hypot(ox, oy));
       if (w <= 0.004) continue;
       // a light the walls hide from it
-      w *= this.lightSees(L, c.x, c.y - 2, soft);
+      w *= this.lightSees(L, c.x, c.y - 2);
       if (w <= 0.004) continue;
       const dx = c.x - L.x, dy = c.y - gy, d = Math.hypot(dx, dy), inv = 1 / Math.max(1, d);
-      // a light near throws a short shadow; farther off, a longer one (not too long: much of a sprite's height in
-      // this view is the depth of what it shows, not how tall it stands). A light level with it throws a shadow
+      // a light near throws a short shadow, none at all from right overhead; farther off, a longer one (not too
+      // long: much of a sprite's height in this view is the depth of what it shows, not how tall it stands). A light level with it throws a shadow
       // along the ground, which has the thing's depth (throwMask): the slope is simply the light's, of either sign,
       // so it passes through level without a jump
-      const len = Math.min(1.3, Math.max(0.3, d / 44));
+      const len = Math.min(1.3, d / 44);
       let pen = 0;
       if (blur) { pen = penumbra(d); w *= 1 - 0.08 * smooth(30, 120, d); }
       const sh = this.shape(m, dx * inv * len, dy * inv * len * 0.85, depth, pen);
       const X = Math.round(c.x) + sh.x0, Y = Math.round(c.y) + sh.y0;
-      laid.push({ sh, X, Y, w, share: leastShare(f) });
+      laid.push({ sh, X, Y, w });
       if (X < x0) x0 = X; if (Y < y0) y0 = Y; if (X + sh.w > x1) x1 = X + sh.w; if (Y + sh.h > y1) y1 = Y + sh.h;
     }
-    const out: LampCast = { k1, k2, x: L.x, y: L.y, rad, ver, x0, y0, x1: 0, y1: 0, n: 0, at: NONE_I, take: NONE_F, least: NONE_F };
+    const out: LampCast = { k1, k2, x: L.x, y: L.y, rad, ver, x0, y0, x1: 0, y1: 0, n: 0, at: NONE_I, take: NONE_F };
     this.casts.set(L, out);
     if (!laid.length) return out;
     const bw = x1 - x0, bh = y1 - y0;
-    if (this.occ.length < bw * bh) { this.occ = new Float32Array(bw * bh); this.least = new Float32Array(bw * bh); this.touched = new Int32Array(bw * bh); }
-    const { occ, least, touched } = this;
+    if (this.occ.length < bw * bh) { this.occ = new Float32Array(bw * bh); this.touched = new Int32Array(bw * bh); }
+    const { occ, touched } = this;
     // lay them down (max)
     let n = 0;
-    for (const { sh, X, Y, w, share } of laid) for (let y = 0; y < sh.h; y++) {
+    for (const { sh, X, Y, w } of laid) for (let y = 0; y < sh.h; y++) {
       const row = (Y - y0 + y) * bw + X - x0, srow = y * sh.w;
       for (let x = 0; x < sh.w; x++) {
         const v = sh.a[srow + x] * w;
         if (v <= 0) continue;
-        const i = row + x, l = v * share;
-        if (occ[i] === 0) { touched[n++] = i; occ[i] = v; least[i] = l; }
-        else { if (v > occ[i]) occ[i] = v; if (l > least[i]) least[i] = l; }
+        const i = row + x;
+        if (occ[i] === 0) touched[n++] = i;
+        if (v > occ[i]) occ[i] = v;
       }
     }
     // what the light gives those pixels, as much of it as they are blocked from
-    const at = new Int32Array(n), take = new Float32Array(n), lst = new Float32Array(n), edge = rad - 6;
+    const at = new Int32Array(n), take = new Float32Array(n);
     let kept = 0;
     for (let t = 0; t < n; t++) {
-      const i = touched[t], v = occ[i], l = least[i];
+      const i = touched[t], v = occ[i];
       occ[i] = 0;
       const by = (i / bw) | 0, bx = i - by * bw, px = x0 + bx, py = y0 + by, dx = px - L.x, dy = py - L.y, d = Math.sqrt(dx * dx + dy * dy);
-      // (the least share only where no wall hides the light; past the light's circle, as just inside it)
-      const pull = d > edge ? edge / d : 1, sees = this.lightSees(L, px, py, soft), there = pull === 1 ? sees : this.lightSees(L, L.x + dx * pull, L.y + dy * pull, soft);
-      const fall = d < rad ? 1 - d / rad : 0, f = fall * fall * sees * v, share = l * there;
-      if (f <= 1e-5 && share <= 1e-5) continue;
-      at[kept] = by * 4096 + bx; take[kept] = f; lst[kept] = share; kept++;
+      if (d >= rad) continue;
+      const fall = 1 - d / rad, f = fall * fall * this.lightSees(L, px, py) * v;
+      if (f <= 1e-5) continue;
+      at[kept] = by * 4096 + bx; take[kept] = f; kept++;
     }
     out.x1 = bw - 1; out.y1 = bh - 1; out.n = kept;
-    out.at = at; out.take = take; out.least = lst;
+    out.at = at; out.take = take;
     return out;
   }
 

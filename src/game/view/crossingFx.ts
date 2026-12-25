@@ -10,7 +10,7 @@ import { CROSSING_SITES } from "../content/cutscenes";
 import { SITE_AT } from "../content/places";
 import { RUNE_NODES } from "../content/runes";
 import { SURROUND, carvingVisible, underPen, obstaclesAt, blockedBy, type Obstacle } from "../runeReveal";
-import { makeLight, computeVis } from "../light";
+import { makeLight, followLight } from "../light";
 import { clamp } from "../util";
 import { stageAt, type CrossingStage, type StagePlan, type Spot } from "./crossingStage";
 
@@ -89,7 +89,7 @@ export class CrossingFx {
     if (int <= 0 && !g.view.lights.has(id)) return;
     const L = g.view.dynamicLight(id, () => makeLight(p.x, p.y, rad, col, 0, 0.05, id));
     L.x = p.x; L.y = p.y; L.r = col[0]; L.g = col[1]; L.b = col[2]; L.int = int;
-    if (int > 0 && (Math.abs(L.x - L.vx) > 2 || Math.abs(L.y - L.vy) > 2)) computeVis(L, g.area);
+    if (int > 0) followLight(L, g.area);
   }
 
   /** How many of something that happens `perSecond` times a second happen in `dt`. */

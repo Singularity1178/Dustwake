@@ -1,5 +1,5 @@
 // The Epic preset (Settings > Display > Graphics > Detail): the preset holds together and leaves High as it was, soft
-// light blocking dims without touching the hard trace that vision and the sim read, the exact actor silhouettes are
+// light blocking dims without changing what the golem's scan can see by its glow, the exact actor silhouettes are
 // cached by pose, houses throw their traced shadow away from the sun, and a sprite takes only the shadow on the ground
 // at its foot (never its own, never a small caster's: what darkened objects and townsfolk in the old overhaul).
 import { test } from "node:test";
@@ -14,7 +14,7 @@ import { advanceDayTo } from "../src/game/sim/daytime";
 import { Settings, GRAPHICS_PRESETS, settingDef } from "../src/game/ui/settings";
 import { gfx } from "../src/game/view/gfx";
 import { bakeStyle } from "../src/game/art/tiles";
-import { computeVis, makeLight, lightOpts, Lighting } from "../src/game/light";
+import { computeVis, lightReaches, makeLight, lightOpts, Lighting } from "../src/game/light";
 import { T, TS } from "../src/game/content/tiles";
 import { ShadowPass, paintedMask, buildingBoxes, RECV, type BuildingBox } from "../src/game/view/shadows";
 import { houseShape, PAD } from "../src/game/art/houses";
@@ -64,7 +64,7 @@ function hall(w: number, h: number) {
   return { grid, w, h, tvar: new Uint8Array(w * h) };
 }
 
-test("soft light blocking: a pillar dims the light behind it, and the hard trace stays exactly as it was", () => {
+test("soft light blocking: a pillar dims the light behind it, where without it the pillar stops it", () => {
   const a = hall(16, 9);
   a.grid[4 * 16 + 6] = T.PILLAR;
   const L = makeLight(4 * TS + 8, 4 * TS + 8, 96, [1, 1, 1], 1, 0);
@@ -74,16 +74,19 @@ test("soft light blocking: a pillar dims the light behind it, and the hard trace
   lightOpts.soft = true;
   computeVis(L, a);
   lightOpts.soft = false;
-  assert.deepEqual(Array.from(L.vis), Array.from(hard), "vis is untouched");
   const at = (tx: number, ty: number) => (ty - L.oy) * L.n + (tx - L.ox);
-  assert.equal(hard[at(8, 4)], 0, "hard: the pillar blocks");
-  const behind = L.svis![at(8, 4)];
+  assert.ok(hard[at(8, 4)] < 0.05, `hard: the pillar blocks (${hard[at(8, 4)]})`);
+  const behind = L.vis[at(8, 4)];
   assert.ok(behind > 0.05 && behind < 0.4, `soft: dimmed, not dark (${behind})`);
-  assert.equal(L.svis![at(4, 7)], 1, "the open floor is fully lit");
+  assert.equal(L.vis[at(4, 7)], 1, "the open floor is fully lit");
   // a wall still stops it dead
   a.grid[4 * 16 + 6] = T.WALL;
   lightOpts.soft = true; computeVis(L, a); lightOpts.soft = false;
-  assert.equal(L.svis![at(8, 4)], 0);
+  assert.ok(L.vis[at(8, 4)] < 0.05);
+  // (what the golem's scan can see by its glow is a rule of play: the option does not change it)
+  a.grid[4 * 16 + 6] = T.PILLAR;
+  for (const soft of [false, true]) { lightOpts.soft = soft; assert.equal(lightReaches(L, a, 8, 4), false); assert.equal(lightReaches(L, a, 6, 4), true); }
+  lightOpts.soft = false;
 });
 
 test("the lamps' direction is gathered only when asked, and points at the light", () => {

@@ -11,7 +11,7 @@
 // The numbers shared with the CPU engine (the tile size, the dither matrix, the bloom's knee and cap) are written
 // into the source from the engine's own constants, so they cannot drift apart.
 import { TS } from "../../content/tiles";
-import { BAYER, BLOOM_KNEE, BLOOM_CAP } from "../../light";
+import { BAYER, BLOOM_KNEE, BLOOM_CAP, SHADOW_EYE } from "../../light";
 
 /** A number as a GLSL float literal. */
 const fl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -332,11 +332,12 @@ void main() {
       if (sunN != 1.0) a *= 1.0 + (sunN - 1.0) * 0.5;
     }
     float lf = uGain;
-    // (the lamps' shadows: uLamp is the light they keep off, r g b, and the least share they take; light.ts: unshadowed)
+    // (the lamps' shadows: uLamp is the light they keep off; the darker, the more of the light there is their own lamp's: light.ts, unshadowed)
     vec3 lamps = lit;
     if (uHasLamp && rc == 0) {
-      vec4 sh = texelFetch(uLamp, p, 0);
-      lamps = lit - uLampK * max(min(sh.rgb, lit), sh.a * lit);
+      vec3 b = min(texelFetch(uLamp, p, 0).rgb, lit);
+      vec3 left = lit - uLampK * ${fl(1 + SHADOW_EYE)} * b * lit / max(b + ${fl(SHADOW_EYE)} * lit, vec3(1e-20));
+      lamps = mix(lit, left, vec3(greaterThan(b, vec3(0.0))));
     }
     // which way it faces the lamps
     if (uHasNorm && rc != 0) {

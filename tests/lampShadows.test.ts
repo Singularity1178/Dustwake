@@ -1,10 +1,10 @@
 // The lamps' shadows and the way every cast shadow ends (view/shadows.ts): every light that reaches a thing throws a
 // shadow of it, however many there are, and another light coming near takes none of them away; a shadow removes only
-// its own light's light; shadows ease toward their tips but keep their shape to the end; and with Graphics > Soft
+// its own light's light, and fades evenly as the thing walks away from it; shadows ease toward their tips but keep their shape to the end; and with Graphics > Soft
 // distant shadows a far light's shadow is softer than a near one's.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ShadowPass, bodyMask, penumbra, tipFade, leastShare, SKY_FADE, LAMP_FADE, type Caster } from "../src/game/view/shadows";
+import { ShadowPass, bodyMask, penumbra, tipFade, SKY_FADE, LAMP_FADE, type Caster } from "../src/game/view/shadows";
 import { makeLight, computeVis, Lighting, unshadowed, type Light } from "../src/game/light";
 import { Settings, GRAPHICS_PRESETS, settingDef } from "../src/game/ui/settings";
 import { applyGfx, gfx } from "../src/game/view/gfx";
@@ -38,8 +38,7 @@ test("every light throws its own shadow, with no limit, and a new light takes no
   for (const L of lights) {
     const one = run([L], [post(120, 100)]).lamp;
     assert.ok(total(one) > 1, "each lamp casts a shadow");
-    // (r, g, b add up; the least shares stack, each over what the others left)
-    for (let i = 0; i < sum.length; i++) sum[i] = i % 4 === 3 ? sum[i] + (1 - sum[i]) * one[i] : sum[i] + one[i];
+    for (let i = 0; i < sum.length; i++) sum[i] += one[i];
   }
   let worst = 0;
   for (let i = 0; i < sum.length; i++) worst = Math.max(worst, Math.abs(sum[i] - all[i]));
@@ -59,26 +58,29 @@ test("a lamp's shadow keeps off only that lamp's light, in its colour, and a lam
   lit.accumulate([L], 0, 0);
   let some = 0;
   for (let i = 0; i < W * H; i++) {
-    const r = sp.lamp[i * 4], g = sp.lamp[i * 4 + 1], b = sp.lamp[i * 4 + 2], least = sp.lamp[i * 4 + 3];
+    const r = sp.lamp[i * 3], g = sp.lamp[i * 3 + 1], b = sp.lamp[i * 3 + 2];
     assert.ok(r <= lit.ar[i] + 1e-6 && g <= lit.ag[i] + 1e-6 && b <= lit.ab[i] + 1e-6, "never more than it gave");
-    // alone, the least share asks for less than the shadow itself keeps off
-    assert.ok(least * lit.ar[i] <= r + 1e-6);
     if (r > 0.01) { some++; assert.ok(Math.abs(g / r - 0.5) < 1e-3 && Math.abs(b / r - 0.2) < 1e-3); }
   }
   assert.ok(some > 10);
 });
 
 test("the compose: a faint second shadow still shows, and more light from elsewhere never makes a shadow take less", () => {
-  assert.equal(leastShare(0), 0);
-  for (let f = 0; f < 1; f += 0.01) assert.ok(leastShare(f + 0.01) >= leastShare(f));
+  assert.equal(unshadowed(0.65, 0, 0.9), 0.65, "no shadow, no change");
+  // a lamp alone: its shadow takes what a full shadow takes, however bright or dim the lamp
+  for (const lit of [0.02, 0.3, 1, 3]) assert.ok(Math.abs(unshadowed(lit, lit, 0.9) - lit * 0.1) < 1e-9);
+  assert.ok(Math.abs(unshadowed(0.5, 9, 0.9) - 0.05) < 1e-9, "never more than there is");
   // a weak lamp (a thirtieth of the light) beside a strong one: its shadow takes far more than it gave
-  assert.ok(0.65 - unshadowed(0.65, 0.02, 0.2, 0.9) > 0.1);
+  assert.ok(0.65 - unshadowed(0.65, 0.02, 0.9) > 0.1);
   let prev = 0;
   for (let lit = 0.02; lit < 4; lit += 0.02) {
-    const left = unshadowed(lit, 0.15, 0.2, 0.9), took = lit - left;
+    const left = unshadowed(lit, 0.15, 0.9), took = lit - left;
     assert.ok(left >= 0 && took >= prev - 1e-9);
     prev = took;
   }
+  // the share taken grows with the shadow's own part of the light and never steps
+  let was = 0;
+  for (let b = 0; b <= 1.0001; b += 0.01) { const took = 1 - unshadowed(1, b, 0.9); assert.ok(took >= was - 1e-9 && took - was < 0.09, `${took - was} at ${b}`); was = took; }
 });
 
 test("a thing throws no shadow from the light it holds, nor from one standing in its footprint", () => {
@@ -95,7 +97,7 @@ test("a shadow leans away from where the lamp stands, not from where its head sh
   const L = lamp(70, 80); L.gy = 100; // a post west of the thing, its lamp 20 px up
   const sp = run([L], [post(120, 100)]);
   let wy = 0, w = 0;
-  for (let y = 0; y < H; y++) for (let x = 135; x < W; x++) { const v = sp.lamp[(y * W + x) * 4 + 3]; wy += y * v; w += v; }
+  for (let y = 0; y < H; y++) for (let x = 135; x < W; x++) { const v = sp.lamp[(y * W + x) * 3]; wy += y * v; w += v; }
   assert.ok(w > 0 && Math.abs(wy / w - 99) < 6, `it runs due east (centre row ${(wy / w).toFixed(1)})`);
 });
 
@@ -175,20 +177,52 @@ test("Soft distant shadows: a graphics option, off by default, on in Epic, gone 
   s.resetGraphics(); applyGfx(s);
 });
 
-test("a lamp whose light stops just short of the view still throws its shadow into it", () => {
-  // the post is lit from past the left edge of the view; its shadow runs on to the right, into the view
-  const L = lamp(100, 100, 96), c = post(180, 100);
-  const sp = new ShadowPass(), camX = 198;
-  assert.ok(L.x + L.rad < camX, "the light itself is out of the view");
-  sp.begin(W, H);
-  sp.add(c);
-  sp.lamps([L], () => 1, camX, 0);
-  assert.ok(sp.any.lamp, "its shadow is there before its light scrolls in");
+test("a shadow ends where its light does: nothing past the light's reach, nothing from a light out of the view", () => {
+  const L = lamp(100, 100, 96), c = post(170, 100);
+  const sp = run([L], [c]);
+  let some = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (sp.lamp[(y * W + x) * 3] > 0) { some++; assert.ok(Math.hypot(x - L.x, y - L.y) < L.rad, `a shadow at ${x}, ${y}, where the lamp gives no light`); }
+  assert.ok(some > 10);
+  const out = new ShadowPass(), camX = 198;
+  assert.ok(L.x + L.rad < camX, "the light is out of the view");
+  out.begin(W, H);
+  out.add(c);
+  out.lamps([L], () => 1, camX, 0);
+  assert.equal(out.any.lamp, false);
+  assert.equal(out.lampsCast, 0, "and costs nothing");
+});
+
+/** How dark the golem's shadow is (%, the darkest patch of it) `d` px from a lamp of reach `rad`, carrying its own glow, on ground with a little light of its own. */
+function darkness(rad: number, d: number, glow: Light | null) {
+  const w = 420, h = 160, L = makeLight(60, 66, rad, [1, 0.6, 0.3], 0.95, 0), x = 60 + d, y = 82, amb = 0.05;
+  L.gy = 80; computeVis(L, open);
+  const lights = [L];
+  if (glow) { glow.x = x; glow.y = y - 6; glow.gy = y; glow.src = "golem"; computeVis(glow, open); lights.push(glow); }
+  const sp = new ShadowPass(), lit = new Lighting(w, h);
+  sp.begin(w, h);
+  sp.add({ m: bodyMask(14, 22), x, y, depth: 5, id: "golem" });
+  sp.lamps(lights, (q) => q.cur, 0, 0);
+  lit.accumulate(lights, 0, 0);
+  const v: number[] = [];
+  for (let i = 0; i < w * h; i++) if (sp.lamp[i * 3] > 0) v.push(100 * (1 - (amb + unshadowed(lit.ar[i], sp.lamp[i * 3], 0.9)) / (amb + lit.ar[i])));
+  v.sort((a, b) => b - a);
+  return v.slice(0, 60).reduce((a, b) => a + b, 0) / 60;
+}
+
+test("walking away from a lamp, a shadow fades a little with every step and is never gone all at once", () => {
+  for (const rad of [104, 118, 168]) for (const glow of [makeLight(0, 0, 108, [1, 0.78, 0.5], 1, 0), null]) {
+    const at: number[] = [], what = `reach ${rad}, ${glow ? "with" : "without"} its own glow`;
+    for (let d = 14; d <= rad + 4; d += 2) at.push(darkness(rad, d, glow));
+    assert.ok(at[0] > 55, `${what}: a strong shadow beside the lamp (${at[0].toFixed(0)}%)`);
+    assert.ok(at[at.length - 1] < 1, `${what}: none where its light ends (${at[at.length - 1].toFixed(1)}%)`);
+    // (with the glow, 2 px used to take 16 points of it at the end of the lamp's reach)
+    if (glow) for (let i = 1; i < at.length; i++) assert.ok(at[i - 1] - at[i] < 4, `${what}: ${at[i - 1].toFixed(1)}% to ${at[i].toFixed(1)}% in 2 px at ${14 + i * 2}`);
+    if (glow) assert.ok(at[Math.floor(at.length / 2)] < at[0] * 0.93, `${what}: it is already fading half way`);
+  }
 });
 
 test("a feeble light's shadow takes little of the brighter lamps' light, and fades out with it", () => {
-  assert.equal(leastShare(0.5, 0), 0);
-  assert.equal(leastShare(0.5, 0.7), leastShare(0.5, 1));
+  // a lamp dying down beside one that burns on (0.5 of light where the shadow falls)
   const L = lamp(60, 100);
   let prev = Infinity;
   for (const s of [1, 0.6, 0.4, 0.2, 0.05, 0.005]) {
@@ -197,11 +231,12 @@ test("a feeble light's shadow takes little of the brighter lamps' light, and fad
     sp.add(post(100, 100));
     sp.lamps([L], () => s, 0, 0);
     let most = 0;
-    for (let i = 3; i < sp.lamp.length; i += 4) most = Math.max(most, sp.lamp[i]);
-    assert.ok(most <= prev + 1e-6, `weaker light, no stronger shadow (${most} at ${s})`);
-    assert.ok(most <= s / 0.7 + 1e-6);
-    prev = most;
+    for (let i = 0; i < sp.lamp.length; i += 3) most = Math.max(most, sp.lamp[i]);
+    const lit = 0.5 + most, took = 1 - unshadowed(lit, most, 0.9) / lit;
+    assert.ok(took < prev, `weaker light, weaker shadow (${took} at ${s})`);
+    prev = took;
   }
+  assert.ok(prev < 0.05, `all but out, and so is its shadow (${prev})`);
 });
 
 /** Whether two masks agree (counted, not diffed: a failing deepEqual of a whole mask takes minutes to print). */

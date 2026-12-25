@@ -46,7 +46,7 @@ test("a shadow thrown level has the thing's depth, not a hairline", () => {
   sp.add({ m: bodyMask(8, 20), x: 40, y: 60, depth: 6 });
   sp.lamps([lamp(10, 60, 100)], () => 1, 0, 0); // a light level with its foot: the shadow runs east
   let rows = 0;
-  for (let y = 0; y < 80; y++) { let any = false; for (let x = 46; x < 56; x++) if (sp.lamp[(y * 120 + x) * 4 + 3] > 0.05) any = true; if (any) rows++; }
+  for (let y = 0; y < 80; y++) { let any = false; for (let x = 46; x < 56; x++) if (sp.lamp[(y * 120 + x) * 3] > 0.03) any = true; if (any) rows++; }
   assert.ok(rows >= 3, `rows thick: ${rows}`);
 });
 
