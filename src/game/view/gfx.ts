@@ -7,11 +7,9 @@
 //   lighting / bloom / vignette / shadows   view/worldRenderer.ts, light.ts (Lighting.compose), view/shadows.ts
 //   the lighting engine (GPU or CPU)        view/worldRenderer.ts (gpuPass), view/gpu/gpuLighting.ts
 //   painted ground shadows                  view/actors.ts, view/worldRenderer.ts (the blobs drawn before shadows were cast)
-//   golem sprites                           golemStyle.ts
 //   wall edge shading, blended town ground  art/tiles.ts (bakeStyle: needs the floor re-baked, AreaView.rebake)
 //   foliage sway, light flicker, particles  view/worldRenderer.ts, game.ts, view/particles.ts
 import type { Settings } from "../ui/settings";
-import { setGolemStyle } from "../golemStyle";
 import { bakeStyle, type WallShade } from "../art/tiles";
 import { lightOpts } from "../light";
 
@@ -87,7 +85,6 @@ export function applyGfx(s: Settings): boolean {
   gfx.doorLight = s.bool("gfxDoorLight");
   // (soft blocking is traced with the lights: the host retraces them when it changes, Game.applySettings)
   lightOpts.soft = gfx.enhanced && gfx.softBlock;
-  setGolemStyle(s.str("gfxGolem"));
   const shade = (["soft", "deep", "classic", "off"].includes(s.str("gfxWallShade")) ? s.str("gfxWallShade") : "soft") as WallShade;
   const blend = s.bool("gfxTownBlend");
   // (surface relief bakes the floor's own relief into it: art/tiles.ts)

@@ -59,7 +59,7 @@ import { coinsOf } from "../sim/money";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
 import { propSprite } from "../art/props";
-import { drawGolem, type GolemPose } from "../golemStyle";
+import { drawGolem, type GolemPose } from "../golem";
 import { label, labelS, labelW, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 

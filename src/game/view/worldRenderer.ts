@@ -20,7 +20,7 @@ import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tile
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
-import { drawGolem, GolemPose } from "../golemStyle";
+import { drawGolem, GolemPose } from "../golem";
 import { punchExt } from "../golem";
 import { PUNCH } from "../content/combat";
 import { drawGolemDeath } from "./golemDeath";

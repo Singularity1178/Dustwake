@@ -36,7 +36,7 @@ import { drawActor } from "./actors";
 import type { NpcFrame } from "../npcAnim";
 import { labelS, labelW } from "../ui/text";
 import { makeCanvas, hex, clamp, Pen } from "../util";
-import { drawGolem, type GolemPose } from "../golemStyle";
+import { drawGolem, type GolemPose } from "../golem";
 import { restSpot } from "./toss";
 
 // ---------------------------------------------------------------- tuning

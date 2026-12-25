@@ -43,11 +43,9 @@ export interface GolemPose {
   lamps?: [right: boolean, left: boolean];
   /**
    * The two-arm ground slam, by how much of it has gone by (0..1): golemSlam.ts has the movement. Absent: the arms
-   * follow raise / reach / punch. The Original sprites do not draw it.
+   * follow raise / reach / punch.
    */
   pound?: number;
-  /** The Original sprites' own field (golemClassic.ts); nothing sets it. */
-  slam?: number;
   /** The body sunk (+) or risen (-) by this much, px: the sprint's launch and stop (view/sprintBlend.ts). */
   dip?: number;
   /**
@@ -292,8 +290,8 @@ const FIST_STONE = [".ooo.", "ohhlo", "olxdo", ".ooo."];
 const FIST_IRON = [".OOO.", "OHHLO", "OYMbO", ".OOO."];
 const ELBOW_IRON = ["YB", "Bb"];
 /** A lantern as it hangs from a fist, 5 wide; its flame is drawn as light. */
-export const LAMP = ["..k..", ".k.k.", "kkkkk", "k...k", "k...k", "kkkkk"];
-export const LAMP_IRON = "#20232b", LAMP_FLAME = "#ffc45a", LAMP_HOT = "#fff2c0";
+const LAMP = ["..k..", ".k.k.", "kkkkk", "k...k", "k...k", "kkkkk"];
+const LAMP_IRON = "#20232b", LAMP_FLAME = "#ffc45a", LAMP_HOT = "#fff2c0";
 /** The lantern under a fist at (x, y), never below the ground. */
 function lampAt(x: number, y: number) {
   const top = Math.min(y, -5);

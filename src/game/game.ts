@@ -34,7 +34,6 @@ import { VISION_CATEGORIES } from "./content/vision";
 import { FLAGS } from "./content/flags";
 import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
-import { golemStyle } from "./golemStyle";
 import { SPRINT } from "./content/sprint";
 import { SprintBlend } from "./view/sprintBlend";
 import { gfx, applyGfx } from "./view/gfx";
@@ -669,11 +668,10 @@ export class Game {
   sparkBurst(n: number) {
     const pl = this.pl;
     const right = pl.facing === "down" || pl.facing === "left";
-    // (where the sparks leave from follows the arm that is drawn: the redrawn golem's sits nearer the body and higher)
-    const orig = golemStyle() === "original", arm = orig ? 8 : 6;
+    const arm = 6;
     const sx = pl.x + (pl.facing === "up" ? -arm : pl.facing === "down" ? arm : right ? -1 : 1), sy = pl.y - 9 + Math.round(this.look.dormant * 4);
     for (let i = 0; i < n; i++)
-      this.spawn({ x: sx, y: sy + 9, z: orig ? 9 : 13, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
+      this.spawn({ x: sx, y: sy + 9, z: 13, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.3) * 20, vz: 10 + Math.random() * 30, life: 0.3 + Math.random() * 0.4, kind: "spark", col: Math.random() < 0.5 ? "#fff2a0" : "#ffb040", emit: true, g: 120 });
   }
 
   // ---------------------------------------------------------------- screens

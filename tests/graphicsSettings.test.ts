@@ -1,5 +1,5 @@
 // Settings > Display > Graphics: the options are registered under Display's Graphics subsection, the presets hold
-// together, and each option reaches the thing it switches (the golem sprite set, the floor bake, the particles, the
+// together, and each option reaches the thing it switches (the floor bake, the particles, the
 // lighting engine), through the host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,8 +12,6 @@ import { createWorld } from "../src/game/world/world";
 import { Settings, settingDefs, settingDef, GRAPHICS_GROUPS, GRAPHICS_PRESETS, GRAPHICS_PRESET_KEYS } from "../src/game/ui/settings";
 import { gfx, GFX_DEFAULTS } from "../src/game/view/gfx";
 import { bakeStyle } from "../src/game/art/tiles";
-import { golemStyle } from "../src/game/golemStyle";
-import { itemIcon } from "../src/game/art/items";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 function host() { const g = new Game(canvas(), canvas()); g.resume(createWorld(61)); return g; }
@@ -70,17 +68,14 @@ test("options that only make sense with Enhanced lighting hide while it is Class
   assert.ok(!settingDef("gfxPainted")!.show, "painted shadows are always offered");
 });
 
-test("through the host: the options reach the renderer, the golem, the floor bake and the particles", () => {
+test("through the host: the options reach the renderer, the floor bake and the particles", () => {
   const g = host();
   assert.deepEqual({ ...gfx }, { ...GFX_DEFAULTS }, "defaults change nothing");
-  assert.equal(golemStyle(), "redrawn");
   assert.deepEqual({ ...bakeStyle }, { wallShade: "soft", townBlend: true, relief: false });
 
   g.settings.applyGraphicsPreset("classic");
   assert.equal(gfx.enhanced, false); assert.equal(gfx.steps, 6); assert.equal(gfx.painted, true);
-  assert.equal(golemStyle(), "original");
   assert.equal(bakeStyle.wallShade, "classic");
-  assert.notEqual(itemIcon("arm"), (g.settings.set("gfxGolem", "redrawn"), itemIcon("arm")), "the iron arm icon follows the golem's sprites");
 
   g.settings.set("gfxBloom", true); g.settings.set("gfxBloomAmt", 50); g.settings.set("gfxFlicker", 30); g.settings.set("gfxShadowAmt", 150);
   assert.equal(gfx.bloom, 0.5); assert.equal(gfx.flicker, 0.3); assert.equal(gfx.shadowK, 1.5);

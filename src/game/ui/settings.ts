@@ -47,8 +47,8 @@ export const GRAPHICS_GROUPS: { id: string; label: string; note?: (get: (id: str
 
 /** Presets for the graphics options: what each sets (anything it leaves out goes to its default). */
 export const GRAPHICS_PRESETS: { id: string; label: string; values: Record<string, SettingValue>; help: string }[] = [
-  { id: "classic", label: "Classic", help: "The game as it looked before cast shadows and the redrawn golem: classic lighting in 6 bands, painted ground shadows, the narrower wall shade and the original golem.",
-    values: { gfxLight: "classic", gfxSteps: "6", gfxPainted: true, gfxWallShade: "classic", gfxGolem: "original" } },
+  { id: "classic", label: "Classic", help: "The game as it looked before cast shadows: classic lighting in 6 bands, painted ground shadows, and the narrower wall shade.",
+    values: { gfxLight: "classic", gfxSteps: "6", gfxPainted: true, gfxWallShade: "classic" } },
   { id: "low", label: "Low", help: "Classic lighting and painted shadows, no foliage sway and fewer particles: the lightest on the machine.",
     values: { gfxLight: "classic", gfxSteps: "6", gfxPainted: true, gfxSway: false, gfxParticles: 30 } },
   { id: "medium", label: "Medium", help: "Enhanced lighting with contact and sun shadows, and without bloom, the vignette, building and lamp shadows.",
@@ -58,7 +58,7 @@ export const GRAPHICS_PRESETS: { id: string; label: string; values: Record<strin
     values: { gfxSteps: "18", gfxWallShade: "deep", gfxContactRich: true, gfxRoofSh: true, gfxActorSh: true, gfxSoftSh: true, gfxSoftBlock: true, gfxRelief: true, gfxSkySplit: true, gfxBloomWide: true, gfxDoorLight: true } },
 ];
 /** The options a preset covers (the sliders for brightness, lamps, shadow and bloom strength and flicker stay as set). */
-export const GRAPHICS_PRESET_KEYS = ["gfxLight", "gfxSteps", "gfxBloom", "gfxVignette", "gfxContact", "gfxSun", "gfxWallSh", "gfxLampSh", "gfxPainted", "gfxWallShade", "gfxGolem", "gfxSway", "gfxParticles",
+export const GRAPHICS_PRESET_KEYS = ["gfxLight", "gfxSteps", "gfxBloom", "gfxVignette", "gfxContact", "gfxSun", "gfxWallSh", "gfxLampSh", "gfxPainted", "gfxWallShade", "gfxSway", "gfxParticles",
   "gfxContactRich", "gfxRoofSh", "gfxActorSh", "gfxSoftSh", "gfxSoftBlock", "gfxRelief", "gfxSkySplit", "gfxBloomWide", "gfxDoorLight"];
 
 const REGISTRY: SettingDef[] = [];
@@ -76,8 +76,7 @@ const DEFS: SettingDef[] = [
   { id: "volAmbient", label: "Ambience", category: "audio", kind: "slider", def: 100, min: 0, max: 100, step: 5 },
   { id: "uiScale", label: "UI scale", category: "display", kind: "choice", def: "large", options: [{ value: "compact", label: "Compact" }, { value: "normal", label: "Normal" }, { value: "large", label: "Large" }], help: "Size of the whole interface: the HUD and every menu, panel, slot and line of text together. Large is the full size and the default; Normal is three quarters of it, Compact half." },
   // ---- Display > Graphics. Every one of these switches or scales something the renderer already did; nothing here draws.
-  // (Lighting: view/worldRenderer.ts and light.ts. Shadows: view/shadows.ts. World art: golem.ts / golemClassic.ts,
-  // art/tiles.ts. Resolved into view/gfx.ts by Game.applySettings.)
+  // (Lighting: view/worldRenderer.ts and light.ts. Shadows: view/shadows.ts. World art: art/tiles.ts. Resolved into view/gfx.ts by Game.applySettings.)
   { id: "gfxLight", label: "Lighting", category: "display", section: "graphics", group: "light", kind: "choice", def: "enhanced", options: [{ value: "enhanced", label: "Enhanced" }, { value: "classic", label: "Classic" }], help: "Enhanced: the full lighting pass, with cast shadows, contact shadows, soft highlights, bloom and a vignette. Classic: the plain lighting of before it, the ambient light plus the lamps and nothing standing in the light." },
   { id: "gfxRenderer", label: "Renderer", category: "display", section: "graphics", group: "light", kind: "choice", def: "auto", options: [{ value: "auto", label: "Auto" }, { value: "gpu", label: "GPU" }, { value: "cpu", label: "CPU" }], help: "What works out the light and shadows of every frame. GPU: the graphics card, in WebGL shaders, which is much the faster where there are many lamps. CPU: the original engine. Auto uses the graphics card when the browser offers a real one. Both draw the same picture." },
   { id: "gfxSteps", label: "Light bands", category: "display", section: "graphics", group: "light", kind: "choice", def: "10", options: [{ value: "4", label: "4" }, { value: "6", label: "6" }, { value: "10", label: "10" }, { value: "16", label: "16" }, { value: "18", label: "18" }], help: "How many dithered steps of brightness the light is drawn in. Fewer is chunkier and grainier, more is smoother. Classic lighting was drawn in 6; Epic draws 18." },
@@ -94,7 +93,6 @@ const DEFS: SettingDef[] = [
   { id: "gfxShadowAmt", label: "Shadow strength", category: "display", section: "graphics", group: "shadow", kind: "slider", unit: "%", def: 100, min: 25, max: 150, step: 25, show: (g) => g("gfxLight") === "enhanced", help: "How dark the shadows are. 100% is as designed." },
   { id: "gfxPainted", label: "Painted ground shadows", category: "display", section: "graphics", group: "shadow", kind: "toggle", def: false, help: "The soft shadow blobs painted under props, people and the golem, as before shadows were cast. They are in addition to cast shadows, so turn them off in Enhanced lighting unless you want both." },
 
-  { id: "gfxGolem", label: "Golem sprites", category: "display", section: "graphics", group: "art", kind: "choice", def: "redrawn", options: [{ value: "redrawn", label: "Redrawn" }, { value: "original", label: "Original" }], help: "Redrawn: the retextured golem, its walk, its punches and its slam. Original: the golem as it was drawn before, with the iron arm icon to match." },
   { id: "gfxWallShade", label: "Wall edge shading", category: "display", section: "graphics", group: "art", kind: "choice", def: "soft", options: [{ value: "soft", label: "Soft" }, { value: "deep", label: "Deep" }, { value: "classic", label: "Classic" }, { value: "off", label: "Off" }], help: "The shade baked into the floor at the foot of walls and beside them. Soft eases out over half a tile and fills inner corners; Deep reaches most of a tile, pools in the corners of rooms and shades the ground round the foot of houses and under their eaves; Classic is the narrower shade of before; Off leaves the floor unshaded." },
   { id: "gfxTownBlend", label: "Blended town ground", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Westwake's open ground as one continuous blended surface of turf, soil and paving. Off: the floor art picked tile by tile, as before." },
   { id: "gfxSway", label: "Foliage sway", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Trees and bushes shift in the wind." },

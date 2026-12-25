@@ -1,7 +1,7 @@
 // The golem's death (presentation): it staggers, sags as its eye and core gutter out, then comes apart into a heap
-// of rubble. It paints whichever golem sprite set is chosen (golemStyle.ts) and moves the pixels, so both fall alike.
+// of rubble. It paints the golem (golem.ts) and moves the pixels.
 import { Pen, clamp } from "../util";
-import { drawGolem, type GolemPose } from "../golemStyle";
+import { drawGolem, type GolemPose } from "../golem";
 
 /** Seconds the whole fall takes. */
 export const DEATH_DUR = 2.2;

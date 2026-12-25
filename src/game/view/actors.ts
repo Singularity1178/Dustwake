@@ -5,7 +5,7 @@
 // retraces actors each frame into its scratch canvas (view/vision.ts).
 import { actorDef } from "../content/actors";
 import { coreLook } from "../content/power";
-import { drawGolem, type GolemPose } from "../golemStyle";
+import { drawGolem, type GolemPose } from "../golem";
 import { NPC_ART } from "../npcArt";
 import { npcPose, type NpcFrame } from "../npcAnim";
 import { BODY_ART } from "../workerArt";

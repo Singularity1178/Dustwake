@@ -4,7 +4,7 @@
 
 Settings > Display > Graphics (Display has two subsections, General and Graphics) switches or scales what the renderer already draws. Nothing in it draws anything of its own, and the sim, the save and the vision never see it. The options live in the settings registry (`ui/settings.ts`, `section: "graphics"`, one `group` per page); `Game.applySettings` resolves them with `applyGfx` (`view/gfx.ts`) into plain flags the renderer reads each frame.
 
-The ones that bring back how the game looked before the lighting and retexture commits use the code of those commits, kept as they were: the plain `Lighting.compose` (it was always the path without `fx`), `golemClassic.ts` (the old `golem.ts`, behind `golemStyle.ts`), the old iron arm icon (`art/items.ts`), the narrower wall shade (`art/tiles.ts`) and the painted blobs under actors.
+The ones that bring back how the game looked before the lighting commits use the code of those commits, kept as they were: the plain `Lighting.compose` (it was always the path without `fx`), the narrower wall shade (`art/tiles.ts`) and the painted blobs under actors.
 
 | Page | Option | What it does |
 | --- | --- | --- |
@@ -16,8 +16,7 @@ The ones that bring back how the game looked before the lighting and retexture c
 | Shadows | Contact, Sun and moon, Building, Lamp shadows | which of `contact`, `sky`, `walls`, `lamps` the shadow pass runs |
 | | Shadow strength | scales `sunK`, `lampK` and `aoK` (kept short of taking all the light) |
 | | Painted ground shadows | the blobs painted under sprites and drawn under actors before shadows were cast |
-| World art | Golem sprites: Redrawn / Original | `golem.ts` or `golemClassic.ts`, and the iron arm icon to match; the spark origin follows the arm |
-| | Wall edge shading: Soft / Classic / Off | `art/tiles.ts` `bakeStyle.wallShade` |
+| World art | Wall edge shading: Soft / Classic / Off | `art/tiles.ts` `bakeStyle.wallShade` |
 | | Blended town ground | `bakeStyle.townBlend`: Westwake's ground as one surface, or tile by tile |
 | | Foliage sway | `drawSwaying` |
 | Detail | Rich contact shadows | `contact(..., rich)`: two pools per caster (under and in front), deeper under tables, stalls and trees, the base of a self-lit lamp, a cached crease at the foot |

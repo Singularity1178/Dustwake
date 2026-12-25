@@ -9,7 +9,7 @@
 // Everything in it is the game's own sprites, on the fixed 320x180 layer. The halls are lit by a light map multiplied
 // over them, and what glows is added after. Presentation only: it reads no World.
 import { propSprite } from "../art/props";
-import { drawGolem, type Facing } from "../golemStyle";
+import { drawGolem, type Facing } from "../golem";
 import { drawWorker, workerPose } from "../workerArt";
 import { folkSprite, type Outfit } from "../folkArt";
 import { drawAnimal } from "../wildlifeArt";

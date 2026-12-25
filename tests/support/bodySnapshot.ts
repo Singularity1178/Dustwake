@@ -19,7 +19,7 @@ import { ARCHETYPES } from "../../src/game/content/folk";
 import { SHOP_BY_AREA } from "../../src/game/sim/shops";
 import { corpseById, leaveBody, takeAll, takeFromBody, type Corpse } from "../../src/game/sim/corpses";
 import { damageNpc } from "../../src/game/sim/combat";
-import { drawGolem, setGolemStyle, type GolemPose } from "../../src/game/golemStyle";
+import { drawGolem, type GolemPose } from "../../src/game/golem";
 import { Pen } from "../../src/game/util";
 import type { ItemId } from "../../src/game/content/items";
 import type { GearSlot } from "../../src/game/content/gear";
@@ -67,21 +67,17 @@ export function killing(hour: number): { g: ReturnType<typeof scene>["g"]; w: Wo
   return { g, w, ids };
 }
 
-/** The golem with a lantern in its right hand, its left, and both, from every side, at rest and at work, in both sprite sets. */
+/** The golem with a lantern in its right hand, its left, and both, from every side, at rest and at work */
 function lanterns(): RCanvas {
   const base: GolemPose = { facing: "down", phase: 0, moving: false, hasArm: true, dormant: 0, eye: 1, core: 0.9, raise: 0, reach: 0, t: 0, eyeFixed: true };
-  const acts: Partial<GolemPose>[] = [{}, { moving: true, phase: 0.2 }, { moving: true, phase: 3.3 }, { moving: true, phase: 1, run: 1 }, { reach: 1 }, { slam: 1 }, { slam: -1 }, { punch: { arm: 0, ext: 1, dx: 0, dy: 1 } }];
+  const acts: Partial<GolemPose>[] = [{}, { moving: true, phase: 0.2 }, { moving: true, phase: 3.3 }, { moving: true, phase: 1, run: 1 }, { reach: 1 }, { pound: 0.4 }, { pound: 0.65 }, { punch: { arm: 0, ext: 1, dx: 0, dy: 1 } }];
   const lamps: [boolean, boolean][] = [[true, false], [false, true], [true, true]], cw = 34, ch = 40, faces = ["down", "left", "right", "up"] as const;
-  const out = canvas(cw * acts.length * 2, ch * lamps.length * 4), ctx: any = out.getContext();
-  (["redrawn", "original"] as const).forEach((style, k) => {
-    setGolemStyle(style);
-    lamps.forEach((l, i) => faces.forEach((facing, f) => acts.forEach((a, n) => {
-      const x = (k * acts.length + n) * cw, y = (i * 4 + f) * ch, aim = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[facing];
-      ctx.fillStyle = (i + n) % 2 ? "#4f6e3c" : "#58763f"; ctx.fillRect(x, y, cw, ch);
-      drawGolem(new Pen(ctx, false), x + 17, y + 34, { ...base, ...a, ...(a.punch ? { punch: { ...a.punch, dx: aim[0], dy: aim[1] } } : {}), facing, lamps: l });
-    })));
-  });
-  setGolemStyle("redrawn");
+  const out = canvas(cw * acts.length, ch * lamps.length * 4), ctx: any = out.getContext();
+  lamps.forEach((l, i) => faces.forEach((facing, f) => acts.forEach((a, n) => {
+    const x = n * cw, y = (i * 4 + f) * ch, aim = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] }[facing];
+    ctx.fillStyle = (i + n) % 2 ? "#4f6e3c" : "#58763f"; ctx.fillRect(x, y, cw, ch);
+    drawGolem(new Pen(ctx, false), x + 17, y + 34, { ...base, ...a, ...(a.punch ? { punch: { ...a.punch, dx: aim[0], dy: aim[1] } } : {}), facing, lamps: l });
+  })));
   return out;
 }
 

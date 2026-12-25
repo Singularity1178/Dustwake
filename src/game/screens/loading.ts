@@ -6,7 +6,7 @@
 import type { Screen } from "../ui/screens";
 import type { UiHost } from "../ui/kit";
 import { circlePixels } from "../circle";
-import { drawGolem } from "../golemStyle";
+import { drawGolem } from "../golem";
 import { label } from "../ui/text";
 import { Pen, clamp } from "../util";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";

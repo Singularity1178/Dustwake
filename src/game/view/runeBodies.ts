@@ -7,7 +7,7 @@ import type { Game } from "../game";
 import type { Actor } from "../world/world";
 import { channelProgress, type Task } from "../content/tasks";
 import { Pen } from "../util";
-import { drawGolem } from "../golemStyle";
+import { drawGolem } from "../golem";
 import { drawActor } from "./actors";
 import { captureBody, solidity, runeCharge, type Body, type TransitPhase, type TransitRune } from "./runeTransit";
 
