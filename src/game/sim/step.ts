@@ -45,6 +45,7 @@ import { tickJustice } from "./justice";
 import { tickRenown } from "./renown";
 import { tickWord } from "./word";
 import { trackQuests } from "./quests";
+import { tickRegrowth } from "./regrowth";
 import { BODIES_RULES } from "../content/bodies";
 
 export interface PlayerInput {
@@ -212,6 +213,8 @@ export function stepWorld(w: World, dt: number) {
   if (pl) tickEnergy(pl, dt);
   // what has happened counts towards the golem's quests (sim/quests.ts)
   trackQuests(w);
+  // felled trees come back, by the calendar, wherever they are (sim/regrowth.ts)
+  tickRegrowth(w);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
   reactToEvents(w);
 }

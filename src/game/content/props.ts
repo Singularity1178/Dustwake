@@ -294,6 +294,9 @@ export const PROPS: Record<string, PropKindDef> = {
   fern: { sway: true },
   tallgrass: { sway: true },
   sapling: { box: [4, 3], sway: true },
+  /** A felled tree on its way back (content/regrowth.ts): no footprint yet, so nobody trips on it. */
+  sprout: { art: "sapling", sway: true, examine: "A SAPLING, COME UP WHERE A TREE STOOD. GIVE IT TIME." },
+  youngtree: { box: [6, 4], sway: true, examine: "A YOUNG TREE. TOO THIN TO BE WORTH THE AXE YET." },
   stump: { box: [10, 5] },
   log: { box: [30, 7], alt: "taken" },
   boulder: { box: [22, 9] },

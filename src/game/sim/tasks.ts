@@ -35,6 +35,7 @@ import { applyWear, applyTakeOff, gearRefusal } from "./gear";
 import { applyCraft } from "./crafting";
 import { powered } from "./actorStats";
 import { harvestReach, harvestStep } from "./harvesting";
+import { clearGrowth, growthReach } from "./regrowth";
 import { rubbleReach, strikeRubble } from "./rubble";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
@@ -396,6 +397,8 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
     .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
     .filter((h) => h.rule);
   const harvestables = harvestReach(area, p.x, p.y, radius);
+  // trees on their way back are no resource: a blow flattens them (sim/regrowth.ts)
+  const saplings = growthReach(area, p.x, p.y, radius);
   const rubble = rubbleReach(area, p.x, p.y, radius);
   const slimes = slimeReach(w, area.id, p.x, p.y, radius);
   const skeletons = skeletonReach(w, area.id, p.x, p.y, radius);
@@ -405,13 +408,14 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed, raiders, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
-  const landed = hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
+  const landed = hits.length > 0 || harvestables.length > 0 || saplings.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
   announce(landed);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);
   for (const s of slimes) strikeSlime(w, a, s);
   for (const s of skeletons) strikeSkeleton(w, a, s);
   for (const b of animals) strikeAnimal(w, a, b);
+  for (const g of saplings) clearGrowth(w, a, area, g);
   if (rubble) strikeRubble(w, a, area, rubble);
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
@@ -446,6 +450,7 @@ function harvestProp(w: World, a: Actor, area: Area, p: PropInst): string[] | nu
   }
   area.damageProp(p.id, hit.damage);
   if (hit.depleted) {
+    // (a tree left as a stump, or broken up since, grows again: sim/regrowth.ts sees to it)
     area.setPropState(p.id, { taken: true });
     if (def.regrow) schedule(w, def.regrow, a, { op: "regrow", prop: p.id }, area.id);
   }

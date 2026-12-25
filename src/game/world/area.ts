@@ -9,6 +9,7 @@ import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { propDef } from "../content/props";
 import { planOf, type Cost } from "../content/build";
+import { REGROWING, type Growth } from "../content/regrowth";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
 import { SOCKET_COUNT } from "../content/ritual";
@@ -121,6 +122,21 @@ export class Area {
   private nw: number;
   /** Props marked to be taken apart (`PropDef.decon`), in the order they were marked. */
   private marks = new Set<PropInst>();
+  /** Trees on their way back (content/regrowth.ts, sim/regrowth.ts), by the id of the builder's tree. Saved (v52). */
+  readonly growth = new Map<string, Growth>();
+  /** Trees of the builder's that have just been taken (stump or gone) and are yet to be given a day to come back. */
+  readonly vacated = new Set<string>();
+  /** The earliest day anything in `growth` is due (Infinity: nothing), so a tick with nothing to do costs one comparison. */
+  growthDue = Infinity;
+  private trees?: Map<string, PropDef>;
+  /** The builder's tree with this id, standing or not. Undefined: no tree was planted under it, so none grows there. */
+  treeSlot(id: string): PropDef | undefined {
+    this.trees ??= new Map(this.base.props.filter((p) => REGROWING.has(p.kind)).map((p) => [p.id, p]));
+    return this.trees.get(id);
+  }
+  /** A slot's tree was taken (however: felled, broken up, cleared away): it is to grow back. */
+  private vacate(id: string) { if (this.treeSlot(id) && !this.growth.has(id)) this.vacated.add(id); }
+  private earliest() { this.growthDue = Infinity; for (const g of this.growth.values()) if (g.due < this.growthDue) this.growthDue = g.due; }
 
   constructor(base: AreaData) {
     this.base = base;
@@ -298,6 +314,8 @@ export class Area {
     if (layout || (s.open !== undefined && s.open !== p.open)) this.bumpBox(p);
     if (s.open !== undefined) p.open = s.open;
     if (s.taken !== undefined) p.taken = s.taken;
+    if (layout && p.taken) this.vacate(id);
+    else if (layout && this.treeSlot(id)) { this.vacated.delete(id); this.endGrowth(id); }
     if (s.lit !== undefined) p.lit = s.lit;
     if (s.dmg !== undefined) p.dmg = s.dmg;
     if (s.item !== undefined) p.item = s.item ?? undefined;
@@ -361,7 +379,32 @@ export class Area {
     this.index(p, false);
     this.bumpBox(p);
     this.touch("layout");
+    this.vacate(id);
     return p;
+  }
+  /** The builder's tree `id`, gone since, stands again as it was planted: whole, and the builder's (not built in play). */
+  restoreSlot(id: string): PropInst | undefined {
+    const def = this.treeSlot(id);
+    if (!def || this.propIndex.has(id)) return undefined;
+    const inst = this.instProp(def);
+    this.props.push(inst);
+    this.vacated.delete(id);
+    this.endGrowth(id);
+    this.bumpBox(inst);
+    this.touch("layout");
+    return inst;
+  }
+  /** Where the tree of slot `id` has got to on its way back (sim/regrowth.ts). */
+  setGrowth(id: string, g: Growth) {
+    const was = this.growth.get(id);
+    this.growth.set(id, { ...g });
+    this.vacated.delete(id);
+    if (was && was.due === this.growthDue) this.earliest();
+    else if (g.due < this.growthDue) this.growthDue = g.due;
+    this.touch("state");
+  }
+  private endGrowth(id: string) {
+    if (this.growth.delete(id)) { this.earliest(); this.touch("state"); }
   }
   takeLoose(id: string) {
     const l = this.looseItem(id);

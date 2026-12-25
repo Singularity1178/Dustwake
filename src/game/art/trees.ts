@@ -117,8 +117,13 @@ export const TREE_SEEDS: number[] = [17, 14, 24];
 
 /** The leaf masses of one tree variant, from its seed and nothing else (not the sprite's rng). */
 export function crownForm(v: number): Ball[] {
-  const s = SHAPES[v % SHAPES.length], rr = mulberry(TREE_SEEDS[v % TREE_SEEDS.length] * 7919 + 13), balls: Ball[] = [];
-  const cx = TREE_SIZE.w / 2, phase = rr() * 6.2832;
+  return leafHeap(SHAPES[v % SHAPES.length], TREE_SEEDS[v % TREE_SEEDS.length], TREE_SIZE.w / 2);
+}
+
+/** Leaf masses filling the envelope `s` about the column `cx`, from `seed`. */
+function leafHeap(s: Shape, seed: number, cx: number): Ball[] {
+  const rr = mulberry(seed * 7919 + 13), balls: Ball[] = [];
+  const phase = rr() * 6.2832;
   // the dome: masses near the middle stand nearer the eye and higher, those at the rim fall away
   const place = (px: number, py: number, R: number) => {
     const u = (px - cx) / s.rx, w = (py - s.cy) / s.ry, dome = Math.sqrt(Math.max(0, 1 - u * u - w * w)), z = 9 + dome * 6 + (rr() - 0.5) * 5;
@@ -267,7 +272,32 @@ function drawStump(p: Pen, r: Rng, v: number, o: StumpLook) {
   if (o.chips) for (const [x, y, c] of [[-7, 0, 2], [-6, 1, 1], [6, 0, 1], [7, 1, 2], [-5, 0, 0], [8, 0, 1]] as [number, number, number][]) p.p(cx + x, gy - y, ["#d2ae74", "#b8935c", "#e8cc94"][c]);
 }
 
+// A tree half grown (content/regrowth.ts): the same crown in little, over a stem of the same bark four pixels wide.
+export const YOUNG_SIZE = { w: 22, h: 30 } as const;
+const YOUNG_SHAPES: Shape[] = [
+  { cy: 11.5, rx: 8.5, ry: 9, big: 9, rim: 8, bigR: 3.2 },
+  { cy: 11.5, rx: 7.5, ry: 10, big: 9, rim: 8, bigR: 3 },
+  { cy: 12.5, rx: 9.5, ry: 8.5, big: 10, rim: 8, bigR: 3.1 },
+];
+
+function drawYoung(p: Pen, r: Rng, v: number) {
+  const { w, h } = YOUNG_SIZE, cx = w >> 1, gy = h - 1, k = v % YOUNG_SHAPES.length, seed = 40 + v;
+  groundShadow(p, cx, gy, 6);
+  for (let z = 0; z <= 16; z++) {
+    const y = gy - z, flare = z === 0 ? 1 : 0;
+    for (let x = -2 - flare; x <= 1 + flare; x++) {
+      const edge = x === -2 - flare || x === 1 + flare;
+      // (under the crown the stem is a tone darker, as the tree's trunk is)
+      p.p(cx + x, y, edge ? BARK[0] : z === 0 ? BARK[1] : BARK[Math.max(1, barkTone(x + 1, 2, x, z, seed) - (z > 8 ? 1 : 0))]);
+    }
+  }
+  paintCrown(p, r, w, h, leafHeap(YOUNG_SHAPES[k], TREE_SEEDS[k], cx), LEAF[k], YOUNG_SHAPES[k]);
+  const cols = ["#4e7a3a", "#628e44", "#3a5e2c"];
+  for (let i = 0; i < 4; i++) { const west = r() < 0.5, x = cx + (west ? -3 - ((r() * 3) | 0) : 2 + ((r() * 3) | 0)), tall = 1 + ((r() * 3) | 0); p.r(x, gy + 1 - tall, 1, tall, cols[(r() * 3) | 0]); }
+}
+
 export const TREE_ART: Record<string, PropArt> = {
+  youngtree: (v, _alt, M) => M(YOUNG_SIZE.w, YOUNG_SIZE.h, (p, r) => drawYoung(p, r, v)),
   tree: (v, alt, M) => {
     if (alt) return M(STUMP_SIZE.w, STUMP_SIZE.h, (p, r) => drawStump(p, r, v, { z: 8, fresh: true, chips: true }));
     const { w, h } = TREE_SIZE, shape = SHAPES[v % SHAPES.length], roots = ROOTS[v % ROOTS.length];

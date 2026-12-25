@@ -199,7 +199,7 @@ test("open water is drawn as it would be if every pixel asked how far the shore 
 
 // ------------------------------------------------------------------ saves
 test("save v46: the wider land moves nothing; what is saved by tile index is re-indexed, and the round trip is exact", () => {
-  assert.equal(SAVE_VERSION, 51);
+  assert.equal(SAVE_VERSION, 52);
   const w = createWorld(9), a = over(w), pl = player(w);
   enterArea(w, pl, OVERWORLD_ID, a.start.x + 40, a.start.y + 24);
   a.addProp("torch_post", pl.x + 30, pl.y + 10, { lit: true });
