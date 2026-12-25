@@ -9,6 +9,7 @@
 // Leaving the dungeon through its rune (FLAGS.tutorialDone) ends the tutorial.
 //
 // No DOM here: the host draws `Tutorial.tip` (ui/tipBox.ts).
+import { isHostile } from "../sim/tribes";
 import { FLAGS } from "../content/flags";
 import { ITEMS, isGlyph, type ItemId } from "../content/items";
 import { SPRINT } from "../content/sprint";
@@ -82,8 +83,8 @@ function atCircle(c: Ctx): boolean {
   const p = area.ritualPos;
   return Math.hypot(c.pl.x - p.x, c.pl.y - p.y) < NEAR_CIRCLE;
 }
-/** A slime or skeleton (or any animal) close by, in plain view. */
-const foeNear = (c: Ctx) => actorsIn(c.world, c.pl.area).some((a) => (a.slime || a.skeleton || a.animal) && a.area === c.pl.area
+/** A slime or skeleton (or any animal), or a goblin that means it harm, close by and in plain view. */
+const foeNear = (c: Ctx) => actorsIn(c.world, c.pl.area).some((a) => (a.slime || a.skeleton || a.animal || isHostile(c.world, a)) && a.area === c.pl.area
   && Math.hypot(a.x - c.pl.x, a.y - c.pl.y) < NEAR_FOE && clearLine(currentArea(c.world), c.pl.x, c.pl.y, a.x, a.y));
 /** The first thing carried that a core can absorb. Read from the item's row, so new drops need nothing here. */
 const magic = (c: Ctx): ItemId | null => c.pl.inventory.find((s) => s && ITEMS[s.item].mana)?.item ?? null;

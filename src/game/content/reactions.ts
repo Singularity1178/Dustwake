@@ -207,6 +207,8 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
       rush: [o(4, "stare"), o(6)],
     },
   },
+  /** Goblins are no part of the empire's law, gossip or good opinion: what they make of the golem is sim/goblins.ts. */
+  goblin: { sight: { range: 176, fov: 150, near: 30 }, hearing: 1.15, helpful: 0, on: {} },
   /** Hard to frighten: more likely to stand and say something, or go straight to the watch. */
   labourer: {
     sight: { range: 144, fov: 120, near: 22 },

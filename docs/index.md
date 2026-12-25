@@ -22,6 +22,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Player zones: painted, named and typed tiles (v25)](world/player-zones.md)
 - [The overworld: one surface made of sites, zones, discovery (v22), navigation and the view at scale, simulation by distance](world/overworld.md)
 - [The Aligarch Empire in rough: the atlas on the ground, scale, the plots and how to build one (v46)](world/kingdom.md)
+- [Wild sites: goblin camps, and how far apart places in the country stand (v51)](world/wild-sites.md)
 - [The Aligarch region: borders, neighbours and walks from Westwake to Bracken, Dale and Marsh End](world/aligarch-region.md)
 - [Golem cores: which gems drive which golems, the placeholder cores, and adding one](world/golem-cores.md)
 - [The dungeon audit](world/dungeon-audit.md)
@@ -35,6 +36,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 
 ### Simulation
 
+- [NPCs and creatures: which is which, and what follows from it](sim/npcs-and-creatures.md)
 - [Actors, bodies and power](sim/actors.md)
 - [Harvesting and building](sim/building.md)
 - [NPCs and dialogue](sim/dialogue.md)
@@ -57,6 +59,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [The adventurers' guild and quests: the board, the clerk, adding a job (v50)](sim/guild.md)
 - [The golem's energy: absorbing, mending, runes (v35)](sim/energy.md)
 - [Slimes](sim/slimes.md)
+- [Goblins: a people of their own, hostile for now (v51)](sim/goblins.md)
 - [Skeletons (v41)](sim/skeletons.md)
 - [Deer and wolves (v38)](sim/wildlife.md)
 - [Schedules (v30)](sim/schedules.md)

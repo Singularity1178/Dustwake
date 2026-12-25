@@ -35,6 +35,7 @@ export function colours(garb: Outfit, l: FolkLook): Garbs {
     case "beekeeper": return { body: "#d0bd89", body2: "#7e5826", legs: "#665333", shoe: "#412c18", trim: "#f4d684", apron: "#b69543" };
     case "fen": return { body: pick(["#557e82", "#49666a", "#526c85", "#547166"], l.cloth), body2: "#3c3e34", legs: "#423834", shoe: "#38271b", trim: "#9fc4b7", apron: "#644933" };
     case "soot": return { body: "#60585a", body2: "#322f32", legs: "#474048", shoe: "#362620", trim: "#c47342", apron: "#453931" };
+    case "goblin": return { body: pick(["#7a5a3c", "#6a6448", "#5e5662", "#84603a"], l.cloth), body2: "#553c28", legs: "#4c4234", shoe: "#3a281a", trim: "#c8b48a" };
     case "watch": return { body: "#33548a", body2: "#d2a844", legs: "#46403c", shoe: "#33241a", trim: "#d2a844", sleeve: "#848c96" };
     case "labourer": return { body: pick(["#c2b08c", "#b4723c", "#7e9058", "#967060"], l.cloth), body2: "#76502e", legs: pick(["#66503a", "#525246", "#645846"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#80582f" };
     case "apprentice": return { body: pick(["#948260", "#6e8296", "#a86e4c", "#846e96"], l.cloth), body2: "#544030", legs: pick(["#544638", "#464c54"], l.trim), shoe: "#3a281a", trim: "#46321e", apron: "#6a4a36" };

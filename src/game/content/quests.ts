@@ -11,15 +11,19 @@
 //     happen (kills, places reached) says which events count; it needs no hook of its own anywhere.
 //   - another giver of quests: a `from`, and somebody to call sim/quests.ts: takeQuest and finishQuest.
 //
-// So far the only thing anybody wants is wood and stone. Pay is by content/money.ts: a labourer's day is 5 silver.
+// So far people want wood and stone, and goblins gone from where they have camped (content/wildSites.ts). Pay is by
+// content/money.ts: a labourer's day is 5 silver.
 //
 // Text is written in capitals like the rest of the content (the interface cases it; the clerk says some of it aloud).
 import { ITEMS, type ItemId } from "./items";
 import { SILVER, moneyText } from "./money";
+import { siteCrew, wildSite } from "./wildSites";
 
 export type QuestGoal =
   /** So many of an item, brought back and handed over. */
-  { kind: "gather"; item: ItemId; n: number };
+  | { kind: "gather"; item: ItemId; n: number }
+  /** A camp in the wild (content/wildSites.ts) with nobody left in it: dead or driven off, it is all the same. */
+  | { kind: "clear"; site: string };
 export type GoalKind = QuestGoal["kind"];
 
 export interface QuestReward {
@@ -42,6 +46,8 @@ export interface QuestDef {
   desc: string;
   goals: QuestGoal[];
   reward: QuestReward;
+  /** It goes up before anything that can wait. */
+  urgent?: true;
 }
 
 /** What a kind of goal is called and how one is put into words. */
@@ -52,7 +58,7 @@ export interface GoalWords<G> {
   ask(g: G): string;
   /** What the clerk finds when it is handed in, a sentence. */
   settled(g: G): string;
-  /** The thing that shows at a glance what it is about, and how many. */
+  /** The thing that shows at a glance what it is about; and how many of it are to be brought, if that is the job. */
   mark(g: G): { item: ItemId; n?: number };
 }
 export const GOAL_KINDS: { [K in GoalKind]: GoalWords<Extract<QuestGoal, { kind: K }>> } = {
@@ -62,11 +68,18 @@ export const GOAL_KINDS: { [K in GoalKind]: GoalWords<Extract<QuestGoal, { kind:
     settled: (g) => `${g.n} ${ITEMS[g.item].name}, ALL THERE.`,
     mark: (g) => ({ item: g.item, n: g.n }),
   },
+  clear: {
+    label: "CLEARING OUT",
+    ask: (g) => `CLEAR THE GOBLIN CAMP ${wildSite(g.site)!.whereabouts}`,
+    settled: (g) => `${siteCrew(wildSite(g.site)!)} GOBLINS, AND NOT ONE OF THEM LEFT.`,
+    mark: () => ({ item: "goblin_club" }),
+  },
 };
 export const goalWords = (g: QuestGoal): GoalWords<QuestGoal> => GOAL_KINDS[g.kind];
 
 const wood = (n: number): QuestGoal => ({ kind: "gather", item: "wood", n });
 const stone = (n: number): QuestGoal => ({ kind: "gather", item: "stone", n });
+const clear = (site: string): QuestGoal => ({ kind: "clear", site });
 const pays = (copper: number): QuestReward => ({ coins: copper });
 const job = (id: string, name: string, client: string, desc: string, goals: QuestGoal[], reward: QuestReward): QuestDef => ({ id, name, from: "guild", client, desc, goals, reward });
 
@@ -110,6 +123,13 @@ export const QUESTS: readonly QuestDef[] = [
   job("bakehouse", "REPAIRS AT THE OVEN", "A BAKER, UP SINCE THREE",
     "STONE TO PATCH THE OVEN, WOOD TO FEED IT. NO OVEN, NO BREAD. I CANNOT PUT IT MORE PLAINLY.",
     [wood(6), stone(6)], pays(SILVER + 70)),
+  // ---- goblins: a job for each camp there is, as near or as far as it is (once it is empty nobody asks again)
+  { ...job("camp_mudear", "GOBLINS IN THE WOOD", "THE BEEKEEPERS, BRACKEN",
+    "NINE HIVES AND A GOOD LADDER, GONE. THEIR CAMP IS IN THE TREES EAST OF THE VILLAGE. GO QUIETLY: THEY HANG UP BONES.",
+    [clear("camp_mudear")], pays(8 * SILVER)), urgent: true },
+  { ...job("camp_redthorn", "THE REDTHORN CAMP", "THE TOWN WATCH",
+    "A BIG ONE, FAR SOUTH-EAST OF THE RUINS. WHOEVER WE SENT TO COUNT THEM GOT TO FIFTEEN AND RAN. NOT A FIRST JOB.",
+    [clear("camp_redthorn")], pays(22 * SILVER)), urgent: true },
 ];
 
 /** The quest of this id. (Undefined: one an older game had, that is no longer written.) */

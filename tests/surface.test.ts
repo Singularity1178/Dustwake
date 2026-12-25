@@ -180,7 +180,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 50); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 51); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -269,13 +269,13 @@ function nearestTree(w: World) {
 test("multi-hit harvest: damage lives on the tree, yields wood, then depletes to a stump", () => {
   const w = newWorld(); toSurface(w);
   const p = nearestTree(w);
-  const rev = currentArea(w).revision;
+  const rev = currentArea(w).revision, lying = onGround(w, "wood"); // (there is firewood lying in the goblins' camps)
   for (let i = 0; i < 3; i++) slamProp(w, p);
-  assert.equal(p.dmg, 3); assert.equal(p.taken, false); assert.equal(onGround(w, "wood"), 3);
+  assert.equal(p.dmg, 3); assert.equal(p.taken, false); assert.equal(onGround(w, "wood") - lying, 3);
   assert.ok(currentArea(w).revision > rev);
   slamProp(w, p);
   assert.equal(p.taken, true, "depleted (permanent in v1)");
-  assert.equal(onGround(w, "wood"), HARVEST.tree.hp * HARVEST.tree.perHit.n + HARVEST.tree.final!.n);
+  assert.equal(onGround(w, "wood") - lying, HARVEST.tree.hp * HARVEST.tree.perHit.n + HARVEST.tree.final!.n);
   assert.ok(!interactables(currentArea(w)).some((i) => i.propId === p.id));
 });
 
@@ -283,10 +283,11 @@ test("harvesting with a full pack drops the yield on the ground", () => {
   const w = newWorld(); toSurface(w);
   const pl = player(w);
   setFlag(w, FLAGS.golemArm);
+  const lying = total(w, "wood"); // (there is firewood lying in the goblins' camps)
   for (let i = 0; i < 16; i++) addItems(w, pl, i % 2 ? "coin" : "crown", 1);
   slamProp(w, nearestTree(w));
   assert.equal(countItem(pl, "wood"), 0);
-  assert.equal(total(w, "wood"), 1);
+  assert.equal(total(w, "wood"), lying + 1);
 });
 
 test("regrow hook schedules into the prop's own area, even after the harvester travels", () => {
@@ -415,6 +416,7 @@ test("save-size report: mass tile edits on the surface", () => {
   const size = JSON.stringify(serialize(w)).length;
   console.log(`# SAVE baseline ${base} B; after ${n} surface tile edits ${size} B (${((size - base) / n).toFixed(1)} B/tile)`);
   // (the budget grows with the world's saved creatures: 110000 since the dungeon's skeletons, each an actor with its own state;
+  // 160000 since the goblins, 24 more people at some 890 B each;
   // and since the Empire was laid out these edits are kept as a list, which is far smaller than the whole land coded)
-  assert.ok(size < 140000);
+  assert.ok(size < 160000);
 });

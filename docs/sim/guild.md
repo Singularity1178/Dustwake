@@ -17,7 +17,9 @@ The golem reads the board in Westwake's guild hall, takes a job down, has it acc
 **The guild** (`sim/guild.ts`) knows nothing of what a job is about. It has papers, pins and a counter. A job to slay something goes the same way as one to fetch wood.
 
 ### Adding a job
-A row in `QUESTS` (`content/quests.ts`). The board, the clerk and the quest log read the rest from it. For now they are all wood and stone, at most 20 of each.
+A row in `QUESTS` (`content/quests.ts`). The board, the clerk and the quest log read the rest from it. Most are wood and stone, at most 20 of each. `urgent` puts a job up before anything that can wait.
+
+**Clearing a camp** (`{ kind: "clear", site }`) is one job for each [goblin camp](goblins.md). It counts whoever is dead or driven off, whoever did it and whenever: a camp cleared before the paper was taken is still paid for. Once a camp is empty nobody writes a new paper for it (`GOALS.clear.moot`).
 
 ### Adding a kind of job
 1. A member of the `QuestGoal` union, with what it needs to say (`{ kind: "slay"; prey: string; n: number }`).
@@ -26,6 +28,7 @@ A row in `QUESTS` (`content/quests.ts`). The board, the clerk and the quest log 
    - nothing more, if it can be asked of the world at any time (so much of an item in the pack), or
    - `count`: what a `SimEvent` adds to the tally. `trackQuests` offers it every event of the tick, at the end of `stepWorld`, and the record saves the sum. A kill, a place reached or somebody brought home is an event.
    - `settle`, if anything changes hands when it is handed in.
+   - `moot`, if there can come a day when there is nothing left of it to ask for.
 
 The compiler asks for 2 and 3 once 1 is there. The last test in `tests/guild.test.ts` takes a made-up `slay` job from the board to its pay this way, with no other change.
 
@@ -43,4 +46,4 @@ The guild's keeper has a script instead of remarks (`KeeperDef.dialogue`). Three
 
 ## Not built yet
 - **ABANDON** in the quest log is there and does nothing (`QuestLog.abandon`).
-- Jobs other than gathering, ranks, deadlines, and other adventurers taking jobs off the board.
+- Jobs other than gathering and clearing camps, ranks, deadlines, and other adventurers taking jobs off the board.

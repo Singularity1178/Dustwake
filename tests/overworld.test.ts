@@ -3,6 +3,7 @@
 // near sleeps, and a worker far away walks and works abstractly. Docs: docs/world/overworld.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { WILD_SITES, wildSite } from "../src/game/content/wildSites";
 import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
 import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
@@ -165,8 +166,8 @@ test("zones: which place a point is in, a zone's own places, where lamps are kep
   assert.ok(spotsIn(o, "westwake").every((s) => s.zone === "westwake" && inZone(town, s.x, s.y)));
   assert.equal(spotsIn(o, "oldroad").length, 0);
   assert.ok(tendedAt(o, door.x, door.y) && !tendedAt(o, o.start.x, o.start.y) && !tendedAt(o, road.anchor.x, road.anchor.y));
-  for (const zone of zonesOf(o)) assert.equal(zone.wake, zone.kind === "settlement" || zone.id === "ruins" ? "whole" : "bubble");
-  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS", "THE NORTH COUNTRY", "THE SOUTH COUNTRY", "THE WOLD DOWNS", "THE EAST WOOD", "BRACKEN", "DALE", "MARSH END", "THE HIGH WOLDS", "WESTWAKE BROOK", ...PLOTS.map((p) => p.name)]);
+  for (const zone of zonesOf(o)) assert.equal(zone.wake, zone.kind === "settlement" || zone.id === "ruins" || wildSite(zone.id) ? "whole" : "bubble");
+  assert.deepEqual(zonesOf(o).map((z) => z.name), ["THE WEST ROAD", "WESTWAKE", "THE THRONE ROAD", "THE OLD ROAD", "THE RUINS", ...WILD_SITES.map((s) => s.name), "THE NORTH COUNTRY", "THE SOUTH COUNTRY", "THE WOLD DOWNS", "THE EAST WOOD", "BRACKEN", "DALE", "MARSH END", "THE HIGH WOLDS", "WESTWAKE BROOK", ...PLOTS.map((p) => p.name)]);
 });
 
 // ------------------------------------------------------------------ the old road
@@ -409,7 +410,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 50);
+  assert.equal(SAVE_VERSION, 51);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -450,7 +451,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 50);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 51);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -628,7 +629,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 50);
+  assert.equal(SAVE_VERSION, 51);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

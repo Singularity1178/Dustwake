@@ -56,6 +56,10 @@ export const PURSES: Record<string, readonly [number, number]> = {
   elder: [2 * SILVER, 15 * SILVER],
   hunter: [60, 6 * SILVER],
   forager: [30, 4 * SILVER],
+  goblin_raider: [4, 90],
+  goblin_slinger: [4, 90],
+  goblin_gatherer: [0, 30],
+  goblin_boss: [2 * SILVER, 9 * SILVER],
   default: [1 * SILVER, 10 * SILVER],
 };
 /** ...and behind a counter: the day's takings. */

@@ -23,7 +23,7 @@ A sprite is built from solid forms (`ball`, `limb`, `loft`) on a small pixel gri
 
 **Their bodies** are the same painters lying down, with whatever has been taken off left out ([corpses.md](../sim/corpses.md#the-look)): `node scripts/bodyPreview.mjs`.
 
-Look at changes with `node scripts/folkPreview.mjs` (townsfolk), `node scripts/skeletonPreview.mjs` (every frame of the skeletons, beside townsfolk for scale, and in the dungeon; `.preview/skeleton/*.png`) and in the game (`?debug`).
+Look at changes with `node scripts/folkPreview.mjs` (townsfolk), `node scripts/goblinPreview.mjs` (goblins, their camps and a fight), `node scripts/skeletonPreview.mjs` (every frame of the skeletons, beside townsfolk for scale, and in the dungeon; `.preview/skeleton/*.png`) and in the game (`?debug`).
 
 ## The Treasury Guardian
 

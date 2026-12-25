@@ -109,12 +109,12 @@ export function exclusivePlace(w: World, area: string, spot: string): boolean {
   return !!s && inColl(EXCLUSIVE_KINDS, s.kind);
 }
 
-/** Exclusive places held by more than one person: "area|spot" -> the holders. */
+/** Exclusive places held by more than one person: "area|zone|spot" -> the holders. (A place is known by its name within its own zone: every camp has a bed.1.) */
 export function doubleHeld(w: World): Map<string, string[]> {
   const by = new Map<string, string[]>();
   for (const a of w.actors) {
     if (!isFolk(a) || !a.life!.spot || !exclusivePlace(w, a.area, a.life!.spot)) continue;
-    const k = `${a.area}|${a.life!.spot}`;
+    const k = `${a.area}|${a.area === a.person!.origin ? a.person!.zone ?? "" : ""}|${a.life!.spot}`;
     by.set(k, [...(by.get(k) ?? []), a.id]);
   }
   return new Map([...by].filter(([, ids]) => ids.length > 1));

@@ -54,8 +54,9 @@ const planOf = (a: Actor): PlanId => (ARCHETYPES[a.person?.archetype ?? ""]?.con
 
 /** What `a` had on. Slots it really wears something in (a worker's rune) come first. */
 function outfitOf(a: Actor, plan: PlanId): Gear {
-  if (plan !== "human" || !(a.person || a.keeper)) return { ...a.gear };
+  if ((plan !== "human" && plan !== "goblin") || !(a.person || a.keeper)) return { ...a.gear };
   const wear: Gear = { ...(WARDROBE[a.person?.archetype ?? ""] ?? WARDROBE.default) };
+  if (plan === "goblin") return { ...wear, ...a.gear };
   const hat = a.person ? hatKind(ARCHETYPES[a.person.archetype].garb, a.person.look) : hatKind(keeperDress(a.keeper!.shop, a.keeper!.name).outfit, keeperDress(a.keeper!.shop, a.keeper!.name).look);
   if (hat === "none") delete wear.head;
   return { ...wear, ...a.gear };

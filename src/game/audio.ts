@@ -93,6 +93,14 @@ export class Sfx {
   /** The slam: both arms heave up (a low grind), swing down (a whoosh), land (a deep ground thud). */
   slamWindup() { this.tone(55, 0.4, "sawtooth", 0.03, 85); this.noise(0.35, 0.04, "lowpass", 300, 1); }
   slamSwing() { this.noise(0.12, 0.08, "bandpass", 700, 1.2, 0, 180); }
+  /** A goblin's club, coming round: lighter and quicker than the golem's fists. */
+  clubSwing() { this.noise(0.1, 0.05, "bandpass", 1100, 1.4, 0, 380); }
+  /** A sling let go: a whirr and a snap. */
+  sling(vol: number) { if (vol > 0.02) { this.noise(0.16, 0.05 * vol, "bandpass", 1300, 3, 0, 2600); this.noise(0.03, 0.09 * vol, "highpass", 3500, 1, 0.14); } }
+  /** Its stone, on the ground. */
+  pebble(vol: number) { if (vol > 0.02) { this.tone(520, 0.05, "triangle", 0.05 * vol, 300); this.noise(0.05, 0.05 * vol, "bandpass", 1900, 3); } }
+  /** Bones on a string, walked into: a dry clatter. */
+  bones() { for (let i = 0; i < 7; i++) { const t = i * 0.045 + Math.random() * 0.03; this.tone(700 + Math.random() * 700, 0.05, "square", 0.022, 420, t); this.noise(0.035, 0.07, "bandpass", 2100 + Math.random() * 1400, 5, t); } }
   slam() { this.tone(48, 0.45, "sine", 0.55, 28); this.noise(0.3, 0.2, "lowpass", 700, 1, 0, 120); }
   /** A blow that doesn't break what it hits: a hard stone crack and a dull boom, shorter than smash(). */
   impact() {

@@ -17,6 +17,7 @@ import type { Actor, World } from "../world/world";
 import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
 import { archetypeOf, folkPresent, naturalHead, isRunning } from "../sim/folk";
 import { atHome } from "../sim/homes";
+import { peopleOf } from "../content/folk";
 import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
@@ -25,6 +26,7 @@ import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerRow } from "../sim/haulers";
 import { drawSlime, slimePose } from "../slimeArt";
 import { drawSkeleton, skeletonPose } from "../skeletonArt";
+import { goblinPose, goblinSprite } from "../goblinArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
 import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
@@ -132,6 +134,8 @@ function drawFixtureHuman(p: Pen, x: number, y: number, a: Actor) {
   p.r(-4 + stride, -4, 3, 4, "#594a41"); p.r(1 - stride, -4, 3, 4, "#594a41");
 }
 
+const isGoblin = (a: Actor) => peopleOf(a.person?.archetype) === "goblin";
+
 /** The watch carries a lit lantern on its rounds after dark. */
 export function folkLantern(w: World, a: Actor): boolean {
   if (!a.person || !a.life || archetypeOf(a).garb !== "watch") return false;
@@ -177,7 +181,7 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
  */
 export function actorShadowMask(a: Actor): ShadowMask | null {
   const d = actorDef(a);
-  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(16, 27) : bodyMask(10, 23)) : null;
+  if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(16, 27) : isGoblin(a) ? bodyMask(10, a.person.archetype === "goblin_boss" ? 21 : 17) : bodyMask(10, 23)) : null;
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
@@ -195,6 +199,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   const d = actorDef(a);
   if (d.art.key === "folk") {
     if (!a.person || !a.life || !folkPresent(a) || a.life.pose === "lie") return null;
+    if (isGoblin(a)) return spriteMask(goblinSprite(a.person.archetype, a.person.look, goblinPose(a, t)));
     const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
     if (arch.construct) { const g = guardPose(a, t); return paintedMask((p, x, y) => drawGuardGolem(p, x, y, g)); }
     return spriteMask(folkSprite(arch.garb, arch.age, a.person.look, pose));
@@ -261,6 +266,13 @@ function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, 
 /** A townsperson (folkArt.ts): a soft shadow, then the cached sprite into both passes. Indoors, nothing. */
 function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, t: number) {
   if (!a.person || !a.life || !folkPresent(a)) return;
+  if (isGoblin(a)) {
+    const g = goblinPose(a, t), s = goblinSprite(a.person.archetype, a.person.look, g);
+    if (gfx.painted && g.act !== "lie") { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 5, y - 1, 10, 2); sc.fillRect(x - 3, y - 2, 6, 4); }
+    sc.drawImage(s.a, x - s.ax, y - s.ay);
+    ec.drawImage(s.e, x - s.ax, y - s.ay);
+    return;
+  }
   const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
   if (gfx.painted && pose.pose !== "lie") {
     sc.fillStyle = "rgba(0,0,0,0.32)";

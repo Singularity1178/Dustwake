@@ -125,9 +125,11 @@ test("a lantern goes on a golem's arm: it is held, and it lights the way", () =>
   assert.equal(wearFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === "watch_helm")), "noFit");
 });
 
+// (added since: tests/goblinCamps.test.ts looks at theirs)
+const GOBLIN_GEAR = ["goblin_rags", "goblin_club", "goblin_sling", "dented_pot"];
 test("icons: a person's slots and clothes, pixel-stable", () => {
   resetTrace();
   slotIcon("torso"); slotIcon("legs");
-  for (const id of ITEM_IDS.filter((i) => ITEMS[i].wear?.cut || i === "lantern")) itemIcon(id);
+  for (const id of ITEM_IDS.filter((i) => (ITEMS[i].wear?.cut || i === "lantern") && !GOBLIN_GEAR.includes(i))) itemIcon(id);
   assert.equal(traceHash(), "eac61737");
 });

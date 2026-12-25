@@ -403,9 +403,9 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const struck = radius + PUNCH.body;
   const sturdy = sturdyReach(area, p, radius);
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
-  const { hit: people, killed, property } = strikeNpcs(w, a, area, p, struck);
+  const { hit: people, killed, raiders, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
-  const landed = hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0 || !!sturdy;
+  const landed = hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
   announce(landed);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);

@@ -5,6 +5,7 @@
 // Nobody knows a thing they have not been told. The ledger names everyone who has heard each fact; there is no hour by
 // which a town simply knows. Here is the telling where it can be seen: two people near each other (`tickRenown`), or a
 // chat between neighbours (sim/folk.ts: gossip). Where nobody is looking, sim/word.ts works out who has met whom.
+import { isTribal } from "./tribes";
 import { hash01 } from "../content/daycycle";
 import { ARCHETYPES, CENSUS } from "../content/folk";
 import { ACCOUNTS, AWARE, FACTS, HAILS, RENOWN, WANTED_LINES, type Circle, type FactId } from "../content/reputation";
@@ -38,8 +39,8 @@ const SHOP_ZONES: Record<string, string> = Object.fromEntries([
   ...BUILDINGS.filter((b) => b.interior).map((b) => [b.interior!, ZONE.westwake] as const),
   ...VILLAGES.flatMap((v) => v.houses.filter((b) => b.interior).map((b) => [b.interior!, v.id] as const)),
 ]);
-/** The settlement somebody is of. Null: of none (the hunters' camp, a beast). */
-export const settlementOf = (a: Actor): string | null => a.person?.zone ?? (a.keeper ? SHOP_ZONES[a.area] ?? null : null);
+/** The settlement somebody is of. Null: of none (the hunters' camp, a beast), or of another people's (sim/tribes.ts). */
+export const settlementOf = (a: Actor): string | null => isTribal(a) ? null : a.person?.zone ?? (a.keeper ? SHOP_ZONES[a.area] ?? null : null);
 export const placeName = (zone: string | null | undefined) => (zone && ACCOUNTS[zone]?.name) || "THESE PARTS";
 
 export const circleOf = (a: Actor): Circle => {

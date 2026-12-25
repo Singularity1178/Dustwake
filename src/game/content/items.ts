@@ -23,6 +23,7 @@ export type ItemId =
   // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
   | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
   | "felt_hat" | "homespun_tunic" | "homespun_trousers"
+  | "goblin_rags" | "goblin_club" | "goblin_sling" | "dented_pot"
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
   | ToolItemId;
 
@@ -185,6 +186,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   felt_hat: { name: "FELT HAT", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["A PLAIN HAT, WORN SOFT AT THE", "BRIM."] },
   homespun_tunic: { name: "HOMESPUN TUNIC", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["EVERYDAY CLOTH, WOVEN AND SEWN", "AT HOME."] },
   homespun_trousers: { name: "HOMESPUN TROUSERS", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["PLAIN TROUSERS, PATCHED AT THE", "KNEE, AND THE SHOES WITH THEM."] },
+  // What goblins have on (content/corpses.ts: WARDROBE): most of it was somebody else's.
+  goblin_rags: { name: "GOBLIN RAGS", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["SACKING AND SCRAPS OF HIDE,", "SEWN BY SOMEBODY IN A HURRY.", "IT SMELLS OF SMOKE."] },
+  goblin_club: { name: "NAILED CLUB", tags: ["weapon"], wear: { kind: "arm", cut: "human" }, desc: ["A BRANCH WITH SOMEBODY ELSE'S", "NAILS KNOCKED INTO IT."] },
+  goblin_sling: { name: "GOBLIN SLING", tags: ["weapon"], wear: { kind: "arm", cut: "human" }, desc: ["PLAITED CORD AND A LEATHER CUP.", "THE STONES ARE EVERYWHERE."] },
+  dented_pot: { name: "DENTED POT", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["AN IRON COOKING POT. IT HAS BEEN", "WORN AS A HELMET, AND NOT WASHED", "IN BETWEEN."] },
   // A lantern hangs from any fist: a golem fits it to an arm slot and carries the light with it.
   lantern: {
     name: "LANTERN", tags: ["tool"], wear: { kind: "arm" }, worn: { light: LANTERN_LIGHT },

@@ -217,8 +217,12 @@ import { rleEncode, rleDecode } from "./rle";
  * v50: the golem's quests (`quests`: sim/quests.ts) and the adventurers' guild (`guild`: sim/guild.ts): what hangs on its
  *      board and which papers the golem has in hand. MIGRATIONS[49] starts both empty (what the menu used to list was
  *      never saved); the board is stocked the first time it is read.
+ * v51: goblins (content/goblins.ts). A person may be of a `tribe`, and their `life` carry a `raid`: what one of them is
+ *      doing about the golem (sim/goblins.ts). Two camps stand where there was only wood, so whatever the player had
+ *      there is made room for (toRebuiltRooms), and MIGRATIONS[50] takes two papers down off a full board, for the jobs
+ *      that have come up to hang there the next time it is looked at.
  */
-export const SAVE_VERSION = 50;
+export const SAVE_VERSION = 51;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -246,7 +250,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 50;
+  version: 51;
   seed: number;
   rng: number;
   time: number;
@@ -584,6 +588,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   48: (s) => ({ ...s, version: 49, corpses: [] }),
   // v50: no quest had been taken on, and nobody had looked at the board (frozen: sim/guild.ts newGuild as it was then)
   49: (s) => ({ ...s, version: 50, quests: [], guild: { day: -1, made: 0, board: [], held: [], counter: null } }),
+  // v51: room on the guild's board, which is only ever filled where a pin is bare
+  50: (s) => ({ ...s, version: 51, guild: { ...s.guild, day: -1, board: s.guild.board.slice(0, 8) } }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -614,6 +620,8 @@ function toWordOfMouth(s: any): any {
 }
 
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
+/** v51, frozen: the two camps in the woods. */
+const V51_CAMPS = ["camp_mudear", "camp_redthorn"];
 /** v45: the watch house, laid out again round a cell. */
 const V45_ROOMS = ["home_westwake_watch"];
 const V42_ROOMS = ["town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_tavern", "town_guild", "bracken_honey", "dale_wool", "marshend_eels"];
@@ -1149,6 +1157,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateWildlife(w, id);
   if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
   if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
+  if (((raw as { version?: number }).version ?? version) < 51) toRebuiltRooms(w, [], V51_CAMPS);
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
   else for (const a of w.actors) {

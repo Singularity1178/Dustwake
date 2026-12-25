@@ -29,6 +29,7 @@ export const PROP_LIGHT_TRANS: Record<string, number> = {
   tree: 0.52, towntree: 0.52, stall: 0.5, wagon: 0.55, cart: 0.58, counter: 0.52, bar: 0.5,
   crate: 0.62, barrel: 0.64, chest: 0.66, storage_chest: 0.66, workbench: 0.62, table: 0.66,
   longtable: 0.64, maptable: 0.64, runetable: 0.64, loom: 0.58, kegrack: 0.5, armordisplay: 0.58,
+  goblin_hall: 0.45, goblin_tent: 0.55, goblin_burrow: 0.6, goblin_hoard: 0.6,
 };
 /** Soft light blocking by tile: a pillar lets a little past its edges, a broken one half, a heap of rubble more. */
 const PILLAR_TRANS = 0.16, BROKEN_PILLAR_TRANS = 0.5, RUBBLE_TRANS = 0.56;

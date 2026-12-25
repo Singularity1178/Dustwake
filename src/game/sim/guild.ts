@@ -19,7 +19,7 @@ import { askText, payText, questDef, settledText, type QuestDef } from "../conte
 import { BOARD } from "../content/shops";
 import type { GuildAct } from "../content/tasks";
 import { emit, hasFlag, setFlag, type Actor, type World } from "../world/world";
-import { activeQuests, defOf, finishQuest, questById, questReady, takeQuest } from "./quests";
+import { activeQuests, defOf, finishQuest, questById, questMoot, questReady, takeQuest } from "./quests";
 import { knows } from "./renown";
 import { LISTS, TERMS, WORDS } from "./talkTerms";
 
@@ -42,7 +42,10 @@ export const newGuild = (): GuildState => ({ day: -1, made: 0, board: [], held: 
 export const isMember = (w: World) => hasFlag(w, GUILD_FLAGS.member);
 
 // ---------------------------------------------------------------- the board
-/** A new day: a job goes up on every bare pin. One that is up, in hand or under way does not go up twice; those done longest ago come round first. */
+/**
+ * A new day: a job goes up on every bare pin. One that is up, in hand or under way does not go up twice, nor one there is
+ * nothing left of to do; what cannot wait goes up first, and then those done longest ago.
+ */
 export function stockBoard(w: World) {
   const G = w.guild, day = Math.floor(w.day);
   if (day <= G.day) return;
@@ -53,9 +56,9 @@ export function stockBoard(w: World) {
   const last = (id: string) => Math.max(-1, ...w.quests.filter((q) => q.quest === id).map((q) => q.done ?? -1));
   for (let pin = 0; pin < PINS.length; pin++) {
     if (papers.some((l) => l.pin === pin)) continue;
-    const next = JOBS.filter((j) => !out.has(j.id))
-      .map((j) => ({ id: j.id, last: last(j.id), roll: hash01(`${w.seed}:guild:${j.id}`, G.made) }))
-      .sort((a, b) => a.last - b.last || a.roll - b.roll)[0];
+    const next = JOBS.filter((j) => !out.has(j.id) && !questMoot(w, j))
+      .map((j) => ({ id: j.id, wait: j.urgent ? 0 : 1, last: last(j.id), roll: hash01(`${w.seed}:guild:${j.id}`, G.made) }))
+      .sort((a, b) => a.wait - b.wait || a.last - b.last || a.roll - b.roll)[0];
     if (!next) break;
     out.add(next.id);
     G.board.push({ id: `job.${G.made++}`, quest: next.id, pin });

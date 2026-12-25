@@ -19,10 +19,17 @@
 // optionally, an id prefix and how near home to look. A stool, an anvil or a
 // bedroll holds one person at a time (EXCLUSIVE_KINDS); meeting places are shared.
 
+import { GOBLIN_ARCHETYPES, GOBLIN_CENSUS, GOBLIN_NAMES, GOBLIN_ROUTINES, GOBLIN_TRAITS } from "./goblins";
 import { OVERWORLD_ID, ZONE } from "./places";
 import type { Spot } from "../map";
 
-export type FolkHabitat = "town" | "forest" | "village";
+export type FolkHabitat = "town" | "forest" | "village" | "camp";
+
+/**
+ * What sort of person: the empire's own, or one of another people who live by the same tables. It gives them their body
+ * (content/actors.ts), their names, which traits they are born with, and who they have anything to say to.
+ */
+export type PeopleId = "human" | "goblin";
 
 /** What someone is doing in a block of their day. Each has its own behaviour in sim/folk.ts. */
 export type Activity =
@@ -66,13 +73,15 @@ export interface RoutineBlock {
 export interface RoutineDef { id: string; blocks: RoutineBlock[] }
 
 /** Drawn outfit family (folkArt.ts: GARB). */
-export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot";
+export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot" | "goblin";
 
 export interface ArchetypeDef {
   id: string;
   /** Shown in the scan readout and beside their name in the dialogue window. */
   title: string;
   habitat: FolkHabitat;
+  /** Absent: human. */
+  people?: PeopleId;
   garb: Garb;
   /** How they take what the golem does: a REACTION_PROFILES row (content/reactions.ts). */
   reactions: string;
@@ -109,6 +118,8 @@ export type ChatIcon = "heart" | "note" | "mug" | "coin" | "sword" | "bang" | "a
 export interface TraitDef {
   id: string;
   label: string;
+  /** Whose trait it is. Absent: human. */
+  people?: PeopleId;
   /** Traits in the same group exclude each other. */
   group: string;
   /** Hours the whole day runs early (-) or late (+). */
@@ -148,6 +159,7 @@ export const TRAITS: Record<string, TraitDef> = {
   restless: { id: "restless", label: "RESTLESS", group: "roam", roam: "wide", dawdle: 0.8, lines: ["I'D WALK TO THE CAPITAL IF THE ROAD WENT THERE."], golem: ["EVEN THE GOLEMS GET ABOUT MORE THAN I DO."] },
   homebody: { id: "homebody", label: "HOMEBODY", group: "roam", roam: "near", lines: ["NEVER BEEN PAST THE EAST GATE. NEVER NEEDED TO."], golem: ["A STRANGE GOLEM. I SHOULD HAVE STAYED IN."] },
   thirsty: { id: "thirsty", label: "FOND OF ALE", group: "vice", extend: { gather: 1, tavern: 1.5 }, quirk: "sway", lines: ["FIRST ROUND'S ON YOU."], golem: ["HOW MANY HAVE I HAD?"] },
+  ...GOBLIN_TRAITS,
 };
 
 const Q = (kinds: Spot["kind"][], prefix?: string[], nearHome?: number): PlaceQuery => ({ kinds, prefix, nearHome });
@@ -260,6 +272,7 @@ export const ROUTINES: Record<string, RoutineDef> = {
     { from: 17.5, to: 23, act: "camp", at: Q(["camp"]) },
     { from: 23, to: 24, act: "sleep", at: Q(["bed"]) },
   ] },
+  ...GOBLIN_ROUTINES,
 };
 
 function trade(id: string, title: string, garb: Garb, speed: number, lines: string[], golem: string[]): ArchetypeDef {
@@ -354,10 +367,17 @@ export const ARCHETYPES: Record<string, ArchetypeDef> = {
     lines: ["MUSHROOMS COME UP AFTER RAIN. NOT THE RED ONES.", "THESE WOODS FEED ANYONE WHO KNOWS WHERE TO LOOK.", "I'VE SEEN LIGHTS IN THE OLD STONES. GREEN ONES."],
     golem: ["IT'S STANDING ON THE SORREL.", "A GOLEM, IN THE WOODS, ALL BY ITSELF.", "WELL, IT'S NOT AFTER MY MUSHROOMS."],
   },
+  // ---- the goblins of the wild camps
+  ...GOBLIN_ARCHETYPES,
 };
+
+/** Each people's body (content/actors.ts). */
+export const PEOPLES: Record<PeopleId, { definition: string }> = { human: { definition: "townsfolk" }, goblin: { definition: "goblin" } };
+export const peopleOf = (archetype: string | undefined): PeopleId => ARCHETYPES[archetype ?? ""]?.people ?? "human";
 
 /** Given names and family names (the bitmap font: uppercase letters only). */
 export const NAMES = {
+  goblin: GOBLIN_NAMES,
   rural: [
     "ABEL", "BERT", "COL", "DAVEN", "EWAN", "FELIX", "GILES", "HUGH", "ISAAC", "JOSS", "KERR", "LARK", "MART", "NED", "OLEN", "PER", "QUIN", "RAFE", "SIM", "WILL",
     "AGNES", "BESS", "CLEO", "DORA", "ESME", "FERN", "GAIL", "HESTER", "IDA", "JUNE", "KATE", "LUCY", "MARA", "NAN", "OLIVE", "PEARL", "ROSE", "SALLY", "TESS", "UNA",
@@ -376,7 +396,7 @@ export const NAMES = {
  * A person the world is born with. `area` is where they live; in an area made of zones (the overworld) `zone` says
  * which: their home, the places they go and the rounds they walk are all that zone's (world/zones.ts).
  */
-export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string }
+export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string; /** One of another people: whose they are (content/goblins.ts: TRIBES). */ tribe?: string }
 
 /** A guard golem of `zone`: on a `post` (a spot id) or walking a `route` (ROUTES). `home` is only where it is first set down. */
 function guardGolem(zone: string, name: string, home: string, duty: { post: string } | { route: string }): CensusRow {
@@ -446,6 +466,8 @@ export const CENSUS: CensusRow[] = [
   guardGolem(ZONE.dale, "DA-02", "byre", { route: "golem_b" }),
   guardGolem(ZONE.marshend, "ME-01", "reedcut", { route: "golem_a" }),
   guardGolem(ZONE.marshend, "ME-02", "net", { route: "golem_b" }),
+  // ---- the goblin camps (content/wildSites.ts)
+  ...GOBLIN_CENSUS,
 ];
 
 /** Watch routes: spot ids walked in order, there and back. */
@@ -508,6 +530,7 @@ export const INTERIOR_OF: Partial<Record<Activity, string>> = { tavern: "tavern"
 export const HABITAT_AREAS: Record<FolkHabitat, string[]> = {
   town: [OVERWORLD_ID, "town_tavern", "town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_guild"],
   forest: [OVERWORLD_ID], village: [OVERWORLD_ID, "bracken_honey", "dale_wool", "marshend_eels"],
+  camp: [OVERWORLD_ID],
 };
 
 /**

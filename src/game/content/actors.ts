@@ -1,5 +1,6 @@
 // Bodies and abilities, not player/NPC classes. A worker is an optional
-// capability; dialogue identity and presentation state live elsewhere.
+// capability; dialogue identity and presentation state live elsewhere. Whether a new kind of being is a creature (it is
+// for ever what it is) or an NPC (somebody, who can change) is docs/sim/npcs-and-creatures.md: decide that first.
 import { CAPACITY_TIERS, type CapacityTier } from "./inventory";
 import { GEAR_SLOTS, GEAR_SLOT_DEFS, type GearSlot } from "./gear";
 import type { Requirement } from "./interactions";
@@ -59,6 +60,12 @@ export const ACTORS: Record<string, ActorDef> = {
   townsfolk: {
     name: "TOWNSFOLK", body: { box: [8, 4], height: 22, reach: 18 }, art: { key: "folk" },
     speed: 18, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["move", "talk", "travel"],
+  },
+  // Goblins (content/goblins.ts): a people of their own, and NPCs like the townsfolk (the same `person` and `life`), in a
+  // smaller body. goblinArt.ts draws them; how fast each goes when it means it is GOBLIN_FIGHTS.
+  goblin: {
+    name: "GOBLIN", body: { box: [8, 4], height: 17, reach: 18 }, art: { key: "folk" },
+    speed: 23, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["move", "talk", "travel"],
   },
   // Shopkeepers (sim/shops.ts): one behind each of Westwake's counters. Soft like townsfolk. The art key "keeper" is
   // dressed for its shop (keeperArt.ts: KEEPER_ART).

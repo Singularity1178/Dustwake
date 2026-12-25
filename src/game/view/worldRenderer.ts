@@ -3,6 +3,7 @@
 // the lighting pass onto the world canvas, then the vision overlay. It reads the World
 // and the host's presentation state (camera, looks, particles) and never changes the
 // World. The overview renderer of Phase 2 sits beside it.
+import { GOBLIN } from "../content/goblins";
 import { shopOfArea, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
 import { TS, T } from "../content/tiles";
@@ -72,7 +73,7 @@ const CANOPY_PROPS = new Set([
   "leanto", "scaffold", "crane", "loom", "tree", "towntree", "willow", "netrack", "tenter", "smokehouse", "sawbuck", "waxpress", "woolscale",
 ]);
 /** Rich contact shadows: lights held up on their own post or bowl; lit, their base shades the floor right under it. */
-const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire"]);
+const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire", "goblin_fire"]);
 /** Rich contact shadows: low soft growth, a light pool only. */
 const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling", "undergrowth", "bulrush"]);
 /** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
@@ -405,6 +406,19 @@ export class WorldRenderer {
       if (there <= 0) continue;
       // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
       cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { id: a.id, castK: there, ao: there, bw: 10 });
+    }
+    // stones from goblins' slings (sim/goblins.ts), over their own small shadows
+    for (const a of this.g.world.actors) {
+      const s = a.area === area.id ? a.life?.raid?.stone : null;
+      if (!s) continue;
+      const k = clamp(s.t / s.dur, 0, 1), x = s.x0 + (s.x1 - s.x0) * k, y = s.y0 + (s.y1 - s.y0) * k, z = 9 * (1 - k * 0.4) + Math.sin(k * Math.PI) * Math.hypot(s.x1 - s.x0, s.y1 - s.y0) * GOBLIN.stone.arc;
+      list.push({ y, f: () => {
+        const px = Math.round(x - camX), py = Math.round(y - camY), up = Math.round(z);
+        sc.fillStyle = "rgba(0,0,0,0.3)"; sc.fillRect(px - 1, py, 3, 1);
+        sc.fillStyle = "#2a2622"; sc.fillRect(px - 1, py - up - 1, 3, 3);
+        sc.fillStyle = "#c8c2b4"; sc.fillRect(px - 1, py - up - 1, 2, 2);
+        ec.fillStyle = "#000"; ec.fillRect(px - 1, py - up - 1, 3, 3);
+      } });
     }
     // a shop out of hours: a CLOSED card on the counter where the keeper would stand, sorted by its foot like any prop
     const shop = shopOfArea(area.id), counter = shop && !shopOpen(this.g.world, shop.id) ? area.base.spots?.find((s) => s.id === "keeper") : undefined;

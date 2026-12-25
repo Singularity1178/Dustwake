@@ -4,6 +4,8 @@
 // is nearby, and what stays silent; every event also passes the notification feed
 // (Game.noteEvent). Presentation only: it never changes the World except through
 // the sim's own entry points.
+import { wildSite } from "../content/wildSites";
+import { isTribal } from "../sim/tribes";
 import { moneyText } from "../content/money";
 import { questDef } from "../content/quests";
 import { ITEMS, ITEM_NAMES } from "../content/items";
@@ -153,12 +155,13 @@ export class EventReactions {
         break;
       case "harvestHit": {
         const tree = e.kind === "tree" || e.kind === "towntree" || e.kind === "log" || e.kind === "stump";
-        if (tree) this.g.sfx.thud(); else this.g.sfx.clink();
+        const hide = e.kind.startsWith("goblin_"); // (sticks and skins)
+        if (tree || hide) this.g.sfx.thud(); else this.g.sfx.clink();
         this.g.shake(e.depleted ? 0.35 : 0.12, e.depleted ? 2 : 1);
         if (e.depleted && !tree) this.g.sfx.smash();
         // a stump has no crown: only chips of wood, thrown from low down
         const crown = tree && !e.stump;
-        const cols = e.stump ? ["#5b3d24", "#7a5634"] : tree ? ["#5b3d24", "#7a5634", "#3e6a30", "#5a8a40"] : ["#8a8392", "#6a6372", "#4b4552"];
+        const cols = e.stump ? ["#5b3d24", "#7a5634"] : tree ? ["#5b3d24", "#7a5634", "#3e6a30", "#5a8a40"] : hide ? ["#7a5a3c", "#553c28", "#96754f"] : ["#8a8392", "#6a6372", "#4b4552"];
         for (let i = 0; i < (e.depleted ? 26 : 10); i++)
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, z: crown && i % 2 ? 20 + Math.random() * 14 : 6 + Math.random() * 6, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 30, life: 1 + Math.random(), kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: crown && i % 2 ? 30 : 120 });
         break;
@@ -398,7 +401,28 @@ export class EventReactions {
       }
       case "guardSwing": {
         const a = actorById(this.g.world, e.folk);
-        if (a && a.area === this.g.pl.area) this.g.sfx.slamSwing();
+        if (a && a.area === this.g.pl.area) { if (isTribal(a)) this.g.sfx.clubSwing(); else this.g.sfx.slamSwing(); }
+        break;
+      }
+      case "stoneThrown":
+        this.g.sfx.sling(this.g.volAt(e.x, e.y));
+        break;
+      case "stoneLanded":
+        // (on the golem it is `golemHurt` that is heard) a tick on the ground, and grit
+        if (!e.hit) this.g.sfx.pebble(this.g.volAt(e.x, e.y));
+        for (let i = 0; i < 5; i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 4, y: e.y, z: e.hit ? 9 : 1, vx: (Math.random() - 0.5) * 34, vy: (Math.random() - 0.5) * 16, vz: 8 + Math.random() * 14, life: 0.3 + Math.random() * 0.25, kind: "dust", col: Math.random() < 0.5 ? "#8b877e" : "#6a5a44", size: 1 });
+        break;
+      case "rattle":
+        this.g.sfx.bones();
+        for (let i = 0; i < 6; i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 24, y: e.y, z: 6 + Math.random() * 5, vx: (Math.random() - 0.5) * 20, vy: 0, vz: 6 + Math.random() * 8, life: 0.35 + Math.random() * 0.25, kind: "dust", col: "#d8cfb8", size: 1 });
+        break;
+      case "campCleared": {
+        const site = wildSite(e.site);
+        if (site) this.g.say(`${site.name} IS EMPTY`);
+        this.g.sfx.insight();
+        this.g.autosave.soon = 2;
         break;
       }
       case "golemHurt": {

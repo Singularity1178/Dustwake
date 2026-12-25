@@ -2,6 +2,8 @@
 
 > Index: [docs/index.md](../index.md). Code: `content/skeletons.ts`, `sim/skeletons.ts`, `skeletonArt.ts`. Tests: `tests/skeletons.test.ts`, `tests/skeletonArt.test.ts`. Preview: `node scripts/skeletonPreview.mjs`.
 
+Skeletons are **creatures**, for good: hostile by nature, with nobody inside to win over ([NPCs and creatures](npcs-and-creatures.md)).
+
 ## Lore
 
 Skeletons formed of themselves, out of the corpses left to rot in the dungeon's halls. They carry no weapons and wear nothing: bare bone. They have lived beside the slimes so long that they take them for part of the place, and never touch them.

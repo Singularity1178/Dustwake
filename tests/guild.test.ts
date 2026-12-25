@@ -11,7 +11,8 @@ import { FLAGS } from "../src/game/content/flags";
 import { ITEMS } from "../src/game/content/items";
 import { DIALOGUE } from "../src/game/content/dialogue";
 import { GUILD_FLAGS, JOBS, PINS } from "../src/game/content/guild";
-import { GOAL_KINDS, QUESTS, askText, payText, questDef, settledText, type GoalKind, type QuestDef } from "../src/game/content/quests";
+import { WILD_SITES, wildSite } from "../src/game/content/wildSites";
+import { GOAL_KINDS, QUESTS, askText, goalWords, payText, questDef, settledText, type GoalKind, type QuestDef } from "../src/game/content/quests";
 import { playSegment, scriptOf, segmentPages, currentSegment as segmentNow } from "../src/game/sim/dialogue";
 import { guildAct, isMember, putBack, stockBoard, takeListing } from "../src/game/sim/guild";
 import { GOALS, activeQuests, goalProgress, questReady, trackQuests } from "../src/game/sim/quests";
@@ -35,6 +36,8 @@ function hall() {
   return { w: t.w, pl: t.pl, clerk };
 }
 type Hall = ReturnType<typeof hall>;
+/** How much of something a job asks for. */
+const load = (q: QuestDef, item: string) => q.goals.reduce((n, g) => n + (g.kind === "gather" && g.item === item ? g.n : 0), 0);
 const drain = (w: World): SimEvent[] => { const e = w.events; w.events = []; return e; };
 /** Everything the clerk says, and every answer offered, in one talk; `picks` are the answers given, in turn (then "..."). */
 function talk({ w, pl, clerk }: Hall, ...picks: string[]) {
@@ -59,16 +62,23 @@ function take(h: Hall, quest?: string) {
 }
 
 // ---------------------------------------------------------------- content
-test("the jobs: every one asks only for wood and stone, a load the golem can carry, and pays; all of it in the font", () => {
+test("the jobs: they ask for wood and stone, a load the golem can carry, or for a camp to be cleared, and pay; all of it in the font", () => {
   assert.ok(JOBS.length > PINS.length, "more jobs than pins, so the board changes");
   assert.equal(new Set(QUESTS.map((q) => q.id)).size, QUESTS.length);
   const wanted = new Set<string>();
   for (const q of JOBS) {
     assert.ok(q.goals.length > 0 && q.reward.coins > 0, q.id);
-    for (const g of q.goals) { assert.equal(g.kind, "gather"); assert.ok(["wood", "stone"].includes(g.item) && g.n > 0 && g.n <= 20, q.id); wanted.add(g.item); }
+    for (const g of q.goals) {
+      if (g.kind === "clear") { assert.ok(wildSite(g.site), q.id); continue; }
+      assert.ok(["wood", "stone"].includes(g.item) && g.n > 0 && g.n <= 20, q.id); wanted.add(g.item);
+    }
     for (const s of [q.name, q.client, q.desc, askText(q), settledText(q), payText(q.reward)]) for (const ch of s) assert.ok(FONT_GLYPHS.has(ch), `${q.id}: ${JSON.stringify(ch)} in "${s}"`);
   }
   assert.deepEqual([...wanted].sort(), ["stone", "wood"]);
+  // a job for every camp, and what cannot wait is up from the first morning
+  assert.deepEqual(JOBS.flatMap((q) => q.goals.flatMap((g) => (g.kind === "clear" ? [g.site] : []))).sort(), WILD_SITES.map((s) => s.id).sort());
+  const h = hall(); stockBoard(h.w);
+  for (const q of JOBS.filter((j) => j.urgent)) assert.ok(h.w.guild.board.some((l) => l.quest === q.id), q.id);
 });
 
 // ---------------------------------------------------------------- signing up
@@ -152,7 +162,7 @@ test("a job under way is not on the board; its pin has another the next morning;
     assert.equal(activeQuests(h.w).length, 0);
     h.w.day += 1; stockBoard(h.w); assert.equal(h.w.guild.board.length, PINS.length);
     if (h.w.guild.board.some((x) => x.quest === "firewood")) again.push(d);
-    const next = h.w.guild.board[0]; takeListing(h.w, h.pl, next.id); guildAct(h.w, h.pl, "show", next.id); guildAct(h.w, h.pl, "accept");
+    const next = h.w.guild.board.find((x) => !questDef(x.quest)!.urgent)!; takeListing(h.w, h.pl, next.id); guildAct(h.w, h.pl, "show", next.id); guildAct(h.w, h.pl, "accept");
   }
   assert.ok(again.length && again[0] > 0, `not the very next day, but it does: ${again}`);
 });
@@ -194,9 +204,9 @@ test("handing it in: offered only when all of it is there; the clerk takes just 
   const h = hall(); member(h);
   take(h, "sheepfold"); talk(h, HAND, NOD);
   const def = questDef("sheepfold")!, q = h.w.quests[0], done = `*COMPLETE QUEST: ${def.name}*`, coins = h.pl.coins ?? 0;
-  const [wood, stone] = [def.goals.find((g) => g.item === "wood")!.n, def.goals.find((g) => g.item === "stone")!.n];
+  const [wood, stone] = [load(def, "wood"), load(def, "stone")];
   addItems(h.w, h.pl, "wood", wood + 3);
-  assert.deepEqual(goalProgress(h.w, h.pl, q, def.goals.findIndex((g) => g.item === "wood")), { have: wood, need: wood, met: true });
+  assert.deepEqual(goalProgress(h.w, h.pl, q, def.goals.findIndex((g) => g.kind === "gather" && g.item === "wood")), { have: wood, need: wood, met: true });
   assert.ok(!questReady(h.w, h.pl, q)); assert.deepEqual(talk(h).offered, [["..."]]);
   guildAct(h.w, h.pl, "turnIn", q.id); assert.equal(q.done, null, "nor by asking for it out of turn");
   drain(h.w);
@@ -212,7 +222,7 @@ test("handing it in: offered only when all of it is there; the clerk takes just 
 
 test("losing what was gathered: it is not ready any more, and says so again when it is", () => {
   const h = hall(); member(h); take(h, "firewood"); talk(h, HAND, NOD);
-  const n = questDef("firewood")!.goals[0].n, q = h.w.quests[0];
+  const n = load(questDef("firewood")!, "wood"), q = h.w.quests[0];
   addItems(h.w, h.pl, "wood", n); trackQuests(h.w); assert.ok(questReady(h.w, h.pl, q));
   h.pl.inventory = h.pl.inventory.map(() => null); trackQuests(h.w); assert.ok(!questReady(h.w, h.pl, q));
   drain(h.w); addItems(h.w, h.pl, "wood", n); trackQuests(h.w); assert.equal(drain(h.w).filter((e) => e.t === "questReady").length, 1);
@@ -234,10 +244,10 @@ test("the script: every way through it ends, no answer leads nowhere, and all it
 test("a save keeps the board, the papers in hand and the quests; one from before v50 has none of them", () => {
   const h = hall(); member(h); take(h, "firewood"); talk(h, HAND, NOD); take(h);
   const s = JSON.parse(JSON.stringify(serialize(h.w))), w = deserialize(s);
-  assert.equal(SAVE_VERSION, 50);
+  assert.equal(SAVE_VERSION, 51);
   assert.deepEqual([w.guild, w.quests], [h.w.guild, h.w.quests]); assert.ok(hasFlag(w, FLAGS.guildMember));
   const { quests: _q, guild: _g, ...old } = s, m = migrate({ ...old, version: 49 }) as typeof s;
-  assert.deepEqual([m.version, m.quests, m.guild.board, m.guild.held], [50, [], [], []]);
+  assert.deepEqual([m.version, m.quests, m.guild.board, m.guild.held], [51, [], [], []]);
   const w2 = deserialize(m); w2.day = Math.floor(w2.day) + 1.4; stockBoard(w2); assert.equal(w2.guild.board.length, PINS.length);
 });
 
@@ -261,7 +271,7 @@ for (const scale of Object.keys(UI_SCALES) as UiScale[]) {
         const mine = boxes.filter((b) => b.x0 >= pin.x && b.x1 <= pin.x + pin.w && b.y0 >= pin.y && b.y1 <= pin.y + pin.h && !over.some((p) => covers(p, b)));
         const words = mine.map((b) => b.text).join(" ");
         for (const word of def.name.split(" ")) assert.ok(words.includes(word), `${def.id} on pin ${i}: "${word}" of its title; got ${words}`);
-        for (const g of def.goals) if (g.n > 1) assert.ok(mine.some((b) => b.text === `X${g.n}`), `${def.id} on pin ${i}: x${g.n} ${ITEMS[g.item].name}; got ${words}`);
+        for (const g of def.goals) if (g.kind === "gather" && g.n > 1) assert.ok(mine.some((b) => b.text === `X${g.n}`), `${def.id} on pin ${i}: x${g.n} ${ITEMS[g.item].name}; got ${words}`);
         assert.ok(mine.some((b) => b.text === pay), `${def.id} on pin ${i}: pays ${pay}; got ${words}`);
       });
     }
@@ -275,7 +285,7 @@ for (const scale of Object.keys(UI_SCALES) as UiScale[]) {
       ui.open(); ui.bringUp(l.id); ui.reading!.t = 1;
       const boxes = sh.draw(), words = boxes.map((b) => b.text);
       assertTextFits(`${scale} ${def.id}`, boxes, SCREEN);
-      for (const s of [def.name, held ? "PIN IT BACK UP" : "ACCEPT", "BACK", ...def.goals.map((g) => GOAL_KINDS.gather.ask(g))]) assert.ok(words.includes(s), `${def.id}: "${s}" in ${words.join(" | ")}`);
+      for (const s of [def.name, held ? "PIN IT BACK UP" : "ACCEPT", "BACK", ...def.goals.map((g) => goalWords(g).ask(g))]) assert.ok(words.includes(s), `${def.id}: "${s}" in ${words.join(" | ")}`);
       const said = words.join(" ").replace(/\s+/g, " ");
       assert.ok(said.includes(def.desc) && !said.includes("..."), `${def.id}: the whole of what is said about it`);
       assert.ok(said.includes(def.client), `${def.id}: who wants it`);

@@ -73,14 +73,14 @@ test("the retextured sprites are pixel-stable", () => {
 });
 
 test("art only: sizes, footprints and what is harvested are as they were, and nothing saved changed", () => {
-  assert.equal(SAVE_VERSION, 50, "the retexture changed no saved field (v20 is dynamic areas: tests/areaSpec.test.ts; v15 is the stair's cheek walls, v16 raises its newel posts: tests/entrance.test.ts; v17 is routes: tests/routes.test.ts; v18 is townsfolk: tests/folk.test.ts)");
+  assert.equal(SAVE_VERSION, 51, "the retexture changed no saved field (v20 is dynamic areas: tests/areaSpec.test.ts; v15 is the stair's cheek walls, v16 raises its newel posts: tests/entrance.test.ts; v17 is routes: tests/routes.test.ts; v18 is townsfolk: tests/folk.test.ts)");
   assert.deepEqual(ROCK_SIZE, { rock: [22, 18], ironore: [22, 18], boulder: [28, 22], outcrop: [48, 32] });
   for (const k of KINDS) {
     const s = propSprite(k, 0, false)!;
     assert.deepEqual([s.w, s.h, s.ax, s.ay], [ROCK_SIZE[k][0], ROCK_SIZE[k][1], ROCK_SIZE[k][0] >> 1, ROCK_SIZE[k][1]], `${k}: size and anchor`);
   }
   assert.deepEqual([propDef("rock").box, propDef("ironore").box, propDef("boulder").box, propDef("outcrop").box], [[16, 8], [16, 8], [22, 9], [40, 12]]);
-  assert.deepEqual(Object.keys(HARVEST).sort(), ["ironore", "log", "rock", "stump", "tree", "towntree"].sort(), "boulders and outcrops stay scenery");
+  assert.deepEqual(Object.keys(HARVEST).sort(), ["goblin_hall", "goblin_tent", "ironore", "log", "rock", "stump", "tree", "towntree"].sort(), "boulders and outcrops stay scenery");
   for (const [k, w, h] of [["stairpost", 12, 19], ["buriedgate", 72, 58]] as const) { const s = propSprite(k, 0, false)!; assert.deepEqual([s.w, s.h], [w, h], k); }
   // every variant a builder places has a shape of its own, and the builders place what they placed
   const placed = buildSurface().props.filter((p) => KINDS.includes(p.kind));

@@ -10,7 +10,7 @@ import type { ItemId } from "./items";
 
 /** A slot of a body: a gear slot, or the socket its power core sits in. */
 export type BodySlot = "power" | GearSlot;
-export type PlanId = "human" | "golem" | "worker";
+export type PlanId = "human" | "goblin" | "golem" | "worker";
 
 export interface BodyPlan {
   slots: readonly BodySlot[];
@@ -24,6 +24,10 @@ export const BODY_PLANS: Record<PlanId, BodyPlan> = {
     slots: HUMAN_SLOTS,
     empty: { head: ["A BARE HEAD."], torso: ["ONLY A LINEN SHIRT."], legs: ["ONLY LINEN DRAWERS."], back: ["NOTHING ON THE BACK."], armR: ["AN EMPTY HAND."], armL: ["AN EMPTY HAND."] },
   },
+  goblin: {
+    slots: ["head", "torso", "armR", "back"],
+    empty: { head: ["ALL EARS, AND NOTHING ON THEM."], torso: ["ONLY WHAT IT WAS BORN IN, AND", "SOME STRING."], back: ["NOTHING ON THE BACK."], armR: ["AN EMPTY HAND."] },
+  },
   /** The watch's guard golems and the labour golems: made for one job, and given nothing for it. */
   golem: { slots: ["power", "armR", "armL", "rune0"], empty: { power: SPENT, armR: ["A FIST, AND NOTHING FITTED TO IT."], armL: ["A FIST, AND NOTHING FITTED TO IT."], rune0: ["NO RUNE WAS EVER SET HERE."] } },
   /** The worker golem's own two (content/actors.ts). */
@@ -32,11 +36,15 @@ export const BODY_PLANS: Record<PlanId, BodyPlan> = {
 export const emptyText = (plan: PlanId, slot: BodySlot): string[] => BODY_PLANS[plan].empty[slot] ?? BARE;
 
 /** The plan of each actor definition (content/actors.ts). Anything not named is a person. */
-export const PLAN_BY_DEFINITION: Record<string, PlanId> = { golem: "golem", guardian: "golem", labour_golem: "golem", worker_golem: "worker" };
+export const PLAN_BY_DEFINITION: Record<string, PlanId> = { golem: "golem", guardian: "golem", labour_golem: "golem", worker_golem: "worker", goblin: "goblin" };
 
 /** What somebody of each trade (content/folk.ts: ARCHETYPES) has on. `default`: everybody else, the keepers too. A hat only comes off somebody drawn in one. */
 export const WARDROBE: Record<string, Partial<Record<GearSlot, ItemId>>> = {
   watch: { head: "watch_helm", torso: "watch_tabard", legs: "watch_breeches", armR: "watch_spear", armL: "lantern" },
+  goblin_raider: { torso: "goblin_rags", armR: "goblin_club" },
+  goblin_slinger: { torso: "goblin_rags", armR: "goblin_sling" },
+  goblin_gatherer: { torso: "goblin_rags" },
+  goblin_boss: { head: "dented_pot", torso: "goblin_rags", armR: "goblin_club" },
   default: { head: "felt_hat", torso: "homespun_tunic", legs: "homespun_trousers" },
 };
 

@@ -301,7 +301,8 @@ export class BoardUi {
       const words = goalWords(goal), m = words.mark(goal), gy = y + 7 + i * 17;
       ctx.drawImage(itemIcon(m.item).a, x, gy);
       label(ctx, words.ask(goal), x + 20, gy + 6, INK);
-      const n = countItem(g.pl, m.item), enough = n >= (m.n ?? 1);
+      if (m.n === undefined) return; // (nothing to be carried in: it is something to be done)
+      const n = countItem(g.pl, m.item), enough = n >= m.n;
       label(ctx, `You have ${n}`, right, gy + 6, enough ? GREEN : FAINT, "right", { case: "raw" });
     });
     y += 7 + def.goals.length * 17 + 2;

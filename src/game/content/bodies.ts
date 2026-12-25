@@ -25,6 +25,9 @@ export const BUILDS = {
   /** Bones and jelly. */
   slime: { rx: 5, ry: 3, heft: HEFT.slight },
   skeleton: { rx: 4.5, ry: 3, heft: HEFT.slight },
+  /** Half the size of anybody, and it shows. */
+  goblin: { rx: 4, ry: 2.6, heft: HEFT.slight },
+  goblinBoss: { rx: 5, ry: 3, heft: HEFT.person },
   sheep: { rx: 5, ry: 3, heft: HEFT.slight },
   beast: { rx: 5, ry: 3, heft: HEFT.person },
   maintainer: { rx: 5, ry: 2.5, heft: HEFT.golem },
@@ -38,9 +41,9 @@ export type BuildId = keyof typeof BUILDS;
 
 export const BUILD_BY_DEFINITION: Record<string, BuildId> = {
   golem: "maintainer", guardian: "guardian", worker_golem: "worker", npc_worker: "worker", labour_golem: "hauler",
-  slime: "slime", rock_slime: "slime", skeleton: "skeleton", sheep: "sheep", deer: "beast", wolf: "beast",
+  slime: "slime", rock_slime: "slime", skeleton: "skeleton", goblin: "goblin", sheep: "sheep", deer: "beast", wolf: "beast",
 };
-export const BUILD_BY_ARCHETYPE: Record<string, BuildId> = { guard_golem: "guardGolem" };
+export const BUILD_BY_ARCHETYPE: Record<string, BuildId> = { guard_golem: "guardGolem", goblin_boss: "goblinBoss" };
 
 export const BODIES_RULES = {
   /** Share of a run's speed left while shouldering through somebody. Slower than the watch give chase, so a crowd still costs something. */

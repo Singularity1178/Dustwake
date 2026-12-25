@@ -8,6 +8,7 @@ import { SURFACE_PROP_ART } from "./propsSurface";
 import { DUNGEON_PROP_ART } from "./propsDungeon";
 import { TOWN_PROP_ART } from "./propsTown";
 import { FOLK_PROP_ART } from "./propsFolk";
+import { GOBLIN_PROP_ART } from "./propsGoblin";
 import { VILLAGE_ART } from "./propsVillage";
 import { HOME_ART } from "./homeFittings";
 import { propDef } from "../content/props";
@@ -24,7 +25,7 @@ export function propSprite(kind: string, v: number, alt: boolean): Sprite | null
 }
 
 /** Prop sprite registry: kind -> draw function. Adding a prop kind = adding an entry (surface kinds first, then dungeon, then the town). */
-export const PROP_ART: Record<string, PropArt> = { ...SURFACE_PROP_ART, ...DUNGEON_PROP_ART, ...TOWN_PROP_ART, ...FOLK_PROP_ART, ...VILLAGE_ART, ...HOME_ART };
+export const PROP_ART: Record<string, PropArt> = { ...SURFACE_PROP_ART, ...DUNGEON_PROP_ART, ...TOWN_PROP_ART, ...FOLK_PROP_ART, ...GOBLIN_PROP_ART, ...VILLAGE_ART, ...HOME_ART };
 
 function makeProp(kind: string, v: number, alt: boolean): Sprite | null {
   const seed = kind.length * 101 + v * 13 + (alt ? 7 : 0);

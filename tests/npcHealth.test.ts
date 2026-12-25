@@ -1,6 +1,7 @@
 // NPC health, damage types and death (content/combat.ts, sim/combat.ts, sim/strike.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { isTribal } from "../src/game/sim/tribes";
 import { player, enterArea, getArea, actorById, type Actor, type World } from "../src/game/world/world";
 import { ATTACKS, BODIES, EFFECTIVENESS, GOLEM_MAX_HP } from "../src/game/content/combat";
 import { damageGolem, damageNpc, damageTo, golemHp, hpOf, maxHp, slainFlag } from "../src/game/sim/combat";
@@ -40,7 +41,7 @@ test("citizens fall to 4-5 stone punches and the watch to 12-15, each with their
   const seen = { citizen: new Set<number>(), watch: new Set<number>() };
   for (let seed = 1; seed <= 12; seed++) {
     const w = outside(seed);
-    for (const a of folk(w).filter((x) => x.person!.archetype !== "guard_golem")) {
+    for (const a of folk(w).filter((x) => x.person!.archetype !== "guard_golem" && !isTribal(x))) {
       const n = punchesToKill(w, a), kind = isWatch(a) ? "watch" : "citizen";
       const [lo, hi] = kind === "watch" ? [12, 15] : [4, 5];
       assert.ok(n >= lo && n <= hi, `${a.id}: ${n} slams`);
@@ -49,6 +50,15 @@ test("citizens fall to 4-5 stone punches and the watch to 12-15, each with their
   }
   assert.deepEqual([...seen.citizen].sort(), [4, 5]);
   assert.deepEqual([...seen.watch].sort(), [12, 13, 14, 15]);
+});
+
+test("a goblin falls to two or three stone punches or to one slam; a boss to eight or nine, or three", () => {
+  const slams = (w: World, a: Actor) => Math.ceil(maxHp(w, a) / ATTACKS.golemSlam.damage), seen = { boss: new Set<string>(), rest: new Set<string>() };
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = outside(seed);
+    for (const a of folk(w).filter(isTribal)) seen[a.person!.archetype === "goblin_boss" ? "boss" : "rest"].add(`${punchesToKill(w, a)}/${slams(w, a)}`);
+  }
+  assert.deepEqual([[...seen.rest].sort(), [...seen.boss].sort()], [["2/1", "3/1"], ["8/3", "9/3"]]);
 });
 
 test("a guard's spear does a quarter of its 20 to the golem", () => {

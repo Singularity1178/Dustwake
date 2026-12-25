@@ -40,7 +40,7 @@ import { applyDialogueEffect } from "./dialogue";
 import { arrestStep, arrestable, excused, hearResisted } from "./justice";
 import { awareLines, shareFacts, wordBetween } from "./renown";
 import {
-  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, ROUTES, ROUTINES, TRAITS, WATCH,
+  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, NAMES, PEOPLES, ROUTES, ROUTINES, TRAITS, WATCH, peopleOf,
   type Activity, type ArchetypeDef, type CensusRow, type ChatIcon, type PlaceQuery, type RoutineBlock, type TraitDef,
 } from "../content/folk";
 import { hash01, hourOf, wrapHour, DAY_SECONDS } from "../content/daycycle";
@@ -57,6 +57,8 @@ import { natureOf, sayFor, spreadAlarm, start, tickReaction, type ReactionState 
 import { callOut, huntPace, informed, newHunt, sweep, trail, watchFor, type Hunt } from "./pursuit";
 import { bear, grudge, learnWarrant, newWarrant } from "./memory";
 import { registerReactor, type Lead, type Reactor } from "./reactors";
+import { campCleared, isHostile, isTribal } from "./tribes";
+import type { Raid } from "./goblins";
 import { COMMON_LINES, REACT, STIMULI } from "../content/reactions";
 import { findPath, localPath, navGrid, planPath, smooth, sweptFree } from "./navigation";
 import { nearestFree } from "./collision";
@@ -84,8 +86,10 @@ export interface Person {
   zone?: string;
   /** Watch route (content/folk.ts: ROUTES). */
   route?: string;
-  /** A construct's standing post (a spot id), if it has one instead of a route. */
+  /** The place they stand and watch from (a spot id): a construct's, if it has one instead of a route, or a camp's lookout's. */
   post?: string;
+  /** One of another people: whose they are (content/goblins.ts: TRIBES). The empire's own have none. */
+  tribe?: string;
   look: FolkLook;
 }
 export type FolkPose =
@@ -155,6 +159,8 @@ export interface Life {
    * Saved (v47).
    */
   fight?: Fight | null;
+  /** A goblin that knows the golem is there, and what it is doing about it (sim/goblins.ts). Its routine waits meanwhile. Saved (v51). */
+  raid?: Raid | null;
 }
 
 interface Fight extends Hunt {
@@ -165,7 +171,6 @@ interface Fight extends Hunt {
 }
 
 export const FOLK_KIND = "folk";
-export const FOLK_DEF = "townsfolk";
 /** Seconds without being simulated after which a person is set down where the hour says. */
 export const STALE = 20;
 /** `Life.seen` for someone never simulated yet: finite, so a save keeps it (JSON turns -Infinity into null). */
@@ -188,7 +193,7 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
   const arch = ARCHETYPES[row.archetype];
   const h = (salt: number) => H(w, row.id, salt);
   // two traits from different groups
-  const ids = Object.keys(TRAITS).sort();
+  const people = peopleOf(row.archetype), ids = Object.keys(TRAITS).filter((t) => (TRAITS[t].people ?? "human") === people).sort();
   const traits: string[] = [];
   for (let k = 0; !arch.construct && traits.length < 2 && k < 40; k++) {
     const t = TRAITS[ids[Math.floor(h(10 + k) * ids.length)]];
@@ -196,10 +201,10 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
   }
   // a name nobody else in the census has
   let name = row.name ?? "";
-  const given: readonly string[] = arch.habitat === "village" ? NAMES.rural : NAMES.given;
+  const given: readonly string[] = people === "goblin" ? NAMES.goblin : arch.habitat === "village" ? NAMES.rural : NAMES.given;
   for (let k = 0; !row.name && k < 60; k++) {
     const g = given[Math.floor(h(30 + k) * given.length)], f = NAMES.family[Math.floor(h(31 + k * 3) * NAMES.family.length)];
-    name = `${g} ${f}`;
+    name = people === "human" ? `${g} ${f}` : g; // (a goblin has the one)
     if (!taken.has(g) || k > 40) { taken.add(g); break; }
   }
   const fem = given.indexOf(name.split(" ")[0]) >= 20 ? 1 : 0;
@@ -213,12 +218,12 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
     cloth: Math.floor(h(57) * 4), trim: Math.floor(h(58) * 4), hat: Math.floor(h(59) * 3), acc: Math.floor(h(60) * 4), fem,
   };
   const routine = row.routine ?? arch.routines[Math.floor(h(70) * arch.routines.length)];
-  return { name, archetype: arch.id, traits, routine, home: row.home, origin: row.area, ...(row.zone ? { zone: row.zone } : {}), route: row.route, ...(row.post ? { post: row.post } : {}), look };
+  return { name, archetype: arch.id, traits, routine, home: row.home, origin: row.area, ...(row.zone ? { zone: row.zone } : {}), route: row.route, ...(row.post ? { post: row.post } : {}), ...(row.tribe ? { tribe: row.tribe } : {}), look };
 }
 
 export function makeFolk(w: World, row: CensusRow, taken?: Set<string>): Actor {
   const area = getArea(w, row.area), home = spotById(area, row.home, row.zone);
-  const a = makeActor(row.id, FOLK_DEF, row.area, home?.x ?? area.start.x, home?.y ?? area.start.y);
+  const a = makeActor(row.id, PEOPLES[peopleOf(row.archetype)].definition, row.area, home?.x ?? area.start.x, home?.y ?? area.start.y);
   a.kind = FOLK_KIND;
   a.person = makePerson(w, row, taken);
   a.life = {
@@ -355,7 +360,7 @@ function holdPost(w: World, a: Actor, plan: Plan, dt: number): Plan {
   if (relief && !L.handover) {
     if (L.chat) endChat(w, a);
     L.handover = 3;
-    emit(w, { t: "folkSay", folk: a.id, to: relief.id, line: fromPool(w, a, MUTTERS.relief_off) });
+    emit(w, { t: "folkSay", folk: a.id, to: relief.id, line: fromPool(w, a, wordsOf(a, "relief_off")) });
   }
   if (L.handover) {
     L.handover = Math.max(0, L.handover - dt);
@@ -601,15 +606,24 @@ const SOCIAL: Partial<Record<Activity, boolean>> = { socialize: true, gather: tr
 /** Out, awake and free to notice things: not indoors, not asleep, not under orders, not already after the golem. */
 const awake = (a: Actor) => isFolk(a) && folkPresent(a) && a.life!.pose !== "lie" && !a.life!.fight && !a.task && !(a.job && a.job.status !== "done");
 
-/** One of the watch turns on the golem. With a `lead` they were only told of it, and go there to find it. */
-export function turnHostile(w: World, a: Actor, lead?: Lead, level = lead?.level ?? 1) {
-  if (golemDead(player(w)) || !awake(a)) return;
+/**
+ * Stop whatever they were at and be on their feet: something else has them now (a fight; or, for a goblin, the golem in
+ * its camp: sim/goblins.ts). `calm` gives them back to their day.
+ */
+export function breakOff(w: World, a: Actor) {
   const L = a.life!;
   if (L.chat) endChat(w, a);
   leavePlace(w, a);
   resetLeg(L);
   // (a sentry keeps `post`: it is still theirs, and they walk back to it afterwards without a fresh handover)
   L.spot = null; L.attend = 0; L.head = null; L.state = "do"; L.pose = "stand";
+}
+
+/** One of the watch turns on the golem. With a `lead` they were only told of it, and go there to find it. */
+export function turnHostile(w: World, a: Actor, lead?: Lead, level = lead?.level ?? 1) {
+  if (golemDead(player(w)) || !awake(a)) return;
+  const L = a.life!;
+  breakOff(w, a);
   const pl = player(w);
   // (their own word as they turn comes first; the hue and cry follows)
   // (one who still wants it for something worse has not forgotten that)
@@ -792,7 +806,8 @@ const stoppedAs = new WeakMap<Actor, { pose: FolkPose; facing: Facing; on?: stri
 
 const folkReactor: Reactor = {
   profile: (a) => (a.person ? archetypeOf(a).reactions : ""),
-  present: (_w, a) => isFolk(a) && folkPresent(a),
+  // (another people is no part of the town: its law and its talk leave them out: sim/tribes.ts)
+  present: (_w, a) => isFolk(a) && folkPresent(a) && !isTribal(a),
   alert: (_w, a) => awake(a),
   gaze: (a) => a.life!.head ?? a.facing,
   begin(w, a) {
@@ -923,6 +938,8 @@ export function tickFolk(w: World, dt: number) {
       else calm(a);
       continue;
     }
+    // a goblin with the golem on its mind: sim/goblins.ts has it
+    if (L.raid) { L.seen = w.time; continue; }
     // reacting to the golem (sim/reactions.ts): the routine waits, wherever it has taken them
     if (a.reaction) { tickReaction(w, a, dt); L.seen = w.time; continue; }
     if (a.area === here) {
@@ -1295,7 +1312,7 @@ function arrive(w: World, a: Actor, plan: Plan) {
     if (L.spot?.startsWith("relief:")) L.relieving = plan.post;
     else if (L.post !== plan.post) {
       L.post = plan.post; L.relieving = null;
-      if (!archetypeOf(a).construct) emit(w, { t: "folkSay", folk: a.id, line: fromPool(w, a, MUTTERS.relief_on) });
+      if (!archetypeOf(a).construct) emit(w, { t: "folkSay", folk: a.id, line: fromPool(w, a, wordsOf(a, "relief_on")) });
     }
   }
   const s = stopFor(w, a, plan);
@@ -1466,6 +1483,7 @@ function makeWay(w: World, a: Actor, area: Area, dt: number) {
 const UNEASY = { range: 88, react: "wary" as const };
 function noticeGolem(w: World, a: Actor, area: Area) {
   const L = a.life!, pl = player(w);
+  if (isHostile(w, a)) return; // (it does more than glance: sim/goblins.ts)
   if (pl.area !== a.area || L.pose === "lie" || isHome(a.area)) return; // (in somebody's house it gets more than a glance: sim/homes.ts: finds)
   // (whoever has something against it watches it from further off, and gives it room, whatever they are like otherwise)
   const n = grudge(w, a) ? UNEASY : traitsOf(a.person!).find((t) => t.notice)?.notice ?? { range: 52, react: "glance" as const };
@@ -1501,7 +1519,7 @@ function seekChat(w: World, a: Actor, plan: Plan) {
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || !isFolk(b)) continue;
     const M = b.life!;
-    if (b.reaction || M.fight || archetypeOf(b).construct) continue;
+    if (b.reaction || M.fight || M.raid || archetypeOf(b).construct || a.person!.tribe !== b.person!.tribe) continue;
     if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || M.relieving || M.handover || !(SOCIAL[M.act] || atHome(b))) continue;
     if (M.state !== "do" && !(M.state === "walk" && (M.act === "wander" || M.act === "errand"))) continue;
     if (inLine(L) || inLine(M)) continue; // nobody holds up the queue at a counter
@@ -1579,7 +1597,7 @@ function talkContext(a: Actor, b: Actor): TalkContext {
   if (A.spot?.startsWith(BOARD.spots) || B.spot?.startsWith(BOARD.spots)) return "board";
   if (a.area === FOLK_INTERIORS.tavern.area || A.act === "gather" || A.act === "tavern") return "ale";
   if (a.area !== a.person!.origin) return "shop";
-  if (archetypeOf(a).habitat === "forest") return "camp";
+  if (archetypeOf(a).habitat === "forest" || (archetypeOf(a).habitat === "camp" && A.act === "camp")) return "camp";
   if (archetypeOf(a).garb === "watch" || archetypeOf(b).garb === "watch") return "watch";
   if (A.state === "walk" || B.state === "walk") return "pass";
   if (A.spot?.includes("well") || B.spot?.includes("well")) return "well";
@@ -1600,9 +1618,11 @@ const whoFits = (who: Who | undefined, x: Actor) => {
  */
 export function pickExchange(w: World, a: Actor, b: Actor, ctx: TalkContext, maxLines = 99): ExchangeDef | null {
   const last = [a.life?.lastEx, b.life?.lastEx, b.keeper?.lastEx];
+  const tongue = peopleOf(a.person!.archetype);
+  if (b.person && peopleOf(b.person.archetype) !== tongue) return null; // (nothing to say to each other)
   const chatty = Math.min(2, Math.max(0.5, Math.sqrt(dial(a.person!, "chatty") * (b.person ? dial(b.person, "chatty") : 1))));
   for (const c of ctx === "meet" || ctx.startsWith("deal.") ? [ctx] : [ctx, "meet" as TalkContext]) {
-    const rows = EXCHANGES.filter((e) => e.ctx.includes(c) && e.lines.length <= maxLines && whoFits(e.a, a) && whoFits(e.b, b) && !last.includes(e.id));
+    const rows = EXCHANGES.filter((e) => (e.people ?? "human") === tongue && e.ctx.includes(c) && e.lines.length <= maxLines && !(e.camp && campCleared(w, e.camp)) && whoFits(e.a, a) && whoFits(e.b, b) && !last.includes(e.id));
     const weight = (e: ExchangeDef) => (e.weight ?? 1) * (e.lines.length > 2 ? chatty : 1 / chatty);
     let k = roll(w, a) * rows.reduce((s, e) => s + weight(e), 0);
     for (const e of rows) { k -= weight(e); if (k < 0) return e; }
@@ -1650,9 +1670,12 @@ function nextLine(w: World, a: Actor, b: Actor) {
   emit(w, { t: "folkSay", folk: sp.id, to: to.id, line: text });
 }
 
+/** A pool of things said to oneself, as this one's own people say them where they have a way of their own. */
+const wordsOf = (a: Actor, pool: string): string[] => MUTTERS[`${peopleOf(a.person!.archetype)}.${pool}`] ?? MUTTERS[pool];
+
 /** A word to oneself (content/talk.ts: MUTTERS), now and then, never the same twice running. */
 function mutter(w: World, a: Actor, pool: string, chance = 0.2) {
-  const L = a.life!, lines = MUTTERS[pool];
+  const L = a.life!, lines = wordsOf(a, pool);
   if (!lines || L.chatCool > 0 || L.chat) return;
   if (roll(w, a) > chance * Math.min(1.5, dial(a.person!, "chatty"))) return;
   const line = lines[Math.floor(roll(w, a) * lines.length)];
@@ -1757,7 +1780,7 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isFolk(a) || a.area !== by.area || !folkPresent(a)) return;
   const L = a.life!;
-  if (L.fight || a.reaction) return; // mid-fight, or busy with what the golem just did: nothing to say
+  if (L.fight || L.raid || a.reaction || isHostile(w, a)) return; // mid-fight, or busy with what the golem just did: nothing to say
   // spoken to in somebody's kitchen, or in their sleep: that is how they find out it is there
   if (isHome(a.area) && !excused(w)) { if (L.pose === "lie") wake(w, a, by); else faceToward(a, by.x, by.y); finds(w, a); return; }
   if (L.chat) endChat(w, a);

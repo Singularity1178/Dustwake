@@ -473,7 +473,7 @@ export interface Detour extends Point { path: Point[]; retry: number; revision: 
 /** Soft-bodied creatures can pass each other, but must route around scenery.
  * Return a safe step, or null to let the caller try its usual local steering. */
 export function pursuitStep(w: World, a: Actor, goal: Point, len: number): Point | null {
-  const state = a.skeleton ?? a.animal!;
+  const state = a.skeleton ?? a.animal ?? a.life!.raid!;
   const grid = navGrid(areaOf(w, a), a), free = grid.free;
   let route = state.detour;
   if (route && (route.revision !== grid.revision || Math.hypot(route.x - goal.x, route.y - goal.y) > 10)) route = state.detour = undefined;

@@ -2,6 +2,7 @@
 // ritual) and cached on the area's revision, so no call site has to remember
 // to rebuild them after changing the world.
 import { folkPresent, isFolk } from "./folk";
+import { isHostile } from "./tribes";
 import { KEEPER_REACH, isKeeper, keeperPresent } from "./shops";
 import { LOOT_REACH } from "../content/corpses";
 import { TS, TILE_INTERACT } from "../content/tiles";
@@ -130,6 +131,7 @@ export function npcInteractables(w: World, area: Area): Interactable[] {
   for (const a of w.actors) {
     if (a.id === w.playerId || a.area !== area.id) continue;
     const d = actorDef(a).body;
+    if (isHostile(w, a)) continue; // (there is no talking to one that means it harm: sim/tribes.ts)
     if (!folkPresent(a) || !keeperPresent(a)) continue; // a townsperson indoors, a keeper out of hours: not there to talk to
     const kind = capable(a, "worker") ? "worker" : npcDef(a.npc) ? "npc" : isFolk(a) ? "folk" : isKeeper(a) ? "keeper" : null;
     // a keeper is spoken to across the counter

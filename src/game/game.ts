@@ -1,6 +1,7 @@
 // Host + presentation. Owns the canvas, input, screens, camera, particles,
 // audio and rendering. It never mutates the World directly except through sim
 // entry points; it reacts to the World's events for sound and particles.
+import { isTribal } from "./sim/tribes";
 import { TS } from "./content/tiles";
 import { ITEMS, ITEM_NAMES, type ItemId } from "./content/items";
 import { hasItem } from "./sim/inventory";
@@ -1625,15 +1626,17 @@ export class Game {
       if (a.area !== area.id || !(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper" && keeperPresent(a))) continue;
       const x = Math.round(a.x - camX), y = Math.round(a.y - camY);
       if (x < -60 || y < -60 || x > this.vw + 60 || y > this.vh + 60) continue;
+      // (a goblin's head is a good deal nearer the ground)
+      const low = isTribal(a) ? 26 - actorDef(a).body.height : 0;
       if (a.life?.pose === "lie") {
         const k = (this.envT * 0.5 + hash01(a.id, 4)) % 1;
         ctx.globalAlpha = Math.sin(k * Math.PI) * 0.8;
-        drawTextS(ctx, k < 0.5 ? "z" : "Z", x + 4 + k * 6, y - 26 - k * 10, "#d8e0f0", 1, "left", "#1a1418");
+        drawTextS(ctx, k < 0.5 ? "z" : "Z", x + 4 + k * 6, y - 26 + low - k * 10, "#d8e0f0", 1, "left", "#1a1418");
         ctx.globalAlpha = 1;
       }
       const b = this.bubbles.get(a.id);
       if (!b) continue;
-      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : a.life && SEATED.has(a.life.pose) ? 27 : a.kind === "keeper" ? 26 : 30);
+      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : (a.life && SEATED.has(a.life.pose) ? 27 : a.kind === "keeper" ? 26 : 30) - low);
       ctx.globalAlpha = fade;
       if (b.text) drawSpeech(ctx, b.text, x, top, this.vw, placed);
       else if (b.icon) drawChatIcon(ctx, b.icon, x + 3, top - Math.round((1 - fade) * 3));

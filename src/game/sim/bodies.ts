@@ -28,8 +28,10 @@ export const buildOf = (a: Actor): Build => BUILDS[BUILD_BY_ARCHETYPE[a.person?.
 export const bodied = (a: Actor): boolean =>
   folkPresent(a) && keeperPresent(a) && (!a.animal || animalAlive(a)) && a.life?.pose !== "lie";
 
+/** In a fight on their feet: one of the watch (sim/folk.ts) or a goblin (sim/goblins.ts). */
+const brawling = (a: Actor): boolean => !!a.life?.fight || !!a.life?.raid;
 /** Has it in for the golem, and is after it now. */
-export const hostile = (w: World, a: Actor): boolean => !!a.life?.fight || (!!a.skeleton && a.skeleton.target === w.playerId);
+export const hostile = (w: World, a: Actor): boolean => brawling(a) || (!!a.skeleton && a.skeleton.target === w.playerId);
 
 /** Would `mover`, at a run, go through `other`? */
 export const outweighs = (mover: Actor, other: Actor) => buildOf(mover).heft > buildOf(other).heft;
@@ -98,7 +100,7 @@ export function pressedBy(w: World, a: Actor): { dx: number; dy: number } | null
 /** Will not be moved: sitting, behind a counter, manning a gate, or built that way. */
 function planted(a: Actor): boolean {
   const L = a.life;
-  return !!buildOf(a).planted || !!a.keeper || !!a.npc || !!a.task || !!(a.job && a.job.status !== "done") || (!!L && (!!L.on || SEATED.has(L.pose) || (!!L.post && L.state === "do" && !L.fight)));
+  return !!buildOf(a).planted || !!a.keeper || !!a.npc || !!a.task || !!(a.job && a.job.status !== "done") || (!!L && (!!L.on || SEATED.has(L.pose) || (!!L.post && L.state === "do" && !brawling(a))));
 }
 /** How much of the shove each of two takes. */
 const give = (a: Actor) => (planted(a) ? 0 : 1 / buildOf(a).heft ** 2);
@@ -113,7 +115,7 @@ function nudge(w: World, a: Actor, dx: number, dy: number) {
     a.x += x; a.y += y;
     // standing about: this will do as well as where they were. (A walker's way is planned afresh if the push has spoilt it: sim/folk.ts: walk)
     const L = a.life;
-    if (L?.goal && L.state === "do" && !L.post && !a.reaction && !L.fight) { L.goal.x += x; L.goal.y += y; }
+    if (L?.goal && L.state === "do" && !L.post && !a.reaction && !brawling(a)) { L.goal.x += x; L.goal.y += y; }
     return;
   }
 }
@@ -142,7 +144,7 @@ function part(w: World, M: Memory, a: Actor, b: Actor, pl: Actor, dt: number) {
   if (!ga && !gb) return;
   const id = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
   // (the golem standing where somebody means to walk is got past like anybody else: it cannot shut them in by being there)
-  if (golem ? other.moving && !hostile(w, other) : (a.moving || b.moving) && !(a.life?.fight && b.life?.fight)) {
+  if (golem ? other.moving && !hostile(w, other) : (a.moving || b.moving) && !(brawling(a) && brawling(b))) {
     const c = M.jams.get(id) ?? { t: 0, at: w.time };
     c.t += dt; c.at = w.time; M.jams.set(id, c);
     if (c.t > R.jam) return; // (edging past each other)

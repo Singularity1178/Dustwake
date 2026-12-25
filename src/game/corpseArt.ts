@@ -7,7 +7,8 @@
 //
 // Sprites are cached by what changes a pixel: who it was, which way the head lies, and what is left on them.
 import { FolkGrid, paintFolk, type FolkArtPose } from "./folkArt";
-import { LAY_MID, LAY_OFF, drawRuns } from "./art/sculpt";
+import { LAY_MID, LAY_OFF, Sculpt, drawRuns } from "./art/sculpt";
+import { paintGoblin } from "./goblinArt";
 import { ARCHETYPES } from "./content/folk";
 import { coreLook } from "./content/power";
 import { hash01 } from "./content/daycycle";
@@ -62,6 +63,16 @@ function paint(c: Corpse): Sprite {
     gd.lay = c.head;
     paintFolk(gd, d.garb, d.look, d.age, pose(c));
     const runs = gd.runs();
+    return makeSprite(BODY_W, BODY_H, BODY_AX, BODY_AY, 0, (pen) => { pen.ox = BODY_AX; pen.oy = BODY_AY; drawRuns(pen, runs); });
+  }
+  if (c.plan === "goblin" && c.person) {
+    const gd = new Sculpt(BODY_W, BODY_H, BODY_AX, BODY_AY), h = hash01(`${c.id}:fell`, 1);
+    gd.lay = c.head;
+    paintGoblin(gd, c.person.archetype, c.person.look, {
+      act: "stand", frame: 0, facing: "down", head: h < 0.3 ? "left" : h < 0.6 ? "right" : null, armed: true, blink: true,
+      worn: { head: !!c.gear.head, torso: !!c.gear.torso, armR: !!c.gear.armR },
+    });
+    const runs = gd.finish().runs();
     return makeSprite(BODY_W, BODY_H, BODY_AX, BODY_AY, 0, (pen) => { pen.ox = BODY_AX; pen.oy = BODY_AY; drawRuns(pen, runs); });
   }
   const A = makeCanvas(BODY_W, BODY_H), E = makeCanvas(BODY_W, BODY_H);

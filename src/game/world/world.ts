@@ -229,6 +229,13 @@ export type SimEvent =
   | { t: "released"; actor: string }
   /** A member of the watch began a spear thrust at the golem (sim/folk.ts). */
   | { t: "guardSwing"; folk: string }
+  /** The goblin `folk` let fly with its sling, standing at (x, y); and a stone came down there (`hit`: on the golem). */
+  | { t: "stoneThrown"; folk: string; x: number; y: number }
+  | { t: "stoneLanded"; x: number; y: number; hit: boolean }
+  /** The golem walked through an alarm of bones on a string (the prop `prop`). */
+  | { t: "rattle"; prop: string; x: number; y: number }
+  /** The last of the camp `site` (content/wildSites.ts) is dead or gone. */
+  | { t: "campCleared"; actor: string; site: string; x: number; y: number }
   /** One of the watch is knocking at the door at (x, y) (sim/pursuit.ts). */
   | { t: "knock"; folk: string; x: number; y: number }
   /** The golem lost `amount` health to a blow from (x, y) (sim/combat.ts). */

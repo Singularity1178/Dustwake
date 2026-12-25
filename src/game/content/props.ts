@@ -155,6 +155,34 @@ const FOLK_PROPS: Record<string, PropKindDef> = {
 };
 
 /**
+ * A goblin camp (goblinCamp.ts; art/propsGoblin.ts). What they live in comes down under a few blows and pays its poles
+ * back as wood (content/harvest.ts); the rest is only what it is. `goblin_rattle` makes a noise when the golem walks
+ * through it (sim/goblins.ts).
+ */
+const GOBLIN_PROPS: Record<string, PropKindDef> = {
+  goblin_fire: {
+    box: [24, 8], alt: "lit",
+    light: { dx: 0, dy: -5, rad: 132, col: [1, 0.58, 0.28], int: 1, flick: 0.26, when: "lit" },
+    fire: { big: true, embers: 6, emberDy: 8, dy: 9 },
+    examine: "A FIRE IN A SCRAPED PIT. WHAT IS ON THE SPIT HAD MORE RIBS THAN A SHEEP DOES.",
+  },
+  goblin_tent: { box: [28, 9], alt: "taken" },
+  goblin_hall: { box: [44, 12], alt: "taken" },
+  goblin_burrow: { box: [30, 9], examine: "A HOLE DUG INTO A BANK AND ROOFED WITH BRANCHES. IT SMELLS OF WET DOG AND OLD ONIONS. SOMETHING HAS SLEPT HERE FOR YEARS." },
+  goblin_nest: { flat: true },
+  goblin_hoard: { box: [38, 10], examine: "A CARTWHEEL, A KETTLE, HALF A CHAIR, SOMEBODY'S LEFT BOOT. NONE OF IT WAS BOUGHT. THE GOOD THINGS ARE KEPT NEAREST THE TOP." },
+  goblin_pen: { box: [48, 24], examine: "A SHEEP PEN MADE OF OTHER PEOPLE'S FENCES. THERE IS PLENTY OF WOOL ON THE GROUND. THERE ARE NO SHEEP." },
+  goblin_racks: { box: [24, 4] },
+  goblin_perch: { box: [22, 6], examine: "A LOOKOUT'S PERCH. THE PLANKS HAVE SOMEBODY'S CUTTING MARK ON THEM. THE NAILS DO NOT MATCH." },
+  goblin_stakes: { box: [28, 5], examine: "STAKES, SHARPENED WITH TEETH BY THE LOOK OF IT. THEY POINT AT WHOEVER COMES UP THE PATH." },
+  goblin_rattle: {},
+  goblin_totem: { box: [8, 4], sway: true, examine: "A POST WITH SKULLS UP IT AND A PAINTED RAG AT THE TOP. EVERY TRIBE HAS ITS OWN. IT MEANS: THIS IS OURS." },
+  goblin_marker: { box: [4, 3], examine: "A SKULL ON A STICK. THE STICK LEANS THE WAY YOU ARE GOING. IT IS NOT AN INVITATION." },
+  goblin_bones: { flat: true },
+  goblin_snare: { flat: true },
+};
+
+/**
  * What people have at home (homeInteriors.ts; art/homeFittings.ts). Nothing here can be built, used or taken: it is
  * somebody's. Beds are drawn flat, so that whoever is in one lies on top of it. Lamps and fires carry the `house` and
  * `hearth` habits: they burn while somebody is in and up (sim/homes.ts).
@@ -329,6 +357,7 @@ export const PROPS: Record<string, PropKindDef> = {
   punt: { box: [34, 8], examine: "A FLAT BOTTOM AND A LONG POLE. TWO BOOT PRINTS IN THE MUD INSIDE. NOT RATED FOR STONE." },
   ...TOWN_PROPS,
   ...FOLK_PROPS,
+  ...GOBLIN_PROPS,
   ...HOME_PROPS,
 };
 

@@ -7,25 +7,29 @@ import { emit, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import { damageNpc } from "./combat";
 import { folkPresent } from "./folk";
+import { struckGoblin } from "./goblins";
 import { keeperPresent } from "./shops";
 import { clearLine } from "./senses";
+import { isTribal } from "./tribes";
 
 /**
  * Hurt everyone within `within` px of where `by`'s fists landed: the same reach at which they feel it
  * (sim/reactions.ts), and a wall between keeps the fists off them. Returns how many died, and where one of the labour
- * golems was struck, if one was: it is no person, but it is somebody's.
+ * golems was struck, if one was: it is no person, but it is somebody's. Goblins are hurt with the rest and counted
+ * apart (`raiders`): to the empire they are nobody (sim/tribes.ts).
  */
-export function strikeNpcs(w: World, by: Actor, area: Area, at: { x: number; y: number }, within: number): { hit: number; killed: number; property?: { x: number; y: number } } {
+export function strikeNpcs(w: World, by: Actor, area: Area, at: { x: number; y: number }, within: number): { hit: number; killed: number; raiders: number; property?: { x: number; y: number } } {
   const reached = actorsIn(w, area.id).filter((a) =>
     a !== by && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal && a.area === area.id && folkPresent(a) && keeperPresent(a)
     && Math.hypot(a.x - at.x, a.y - at.y) <= within && clearLine(area, by.x, by.y, a.x, a.y));
-  let killed = 0, property: { x: number; y: number } | undefined;
+  let killed = 0, raiders = 0, property: { x: number; y: number } | undefined;
   for (const a of reached) {
     const { taken, dead } = damageNpc(w, a, golemBlow(by));
     if (a.hauler) { property = { x: a.x, y: a.y }; if (!dead) joltHauler(a, by); }
+    else if (isTribal(a)) { raiders++; if (!dead) struckGoblin(w, a, by); }
     else if (dead) killed++;
     if (a.npc && !dead) rebuke(w, a, by);
     emit(w, { t: "npcHit", actor: by.id, npc: a.id, x: a.x, y: a.y, immune: taken === 0, dead });
   }
-  return { hit: reached.length, killed, property };
+  return { hit: reached.length - raiders, killed, raiders, property };
 }

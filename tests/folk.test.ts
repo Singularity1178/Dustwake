@@ -64,8 +64,9 @@ function exclusiveHeld(w: World): Map<string, string[]> {
   for (const a of folkOf(w)) {
     const id = a.life!.spot;
     if (!id) continue;
-    if (!id.startsWith("lamp:")) { const s = spotById(getArea(w, a.area), id); if (!s || !isExclusive(s)) continue; }
-    const k = `${a.area}|${id}`;
+    if (!id.startsWith("lamp:")) { const s = spotById(getArea(w, a.area), id, a.area === a.person!.origin ? a.person!.zone : undefined); if (!s || !isExclusive(s)) continue; }
+    // (a place is known by its name within its own zone: every camp has a bed.1)
+    const k = `${a.area}|${a.area === a.person!.origin ? a.person!.zone ?? "" : ""}|${id}`;
     out.set(k, [...(out.get(k) ?? []), a.id]);
   }
   return out;
@@ -101,7 +102,7 @@ test("every census row, watch route and place query resolves in the areas its pe
     assert.ok(!ids.has(r.id), `${r.id} is unique`); ids.add(r.id);
     const arch = ARCHETYPES[r.archetype];
     assert.ok(arch, r.id); assert.ok(HABITAT_AREAS[arch.habitat].includes(r.area), `${r.id} lives in its habitat`);
-    const home = spotsOf(r.area).find((s) => s.id === r.home);
+    const home = spotsOf(r.area).find((s) => s.id === r.home && (!r.zone || !s.zone || s.zone === r.zone));
     assert.ok(home && (home.kind === "door" || home.kind === "bed"), `${r.id}: home ${r.home}`);
     if (r.routine) assert.ok(arch.routines.includes(r.routine), r.id);
     if (r.route) for (const s of ROUTES[r.zone ?? r.area][r.route]) assert.ok(spotsOf(r.area).some((x) => x.id === s), `${r.route}: ${s}`);
@@ -115,7 +116,7 @@ test("every census row, watch route and place query resolves in the areas its pe
   // the camp, by fixed positions: a bedroll each, places round the fire, blinds and patches; and the exclusive kinds are real kinds
   const camp = spotsOf("surface");
   for (const k of ["bed", "camp", "hunt", "forage"]) assert.ok(camp.some((s) => s.kind === k), k);
-  assert.equal(camp.filter((s) => s.kind === "bed").length, CENSUS.filter((r) => r.zone === RUINS).length);
+  assert.equal(camp.filter((s) => s.kind === "bed" && (!s.zone || s.zone === RUINS)).length, CENSUS.filter((r) => r.zone === RUINS).length);
   assert.ok(EXCLUSIVE_KINDS.every((k) => Object.keys(AREAS).some((id) => spotsOf(id).some((s) => s.kind === k)) || k === "keeper"));
 });
 
@@ -287,7 +288,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 50);
+  assert.equal((migrate(v17) as { version: number }).version, 51);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");

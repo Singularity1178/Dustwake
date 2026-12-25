@@ -25,7 +25,7 @@ export function hatKind(garb: Outfit, l: FolkLook): HatKind {
     case "smith": return "band";
     case "jeweller": return "skullcap";
     case "innkeeper": return l.fem ? "kerchief" : "none";
-    case "armourer": case "tailor": case "clerk": return "none";
+    case "armourer": case "tailor": case "clerk": case "goblin": return "none"; // (what a goblin has on its head is goblinArt.ts's)
   }
 }
 

@@ -8,9 +8,11 @@
 //   - a goal that is a tally of what has happened (kills, places reached) says how much an event is worth: `count`.
 //     trackQuests offers it every event of the tick while the quest is under way, and the record keeps the sum.
 import { questDef, type GoalKind, type QuestDef, type QuestGoal } from "../content/quests";
+import { siteCrew, wildSite } from "../content/wildSites";
 import { emit, player, type Actor, type SimEvent, type World } from "../world/world";
 import { countItem, giveItem, removeItems } from "./inventory";
 import { gainCoins } from "./money";
+import { campCleared, campGone } from "./tribes";
 
 export interface QuestRecord {
   /** Its own: the same job can be taken again another day. */
@@ -35,12 +37,19 @@ export interface GoalRules<G> {
   count?(w: World, a: Actor, g: G, e: SimEvent): number;
   /** Handed in: whatever changes hands does. Only called once every goal of the quest is met. */
   settle?(w: World, a: Actor, g: G): void;
+  /** There is nothing left of it to ask for: nobody writes a new paper for it (sim/guild.ts: stockBoard). */
+  moot?(w: World, g: G): boolean;
 }
 export const GOALS: { [K in GoalKind]: GoalRules<Extract<QuestGoal, { kind: K }>> } = {
   gather: {
     need: (g) => g.n,
     have: (_w, a, g) => countItem(a, g.item),
     settle: (_w, a, g) => { removeItems(a, g.item, g.n); },
+  },
+  clear: {
+    need: (g) => siteCrew(wildSite(g.site)!),
+    have: (w, _a, g) => campGone(w, g.site).gone,
+    moot: (w, g) => campCleared(w, g.site),
   },
 };
 const rulesOf = (g: QuestGoal): GoalRules<QuestGoal> => GOALS[g.kind];
@@ -65,6 +74,9 @@ export function questProgress(w: World, a: Actor, q: QuestRecord): number {
 /** Is everything it asks for done, so that it only wants handing in? */
 export const questReady = (w: World, a: Actor, q: QuestRecord): boolean =>
   q.done === null && !!defOf(q) && defOf(q)!.goals.every((_g, i) => goalProgress(w, a, q, i).met);
+
+/** Is there nothing left to do about it, whoever asks? */
+export const questMoot = (w: World, def: QuestDef): boolean => def.goals.some((g) => rulesOf(g).moot?.(w, g));
 
 // ---------------------------------------------------------------- taking on, handing in
 /** `a` takes a quest on. `id` is the record's own. */

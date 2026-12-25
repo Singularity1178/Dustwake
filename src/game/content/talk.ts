@@ -16,7 +16,8 @@
 //
 // Lines are short on purpose: at most LINE_MAX characters (two rows of a bubble), in the bitmap font's glyphs
 // (tests/shops.test.ts checks every line, with the longest names put in).
-import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, TRAITS, type Activity } from "./folk";
+import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, TRAITS, type Activity, type PeopleId } from "./folk";
+import { GOBLIN_EXCHANGES, GOBLIN_MUTTERS } from "./goblins";
 import type { VisitPose } from "./shops";
 
 /** The longest line of ambient talk (a bubble wraps at 22: two rows). */
@@ -41,6 +42,10 @@ export type TalkLine = [who: "a" | "b", text: string, pose?: VisitPose | "pay" |
 export interface ExchangeDef {
   id: string;
   ctx: TalkContext[];
+  /** Between two of which people. Absent: humans. */
+  people?: PeopleId;
+  /** Only while there is still somebody in this camp to talk about (content/wildSites.ts). */
+  camp?: string;
   a?: Who; b?: Who;
   /** How readily it is chosen (default 1). */
   weight?: number;
@@ -58,6 +63,11 @@ export const EXCHANGES: ExchangeDef[] = [
   X("the_coat", STREET, [["a", "THAT FLEECE WENT TO THE COAST AND BACK."], ["b", "TO BE A COAT IN WESTWAKE?"], ["a", "AT WESTWAKE PRICES."]], { a: { arch: ["wool"] }, weight: 6 }),
   X("the_planks", STREET, [["a", "IF THE PLANKS CREAK, KEEP TO THE MIDDLE."], ["b", "AND IF THEY STOP CREAKING?"], ["a", "SWIM."]], { a: { arch: ["eeler"] }, weight: 6 }),
   X("the_bridge", STREET, [["a", "WE HAD TO LAY THAT BRIDGE TWICE."], ["b", "WHERE'S THE FIRST ONE?"], ["a", "IN THE SEL. SOMEWHERE."]], { a: { arch: ["reed"] }, weight: 6 }),
+  // ---- goblins in the woods, until they are not
+  X("hives", STREET, [["a", "TWO MORE HIVES GONE."], ["b", "BEARS?"], ["a", "BEARS DON'T TAKE THE LADDER.", "shake"]], { a: { arch: ["apiarist"] }, weight: 10, camp: "camp_mudear" }),
+  X("east_smoke", STREET, [["a", "SMOKE IN THE EAST WOOD AGAIN."], ["b", "ONE OF YOUR BURNS?"], ["a", "WE DON'T ROAST RATS ON OURS."]], { a: { arch: ["coaler"] }, weight: 8, camp: "camp_mudear" }),
+  X("the_count", ["meet", "watch"], [["a", "WE'RE TO COUNT THE REDTHORN GOBLINS."], ["b", "HOW FAR DID THE LAST MAN GET?"], ["a", "FIFTEEN. THEN HE RAN."]], { a: { arch: ["watch"] }, weight: 4, camp: "camp_redthorn" }),
+  X("bone_string", ["meet", "camp"], [["a", "BONES ON A STRING, FAR SOUTH-EAST."], ["b", "GOBLINS. GO ROUND, NOT THROUGH."]], { a: { arch: ["hunter"] }, weight: 4, camp: "camp_redthorn" }),
   // ---- meeting in the street, the square, on a bench
   X("hello", STREET, [["a", "{hail}, {b}."], ["b", "{hail}. KEEPING WELL?"], ["a", "@say"], ["b", "@re"]], { weight: 2 }),
   X("own", [...STREET, "ale", "camp"], [["a", "@say"], ["b", "@re"]], { weight: 2 }),
@@ -168,6 +178,7 @@ export const EXCHANGES: ExchangeDef[] = [
   X("caravan", ["deal.desk"], [["a", "WHEN'S THE NEXT CARAVAN?"], ["b", "WHEN IT GETS HERE."]]),
   X("dues", ["deal.desk"], [["a", "ABOUT MY DUES..."], ["b", "THREE MONTHS BEHIND, {a}."], ["a", "IS IT THREE? MY.", "nod"]], { a: { arch: ["adventurer"] }, weight: 3 }),
   X("notice", ["deal.desk"], [["a", "CAN I PIN UP A NOTICE?"], ["b", "MEMBERS ONLY. ASK AGAIN SOON."]], { a: { arch: ["resident", "elder", "apprentice"] }, weight: 3 }),
+  ...GOBLIN_EXCHANGES,
 ];
 
 export const EXCHANGE_BY_ID: Record<string, ExchangeDef> = Object.fromEntries(EXCHANGES.map((e) => [e.id, e]));
@@ -229,6 +240,7 @@ export const MUTTERS: Record<string, string[]> = {
   home_window: ["QUIET OUT.", "WHOSE CAT IS THAT?"],
   home_stir: ["MMF...", "...FIVE MORE MINUTES...", "...NOT THE BEES...", "HM? ...ZZ."],
   board: ["RATS. AGAIN.", "HM. FOUR SILVER.", "NOT FOR ME.", "WHO PINNED THIS?", "STILL NO TAKERS."],
+  ...GOBLIN_MUTTERS,
 };
 
 /** The greeting of the hour. */

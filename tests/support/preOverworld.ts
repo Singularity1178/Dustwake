@@ -15,8 +15,8 @@ import type { World } from "../../src/game/world/world";
 
 export function withoutVillages(world: World) {
   const data = serialize(world);
-  data.actors = data.actors.filter((actor) => !VILLAGES.some((village) => actor.person?.zone === village.id) && actor.animal?.species !== "sheep");
-  data.flags = data.flags.filter((flag) => !VILLAGES.some((village) => flag === `census.${village.id}`));
+  data.actors = data.actors.filter((actor) => !VILLAGES.some((village) => actor.person?.zone === village.id) && actor.animal?.species !== "sheep" && !actor.person?.tribe); // (nor the goblins' camps)
+  data.flags = data.flags.filter((flag) => !VILLAGES.some((village) => flag === `census.${village.id}`) && !flag.startsWith("census.camp_"));
   return data;
 }
 

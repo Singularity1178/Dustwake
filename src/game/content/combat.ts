@@ -39,6 +39,11 @@ export const ATTACKS = {
   wolfBite: { damage: 8, type: "piercing" },
   /** A skeleton's bare bony hands, thrown at its quarry with its whole weight (sim/skeletons.ts). It carries no weapon. */
   skeletonStrike: { damage: 10, type: "blunt" },
+  /** A goblin's club, with nails in it for show: against stone it is only a stick (sim/goblins.ts). */
+  goblinClub: { damage: 5, type: "blunt" },
+  /** The boss's: half a fence post. */
+  goblinGreatClub: { damage: 11, type: "blunt" },
+  goblinStone: { damage: 3, type: "blunt" },
 } satisfies Record<string, AttackDef>;
 
 /** What of a golem says how it is striking: the punch in the air (sim/punch.ts), or the slam it is at work on (sim/slam.ts). */
@@ -100,6 +105,9 @@ export const BODIES = {
   deer: { hp: [20, 24], noBody: true },
   sheep: { hp: [18, 20], noBody: true },
   wolf: { hp: [32, 32], noBody: true },
+  // Small and quick, not tough: two or three punches, or a slam that catches several.
+  goblin: { hp: [15, 23] },
+  goblinBoss: { hp: [58, 72] },
   // Dry bone shatters under a hammering blow (two or three punches, or one slam) and slips past a point.
   skeleton: { hp: [24, 40], affinity: { blunt: "effective", piercing: "resistant" }, noBody: true },
 } satisfies Record<string, BodyDef>;
@@ -117,9 +125,10 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   sheep: "sheep",
   wolf: "wolf",
   skeleton: "skeleton",
+  goblin: "goblin",
 };
 /** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
-export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", guard_golem: "guardGolem" };
+export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", guard_golem: "guardGolem", goblin_boss: "goblinBoss" };
 
 export const GUARD_FIGHT = {
   /** px between feet at which a guard stops and thrusts. */

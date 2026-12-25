@@ -33,6 +33,9 @@ export const HARVEST: Record<string, HarvestDef> = {
   stump: { hp: 1, perHit: { item: "wood", n: 1 }, oneBlow: true, tool: "axe" },
   /** A fallen, rotting trunk: quick wood, and the way opens once it's broken up. */
   log: { hp: 3, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 1 }, clearBox: true, tool: "axe" },
+  /** A goblin's hovel: skins over bent poles, which is all it gives (the boss's takes more). It lies where it falls. */
+  goblin_tent: { hp: 3, perHit: { item: "wood", n: 1 }, clearBox: true, tool: "axe" },
+  goblin_hall: { hp: 6, perHit: { item: "wood", n: 1 }, final: { item: "wood", n: 2 }, clearBox: true, tool: "axe" },
   rock: { hp: 3, perHit: { item: "stone", n: 1 }, final: { item: "stone", n: 2 }, clearBox: true, tool: "pickaxe" },
   /**
    * An outcrop veined with iron: half a piece per unit of work, so two bare-fisted

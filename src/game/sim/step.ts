@@ -26,6 +26,7 @@ import { isConstructing, stopConstructing } from "./construct";
 import { portalAt, portalOpen, walkThrough } from "./portals";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
+import { tickGoblins } from "./goblins";
 import { tickHaulers, haulerCatchUp } from "./haulers";
 import { tickSlimes } from "./slimes";
 import { skeletonsFollow, tickSkeletons } from "./skeletons";
@@ -184,6 +185,8 @@ export function stepWorld(w: World, dt: number) {
   }
   // townsfolk live by their routines (sim/folk.ts): stepped in the player's area (by LOD tier), set down by the hour elsewhere
   tickFolk(w, dt);
+  // the goblins that know the golem is there: after it, or getting away from it (sim/goblins.ts)
+  tickGoblins(w, dt);
   // shopkeepers keep their counters and their hours (sim/shops.ts): stepped in the room the golem is in
   tickKeepers(w, dt);
   // in somebody's house: who hears it, and who it wakes (sim/homes.ts)

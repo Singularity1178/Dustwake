@@ -20,6 +20,9 @@
 | `golemGuardPunch` | 18 | blunt |
 | `golemGuardFists` | 30 | blunt |
 | `skeletonStrike` | 10 | blunt |
+| `goblinClub` | 5 | blunt |
+| `goblinGreatClub` (the boss) | 11 | blunt |
+| `goblinStone` (a sling) | 3 | blunt |
 
 | Body | Health | Stone punches to kill | Affinities |
 | --- | --- | --- | --- |
@@ -30,6 +33,8 @@
 | `guardian` | 300 | never | blunt `immune`, piercing `resistant2x` |
 | `slime` (plant and rock) | 16 | 2 | |
 | `skeleton` | 24-40 | 2-3 | blunt `effective`, piercing `resistant` |
+| `goblin` | 15-23 | 2-3 | |
+| `goblinBoss` | 58-72 | 8-9 | |
 | `maintainer` (the player) | 100 | | piercing `resistant2x`: 5 from a standing thrust, 8 from a running thrust |
 
 - **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow flashes the body as it drops (`view/fallen.ts`); whatever leaves none only raises its dust.
