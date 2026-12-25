@@ -39,7 +39,7 @@ import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
 import { golemDead } from "./combat";
 import { tickEnergy } from "./energy";
-import { inWay, pressOn, tickBodies } from "./bodies";
+import { inWay, leanOn, pressOn, tickBodies, yieldingWorker } from "./bodies";
 import { interluding, tickInterlude } from "./interlude";
 import { tickJustice } from "./justice";
 import { tickRenown } from "./renown";
@@ -261,7 +261,7 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   const x0 = pl.x, y0 = pl.y;
   const mag = Math.hypot(ix, iy);
   if (mag > 0) { ix /= mag; iy /= mag; pl.facing = pl.stride = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? "right" : "left") : iy > 0 ? "down" : "up"; }
-  // people and creatures stop it too, unless it is at a run and they are lighter than it: then it shoulders through (sim/bodies.ts)
+  // people and creatures are in its way too: walked into they are pushed along, and at a run it shoulders through the lighter (sim/bodies.ts)
   const others = noclip ? null : inWay(w, pl, sprint);
   if (others?.barging) base *= BODIES_RULES.barge;
   const limp = sprint ? 1 : 0.55 + 0.6 * Math.abs(Math.sin(pl.phase));
@@ -269,10 +269,12 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   const acc = mag > 0 ? 7 : 10;
   pl.vx += (tx - pl.vx) * Math.min(1, acc * dt);
   pl.vy += (ty - pl.vy) * Math.min(1, acc * dt);
+  // The Guardian's and a dormant golem's bodies block like props do.
+  const bodies = actorBoxes(w, area.id, pl.id, yieldingWorker);
+  // (a push sets the golem's pace, so this comes before anything that reads it)
+  if (others && mag > 0) leanOn(w, others, pl, ix, iy, dt, (x, y) => boxFreeAt(area, x, y, bodies, actorDef(pl).body.box));
   const sp = Math.hypot(pl.vx, pl.vy);
   pl.moving = sp > 4;
-  // Workers' and the Guardian's bodies block like props do.
-  const bodies = actorBoxes(w, area.id, pl.id);
   const boxFree = noclip
     ? (a: Area, x: number, y: number) => x > 2 && y > 6 && x < a.w * TS - 2 && y < a.h * TS - 1
     : (a: Area, x: number, y: number) => boxFreeAt(a, x, y, bodies, actorDef(pl).body.box) && others!.free(x, y);
