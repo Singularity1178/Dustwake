@@ -24,10 +24,12 @@ export type Effectiveness = keyof typeof EFFECTIVENESS;
 export interface AttackDef { damage: number; type: DamageType }
 
 export const ATTACKS = {
-  /** The maintainer's slam. It is built for work, not for fighting. */
-  golemSlam: { damage: 8, type: "blunt" },
-  /** The punch thrown by the iron arm: heavier than the stone arm's golemSlam. */
+  /** The maintainer's stone fist. It is built for work, not for fighting. */
+  golemPunch: { damage: 8, type: "blunt" },
+  /** The punch thrown by the iron arm: heavier than the stone arm's. */
   golemIronPunch: { damage: 12, type: "blunt" },
+  /** Both fists brought down on the ground together (sim/slam.ts), to everyone in reach of them. */
+  golemSlam: { damage: 24, type: "blunt" },
   guardSpear: { damage: 20, type: "piercing" },
   guardRunningThrust: { damage: 32, type: "piercing" },
   /** A guard golem's fists. Slow to come, and heavy when they do. */
@@ -39,8 +41,14 @@ export const ATTACKS = {
   skeletonStrike: { damage: 10, type: "blunt" },
 } satisfies Record<string, AttackDef>;
 
-/** The blow a golem's current punch lands: the iron arm (arm 1) hits harder than the stone arm (arm 0, and the old slam). */
-export const golemBlow = (a: { punch?: { arm: 0 | 1 } }): AttackDef => (a.punch?.arm === 1 ? ATTACKS.golemIronPunch : ATTACKS.golemSlam);
+/** What of a golem says how it is striking: the punch in the air (sim/punch.ts), or the slam it is at work on (sim/slam.ts). */
+interface Striker { punch?: { arm: 0 | 1 }; task?: { kind: string } | null }
+/** Is it bringing both arms down, rather than punching? */
+export const slamming = (a: Striker): boolean => a.task?.kind === "slam";
+/** The blow a golem is landing: the slam, or its current punch (the iron arm, arm 1, hits harder than the stone arm). */
+export const golemBlow = (a: Striker): AttackDef => (slamming(a) ? ATTACKS.golemSlam : a.punch?.arm === 1 ? ATTACKS.golemIronPunch : ATTACKS.golemPunch);
+/** How many punches' worth of work a slam does on each thing it harvests or breaks up. */
+export const SLAM_WORK = 3;
 
 /**
  * How fast the golem's attack plays, against the original pace (1). Every time below is divided by it, so the fist
@@ -78,7 +86,7 @@ export interface BodyDef {
 
 export const GOLEM_MAX_HP = 100;
 
-// The slam does 8: a citizen falls to 4 or 5 of them, one of the watch to 12 to 15.
+// A stone punch does 8: a citizen falls to 4 or 5 of them, one of the watch to 12 to 15. A slam does three times that.
 export const BODIES = {
   maintainer: { hp: [GOLEM_MAX_HP, GOLEM_MAX_HP], affinity: { piercing: "resistant2x" } },
   citizen: { hp: [25, 40] },
@@ -86,13 +94,13 @@ export const BODIES = {
   guardGolem: { hp: [220, 260], affinity: { piercing: "resistant2x" } },
   workerGolem: { hp: [96, 96], affinity: { piercing: "resistant2x" } },
   labourGolem: { hp: [80, 96], affinity: { piercing: "resistant2x" } },
-  // The story needs the Treasury Guardian (its core, the golem's eye), so the slam cannot touch it.
+  // The story needs the Treasury Guardian (its core, the golem's eye), so no blow of the golem's can touch it.
   guardian: { hp: [300, 300], affinity: { blunt: "immune", piercing: "resistant2x" } },
   slime: { hp: [16, 16], noBody: true },
   deer: { hp: [20, 24], noBody: true },
   sheep: { hp: [18, 20], noBody: true },
   wolf: { hp: [32, 32], noBody: true },
-  // Dry bone shatters under a hammering blow (the slam takes two or three) and slips past a point.
+  // Dry bone shatters under a hammering blow (two or three punches, or one slam) and slips past a point.
   skeleton: { hp: [24, 40], affinity: { blunt: "effective", piercing: "resistant" }, noBody: true },
 } satisfies Record<string, BodyDef>;
 export type BodyId = keyof typeof BODIES;

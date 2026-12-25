@@ -20,7 +20,7 @@ src/game/
     jobs.ts      saved order, target and navigation records
   sim/         rules that change the World                            no DOM
     tasks.ts     performing work: Task -> Effect, queue, scheduler
-    interact.ts  derived interactables, rule-driven interaction, starting the slam (attack)
+    interact.ts  derived interactables, rule-driven interaction
     ritual.ts    translocation-circle puzzle
     dialogue.ts  dialogue engine: segment choice, answers and where they lead, beats, NPC effects
     monologue.ts inner monologue: when the golem thinks a line (event triggers, conditions, once/cooldown)

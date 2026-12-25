@@ -1,5 +1,6 @@
 import { harvestDefOf } from "../content/harvest";
 import type { ItemId } from "../content/items";
+import { SLAM_WORK, slamming } from "../content/combat";
 import type { Area, PropInst } from "../world/area";
 import type { Actor } from "../world/world";
 import { harvestPower } from "./actorStats";
@@ -27,8 +28,8 @@ export function harvestReach(area: Area, x: number, y: number, radius: number): 
 
 /** One blow's entitlement, shared by the effect and the job's capacity check. */
 export function harvestStep(a: Actor, p: PropInst) {
-  // The right tool, fitted or wielded, multiplies the blow (content/tools.ts); bare fists do the base work.
-  const def = harvestDefOf(p), power = harvestPower(a) * (1 + toolBonus(a, def?.tool));
+  // The right tool, fitted or wielded, multiplies the blow (content/tools.ts); bare fists do the base work, and a slam that of several punches.
+  const def = harvestDefOf(p), power = harvestPower(a) * (1 + toolBonus(a, def?.tool)) * (slamming(a) ? SLAM_WORK : 1);
   if (!def || !Number.isFinite(power) || power <= 0) return null;
   if (def.oneBlow) return { damage: def.hp, depleted: true, rewards: [{ ...def.perHit }] };
   const before = Math.min(def.hp, p.dmg);

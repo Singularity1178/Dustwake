@@ -26,7 +26,7 @@ import { enterArea, getArea, player, setFlag, type Actor, type World } from "../
 import { newWorld, frames } from "./helpers";
 import { stage } from "./support/stage";
 
-const kill = (w: World, a: Actor) => { a.hp = 1; damageNpc(w, a, ATTACKS.golemSlam); return corpseById(w, a.id); };
+const kill = (w: World, a: Actor) => { a.hp = 1; damageNpc(w, a, ATTACKS.golemPunch); return corpseById(w, a.id); };
 const over = (pl: Actor, c: { x: number; y: number }) => { pl.x = c.x; pl.y = c.y + 4; };
 
 test("content: every plan, outfit and slot names things that exist, and people's clothes fit no golem", () => {

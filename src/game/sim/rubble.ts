@@ -1,8 +1,9 @@
-// Breaking up the halls' fallen stone (T.RUBBLE) with the attack. One slam works one tile: the nearest in reach
+// Breaking up the halls' fallen stone (T.RUBBLE) with the attack. One blow works one tile: the nearest in reach
 // of the fists that can be broken. It takes a pick head on the arm; the falls in AreaData.deepFalls never give.
 // Pure sim.
 import { TS, T } from "../content/tiles";
 import { RUBBLE_HP } from "../content/digging";
+import { SLAM_WORK, slamming } from "../content/combat";
 import type { Area } from "../world/area";
 import { emit, type Actor, type World } from "../world/world";
 import { toolBonuses } from "./tools";
@@ -26,7 +27,7 @@ export function rubbleReach(area: Area, x: number, y: number, radius: number): R
   return best && { tx: best.tx, ty: best.ty, deep: best.deep };
 }
 
-/** The slam's share on fallen stone. Changes nothing without a pick head, or on a deep fall. Pick heads on both arms stack. */
+/** A blow's share on fallen stone. Changes nothing without a pick head, or on a deep fall. Pick heads on both arms stack. */
 export function strikeRubble(w: World, a: Actor, area: Area, hit: RubbleHit) {
   const { tx, ty } = hit, x = tx * TS + 8, y = ty * TS + 8, heads = toolBonuses(a, "pickaxe");
   if (!heads.length || hit.deep) {
@@ -35,7 +36,7 @@ export function strikeRubble(w: World, a: Actor, area: Area, hit: RubbleHit) {
     return;
   }
   // every pick head on the arms lands its own share of the blow
-  area.damageTile(tx, ty, heads.reduce((s, b) => s + 1 + b, 0));
+  area.damageTile(tx, ty, heads.reduce((s, b) => s + 1 + b, 0) * (slamming(a) ? SLAM_WORK : 1));
   const cleared = (area.tileDmg.get(ty * area.w + tx) ?? 0) >= RUBBLE_HP;
   if (cleared) {
     area.setTile(tx, ty, T.FLOOR);

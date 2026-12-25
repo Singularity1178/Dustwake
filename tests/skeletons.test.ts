@@ -228,7 +228,7 @@ test("a skeleton that is hit turns on whoever hit it", () => {
 test("bone breaks under the slam: two or three blows, nothing left behind, and it stays broken across a save", () => {
   const { w, area } = dungeon(), a = byId(w, 1), pl = meet(w, a, 12);
   a.skeleton!.state = "rest"; a.skeleton!.t = 0; a.skeleton!.dur = 1e9;
-  const hpMax = BODIES.skeleton.hp[1], slam = ATTACKS.golemSlam.damage * 2;
+  const hpMax = BODIES.skeleton.hp[1], slam = ATTACKS.golemPunch.damage * 2;
   assert.ok(Math.ceil(BODIES.skeleton.hp[0] / slam) >= 1 && Math.ceil(hpMax / slam) <= 3, "a few blows");
   const loose = () => area.loose.filter((l) => !l.taken).length, before = loose();
   let blows = 0;

@@ -8,18 +8,17 @@ import type { GearSlot, ItemId } from "./items";
 
 export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "slam" | "craft" | "scan";
 
-/** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golem.ts: slamPose) is pinned to it. */
+/** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golemSlam.ts) is pinned to it. */
 export const SLAM_HIT = 0.5;
 
 /**
  * How far a slam's blow reaches, px, measured from where the fists meet the
  * ground (sim/tasks.ts: strikePoint), not from the golem's centre. Sized to the
- * dust ring the impact throws up (game.ts, case "slam"): that dust drifts a
- * median ~18 px and three quarters of it stops within ~24 px, so the blow
- * reaches about as far as the dust visibly does: little over a tile (TS = 16).
- * A glancing near miss still counts, but nothing standing a few tiles away does.
+ * dust ring the impact throws up (view/reactions.ts, case "slam"), so the blow
+ * reaches as far as the dust visibly does: not quite two tiles (TS = 16), and
+ * over twice as far as a punch.
  */
-export const SLAM_RADIUS = 20;
+export const SLAM_RADIUS = 28;
 
 /**
  * The shape of a body's passage through a rune, as fractions of the task that covers each half. Leaving (`channel`),
@@ -61,7 +60,7 @@ export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
   attach: { fire: () => 0.9 },
   /** The old one-arm overhead smash. No rule starts it any more (the slam breaks walls); kept so saved work in progress still plays out. */
   smash: { fire: () => 0.62 },
-  /** The attack: a two-arm ground slam. Both fists land at SLAM_HIT of its duration. */
+  /** The heavy attack: a two-arm ground slam (sim/slam.ts). Both fists land at SLAM_HIT of its duration. */
   slam: { fire: (d) => d * SLAM_HIT },
   carve: { fire: (d) => d - 0.2 },
   /** Harvesting with fists: the blow lands just past half way. */

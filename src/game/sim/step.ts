@@ -14,6 +14,7 @@ import { RULES } from "../content/interactions";
 import { findTarget, findScanTarget, interact, npcInteractables, type Interactable, type InteractUi } from "./interact";
 import { actorDef } from "../content/actors";
 import { holdPunch, requestPunch, tickPunch, type Aim } from "./punch";
+import { canSlam, requestSlam } from "./slam";
 import { actorSpeed, sprintSpeed } from "./actorStats";
 import { SPRINT } from "../content/sprint";
 import { manaOf } from "./energy";
@@ -53,6 +54,8 @@ export interface PlayerInput {
   aim?: Aim;
   /** The attack button still held after its click: where it points now. Attacks again each time the golem is ready. */
   hold?: Aim;
+  /** Bring both arms down on the ground (Space on the play screen; sim/slam.ts). */
+  slam?: boolean;
   /** Slot or remove a power core in the golem body in front (C on the play screen; sim/commands.ts: coreKey). */
   core?: boolean;
   /** Toggle the sim's interaction mode (the host only forwards a key press). */
@@ -74,11 +77,12 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (golemDead(pl)) { pl.sprinting = false; return { target: null, ui: null }; }
   // the picture is going dark on it (sim/interlude.ts): nothing it does now counts
   if (interluding(w)) { pl.sprinting = false; pl.moving = false; pl.vx = 0; pl.vy = 0; return { target: null, ui: null }; }
+  const slam = !!input.slam && canSlam(pl);
   if (input.toggleScan) toggleScan(pl);
-  if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || input.core)) cancelJob(w, pl);
+  if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || slam || input.core)) cancelJob(w, pl);
   // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
   // walking up to it does not call it off). What is in stays in, and E goes on with it.
-  if (isConstructing(pl) && (input.attack || ((input.ix || input.iy) && (!pl.task || pl.task.held)))) stopConstructing(pl);
+  if (isConstructing(pl) && (input.attack || slam || ((input.ix || input.iy) && (!pl.task || pl.task.held)))) stopConstructing(pl);
   tickTask(w, pl, dt);
   if (pl.job && pl.job.status !== "done" && (pl.job.status !== "paused" || pl.job.reason === "power")) {
     pl.sprinting = false;
@@ -86,6 +90,8 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
     reactToEvents(w);
     return { target: null, ui: null };
   }
+  // The slam comes before this tick's step: moving or not, the golem stops where it is to do it.
+  if (slam) requestSlam(pl);
   // Sprinting: asked for, going somewhere, hands free, and enough energy (more to start than to keep going).
   const sprint = !!input.sprint && !!(input.ix || input.iy) && !pl.task && !pl.punch && !input.attack && !input.hold
     && manaOf(pl) >= (pl.sprinting ? 1e-9 : SPRINT.minStart);

@@ -37,7 +37,7 @@ export function drawGolemDeath(ctx: CanvasRenderingContext2D, emit: boolean, x: 
   const sag = clamp((k - 0.18) / 0.3, 0, 1), broken = clamp((k - BREAK_AT) / (1 - BREAK_AT), 0, 1);
   const light = (1 - sag) * (Math.sin(t * 38) > -0.2 ? 1 : 0.25);
   const pose: GolemPose = {
-    ...base, moving: false, raise: 0, reach: 0, slam: undefined, dip: undefined, punch: undefined,
+    ...base, moving: false, raise: 0, reach: 0, pound: undefined, dip: undefined, punch: undefined,
     dormant: sag, eye: light, core: broken > 0 ? 0 : light,
   };
   const jolt = k < 0.18 ? Math.round(Math.sin(t * 60) * 2) : 0;

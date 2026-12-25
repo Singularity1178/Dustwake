@@ -1,6 +1,6 @@
 import { Pen } from "./util";
 import { WD } from "./art/palette";
-import { SLAM_HIT } from "./content/tasks";
+import { slamArm, slamAt } from "./golemSlam";
 import { SPRINT } from "./content/sprint";
 
 // The player golem (the maintainer): bare carved stone around a core, one arm
@@ -42,13 +42,13 @@ export interface GolemPose {
   /** A lit lantern in the right (stone) hand, the left (iron) one: held out from the body. Absent: neither. */
   lamps?: [right: boolean, left: boolean];
   /**
-   * The two-arm ground slam (the attack), -1..1 for both arms at once: 1 both
-   * overhead, 0 at rest, -1 both fists driven into the ground in front. Absent:
-   * the arms follow raise / reach as before. Without the iron arm only the
-   * sound arm swings: the broken shoulder grows no limb.
+   * The two-arm ground slam, by how much of it has gone by (0..1): golemSlam.ts has the movement. Absent: the arms
+   * follow raise / reach / punch. The Original sprites do not draw it.
    */
+  pound?: number;
+  /** The Original sprites' own field (golemClassic.ts); nothing sets it. */
   slam?: number;
-  /** Body offset during the slam, px: -1 straining up at the top, 2 sinking with the blow. */
+  /** The body sunk (+) or risen (-) by this much, px: the sprint's launch and stop (view/sprintBlend.ts). */
   dip?: number;
   /**
    * A punch (the attack): `arm` 0 the sound stone arm, 1 the iron arm; `ext` how far out the fist is (negative drawn
@@ -118,29 +118,6 @@ function drawRuneMarks(p: Layer, g: GolemPose, at: [number, number][]) {
   });
 }
 
-// ---- the two-arm ground slam (GolemPose.slam). Both arms rise overhead
-// together, then both fists drive into the ground in front. Arms are jointed
-// (shoulder, elbow, fist), so they can point anywhere.
-
-/**
- * The slam's pose at k = t/dur of its task: both arms rise (wind-up), gather
- * at the top, drop fast and land exactly at SLAM_HIT (where the effect fires,
- * so the impact frame, the shake and the dust coincide), hold in the ground
- * while the body sinks with the blow, then recover. lift -> GolemPose.slam.
- */
-export function slamPose(k: number): { lift: number; dip: number } {
-  const H = SLAM_HIT, up = H * 0.76, top = H * 0.88, hold = H + 0.16;
-  const ease = (v: number) => v * v * (3 - 2 * v);
-  if (k <= 0) return { lift: 0, dip: 0 };
-  if (k < up) return { lift: ease(k / up), dip: 0 };
-  if (k < top) return { lift: 1, dip: -1 };
-  if (k < H) { const s = (k - top) / (H - top); return { lift: 1 - 2 * s * s, dip: 0 }; }
-  if (k < hold) return { lift: -1, dip: 2 };
-  const r = Math.min(1, (k - hold) / (1 - hold));
-  return { lift: -1 + ease(r), dip: Math.round(2 * (1 - r)) };
-}
-
-
 // ---- the punch (GolemPose.punch).
 
 /**
@@ -189,13 +166,18 @@ class Layer {
   /** Offset applied to everything drawn, px (the part of the body being painted). */
   dx = 0;
   dy = 0;
+  /** Bent at the hips: the shoulders are this far ahead of them, px, and what is between leans in proportion (`slant`). */
+  tilt = 0;
   private col: (string | null)[] = new Array(BW * BH).fill(null);
   private lit: boolean[] = new Array(BW * BH).fill(false);
   /** Draw left-right swapped, for a part that faces the other way from the rest of the sprite. */
   mirror = false;
-  clear() { this.col.fill(null); this.dx = this.dy = 0; this.mirror = false; }
+  clear() { this.col.fill(null); this.dx = this.dy = this.tilt = 0; this.mirror = false; }
   at(x: number, y: number) { this.dx = x; this.dy = y; }
+  /** How far the tilt carries row `y` of the body: nothing at the hips, all of it from the shoulders up. */
+  slant(y: number) { return this.tilt ? Math.round(this.tilt * Math.max(0, Math.min(1, (-6 - y) / 8))) : 0; }
   private put(x: number, y: number, c: string, glow: boolean) {
+    if (this.tilt) x += this.slant(y);
     const i = (this.mirror ? -(x + this.dx) - 1 : x + this.dx) + BX, j = y + this.dy + BY;
     if (i < 0 || j < 0 || i >= BW || j >= BH) return;
     this.col[j * BW + i] = c; this.lit[j * BW + i] = glow;
@@ -322,8 +304,6 @@ const FOOT = ["ohllo", "ommdo", "ooooo"];
 
 type Pt = { x: number; y: number };
 const lerpPt = (a: Pt, b: Pt, k: number): Pt => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
-/** The fist along the slam arc: rest (0) to overhead (1), rest to the ground in front (-1). */
-const slamFist = (rest: Pt, up: Pt, down: Pt, lift: number) => (lift >= 0 ? lerpPt(rest, up, lift) : lerpPt(rest, down, -lift));
 
 // ---------------------------------------------------------------- limbs
 type ArmKind = "stone" | "iron";
@@ -335,16 +315,24 @@ type ArmKind = "stone" | "iron";
 function arm(kind: ArmKind, s: Pt, f: Pt, bend: Pt, near: boolean, floor = -2, lamp = false): Pt {
   const hand = { x: Math.round(f.x), y: Math.min(floor, Math.round(f.y)) };
   const elbow = { x: Math.round((s.x + hand.x) / 2 + bend.x), y: Math.min(-3, Math.round((s.y + hand.y) / 2 + bend.y)) };
+  limb(kind, s, elbow, hand, near, lamp);
+  return elbow;
+}
+/** An arm drawn through its joints: shoulder, elbow, fist (whole px). `part`: only its upper arm, or only what is below the elbow. */
+function limb(kind: ArmKind, s: Pt, elbow: Pt, hand: Pt, near: boolean, lamp: boolean, part?: "upper" | "fore") {
   const pal = near ? KEY : FAR;
   const iron = kind === "iron";
   const tone = iron ? (near ? IRON_NEAR : IRON_FAR) : near ? STONE_NEAR : STONE_FAR;
-  L.bar(s, elbow, 2, tone);
+  if (part !== "fore") L.bar(s, elbow, 2, tone);
+  if (part === "upper") return;
   L.bar(elbow, { x: hand.x, y: hand.y - 1 }, 3, tone);
   if (iron) L.map(ELBOW_IRON, elbow.x - 1, elbow.y - 1, pal);
   L.map(iron ? FIST_IRON : FIST_STONE, hand.x - 2, hand.y - 2, pal);
   if (lamp) lampAt(hand.x, hand.y + 1);
-  return elbow;
 }
+const whole = (p: Pt): Pt => ({ x: Math.round(p.x), y: Math.round(p.y) });
+/** 0 while the arms hang at rest, 1 once the slam has them: they are eased out of the resting pose and back into it. */
+const slamHold = (k: number) => { const e = Math.max(0, Math.min(1, Math.min(k, 1 - k) / 0.08)); return e * e * (3 - 2 * e); };
 /** A leg from the hip to a foot whose sole is `lift` px off the ground. */
 function leg(hip: Pt, footX: number, lift: number, near: boolean) {
   L.bar(hip, { x: footX, y: -3 - lift }, 3, near ? STONE_NEAR : STONE_FAR);
@@ -385,7 +373,7 @@ export function sprintFoot(u: number): { x: number; lift: number } {
 function posture(g: GolemPose) {
   const s = Math.sin(g.phase), c = Math.cos(g.phase);
   const walk = g.moving;
-  const slam = g.slam;
+  const pound = g.pound === undefined ? null : slamAt(g.pound);
   const raise = g.hasArm ? g.raise : 0;
   const run = Math.max(0, Math.min(1, g.run ?? 0));
   const u = g.phase / (2 * Math.PI);
@@ -400,15 +388,15 @@ function posture(g: GolemPose) {
   const half = (((u * 2) % 1) + 1) % 1, air = 2 * SPRINT.stance;
   const runBy = half < air ? (half > air * 0.15 && half < air * 0.75 ? 1 : 0) : -2;
   let by = Math.round(mix(walk ? gait(g.phase) : 0, runBy));
-  by += Math.round(g.dormant * 4) + (g.dip ?? 0);
-  if (slam === undefined) by += raise > 0.6 ? -1 : raise < -0.6 ? 1 : 0;
+  by += Math.round(g.dormant * 4) + (g.dip ?? 0) + Math.round(pound?.dip ?? 0);
+  if (!pound) by += raise > 0.6 ? -1 : raise < -0.6 ? 1 : 0;
   // the head follows the body a beat late; it only ever settles into the shoulders, so no gap opens under it
   const lag = walk && run < 0.5 ? Math.max(0, Math.min(1, gait(g.phase - 0.6) - gait(g.phase))) : 0;
   // standing idle, the shoulders and head settle with a slow breath of the core
-  const still = !walk && !run && slam === undefined && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach;
+  const still = !walk && !run && !pound && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach;
   const breath = still && Math.sin(g.t * 2.1) < -0.45 ? 1 : 0;
   return {
-    s, c, walk, slam, raise, by, lag, breath, feet, run,
+    s, c, walk, pound, raise, by, lag, breath, feet, run,
     // how far each side's arm and leg are through their swing, -1..1
     swing: sprinting ? (sprinting[0].x - sprinting[1].x) / (2 * SPRINT.amp) : 0,
     liftA: feet ? Math.round(feet[0].lift) : walk ? Math.round(Math.max(0, s) * 2) : 0,
@@ -424,14 +412,14 @@ type Posture = ReturnType<typeof posture>;
  */
 function drawLegs(g: GolemPose, m: Posture, shift: number) {
   const way = legsWay(g);
-  const { by, c, slam } = m;
+  const { by, c, pound } = m;
   // the whole sprite is flipped for a body facing left: undo or add that for legs that differ
   L.mirror = (way === "left") !== (g.facing === "left");
   const x = L.mirror ? -shift : shift;
   L.at(0, 0);
   if (way === "up" || way === "down") {
     const back = way === "up";
-    const spread = slam !== undefined && Math.abs(slam) > 0.5 ? 1 : 0;
+    const spread = pound ? Math.round(pound.stance * 1.6) : 0;
     const slump = g.dormant > 0.6 ? 1 : 0;
     leg({ x: -4 + x, y: -6 + Math.min(by, 2) }, -4 - spread - slump, m.liftA, !back);
     leg({ x: 3 + x, y: -6 + Math.min(by, 2) }, 3 + spread + slump, m.liftB, back);
@@ -439,11 +427,12 @@ function drawLegs(g: GolemPose, m: Posture, shift: number) {
     const soundNear = way === "right";
     // leg A is the sound side's: it swings forward while lifted, as the other pushes back
     const footA = m.feet ? Math.round(m.feet[0].x) : m.walk ? Math.round(-c * 2.6) : 0, footB = m.feet ? Math.round(m.feet[1].x) : m.walk ? Math.round(c * 2.6) : 0;
-    const brace = slam !== undefined && Math.abs(slam) > 0.5 ? 2 : 0;
+    // (bracing for the slam: the near foot steps ahead, the far one is left behind)
+    const brace = pound ? Math.round(pound.stance * 3) : 0, stepping = pound ? Math.round(pound.lift) : 0;
     const hip = { x, y: -7 + Math.min(by, 2) };
     const slump = Math.round(g.dormant * 2);
     leg(hip, (soundNear ? footB : footA) - 1 - brace + slump, soundNear ? m.liftB : m.liftA, false);
-    leg(hip, (soundNear ? footA : footB) + brace + slump, soundNear ? m.liftA : m.liftB, true);
+    leg(hip, (soundNear ? footA : footB) + brace + slump, (soundNear ? m.liftA : m.liftB) + stepping, true);
   }
   L.mirror = false;
 }
@@ -452,17 +441,21 @@ const legsWay = (g: GolemPose): Facing => (g.moving && g.stride) || g.facing;
 /** Facing down or up. The sound arm is screen-left facing down, screen-right facing up. */
 function drawFrontBack(g: GolemPose, m: Posture) {
   const back = g.facing === "up";
-  const { by, walk, s, c, slam, breath } = m;
+  const { by, walk, s, c, pound, breath } = m;
+  // leaning into the slam, the shoulders and head come toward the camera (down the screen) or go away from it (up), and sink a little
+  const bow = pound ? Math.round(pound.lean * (back ? 0.1 : 0.4)) : 0, nod = pound && back ? Math.round(Math.max(0, pound.lean) * 0.4) : bow;
+  // forearms nearer the camera than the head: painted last
+  const nearest: (() => void)[] = [];
   const sway = walk && m.run < 0.5 ? (s > 0.55 ? 1 : s < -0.55 ? -1 : 0) : 0;
   const basket = g.back === "basket";
   const upper = (extra = 0) => L.at(sway, by + extra);
   if (basket && !back) { upper(); basketFront(L, 0); }
 
   const legs = () => drawLegs(g, m, sway);
-  if (by < 3) legs();
+  if (by < 3 || pound) legs();
 
   // facing up, anything driven forward is on the far side of the body
-  const armsBehind = back && !g.punch && (slam ?? m.raise) < 0;
+  const armsBehind = back && !g.punch && m.raise < 0;
   const arms = (behindLayer: boolean) => {
     L.at(0, 0);
     for (const sound of [true, false]) {
@@ -492,6 +485,25 @@ function drawFrontBack(g: GolemPose, m: Posture) {
         bend = lerpPt(bend, { x: side * 2.6, y: 0 }, m.run);
       }
       if (g.dormant > 0) bend = { x: side * (0.4 + g.dormant), y: 0 };
+      if (pound) {
+        // seen end on, an arm reaching ahead is foreshortened: a pixel ahead is half a pixel down the screen (up it, facing away)
+        const j = slamArm(pound), hold = slamHold(g.pound!), way = back ? -0.5 : 0.5;
+        const top = { x: shoulder.x, y: shoulder.y + bow };
+        // the elbows flare as they fold; the fists come in together, but facing away land wide enough to be seen past the body
+        const past = back ? Math.max(0, Math.min(1, -j.fist.z / 8)) * Math.max(0, j.fist.f) : 0;
+        const flare = 7.5 + 1.6 * Math.sin((pound.elbow * Math.PI) / 180) + past * 0.25;
+        const apart = 8 - 2.8 * pound.grip + past * 0.6;
+        const elbow = whole(lerpPt({ x: (shoulder.x + rest.x) / 2 + bend.x, y: (shoulder.y + rest.y) / 2 }, { x: mx(flare), y: top.y - j.elbow.z + j.elbow.f * way }, hold));
+        const fist = whole(lerpPt(rest, { x: mx(apart), y: top.y - j.fist.z + j.fist.f * way }, hold));
+        // facing away, whatever is out ahead is on the far side of the body
+        if ((back && j.fist.f > 1) !== behindLayer) continue;
+        // facing the camera, fists out ahead come in front of the head and shoulders; facing away, those dropped back behind the head do
+        if (back ? !behindLayer && pound.arm > 90 : j.fist.f > 3) {
+          limb(kind, top, elbow, fist, true, lamp, "upper");
+          nearest.push(() => limb(kind, top, elbow, fist, true, lamp, "fore"));
+        } else limb(kind, top, elbow, fist, true, lamp);
+        continue;
+      }
       const pu = g.punch;
       if (pu) {
         // the guard, which is also where a fist starts from and comes back to: one pose for both arms
@@ -509,12 +521,6 @@ function drawFrontBack(g: GolemPose, m: Posture) {
           hand = base;
           bend = baseBend;
         }
-      } else if (slam !== undefined) {
-        const down = back ? { x: mx(7), y: -4 } : { x: mx(3), y: -2 };
-        hand = slamFist(rest, { x: mx(6), y: -26 + by }, down, slam);
-        const out = Math.sin(Math.PI * Math.abs(slam));
-        hand = { x: hand.x + side * out * 2, y: hand.y };
-        bend = { x: side * (1 + out * 2), y: 0 };
       } else if (sound && g.reach > 0) {
         hand = lerpPt(hand, back ? { x: mx(7), y: -9 + by } : { x: mx(4), y: -2 }, g.reach);
         bend = { x: side * (1 + g.reach * 2), y: 0 };
@@ -527,7 +533,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
       // facing up, a fist pumping forward crosses the far side of the body and vanishes behind the back;
       // the one swinging back stays on the near side and is drawn over it
       const behind = armsBehind
-        || (back && m.run > 0 && !g.punch && slam === undefined && !(sound && g.reach > 0) && !(!sound && m.raise) && runFwd > 0);
+        || (back && m.run > 0 && !g.punch && !pound && !(sound && g.reach > 0) && !(!sound && m.raise) && runFwd > 0);
       if (behind === behindLayer) arm(kind, shoulder, hand, bend, true, floor, lamp);
     }
   };
@@ -541,10 +547,10 @@ function drawFrontBack(g: GolemPose, m: Posture) {
     // its light on the lip of the socket
     if (g.core > 0.4) { L.p(-1, -8, "#b07c52"); L.p(0, -8, "#b07c52"); }
   }
-  if (by >= 3) legs();
+  if (by >= 3 && !pound) legs();
   arms(false);
 
-  L.at(sway, by + breath);
+  L.at(sway, by + breath + bow);
   for (const sound of [true, false]) {
     const right = sound === back; // which side of the screen
     const x = right ? 2 : -10;
@@ -553,7 +559,7 @@ function drawFrontBack(g: GolemPose, m: Posture) {
   }
   if (basket && !back) { upper(); strapsFront(L, 0); }
 
-  L.at(sway, by + m.head + (m.lag || breath));
+  L.at(sway, by + m.head + nod + (m.lag || breath));
   L.map(back ? HEAD_BACK : HEAD_FRONT, -4, -22);
   if (back) { L.p(-3, -17, MOSS.M); L.p(-2, -17, MOSS.N); }
   else {
@@ -565,16 +571,20 @@ function drawFrontBack(g: GolemPose, m: Posture) {
     }
   }
   if (basket && back) { upper(); basketBack(L, 0); }
+  L.at(0, 0);
+  for (const paint of nearest) paint();
   upper(breath);
-  drawRuneMarks(L, g, RUNE_AT_FB);
+  drawRuneMarks(L, g, bow ? RUNE_AT_FB.map(([x, y], i) => [x, i < 2 ? y + bow : y] as [number, number]) : RUNE_AT_FB); // (the first two are on the shoulders)
 }
 
 /** Facing right (the pen mirrors it for left, which puts the damaged arm nearest). */
 function drawSide(g: GolemPose, m: Posture) {
   const right = g.facing === "right";
-  const { by, walk, c, slam, breath } = m;
+  const { by, walk, c, pound, breath } = m;
   // the upper body leans into a blow and back from a wind-up
-  const lean = m.run ? Math.round(3 * m.run) : g.punch ? Math.round(g.punch.ext * 2) : slam !== undefined ? Math.round(-slam) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
+  const lean = m.run ? Math.round(3 * m.run) : g.punch ? Math.round(g.punch.ext * 2) : pound ? Math.round(pound.lean) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
+  // in the slam it bends at the hips, which stay over the feet, and the shoulders drop as they go forward
+  const bent = pound ? lean : 0, sink = bent > 3 ? 1 : 0, hips = lean - bent;
   const soundNear = right;
   let nearElbow: Pt = { x: -1, y: -9 };
 
@@ -606,6 +616,15 @@ function drawSide(g: GolemPose, m: Posture) {
     if (g.dormant > 0) hand = { x: hand.x + Math.round(g.dormant * 3), y: hand.y };
     // reaching is the near arm's work; with only a stump on this side, the far arm comes through
     const reaches = near ? sound || g.hasArm : sound && !g.hasArm;
+    if (pound) {
+      // side on, the arm is seen at its full length; the far fist is a little ahead of the near one, and so shows past it
+      const j = slamArm(pound), hold = slamHold(g.pound!), past = near ? 0 : 2, top = { x: sx, y: shoulder.y + sink };
+      const elbow = whole(lerpPt({ x: (sx + rest.x) / 2 + bend.x, y: (shoulder.y + rest.y) / 2 }, { x: sx + j.elbow.f, y: top.y - j.elbow.z }, hold));
+      const fist = whole(lerpPt(rest, { x: sx + past + j.fist.f, y: top.y - j.fist.z - (near ? 0 : 1) }, hold));
+      limb(kind, top, elbow, fist, near, lamp);
+      if (near) nearElbow = elbow;
+      return;
+    }
     const pu = g.punch;
     if (pu) {
       // the guard, which is also where a fist starts from and comes back to: one pose for both arms
@@ -622,14 +641,6 @@ function drawSide(g: GolemPose, m: Posture) {
         hand = base;
         bend = baseBend;
       }
-    } else if (slam !== undefined) {
-      // overhead the fists pass behind the face, so the eye stays in sight
-      hand = slamFist(rest, { x: sx - 5, y: -25 + by }, { x: sx + 8, y: -2 }, slam);
-      const out = Math.sin(Math.PI * Math.abs(slam));
-      hand = { x: hand.x + out * 5, y: hand.y };
-      // the elbow hinges one way only: forward with the fists overhead, below on the way
-      // through, and back behind them as they strike the ground
-      bend = slam > 0 ? { x: slam * 2, y: out * 2 } : { x: slam * 2, y: out - slam };
     } else if (reaches && g.reach > 0) {
       hand = lerpPt(hand, { x: sx + (near ? 7 : 8), y: -8 + by }, g.reach);
       bend = { x: -1, y: g.reach * 3 };
@@ -644,27 +655,36 @@ function drawSide(g: GolemPose, m: Posture) {
   };
 
   drawArm(!soundNear, false);
-  drawLegs(g, m, lean);
+  drawLegs(g, m, hips);
 
-  L.at(lean, by);
+  // (the basket is stiff: it rides the lean, but does not bend with it)
+  L.at(hips + Math.round(bent * 0.7), by);
   if (g.back === "basket") basketSide(L, 0);
+  L.at(hips, by);
+  L.tilt = bent;
   L.map(TORSO_SIDE, -5, -16);
   const core = coreCol(g.core);
   if (core) { L.g(4, -12, 1, 3, core); L.gp(4, -11, coreCol(g.core, true)!); }
   if (g.back === "basket") strapSide(L, 0);
+  L.tilt = 0;
 
   const forward = m.run > 0.33 ? 1 : walk && Math.abs(m.s) > 0.75 ? 1 : 0;
-  L.at(lean + forward + Math.round(g.dormant), by + m.head + (m.lag || breath));
+  // (arching back under the raised arms, the head stays over the hips, looking where the blow will fall)
+  L.at(lean + forward + Math.round(g.dormant) + (bent < 0 ? 1 - bent : 0), by + sink + m.head + (m.lag || breath));
   L.map(HEAD_SIDE, -3, -22);
   const eye = eyeCol(g.eye);
   if (eye) L.g(2, -18, 2, 1, eye);
 
   drawArm(soundNear, true);
-  L.at(lean, by + breath);
+  L.at(lean, by + sink + breath);
   L.map(soundNear ? SIDE_STONE : g.hasArm ? SIDE_IRON : SIDE_BROKEN, -4, -17);
   // the second mark rides the near arm, so it swings with it
   const [shoulderMark, , ...body] = RUNE_AT_SIDE;
-  drawRuneMarks(L, g, [shoulderMark, [nearElbow.x - 1 - lean, nearElbow.y - 3 - by - breath], ...body]);
+  L.at(hips, by + breath);
+  L.tilt = bent;
+  const markY = nearElbow.y - 3 - by - breath;
+  drawRuneMarks(L, g, [shoulderMark, [nearElbow.x - 1 - hips - L.slant(markY), markY], ...body]);
+  L.tilt = 0;
 }
 
 export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {

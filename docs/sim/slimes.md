@@ -15,7 +15,7 @@ Slimes form from leftover magical energy that turns into an ooze, and the ooze h
 - **Ids**: the plant slime's actor definition is `slime` (it predates the other kinds and is in saves); the rock slime's is `rock_slime`.
 - **Movement**: both sit, then hop to free ground within `SLIME.range` px of home. Neutral: they never attack or flee.
 - **Collision**: soft, like townsfolk. They block nothing.
-- **Combat**: 16 health, so two slams of 8 kill ([health.md](health.md)). Workers do not attack them.
+- **Combat**: 16 health, so two punches of 8 or one slam kill ([health.md](health.md)). Workers do not attack them.
 - **Drop**: one `slime_gel` on the ground, picked up like any item. The golem can absorb it for energy ([energy.md](energy.md)).
 - **Saves**: living slimes are saved as actors (health and hop included); a slain one is the flag `<id>.slain`.
 - **Not in it**: respawning, water or pure-energy slimes, orders to hunt them.

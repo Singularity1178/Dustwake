@@ -12,14 +12,16 @@
 
 | Attack | Damage | Type |
 | --- | --- | --- |
-| `golemSlam` | 8 | blunt |
+| `golemPunch` (stone arm) | 8 | blunt |
+| `golemIronPunch` | 12 | blunt |
+| `golemSlam` (both arms) | 24 | blunt |
 | `guardSpear` | 20 | piercing |
 | `guardRunningThrust` | 32 | piercing |
 | `golemGuardPunch` | 18 | blunt |
 | `golemGuardFists` | 30 | blunt |
 | `skeletonStrike` | 10 | blunt |
 
-| Body | Health | Slams to kill | Affinities |
+| Body | Health | Stone punches to kill | Affinities |
 | --- | --- | --- | --- |
 | `citizen` (townsfolk, shopkeepers) | 25-40 | 4-5 | |
 | `watch` | 89-120 | 12-15 | |
@@ -31,7 +33,7 @@
 | `maintainer` (the player) | 100 | | piercing `resistant2x`: 5 from a standing thrust, 8 from a running thrust |
 
 - **Hit effect (`view/hitFx.ts`).** The golem, NPCs and slimes flash white then red and are knocked a pixel or two away from any blow that does damage. No amount is shown. An `immune` body shows nothing, and a killing blow flashes the body as it drops (`view/fallen.ts`); whatever leaves none only raises its dust.
-- **Reach (`sim/strike.ts`).** A slam hurts every NPC out in the world within `REACT.struck` of the fists, with no wall between. Slimes keep their own reach (`sim/slimes.ts`).
+- **Reach (`sim/strike.ts`).** A blow hurts every NPC out in the world within its radius and a body's half width (`PUNCH.body`) of the fists, with no wall between: 16 px for a punch, 32 for a slam. Slimes keep their own reach (`sim/slimes.ts`).
 - **Death.** The actor is removed and [its body](corpses.md) is left with everything on it (slimes, skeletons and beasts leave none, and drop what they carried), and the flag `<id>.slain` is set. Whatever makes actors on load checks that flag (townsfolk are covered by their census flag). Witnesses take a killing as an `assault` ([reactions.md](reactions.md)).
 - **On approach** (`sim/folk.ts: tickFight`): a guard can thrust on the run, and a guard golem can step into a single punch. They wait for a clear approach and start closer if the player is retreating. Both commit to a direction, so a sidestep can dodge the hit. Losing sight cancels the advance. A miss still costs the recovery and cooldown.
 - **Up close** they prefer an open flank and use a standing thrust or a two-fist slam. They stop when the golem falls or leaves the area, or when they have lost sight of it, searched and given up ([reactions.md](reactions.md)).

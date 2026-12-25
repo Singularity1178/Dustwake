@@ -17,7 +17,7 @@ Skeletons formed of themselves, out of the corpses left to rot in the dungeon's 
 - **Attack**: bare hands, `skeletonStrike` (10, blunt). It begins within `SKELETON.start` px: the skeleton rears back, then throws its weight at the quarry, and the blow comes down `windup` s in. **It never stops shambling to attack**: the lunge is in how it is drawn, not in the ground it covers. The blow lands only if the quarry is still within `reach` then, so a sidestep dodges it.
 - **Struck**: a skeleton that survives a slam turns on whoever struck it.
 - **Collision**: soft, like the slimes. They block nothing and cannot pin anyone.
-- **Combat**: 24 to 40 health, blunt `effective` (the slam does 16, so two or three blows), piercing `resistant` ([health.md](health.md)). They carry nothing, so a broken one leaves nothing behind. Hits show as chips of bone (`skeletonHit`).
+- **Combat**: 24 to 40 health, blunt `effective` (a stone punch does 16, so two or three blows; a slam does 48, so one), piercing `resistant` ([health.md](health.md)). They carry nothing, so a broken one leaves nothing behind. Hits show as chips of bone (`skeletonHit`).
 - **Saves**: living skeletons are saved as actors (`skeleton`: state, target, swing and all); a broken one is the flag `<id>.slain`. A save from before v41 gains them on load.
 - **LOD**: only the player's area is stepped, and only skeletons near enough (`sim/lod.md`).
 - **Not in it**: respawning, skeletons outside the dungeon, weapons or armour, hearing, calling others, orders to hunt them.

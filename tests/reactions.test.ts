@@ -21,7 +21,7 @@ import { folkArtPose } from "../src/game/view/actors";
 import { T } from "../src/game/content/tiles";
 import type { Area } from "../src/game/world/area";
 import type { Facing } from "../src/game/golem";
-import { events, frames, punchAt } from "./helpers";
+import { events, frames, punchAt, slamDown } from "./helpers";
 import { OVER, RUINS, TOWN_AT, townStart } from "./support/places";
 
 /** A clear stretch of Westwake's high street, west of the East Gate. */
@@ -116,7 +116,7 @@ test("a slam nearby: who sees it may stop and stare, then carries on; who has th
     const away = t.add("resident", 70, 16, "right");
     assert.ok(seesGolem(t.w, watching) && !seesGolem(t.w, away));
     events(t.w);
-    punchAt(t.w);
+    slamDown(t.w);
     assert.equal(watching.reaction?.stimulus, "slam");
     assert.equal(watching.facing, "left");
     assert.equal(away.reaction?.stimulus, "noise");
@@ -130,12 +130,12 @@ test("a slam nearby: who sees it may stop and stare, then carries on; who has th
 test("a walking villager stops to look, then goes on the way they were going", () => {
   fixed("villager", "slam", ["stare"], () => {
     const t = stage();
-    const a = t.add("resident", 80, 0, "left");
-    assignDuty(a, { act: "post", area: OVER, x: AT.x + 40, y: AT.y, facing: "left", until: t.w.day + 5 });
-    Object.assign(a.life!, { state: "walk", goal: { x: AT.x + 40, y: AT.y, facing: "left" }, path: [], dawdled: true });
+    const a = t.add("resident", 120, 0, "left");
+    assignDuty(a, { act: "post", area: OVER, x: AT.x + 64, y: AT.y, facing: "left", until: t.w.day + 5 });
+    Object.assign(a.life!, { state: "walk", goal: { x: AT.x + 64, y: AT.y, facing: "left" }, path: [], dawdled: true });
     frames(t.w, 20);
     assert.ok(a.moving);
-    punchAt(t.w);
+    slamDown(t.w);
     const x = a.x;
     frames(t.w, 30);
     assert.equal(a.x, x, "stopped");
@@ -156,6 +156,22 @@ test("hit by the slam, they run from the golem, back turned or not", () => {
     assert.ok(far > before + 40, `${far}`);
     assert.ok(!a.reaction);
   });
+});
+
+test("punching the air among people troubles nobody; the same blow landing on something does, and so does a slam", () => {
+  const t = stage();
+  const g = t.add("watch", 80, 0, "left"), by = t.add("resident", 40, 20, "left"), away = t.add("resident", 70, 16, "right");
+  for (let i = 0; i < 3; i++) punchAt(t.w);
+  for (const a of [g, by, away]) assert.ok(!a.reaction && !a.recall, "seen or heard, it is nothing to them");
+  assert.ok(!g.life!.fight);
+  slamDown(t.w);
+  assert.equal(g.reaction?.stimulus, "disturbance");
+  assert.deepEqual(g.reaction?.steps, ["warn"]);
+  const u = stage();
+  const guard = u.add("watch", 80, 0, "left");
+  u.add("resident", 22, 0, "left");
+  punchAt(u.w);
+  assert.ok(guard.life!.fight, "somebody was hit");
 });
 
 // ------------------------------------------------------------------ harvesting
@@ -209,16 +225,16 @@ test("a guard warns for harvesting, and turns on the golem if it carries on", ()
 test("a guard warns for a slam among people, and turns if there is another; a lone slam only gets a look", () => {
   const t = stage();
   const g = t.add("watch", 80, 0, "left");
-  punchAt(t.w);
+  slamDown(t.w);
   assert.equal(g.reaction?.stimulus, "slam", "nobody near the fists");
   assert.ok(!g.recall?.warnedAt && !g.life!.fight);
   frames(t.w, 60 * (REACT.shrug + 3));
   t.add("hunter", 40, 20, "right"); // someone close to where it lands, looking elsewhere
-  punchAt(t.w);
+  slamDown(t.w);
   assert.equal(g.reaction?.stimulus, "disturbance");
   assert.ok(!g.life!.fight);
   frames(t.w, 60);
-  punchAt(t.w);
+  slamDown(t.w);
   assert.ok(g.life!.fight);
 });
 
@@ -412,7 +428,7 @@ test("having shrugged something off, they are not asked again at the next blow",
   fixed("villager", "slam", [], () => {
     const t = stage();
     const a = t.add("resident", 70, 0, "left");
-    punchAt(t.w);
+    slamDown(t.w);
     assert.ok(!a.reaction && a.recall?.until);
     fixed("villager", "slam", ["stare"], () => {
       punchAt(t.w);
@@ -815,7 +831,7 @@ test("someone who cannot see the golem does not know where it has gone", () => {
   fixed("villager", "slam", ["stare"], () => {
     const t = stage();
     const a = t.add("resident", 70, 0, "left");
-    punchAt(t.w);
+    slamDown(t.w);
     assert.equal(a.facing, "left");
     t.put(a.x + 400, a.y);
     frames(t.w, 2);

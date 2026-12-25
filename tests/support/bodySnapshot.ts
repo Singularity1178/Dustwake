@@ -60,7 +60,7 @@ export function killing(hour: number): { g: ReturnType<typeof scene>["g"]; w: Wo
   const near = (t: string, dx: number, dy: number) => {
     const a = w.actors.find((x) => x.person?.archetype === t && !ids.includes(x.id))!;
     a.area = pl.area; a.x = pl.x + dx; a.y = pl.y + dy; a.hp = 1; ids.push(a.id);
-    damageNpc(w, a, ATTACKS.golemSlam);
+    damageNpc(w, a, ATTACKS.golemPunch);
   };
   near("watch", 14, -4); near("labourer", -34, 10); near("resident", 40, 22); near("guard_golem", -30, -30);
   pl.facing = "right";

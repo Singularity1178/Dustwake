@@ -1,7 +1,7 @@
 // Test helpers: drive the simulation the way the play screen does, without a browser.
 import assert from "node:assert/strict";
 import { punchCooldown } from "../src/game/sim/punch";
-import { createWorld, player, currentArea, hasFlag, type Actor, type World } from "../src/game/world/world";
+import { createWorld, player, currentArea, hasFlag, setFlag, type Actor, type World } from "../src/game/world/world";
 import { FLAGS } from "../src/game/content/flags";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput } from "../src/game/sim/step";
 import { allInteractables, type Interactable } from "../src/game/sim/interact";
@@ -187,3 +187,15 @@ export { currentSegment };
 /** Units of `item` lying loose in an area. */
 export const onGround = (w: World, item: string, area = currentArea(w).id) =>
   (w.areas.get(area)?.loose ?? []).reduce((n, l) => n + (!l.taken && l.item === item ? l.n ?? 1 : 0), 0);
+
+/** Slam the ground the way the golem faces (it is given its iron arm), see the blow land, and let it get up again. */
+export function slamDown(w: World) {
+  const pl = player(w);
+  if (!hasFlag(w, FLAGS.golemArm)) setFlag(w, FLAGS.golemArm);
+  frame(w, { ix: 0, iy: 0, use: false, slam: true });
+  assert.equal(pl.task?.kind, "slam");
+  for (let i = 0; i < 300 && pl.task && !pl.task.fired; i++) frame(w);
+  // (as after `punchAt`: a scene staged round the blow goes on from here)
+  pl.task = null;
+  frames(w, 36);
+}

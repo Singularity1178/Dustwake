@@ -7,7 +7,7 @@ import { TICK, SimClock } from "../core/clock";
 import { stepPlayer, stepWorld, addPlayTime, type PlayerInput, type PlayerStepResult } from "./step";
 import type { World } from "../world/world";
 
-export type TickInput = Pick<PlayerInput, "ix" | "iy" | "use" | "attack" | "core" | "toggleScan" | "sprint">;
+export type TickInput = Pick<PlayerInput, "ix" | "iy" | "use" | "attack" | "slam" | "core" | "toggleScan" | "sprint">;
 export const IDLE: TickInput = { ix: 0, iy: 0, use: false };
 
 /** One simulation tick as the play screen runs it: the player, play time, then the world. */
@@ -19,7 +19,7 @@ export function simTick(w: World, input: TickInput = IDLE): PlayerStepResult {
 }
 
 const same = (a: TickInput, b: TickInput) =>
-  a.ix === b.ix && a.iy === b.iy && !!a.use === !!b.use && !!a.attack === !!b.attack && !!a.core === !!b.core && !!a.toggleScan === !!b.toggleScan && !!a.sprint === !!b.sprint;
+  a.ix === b.ix && a.iy === b.iy && !!a.use === !!b.use && !!a.attack === !!b.attack && !!a.slam === !!b.slam && !!a.core === !!b.core && !!a.toggleScan === !!b.toggleScan && !!a.sprint === !!b.sprint;
 
 /** An input stream by tick index, stored as runs (a held key is one entry, not one per tick). Serializable. */
 export class InputLog {

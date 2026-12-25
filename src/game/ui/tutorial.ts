@@ -179,6 +179,11 @@ export const TIPS: readonly Tip[] = [
     when: hasArm, done: (c) => c.did.has("broke"),
   },
   {
+    id: "slam", where: "play", max: 14,
+    text: "Press {slam} to slam the ground with both arms. It hits everything near, and people mind it.",
+    when: (c) => hasArm(c) && c.past("arm"), done: (c) => c.did.has("slammed"),
+  },
+  {
     id: "key", where: "play", max: 8,
     text: "A key. It must fit a locked door somewhere in the dungeon.",
     when: (c) => hasItem(c.pl, "key"), done: (c) => c.did.has("unlocked"),
@@ -265,6 +270,7 @@ export class Tutorial {
     if (!("actor" in e) || e.actor !== w.playerId) return;
     if (e.t === "slimeHit" || e.t === "skeletonHit" || e.t === "animalHit") { this.did.add("struck"); if (e.dead && e.t !== "animalHit") this.did.add("slew"); }
     else if (e.t === "talkedTo") this.did.add("talked");
+    else if (e.t === "slam") this.did.add("slammed");
   }
 
   /** One frame. True when the tutorial has just ended (the golem left through the rune). */

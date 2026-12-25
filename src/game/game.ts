@@ -138,8 +138,8 @@ interface NpcLook extends NpcAnim {
 interface GolemLook { eye: number; core: number; dormant: number; sparkT: number; sputter: number; z: number }
 
 /** Edge actions waiting for a tick. `attack`: a left click on the world, with the aim it was made at. */
-interface Latch { use: boolean; attack: { x: number; y: number } | null; core: boolean; toggleScan: boolean }
-const emptyLatch = (): Latch => ({ use: false, attack: null, core: false, toggleScan: false });
+interface Latch { use: boolean; attack: { x: number; y: number } | null; slam: boolean; core: boolean; toggleScan: boolean }
+const emptyLatch = (): Latch => ({ use: false, attack: null, slam: false, core: false, toggleScan: false });
 
 const newSeed = () => (Math.random() * 4294967296) >>> 0;
 /** The words items go by: never someone's name in the interface's casing (ui/text.ts: learnNames). */
@@ -927,17 +927,17 @@ export class Game {
       if (this.held("down")) iy += 1;
     }
     this.moveHeld = !!(ix || iy);
-    // E / Enter interact, a left click on the world punches (`punchAt`): separate actions, both usable next to anything.
+    // E / Enter interact, a left click on the world punches (`punchAt`), Space slams: separate actions, all usable next to anything.
     // Edge actions wait in the latch for the next tick (core/clock.ts), so a press on a frame that runs no tick still
     // lands; while paused they are dropped. The keys are the player's own (settings: Controls).
     const L = this.latch;
-    L.use ||= this.act("interact") || this.mouseUse; L.core ||= this.act("core"); L.toggleScan ||= this.act("scan");
+    L.use ||= this.act("interact") || this.mouseUse; L.slam ||= !typing && this.act("slam"); L.core ||= this.act("core"); L.toggleScan ||= this.act("scan");
     this.mouseUse = false;
     if (this.speed === 0) this.latch = emptyLatch();
     const res = this.simulate(dt, this.speed, () => {
       const l = this.latch;
       this.latch = emptyLatch();
-      return { ix, iy, sprint, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
+      return { ix, iy, sprint, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, slam: l.slam, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
     }, true);
     // out of energy: a toggled sprint switches itself off rather than start again on its own later
     if (this.sprintOn && !pl.sprinting && manaOf(pl) < SPRINT.minStart) { this.sprintOn = false; this.say("NOT ENOUGH ENERGY TO SPRINT"); }

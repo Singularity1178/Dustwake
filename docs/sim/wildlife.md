@@ -8,7 +8,7 @@
 - **Golem and people**: wolves never attack them; they move off. A struck wolf runs, and its pack breaks off.
 - **Slimes**: unchanged ([slimes.md](slimes.md)): neutral, and nothing hunts them. A deer steps away from one that is very close; a wolf sometimes noses at one and leaves it.
 - **Collision**: soft, like the slimes. They block nothing.
-- **Combat**: deer 20 to 24 health, wolves 32 ([health.md](health.md)). A wolf's bite does 8, the slam 8. The watch takes no offence at hunting.
+- **Combat**: deer 20 to 24 health, wolves 32 ([health.md](health.md)). A wolf's bite does 8, a stone punch 8, the slam 24. The watch takes no offence at hunting.
 - **Death**: the carcass lies a while, then the actor stays as `gone` (never drawn). Another takes its place at home after `WILD.returnS`, only out of the player's sight. No drops.
 - **LOD**: only the player's area is stepped, and only animals near enough (`sim/lod.ts`). Far ones stand as they were left.
 - **Saves**: animals are saved as actors (`animal`), so a chase resumes. An older save gains them on load.

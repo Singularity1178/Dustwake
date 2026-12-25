@@ -29,7 +29,8 @@ import { knownAreas } from "../src/game/sim/orders";
 import { portalById } from "../src/game/sim/portals";
 import { populateResidents, roundTripDiff } from "../src/game/sim/soak";
 import { deserialize, serialize } from "../src/game/world/save";
-import { actorById, createWorld, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
+import { actorById, createWorld, enterArea, getArea, player, setFlag, type Actor, type World } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
 
 installFakeCanvas();
 
@@ -280,7 +281,7 @@ test("spoken to in their own house they do not stop to wonder at it: they react 
 test("asleep, they are woken by a blow and by feet beside the bed, not by a golem standing still", () => {
   const at = () => { const w = inside(COTTAGE, 2), a = folkIn(w, COTTAGE)[0]; assert.equal(a.life!.pose, "lie"); return { w, a, pl: player(w) }; };
   { const { w, a } = at(); frames(w, 60 * 12); assert.equal(a.life!.pose, "lie", "slept through it"); }
-  { const { w, a } = at(); frame(w, { ...NONE, attack: true }); assert.ok(until(w, 3, () => a.life!.pose !== "lie"), "nobody sleeps through that"); }
+  { const { w, a } = at(); setFlag(w, FLAGS.golemArm); frame(w, { ...NONE, slam: true }); assert.ok(until(w, 3, () => a.life!.pose !== "lie"), "nobody sleeps through that"); }
   {
     const { w, a, pl } = at(), by = getArea(w, COTTAGE).base.spots!.find((s) => s.id === a.life!.spot)!;
     let i = 0;

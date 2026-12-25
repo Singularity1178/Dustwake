@@ -1,7 +1,7 @@
 // Which golem sprite set is drawn (Settings > Display > Graphics > Golem sprites). Presentation only.
 //
-//   redrawn   golem.ts: the current sprites, walk cycle and slam animation
-//   original  golemClassic.ts: the sprites as they were before the retexture (an earlier commit on main)
+//   redrawn   golem.ts: the current sprites, walk cycle, punches and slam (golemSlam.ts)
+//   original  golemClassic.ts: the sprites as they were before the retexture (an earlier commit on main); no punch or slam animation
 //
 // Both draw the same GolemPose, so everything that draws the golem (the world, the pack's paper doll, the cutscene
 // cards, the dormant golem, the vision outline) goes through here and follows the setting at once. Nothing is cached,
@@ -21,7 +21,4 @@ export function setGolemStyle(s: string) { style = s === "original" ? "original"
 
 export function drawGolem(p: Pen, x: number, y: number, g: GolemPose) {
   (style === "original" ? original : redrawn).drawGolem(p, x, y, g);
-}
-export function slamPose(k: number): { lift: number; dip: number } {
-  return (style === "original" ? original : redrawn).slamPose(k);
 }

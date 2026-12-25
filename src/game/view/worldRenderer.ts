@@ -20,7 +20,7 @@ import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tile
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
-import { drawGolem, GolemPose, slamPose } from "../golemStyle";
+import { drawGolem, GolemPose } from "../golemStyle";
 import { punchExt } from "../golem";
 import { PUNCH } from "../content/combat";
 import { drawGolemDeath } from "./golemDeath";
@@ -678,7 +678,7 @@ export class WorldRenderer {
   playerPose(): GolemPose {
     const pl = this.g.pl, lk = this.g.look;
     const a = pl.task;
-    let raise = 0, reach = 0, slam: number | undefined, dip: number | undefined;
+    let raise = 0, reach = 0, pound: number | undefined;
     if (a) {
       const k = a.t / a.dur;
       if (a.kind === "reach" || a.kind === "push" || a.kind === "dismantle") reach = Math.sin(Math.min(1, k) * Math.PI);
@@ -694,19 +694,18 @@ export class WorldRenderer {
         const into = clamp((a.t - CORE_SLOT.lift) / (CORE_SLOT.seat + 0.35 - CORE_SLOT.lift), 0, 1);
         reach = this.g.area.ritual?.core ? 0.7 * Math.sin(Math.PI * into) : 0;
       }
-      if (a.kind === "slam") ({ lift: slam, dip } = slamPose(k));
+      if (a.kind === "slam") pound = k;
     }
     // the punch pose holds (fists back in guard, ext 0) for as long as the chain lives, so the arms never drop between swings
     const pu = !a && pl.punch ? pl.punch : null;
     const punch = pu ? { arm: pu.arm, ext: pu.t < PUNCH.swing ? punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing) : 0, dx: pu.ax, dy: pu.ay, ready: punchGuard(pl) } : undefined;
     const run = !a && !pu ? this.g.sprintBlend : null;
-    if (run?.dip) dip = (dip ?? 0) + run.dip;
     const slot = !!a?.lead && !!this.g.area.ritual && slotWalking(this.g.area.ritualPos, a);
     return {
       // (stepping out of the way of what it is about to build, it walks: sim/construct.ts)
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || !!a?.held || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
-      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), lamps: lampsHeld(pl), slam, dip, punch,
+      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), lamps: lampsHeld(pl), pound, dip: run?.dip || undefined, punch,
       stride: pl.punch && !a ? pl.stride : undefined, run: run?.run,
     };
   }

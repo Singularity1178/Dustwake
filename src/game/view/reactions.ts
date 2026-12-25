@@ -15,7 +15,8 @@ import { portalById } from "../sim/portals";
 import { isHome } from "../content/homes";
 import { homeLabel } from "../sim/homes";
 import { itemIcon } from "../art/items";
-import { SLAM_HIT } from "../content/tasks";
+import { SLAM_RADIUS } from "../content/tasks";
+import { SLAM_FALL } from "../golemSlam";
 import { SURGE_DUR } from "./coreSocket";
 import { RUNE_NODES } from "../content/runes";
 import { actorById, type SimEvent } from "../world/world";
@@ -314,10 +315,9 @@ export class EventReactions {
         if (a.kind === "attach") { if (Math.random() < 0.5) this.g.sparkBurst(2); }
         else if (a.kind === "slam") {
           // both arms heave up (a low grind), then swing down (a whoosh) just before the blow lands
-          const k0 = (a.t - e.dt) / a.dur, k1 = a.t / a.dur, down = SLAM_HIT * 0.88;
+          const k0 = (a.t - e.dt) / a.dur, k1 = a.t / a.dur, down = SLAM_FALL;
           if (k0 <= 0.02 && k1 > 0.02) this.g.sfx.slamWindup();
           if (k0 < down && k1 >= down) this.g.sfx.slamSwing();
-          if (!this.g.hasArm && k1 < SLAM_HIT && Math.random() < 0.12) this.g.sparkBurst(1);
         }
         else if (a.kind === "dismantle" && a.target) {
           if (Math.floor(a.t / 0.3) !== Math.floor((a.t - e.dt) / 0.3)) this.g.sfx.clink();
@@ -428,15 +428,16 @@ export class EventReactions {
         break;
       }
       case "slam": {
-        // Both fists hit the ground: a deep thud, a ring of dust where they land, a small shake.
-        // Whatever was hit adds its own feedback (wallBroken / withstood).
+        // Both fists hit the ground: a deep thud, a jolt, a ring of dust driven out as far as the blow reaches
+        // (SLAM_RADIUS), and grit thrown up. Whatever was hit adds its own feedback (wallBroken / withstood).
         this.g.sfx.slam();
-        this.g.shake(0.18, 1.2);
-        for (let i = 0; i < 16; i++) {
-          const ang = Math.random() * Math.PI * 2, v = 14 + Math.random() * 24;
-          this.g.spawn({ x: e.x + Math.cos(ang) * 3, y: e.y + Math.sin(ang) * 2, z: 1, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v * 0.5, vz: 6 + Math.random() * 10, life: 0.6 + Math.random() * 0.5, kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 20 });
+        this.g.shake(0.28, 2.2);
+        for (let i = 0; i < 28; i++) {
+          const ang = ((i + Math.random()) / 28) * Math.PI * 2, life = 0.5 + Math.random() * 0.35, v = (SLAM_RADIUS * (0.75 + Math.random() * 0.35)) / life;
+          this.g.spawn({ x: e.x + Math.cos(ang) * 4, y: e.y + Math.sin(ang) * 2, z: 1, vx: Math.cos(ang) * v, vy: Math.sin(ang) * v * 0.6, vz: 6 + Math.random() * 10, life, kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a09a8c", g: 20, size: Math.random() < 0.35 ? 2 : 1 });
         }
-        if (!this.g.hasArm) this.g.sparkBurst(5); // the broken stub struck too
+        for (let i = 0; i < 12; i++)
+          this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y + (Math.random() - 0.5) * 4, z: 1, vx: (Math.random() - 0.5) * 50, vy: (Math.random() - 0.5) * 24, vz: 30 + Math.random() * 40, life: 0.5 + Math.random() * 0.4, kind: "debris", col: Math.random() < 0.5 ? "#6a6372" : "#8a8478", g: 150 });
         break;
       }
       case "rubbleHit": {

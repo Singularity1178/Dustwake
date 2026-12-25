@@ -18,7 +18,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 
 | Stimulus | When | Needs sight |
 | --- | --- | --- |
-| `struck` | within `REACT.struck` of where the fists land | no (it is felt; a wall still blocks it) |
+| `struck` | within reach of where the fists land | no (it is felt; a wall still blocks it) |
 | `assault` | someone else was struck | yes |
 | `chase` | the golem is in view with a guard giving chase within `REACT.chase` of it | yes |
 | `trespass` | the golem is in somebody's house and they see it there ([homes.md](../world/homes.md)) | yes |
@@ -27,6 +27,8 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 | `disturbance` | a slam with somebody within `REACT.crowd` of it | yes |
 | `slam` | a slam with nobody that close | yes |
 | `noise` | a slam or harvesting by someone who cannot see the golem | no (it is heard) |
+
+**Punches and slams.** A punch that hits nothing raises none of these, not even a noise. One that lands on anything (a person, a tree, a wall, a slime) counts as a blow and is taken in as in the table, as a slam always is (`sim/tasks.ts: strike`). So where the table says a slam, read "a slam, or a punch that landed".
 
 A profile without a row for `assault` or `disturbance` answers with the next one down (`STIMULI.fallback`).
 

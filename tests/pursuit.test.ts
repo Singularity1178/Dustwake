@@ -27,7 +27,7 @@ import { barred } from "../src/game/sim/homes";
 import { consider, seesGolem, witness } from "../src/game/sim/reactions";
 import { serialize, deserialize } from "../src/game/world/save";
 import { folkArtPose } from "../src/game/view/actors";
-import { events, frame, frames, punchAt } from "./helpers";
+import { events, frame, frames, punchAt, slamDown } from "./helpers";
 import { OVER } from "./support/places";
 import { AT, chaser, dist, fixed, placeInside, said, shopDoor, stage, until, walkOut, type Stage } from "./support/stage";
 
@@ -592,7 +592,7 @@ test("the Treasury Guardian is no piece of furniture: struck, or with things bre
   assert.ok(NPCS.guardian.struck!.includes(words()[0]));
   frames(w, 60 * 26);
   Object.assign(pl, { x: n.x, y: n.y + 60, facing: "down" });
-  punchAt(w);
+  slamDown(w);
   assert.ok(NPCS.guardian.disturbed!.includes(words()[0]));
   clearFlag(w, npcFlag(n.id, NPC_AWAKE));
   frames(w, 60 * 26);

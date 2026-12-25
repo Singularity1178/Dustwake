@@ -19,7 +19,7 @@ export interface Requirement {
   worn?: ItemId[];
   /** Tool types the actor must have working (sim/tools.ts): a head fitted to an arm, of any grade. */
   tools?: ToolType[];
-  /** Which arm threw the punch being resolved (sim/punch.ts: 0 the stone arm, 1 the iron arm). Only meaningful for SLAM_RULES. */
+  /** Which arm threw the blow being resolved (sim/punch.ts: 0 the stone arm, 1 the iron arm; a slam counts as the iron one). Only meaningful for SLAM_RULES. */
   punchArm?: 0 | 1;
   /** Alternatives: at least one of these must be met as well. */
   any?: Requirement[];
@@ -99,23 +99,23 @@ export const RULES: Record<string, Rule[]> = {
 /** Slotting or removing a power core (C, facing a golem body): a short reach into its chest. sim/power.ts adds the effect. */
 export const CORE_TASK: TaskSpec = { kind: "reach", dur: 0.9 };
 
-/** The old ground slam's task. Nothing starts it any more (the attack is sim/punch.ts); kept for work saved mid-swing. */
-export const SLAM_TASK: TaskSpec = { kind: "slam", dur: 1.1 };
+/** The two-arm ground slam (sim/slam.ts). A task, so the golem stands still for as long as it lasts. */
+export const SLAM_TASK: TaskSpec = { kind: "slam", dur: 1.6, effect: { op: "slam" } };
 
 /**
- * What the attack does to a slammable thing, by kind. When the blow lands
- * (sim/tasks.ts, op "slam"), everything of these kinds within SLAM_RADIUS of
- * the fists is hit, and for each the first rule whose requirement is met gives
- * the effect applied to it. Kinds without rules, and empty ground, just take
- * the blow: the slam plays in full and nothing changes. Interacting (E) is
+ * What an attack (a punch, or the slam) does to a slammable thing, by kind.
+ * When the blow lands (sim/tasks.ts: strike), everything of these kinds in
+ * reach of the fists is hit, and for each the first rule whose requirement is
+ * met gives the effect applied to it. Kinds without rules, and empty ground,
+ * just take the blow: it plays in full and nothing changes. Interacting (E) is
  * separate: RULES above.
  *
  * Harvestable props (content/harvest.ts) are not in this table: every one in
- * reach of the blow is harvested by the slam itself, one blow of work each.
+ * reach of the blow is harvested by it (SLAM_WORK: how much more a slam does).
  */
 export const SLAM_RULES: Record<string, { when?: Requirement; then: Effect }[]> = {
   cracked: [
-    // Only a punch thrown by the iron arm breaks it.
+    // Only the iron arm breaks it: its punch, or the slam it has a share in.
     { when: { actorFlags: [FLAGS.golemArm], punchArm: 1 }, then: { op: "breakTile" } },
     // The stone arm's punch (with the iron arm fitted) is held without comment: the line would only nag on every hit.
     { when: { actorFlags: [FLAGS.golemArm] }, then: { op: "withstand" } },

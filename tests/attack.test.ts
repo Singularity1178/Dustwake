@@ -14,11 +14,12 @@ import { visionTargets } from "../src/game/sim/analysis";
 import { punchPoint } from "../src/game/sim/punch";
 import { HARVEST } from "../src/game/content/harvest";
 import { SLAM_TASK } from "../src/game/content/interactions";
-import { PUNCH, ATTACK_SPEED, ATTACKS, golemBlow } from "../src/game/content/combat";
+import { PUNCH, ATTACK_SPEED, ATTACKS, SLAM_WORK, golemBlow } from "../src/game/content/combat";
+import { SLAM_HIT, SLAM_RADIUS } from "../src/game/content/tasks";
 import { punchGuard } from "../src/game/sim/punch";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
-import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch, onGround } from "./helpers";
+import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch, onGround, slamDown, giveEnergy } from "./helpers";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
 /** Frames to wait for a punch's blow to land, and for its arm's beat to run out (both follow the attack speed). */
@@ -249,12 +250,12 @@ test("with the iron arm fitted the stone arm's punch holds the debris without a 
 
 test("an iron arm punch does 12 damage, the stone arm's 8", () => {
   assert.equal(ATTACKS.golemIronPunch.damage, 12);
-  assert.equal(ATTACKS.golemSlam.damage, 8);
+  assert.equal(ATTACKS.golemPunch.damage, 8);
   const w = newWorld(), pl = player(w);
   setFlag(w, FLAGS.golemArm);
-  assert.equal(golemBlow(pl), ATTACKS.golemSlam, "no punch: the stone arm's blow");
+  assert.equal(golemBlow(pl), ATTACKS.golemPunch, "no punch: the stone arm's blow");
   pl.punch = { t: 0, arm: 0, ax: 1, ay: 0, fired: false };
-  assert.equal(golemBlow(pl), ATTACKS.golemSlam);
+  assert.equal(golemBlow(pl), ATTACKS.golemPunch);
   pl.punch = { t: 0, arm: 1, ax: 1, ay: 0, fired: false };
   assert.equal(golemBlow(pl), ATTACKS.golemIronPunch);
 });
@@ -299,13 +300,82 @@ test("a punch in progress is plain actor data: saved mid-swing, it lands after l
   assert.equal(currentArea(w2).tile(46, 10), T.FLOOR);
 });
 
-test("a slam saved mid-swing by an older build still lands, but is no iron punch: the wall holds", () => {
+// ---------------------------------------------------------------- the slam
+const SLAM = { ix: 0, iy: 0, use: false, slam: true };
+const slamEvents = (w: World) => events(w).filter((e) => e.t === "slam");
+
+test("the slam takes both arms: without the iron one the key does nothing", () => {
+  const w = newWorld(), pl = player(w);
+  frame(w, SLAM);
+  assert.equal(pl.task, null);
+  setFlag(w, FLAGS.golemArm);
+  frame(w, SLAM);
+  assert.equal(taskOf(w)?.kind, "slam");
+  events(w);
+  frames(w, Math.ceil((SLAM_TASK.dur * SLAM_HIT) / DT) - 3);
+  assert.equal(slamEvents(w).length, 0, "not down yet");
+  frames(w, 5);
+  assert.equal(slamEvents(w).length, 1);
+  frames(w, Math.ceil(SLAM_TASK.dur / DT));
+  assert.equal(taskOf(w), null);
+  assert.equal(slamEvents(w).length, 0, "one press, one slam");
+});
+
+test("slammed on the move, the golem stops dead for it, and walks on after", () => {
+  for (const sprint of [false, true]) {
+    const w = newWorld(), pl = player(w);
+    setFlag(w, FLAGS.golemArm);
+    giveEnergy(pl);
+    const walk = { ix: 1, iy: 0, use: false, sprint };
+    frames(w, 20, walk);
+    assert.ok(pl.moving);
+    const x = pl.x;
+    frame(w, { ...walk, slam: true });
+    assert.equal(taskOf(w)?.kind, "slam");
+    assert.ok(!pl.moving && !pl.sprinting);
+    frames(w, Math.floor(SLAM_TASK.dur / DT) - 4, walk);
+    assert.equal(pl.x, x, "the key still held, it stays put");
+    frames(w, 20, walk);
+    assert.ok(pl.x > x + 2, "and goes on once it is up again");
+  }
+});
+
+test("a slam takes over from a punch, and no punch comes of clicking during one", () => {
   const w = newWorld(), pl = player(w);
   setFlag(w, FLAGS.golemArm);
+  frame(w, ATTACK);
+  assert.ok(pl.punch);
+  events(w);
+  frame(w, SLAM);
+  assert.equal(pl.punch, undefined);
+  frames(w, 30, ATTACK);
+  assert.ok(!events(w).some((e) => e.t === "punch" || e.t === "punchSwing"));
+});
+
+test("the slam hits harder than either fist, everything around it at once, and works what it hits like several punches", () => {
+  assert.ok(ATTACKS.golemSlam.damage > ATTACKS.golemIronPunch.damage);
+  assert.ok(SLAM_RADIUS > PUNCH.radius);
+  const w = newWorld(), pl = player(w), area = currentArea(w);
+  pl.facing = "right";
+  // ahead, and to either side of where the fists land
+  const trees = [[26, 0], [14, 22], [14, -22]].map(([dx, dy]) => area.addProp("tree", pl.x + dx, pl.y + dy));
+  const far = area.addProp("tree", pl.x + 70, pl.y);
+  slamDown(w);
+  for (const t of trees) assert.equal(area.prop(t.id)!.dmg, SLAM_WORK, "each of them, in one blow");
+  assert.equal(area.prop(far.id)!.dmg, 0);
+  assert.equal(onGround(w, "wood"), 3 * SLAM_WORK);
+});
+
+test("the slam breaks a cracked wall, and saved mid-swing it lands after loading", () => {
+  const w = newWorld();
+  setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
-  pl.task = { ...SLAM_TASK, effect: { op: "slam" }, t: 0.2, fired: false, area: pl.area };
-  frames(w, 70);
-  assert.equal(currentArea(w).tile(46, 10), T.CRACKED);
+  frame(w, SLAM);
+  frames(w, 10);
+  const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
+  assert.equal(currentArea(w2).tile(46, 10), T.CRACKED);
+  frames(w2, 70);
+  assert.equal(currentArea(w2).tile(46, 10), T.FLOOR);
 });
 
 // ---------------------------------------------------------------- harvesting

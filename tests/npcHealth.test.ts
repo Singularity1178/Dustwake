@@ -24,7 +24,7 @@ function outside(seed?: number): World {
 }
 const folk = (w: World) => w.actors.filter(isFolk);
 const isWatch = (a: Actor) => archetypeOf(a).id === "watch";
-const slamsToKill = (w: World, a: Actor) => Math.ceil(maxHp(w, a) / ATTACKS.golemSlam.damage);
+const punchesToKill = (w: World, a: Actor) => Math.ceil(maxHp(w, a) / ATTACKS.golemPunch.damage);
 
 /** Put the golem right beside `a`, facing them. */
 function beside(w: World, a: Actor) {
@@ -36,12 +36,12 @@ test("effectiveness: the six grades and their multipliers", () => {
   assert.deepEqual(EFFECTIVENESS, { effective2x: 4, effective: 2, normal: 1, resistant: 0.5, resistant2x: 0.25, immune: 0 });
 });
 
-test("citizens fall to 4-5 slams and the watch to 12-15, each with their own health", () => {
+test("citizens fall to 4-5 stone punches and the watch to 12-15, each with their own health", () => {
   const seen = { citizen: new Set<number>(), watch: new Set<number>() };
   for (let seed = 1; seed <= 12; seed++) {
     const w = outside(seed);
     for (const a of folk(w).filter((x) => x.person!.archetype !== "guard_golem")) {
-      const n = slamsToKill(w, a), kind = isWatch(a) ? "watch" : "citizen";
+      const n = punchesToKill(w, a), kind = isWatch(a) ? "watch" : "citizen";
       const [lo, hi] = kind === "watch" ? [12, 15] : [4, 5];
       assert.ok(n >= lo && n <= hi, `${a.id}: ${n} slams`);
       seen[kind].add(n);
@@ -58,10 +58,10 @@ test("a guard's spear does a quarter of its 20 to the golem", () => {
   assert.equal(golemHp(player(w)), GOLEM_MAX_HP - 5);
 });
 
-test("slams take health off a townsperson until they die; the dead stay dead through a save", () => {
+test("punches take health off a townsperson until they die; the dead stay dead through a save", () => {
   const w = outside();
   const a = folk(w).find((x) => !isWatch(x) && x.person!.archetype !== "guard_golem" && folkPresent(x) && x.area === "surface")!;
-  const full = maxHp(w, a), n = slamsToKill(w, a), at = { x: a.x, y: a.y };
+  const full = maxHp(w, a), n = punchesToKill(w, a), at = { x: a.x, y: a.y };
   for (let i = 1; i <= n; i++) {
     beside(w, a);
     events(w);
@@ -71,7 +71,7 @@ test("slams take health off a townsperson until they die; the dead stay dead thr
     for (let k = 0; k < 70; k++) { frames(w, 1); if (actorById(w, a.id)) Object.assign(a, at); }
     const hit = events(w).find((e) => e.t === "npcHit" && e.npc === a.id);
     assert.ok(hit, `slam ${i} reached them`);
-    if (i < n) assert.equal(hpOf(w, a), full - i * ATTACKS.golemSlam.damage);
+    if (i < n) assert.equal(hpOf(w, a), full - i * ATTACKS.golemPunch.damage);
   }
   assert.ok(!actorById(w, a.id), "gone");
   assert.ok(w.flags.has(slainFlag(a.id)));
@@ -93,9 +93,9 @@ test("nobody sleeps through a blow: whoever is hit in bed is up, and does someth
 test("a wounded townsperson keeps the wound through a save", () => {
   const w = outside();
   const a = folk(w)[0];
-  damageNpc(w, a, ATTACKS.golemSlam);
+  damageNpc(w, a, ATTACKS.golemPunch);
   const back = deserialize(serialize(w));
-  assert.equal(hpOf(back, actorById(back, a.id)!), maxHp(w, a) - ATTACKS.golemSlam.damage);
+  assert.equal(hpOf(back, actorById(back, a.id)!), maxHp(w, a) - ATTACKS.golemPunch.damage);
 });
 
 test("a killing in front of the watch turns them on the golem", () => {
@@ -121,7 +121,7 @@ test("a killed shopkeeper and labour golem are not made again on load", () => {
   for (const id of ids) {
     const a = actorById(w, id)!;
     a.hp = 1;
-    assert.ok(damageNpc(w, a, ATTACKS.golemSlam).dead, id);
+    assert.ok(damageNpc(w, a, ATTACKS.golemPunch).dead, id);
   }
   const back = deserialize(serialize(w));
   for (const id of ids) assert.ok(!actorById(back, id), id);
@@ -130,7 +130,7 @@ test("a killed shopkeeper and labour golem are not made again on load", () => {
 test("the Treasury Guardian is immune to the slam", () => {
   const w = newWorld();
   const g = actorById(w, "npc.guardian")!;
-  assert.deepEqual(damageNpc(w, g, ATTACKS.golemSlam), { taken: 0, dead: false });
+  assert.deepEqual(damageNpc(w, g, ATTACKS.golemPunch), { taken: 0, dead: false });
   assert.equal(hpOf(w, g), BODIES.guardian.hp[0]);
 });
 
@@ -138,13 +138,13 @@ test("a killed worker golem's body has its core and its pack on it", () => {
   const w = newWorld();
   const a = w.actors.find((x) => x.definition === "worker_golem")!;
   a.powerCore = "core"; a.inventory[0] = { item: "slime_gel", n: 3 }; a.hp = 1;
-  damageNpc(w, a, ATTACKS.golemSlam);
+  damageNpc(w, a, ATTACKS.golemPunch);
   assert.ok(!getArea(w, a.area).loose.some((l) => !l.taken && l.x === Math.round(a.x) && l.y === Math.round(a.y)), "nothing is dropped");
   const c = corpseById(w, a.id)!;
   assert.equal(c.powerCore, "core"); assert.deepEqual(c.inventory.filter(Boolean), [{ item: "slime_gel", n: 3 }]);
 });
 
-test("v33 -> v34: a wounded slime has one slam left in it, an unhurt one two", () => {
+test("v33 -> v34: a wounded slime has one punch left in it, an unhurt one two", () => {
   const w = outside();
   const old = serialize(w) as unknown as { version: number; actors: Actor[] };
   old.version = 33;
@@ -152,6 +152,6 @@ test("v33 -> v34: a wounded slime has one slam left in it, an unhurt one two", (
   (hurt.slime as unknown as { hp: number }).hp = 1;
   (fine.slime as unknown as { hp: number }).hp = 2;
   const back = deserialize(old);
-  assert.equal(hpOf(back, actorById(back, hurt.id)!), ATTACKS.golemSlam.damage);
-  assert.equal(hpOf(back, actorById(back, fine.id)!), 2 * ATTACKS.golemSlam.damage);
+  assert.equal(hpOf(back, actorById(back, hurt.id)!), ATTACKS.golemPunch.damage);
+  assert.equal(hpOf(back, actorById(back, fine.id)!), 2 * ATTACKS.golemPunch.damage);
 });

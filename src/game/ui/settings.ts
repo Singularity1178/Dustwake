@@ -94,7 +94,7 @@ const DEFS: SettingDef[] = [
   { id: "gfxShadowAmt", label: "Shadow strength", category: "display", section: "graphics", group: "shadow", kind: "slider", unit: "%", def: 100, min: 25, max: 150, step: 25, show: (g) => g("gfxLight") === "enhanced", help: "How dark the shadows are. 100% is as designed." },
   { id: "gfxPainted", label: "Painted ground shadows", category: "display", section: "graphics", group: "shadow", kind: "toggle", def: false, help: "The soft shadow blobs painted under props, people and the golem, as before shadows were cast. They are in addition to cast shadows, so turn them off in Enhanced lighting unless you want both." },
 
-  { id: "gfxGolem", label: "Golem sprites", category: "display", section: "graphics", group: "art", kind: "choice", def: "redrawn", options: [{ value: "redrawn", label: "Redrawn" }, { value: "original", label: "Original" }], help: "Redrawn: the retextured golem, its walk and its punches. Original: the golem as it was drawn before, with the iron arm icon to match." },
+  { id: "gfxGolem", label: "Golem sprites", category: "display", section: "graphics", group: "art", kind: "choice", def: "redrawn", options: [{ value: "redrawn", label: "Redrawn" }, { value: "original", label: "Original" }], help: "Redrawn: the retextured golem, its walk, its punches and its slam. Original: the golem as it was drawn before, with the iron arm icon to match." },
   { id: "gfxWallShade", label: "Wall edge shading", category: "display", section: "graphics", group: "art", kind: "choice", def: "soft", options: [{ value: "soft", label: "Soft" }, { value: "deep", label: "Deep" }, { value: "classic", label: "Classic" }, { value: "off", label: "Off" }], help: "The shade baked into the floor at the foot of walls and beside them. Soft eases out over half a tile and fills inner corners; Deep reaches most of a tile, pools in the corners of rooms and shades the ground round the foot of houses and under their eaves; Classic is the narrower shade of before; Off leaves the floor unshaded." },
   { id: "gfxTownBlend", label: "Blended town ground", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Westwake's open ground as one continuous blended surface of turf, soil and paving. Off: the floor art picked tile by tile, as before." },
   { id: "gfxSway", label: "Foliage sway", category: "display", section: "graphics", group: "art", kind: "toggle", def: true, help: "Trees and bushes shift in the wind." },
@@ -128,10 +128,11 @@ const DEFS: SettingDef[] = [
 DEFS.forEach(registerSetting);
 
 /** The play screen's remappable actions. */
-export type Action = "up" | "down" | "left" | "right" | "sprint" | "interact" | "core" | "scan" | "pack" | "schematic" | "save" | "load" | "pause";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "slam" | "interact" | "core" | "scan" | "pack" | "schematic" | "save" | "load" | "pause";
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: "up", label: "Move up" }, { id: "down", label: "Move down" }, { id: "left", label: "Move left" }, { id: "right", label: "Move right" }, { id: "sprint", label: "Sprint" },
+  { id: "slam", label: "Slam (both arms)" },
   { id: "interact", label: "Interact / use" }, { id: "core", label: "Slot / remove core" }, { id: "scan", label: "Vision mode" },
   { id: "pack", label: "Pack" }, { id: "schematic", label: "Schematic" },
   { id: "save", label: "Quick save" }, { id: "load", label: "Continue (load latest)" }, { id: "pause", label: "Pause / resume" },
@@ -139,7 +140,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
 
 /** The keys every action had before remapping existed (KeyboardEvent.key, lowercased). */
 export const DEFAULT_KEYS: Record<Action, string[]> = {
-  up: ["w", "arrowup"], down: ["s", "arrowdown"], left: ["a", "arrowleft"], right: ["d", "arrowright"], sprint: ["shift"],
+  up: ["w", "arrowup"], down: ["s", "arrowdown"], left: ["a", "arrowleft"], right: ["d", "arrowright"], sprint: ["shift"], slam: [" "],
   interact: ["e", "enter"], core: ["c"], scan: ["z"], pack: ["i", "tab"], schematic: ["m"],
   save: ["k"], load: ["l"], pause: ["p"],
 };
@@ -230,10 +231,14 @@ export class Settings {
     try {
       const o = JSON.parse(raw) as { values?: Record<string, SettingValue>; keys?: Partial<Record<Action, string[]>> };
       for (const [k, v] of Object.entries(o.values ?? {})) this.values.set(k, v);
+      const kept = new Set<string>(), fresh: Action[] = [];
       for (const a of Object.keys(DEFAULT_KEYS) as Action[]) {
         const ks = o.keys?.[a];
-        if (Array.isArray(ks) && ks.every((k) => typeof k === "string")) this.keymap[a] = ks.slice(0, 3);
+        if (Array.isArray(ks) && ks.every((k) => typeof k === "string")) { this.keymap[a] = ks.slice(0, 3); for (const k of this.keymap[a]) kept.add(k); }
+        else fresh.push(a);
       }
+      // an action newer than this record does not take a key the player had already given to something else
+      for (const a of fresh) this.keymap[a] = this.keymap[a].filter((k) => !kept.has(k));
     } catch { /* a damaged settings record: defaults */ }
   }
   save() {

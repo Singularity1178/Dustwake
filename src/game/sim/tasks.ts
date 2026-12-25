@@ -14,7 +14,7 @@ import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
 import { SLAM_RULES } from "../content/interactions";
-import { PUNCH, golemBlow } from "../content/combat";
+import { PUNCH, golemBlow, slamming } from "../content/combat";
 import { witness } from "./reactions";
 import { answerArrest, rattled, serveTime, struckOut } from "./justice";
 import { tell } from "./renown";
@@ -83,11 +83,11 @@ export function tickTask(w: World, a: Actor, dt: number) {
   if (task.t >= task.dur && a.task === task) a.task = null;
 }
 
-/** Where a slam's fists meet the ground: just in front of the actor. */
+/** Where a slam's fists meet the ground: in front of the actor, where golemSlam.ts plants them. */
 export function strikePoint(a: Actor) {
   const fx = a.facing === "left" ? -1 : a.facing === "right" ? 1 : 0;
   const fy = a.facing === "up" ? -1 : a.facing === "down" ? 1 : 0;
-  return { x: a.x + fx * 10, y: a.y + (fy > 0 ? 3 : fy < 0 ? -7 : 0) };
+  return { x: a.x + fx * 13, y: a.y + (fy > 0 ? 5 : fy < 0 ? -8 : 0) };
 }
 
 /**
@@ -284,7 +284,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       break;
     }
     case "slam": {
-      // The old ground slam. Nothing starts one any more (the attack is sim/punch.ts); work saved mid-swing lands here.
+      // Both fists come down (sim/slam.ts starts it).
       const p = strikePoint(a);
       strike(w, a, area, p, SLAM_RADIUS, (hit) => emit(w, { t: "slam", actor: a.id, x: p.x, y: p.y, hit }));
       break;
@@ -385,6 +385,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
  * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, skeletons, animals, people, and
  * every harvestable (tree, rock, log, stump) in reach, one blow of work each. Harvest reach is looked up before any
  * tree is felled, so the blow that fells one leaves its stump standing. `announce` emits the blow's own event.
+ *
+ * What people make of it: a slam shakes the ground, so everyone about takes it in whether it hits anything or not. A
+ * punch is only something to see or hear when it lands on something; one thrown at the air troubles nobody.
  */
 export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number }, radius: number, announce: (hit: boolean) => void) {
   const hits = slamReach(area, p.x, p.y, radius)
@@ -402,7 +405,8 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
-  announce(hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0 || !!sturdy);
+  const landed = hits.length > 0 || harvestables.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people > 0 || !!sturdy;
+  announce(landed);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);
   for (const s of slimes) strikeSlime(w, a, s);
@@ -412,7 +416,7 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
-  if (a.id === w.playerId) witness(w, area, { strike: p, struck, harvested, property, livestock, killed, broke: !!rubble || hits.length > 0 });
+  if (a.id === w.playerId && (landed || slamming(a))) witness(w, area, { strike: p, struck, harvested, property, livestock, killed, broke: !!rubble || hits.length > 0 });
 }
 
 /**
