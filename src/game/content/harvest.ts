@@ -2,11 +2,13 @@
 // `perHit` retains its legacy name but pays per whole unit of work, not per
 // animation. Actor harvest power scales work; `final` is paid once on depletion.
 //
-// Depletion is permanent in v1: a tree becomes a stump, a rock is broken up.
-// A stump, a felled tree's or one of the woods, is broken up for good with one blow.
-// The hook for regrowth is `regrow` (seconds of world time): when set, the
-// harvest effect schedules a `regrow` effect in the prop's area, which
-// restores it. Nothing uses it yet.
+// A rock that is broken up is gone for good. A tree becomes a stump, and a
+// stump, a felled tree's or one of the woods, is broken up with one blow; but
+// trees grow back where they stood, stump or no stump, over days of game time
+// (content/regrowth.ts).
+// `regrow` is a separate, plainer hook (seconds of world time): when set, the
+// harvest effect schedules a `regrow` effect in the prop's area, which puts the
+// prop straight back as it was. No row sets it; trees do not go through it.
 import type { ItemId } from "./items";
 import type { ToolType } from "./tools";
 

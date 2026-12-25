@@ -23,7 +23,7 @@ import { keeperPainter } from "../keeperArt";
 import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
 import { drawHauler, haulerPose } from "../haulerArt";
-import { haulerRow } from "../sim/haulers";
+import { haulerLeg } from "../sim/haulers";
 import { drawSlime, slimePose } from "../slimeArt";
 import { drawSkeleton, skeletonPose } from "../skeletonArt";
 import { goblinPose, goblinSprite } from "../goblinArt";
@@ -81,7 +81,7 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     sc.fillRect(x - hw + 3, y - 3, hw * 2 - 6, 4);
   }
   if (a.hauler) {
-    const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
+    const pose = haulerPose(a.hauler, haulerLeg(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
     drawHauler(new Pen(sc, false), x, y, pose);
     drawHauler(new Pen(ec, true), x, y, pose);
     return;
@@ -223,7 +223,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     return paintedMask((p, x, y) => drawSkeleton(p, x, y, pose));
   }
   if (a.hauler) {
-    const pose = haulerPose(a.hauler, haulerRow(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
+    const pose = haulerPose(a.hauler, haulerLeg(a).load, { facing: a.facing, phase: a.phase, moving: a.moving, t });
     return paintedMask((p, x, y) => drawHauler(p, x, y, pose));
   }
   const npcArt = NPC_ART[d.art.key];

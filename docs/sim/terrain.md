@@ -29,7 +29,7 @@ Both numbers come from the floor style and the trails only, which never change i
 
 ## Who it slows
 
-`groundSpeed(area, x, y)` multiplies the walking speed of the golem (walking and sprinting; not under noclip), townsfolk and the watch (and a guard's lunge), goblins, skeletons, and workers under orders, near or far (`walkTo`: rough ground spends more of the step's budget, so a walk far off takes as long as one in view).
+`groundSpeed(area, x, y)` multiplies the walking speed of the golem (walking and sprinting; not under noclip), townsfolk and the watch (and a guard's lunge), goblins, skeletons, Westwake's labour golems, and workers under orders, near or far (`walkTo`: rough ground spends more of the step's budget, so a walk far off takes as long as one in view).
 
 **Beasts are exempt:** deer, wolves, sheep and slimes are at home on rough ground. Wolves never go for the golem and deer outrun it anyway, so no chase turns on it. Anyone who chases and is chased on the same ground (the watch, goblins, skeletons, the golem) is slowed by the same share, so who gains on whom is as before.
 

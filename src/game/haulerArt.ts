@@ -39,6 +39,13 @@ function drawLoad(p: Pen, load: HaulLoad, x: number, y: number) {
       p.o(x - 10 + dx, y + dy, 19, 3, "#8a5a32", "#2b190d");
       p.r(x - 9 + dx, y + dy, 17, 1, "#b07c48"); p.r(x + 7 + dx, y + dy + 1, 2, 1, "#d8aa70");
     }
+  } else if (load === "barrel") {
+    p.o(x - 5, y - 10, 10, 10, "#8f5f36", "#2b190d");
+    p.r(x - 4, y - 9, 2, 8, "#b8834e"); p.r(x + 3, y - 9, 1, 8, "#6b4425");
+    for (const h of [-8, -3]) { p.r(x - 5, y + h, 10, 1, "#717a85"); p.r(x - 4, y + h, 3, 1, "#b4bec8"); }
+  } else if (load === "sack") {
+    p.o(x - 6, y - 7, 12, 7, "#b59a6a", "#3a2c18");
+    p.r(x - 5, y - 6, 9, 1, "#d8c090"); p.r(x - 5, y - 2, 10, 1, "#8a7248"); p.o(x + 5, y - 6, 2, 3, "#cdb382", "#3a2c18");
   } else {
     p.o(x - 6, y - 8, 12, 8, "#a57a45", "#33210f");
     p.r(x - 5, y - 7, 10, 1, "#c99c60"); p.r(x - 5, y - 4, 10, 1, "#6e4c28"); p.r(x - 1, y - 7, 2, 6, "#6e4c28");
@@ -46,10 +53,17 @@ function drawLoad(p: Pen, load: HaulLoad, x: number, y: number) {
 }
 
 export function drawHauler(p: Pen, x: number, y: number, h: HaulerPose) {
+  const f = h.body.facing, lift = h.lift;
+  // from the ground on the side it faces (where the pile is) up to resting on its raised fists
+  const load = () => {
+    if (lift === null) return;
+    p.ox = Math.round(x); p.oy = Math.round(y); p.flip = false;
+    const side = f === "left" ? 1 : f === "right" ? -1 : 0, low = 1 - lift;
+    drawLoad(p, h.load, Math.round(side * lift - side * 11 * low), Math.round((f === "down" ? 2 : f === "up" ? -7 : 0) * low - 18 * lift + h.body.dip));
+  };
+  // (a load beyond it, still low, is behind its body)
+  const behind = f === "up" && lift !== null && lift < 0.5;
+  if (behind) load();
   drawWorker(p, x, y, h.body);
-  if (h.lift === null) return;
-  p.ox = Math.round(x); p.oy = Math.round(y); p.flip = false;
-  const side = h.body.facing === "left" ? 1 : h.body.facing === "right" ? -1 : 0;
-  // from the ground before its feet up to resting on its raised fists
-  drawLoad(p, h.load, side, Math.round(2 - 20 * h.lift) + Math.round(h.body.dip));
+  if (!behind) load();
 }

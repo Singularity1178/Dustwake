@@ -76,7 +76,9 @@ import type { ItemId } from "../src/game/content/items";
 // The Westwake retexture (docs/art/westwake.md): props (was "647b849b"): compared sprite by sprite with the tree as it was
 // (pixel hash per kind, six variants, both states, albedo and emissive), 54 of 159 kinds differ, all redrawn on purpose and
 // none resized; of the kinds in this list only `torch_post` is among them. items, tiles, glyphs and surface: unmoved.
-const GOLDEN = { props: "c4fddf1", items: "daacd00", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
+// Trees come back (docs/world/regrowth.md): props (was "c4fddf1"): one kind added, `youngtree`; with it taken out of the
+// registry the list hashes as before, so no other sprite moved (`sprout` draws the sapling's own art).
+const GOLDEN = { props: "5c0ac650", items: "daacd00", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();

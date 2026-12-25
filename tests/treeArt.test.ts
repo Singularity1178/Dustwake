@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { installFakeCanvas, resetTrace, traceHash } from "./support/fakeCanvas";
 installFakeCanvas();
 import { PROP_ART, propSprite } from "../src/game/art/props";
-import { TREE_SIZE, STUMP_SIZE, ROOTS, SHAPES, TREE_SEEDS, LEAF, CUT_FRESH, CUT_OLD, trunkSpan, crownForm } from "../src/game/art/trees";
+import { TREE_SIZE, STUMP_SIZE, YOUNG_SIZE, ROOTS, SHAPES, TREE_SEEDS, LEAF, CUT_FRESH, CUT_OLD, trunkSpan, crownForm } from "../src/game/art/trees";
 import { RCanvas } from "./support/uiSnapshot";
 import { Pen, mulberry, hex, type Sprite } from "../src/game/util";
 import { propDef } from "../src/game/content/props";
@@ -59,7 +59,7 @@ test("the retextured sprites are pixel-stable", () => {
 });
 
 test("art only: sizes, anchors, footprints, what is harvested and what is saved are as they were", () => {
-  assert.equal(SAVE_VERSION, 51, "the retexture changed no saved field");
+  assert.equal(SAVE_VERSION, 52, "the retexture changed no saved field (v52 is trees growing back: tests/regrowth.test.ts)");
   const tree = propSprite("tree", 0, false)!, taken = propSprite("tree", 0, true)!, stump = propSprite("stump", 0, false)!;
   // the standing tree is the size it always was, and stands on the same anchor
   assert.deepEqual([tree.w, tree.h, tree.ax, tree.ay], [34, 44, 17, 44]);
@@ -157,4 +157,17 @@ test("crowns: a form is a function of its seed, the variants are different, and 
   for (let v = 0; v < 3; v++) { const c = raster("tree", v), ramp = LEAF[v].map(key); for (let x = 14; x <= 19; x++) assert.ok(ramp.includes(px(c, x, cut)), `v${v}: crown over the sway line at column ${x}`); }
   // the flare of the roots, not the trunk, is what the tree and its stump share at the foot
   for (let v = 0; v < 3; v++) { const [l, r] = trunkSpan(0, ROOTS[v]); assert.ok(r - l + 1 <= 12); assert.ok(l >= -6 && r <= 5); }
+});
+
+test("a young tree (a tree on its way back) is the tree in little: its own crown, on the same anchor, covering the sway line", () => {
+  const cut = Math.floor(YOUNG_SIZE.h * 0.55);
+  const sil = [0, 1, 2].map((v) => {
+    const s = propSprite("youngtree", v, false)!, c = raster("youngtree", v), ramp = LEAF[v].map(key);
+    assert.deepEqual([s.w, s.h, s.ax, s.ay], [YOUNG_SIZE.w, YOUNG_SIZE.h, YOUNG_SIZE.w >> 1, YOUNG_SIZE.h]);
+    assert.ok(s.h < TREE_SIZE.h && s.w < TREE_SIZE.w);
+    for (let x = (YOUNG_SIZE.w >> 1) - 2; x <= (YOUNG_SIZE.w >> 1) + 1; x++) assert.ok(ramp.includes(px(c, x, cut)), `v${v}: crown over the sway line at column ${x}`);
+    assert.ok(trunkWidth(c, 4) === 4, `v${v}: a thin stem`);
+    return silhouette(c);
+  });
+  assert.equal(new Set(sil).size, 3);
 });

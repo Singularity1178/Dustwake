@@ -1,7 +1,10 @@
 // How much room a body takes up among other bodies, and how hard it is to shift (data). Pure; no DOM, no World.
 // sim/bodies.ts is the one place it is used: who the golem walks into, who it can run through, who shoves whom aside.
 //
-// One rule covers everybody: **a body at a run goes through anybody lighter than itself, and through nobody else.** So
+// Walked into, a body is pushed along: everybody who is not hostile at one rate, whoever is after the golem the slower
+// the heavier they are (BODIES_RULES: lean, leanHostile).
+//
+// At a run one rule covers everybody: **a body at a run goes through anybody lighter than itself, and through nobody else.** So
 // a maintainer can barge past people (the watch included) and not past another golem, and nothing here says "guard" or
 // "player". Whoever learns to run next, or is built heavier, follows the same rule.
 //
@@ -16,7 +19,7 @@ export interface Build {
   /** The ground it stands on: half its width and half its depth (px; less deep than wide, the ground being seen at an angle). */
   rx: number; ry: number;
   heft: Heft;
-  /** Keeps its place whoever leans on it: everyone else goes round. */
+  /** Keeps its place when other NPCs crowd it: they go round. (The golem can still push most of them: sim/bodies.ts.) */
   planted?: boolean;
 }
 
@@ -33,7 +36,7 @@ export const BUILDS = {
   maintainer: { rx: 5, ry: 2.5, heft: HEFT.golem },
   worker: { rx: 4, ry: 2, heft: HEFT.golem, planted: true },
   hauler: { rx: 5, ry: 3, heft: HEFT.golem, planted: true },
-  /** Twice the stone of a maintainer: nothing the golem has moves one. */
+  /** Twice the stone of a maintainer: it goes through no run, and one that is after the golem hardly budges. */
   guardGolem: { rx: 7, ry: 4, heft: HEFT.massive },
   guardian: { rx: 12, ry: 5, heft: HEFT.massive, planted: true },
 } satisfies Record<string, Build>;
@@ -50,7 +53,11 @@ export const BODIES_RULES = {
   barge: 0.55,
   /** Quickest two bodies are pushed apart (px/s): a shuffle, not a jump. Somebody run into goes quicker. */
   push: 46, shove: 110,
-  /** Walking on into somebody: how long before they step aside if they can (s), and before the golem squeezes past them if they cannot. Nobody hostile gives way. */
+  /** Walking on into somebody who is not hostile: how fast they are pushed (px/s), and the golem with them. One rate for everybody. */
+  lean: 20,
+  /** The same for somebody who is after the golem, by how heavy they are (px/s): a guard golem is as good as not moved. */
+  leanHostile: { [HEFT.slight]: 16, [HEFT.person]: 10, [HEFT.golem]: 5, [HEFT.massive]: 1 } as Record<Heft, number>,
+  /** Leaning on somebody who cannot be pushed: how long before they step aside if they can (s), and before the golem squeezes past them if they cannot. Nobody hostile gives way. */
   ask: 0.18, squeeze: 0.9,
   /** Two who are in each other's way this long, one of them walking, edge past each other (s): nobody is stuck for good in a doorway. */
   jam: 0.9,

@@ -1457,6 +1457,7 @@ function obstacles(w: World, a: Actor) {
 function makeWay(w: World, a: Actor, area: Area, dt: number) {
   const L = a.life!;
   if (L.state === "walk" || L.state === "aside" || L.pose === "lie" || SEATED.has(L.pose)) return;
+  const free = navGrid(area, a).free;
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || isFolk(b)) continue;
     // (stopped short against them it is hardly moving, but it is plain enough where it means to go: sim/bodies.ts)
@@ -1467,7 +1468,8 @@ function makeWay(w: World, a: Actor, area: Area, dt: number) {
     for (const k of [side, -side]) {
       const tx = a.x + -uy * k * 16, ty = a.y + ux * k * 16;
       const f = nearestFree(area, tx, ty, [], [8, 4]);
-      if (f && Math.hypot(f.x - b.x - bx * 0.3, f.y - b.y - by * 0.3) > (lean ? 9 : 12)) {
+      // (somewhere they can step straight to: the nearest free ground can be the far side of a wall)
+      if (f && sweptFree(a, f, free) && Math.hypot(f.x - b.x - bx * 0.3, f.y - b.y - by * 0.3) > (lean ? 9 : 12)) {
         if (L.chat) endChat(w, a);
         const keep = L.goal;
         L.path = [{ x: f.x, y: f.y }]; L.state = "aside";
