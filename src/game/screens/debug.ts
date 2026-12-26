@@ -523,7 +523,7 @@ export class DebugUi {
       case "time": this.tell(`TIME: ${g.debugAdvanceTime()}`); chime(); return;
       case "clock": g.debugClock = cycle(DEBUG_CLOCKS, g.debugClock ?? 1, how); this.tell(`CLOCK SPEED X${g.debugClock}`); chime(g.debugClock > 1); return;
       case "unlock": {
-        for (const f of [FLAGS.golemArm, FLAGS.golemEye, FLAGS.knowBuild, FLAGS.knowRepair, FLAGS.knowMasonry, FLAGS.knowSchematic]) if (!flagOn(w, f)) g.debugSetFlag(f, true);
+        for (const f of [FLAGS.golemArm, FLAGS.golemEye, FLAGS.knowMasonry, FLAGS.knowSchematic]) if (!flagOn(w, f)) g.debugSetFlag(f, true);
         setFlag(w, FLAGS.tutorialInsight);
         if (!allSlotsUnlocked(w, pl)) toggleGearKit(w, pl);
         grantBuildKit(w, pl); grantStoryKit(w, pl); learnAllPlans(w);

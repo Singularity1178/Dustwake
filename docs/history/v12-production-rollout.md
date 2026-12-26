@@ -3,6 +3,8 @@
 > Index: [docs/index.md](../index.md).
 
 ## Production rollout (v12)
+(Since v53 there is no Primer and no `know.build`, and the torch post and the barricade are gated too: see [building.md](../sim/building.md). What follows is as it was in v12.)
+
 The foundations are part of the real game now:
 - **Build plans need analysis**, except the torch post and the barricade: nothing like them stands in any production area, so a gate would lock them forever. The gated plans, and what to scan: wall torch (any wall torch), brazier (a brazier; it still also needs `know.masonry`, which no book grants yet), crafting bench (the artificery's workbench), table, chair and wall banner (their own kinds), and the storage chest (`Recipe.learnFrom`: the treasury's looted chests, since no storage chest stands anywhere). The flow is: read the Primer (`know.build`), then scan things before building them. The tutorial's critical path (arm, key, guardian core, chisel, schematic, four glyphs, the circle) builds, crafts and analyzes nothing, and no rule or story step reads a gate (tested). Crafting is never analysis-gated: the ruby chain needs only the station's knowledge, and since dismantling reads a plan, taking the only workbench apart can't lose the bench either.
 - **The storage chest** is a buildable 1-tile, 32-slot `storage_chest` (4 planks) that shares only the old chest's art. Looted dungeon `chest` props are never buildable and never in `AUTHORED_SALVAGE`. E on a chest opens the storage screen (see "Worker management and storage screens").

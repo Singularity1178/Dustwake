@@ -1,7 +1,7 @@
-// Commands issued by UI screens (pack, build placement, reading). Each one
+// Commands issued by UI screens (pack, build placement). Each one
 // validates and then goes through the normal Task/Effect path, so it is data,
 // saveable and testable headless.
-import { ITEMS, ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
+import { ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { BLUEPRINT_KIND, isBlueprint, placeRule, RECIPES } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
@@ -101,12 +101,6 @@ export function orderRemove(w: World, a: Actor, propId: string | undefined): Rem
   if (!chk.ok) return { did: "refused", text: deconMessage(chk) };
   area.setDecon(p.id, true);
   return { did: "marked" };
-}
-
-/** Reading a book or document: grants its knowledge flag (once). */
-export function readItem(w: World, a: Actor, id: ItemId) {
-  const g = ITEMS[id].book?.grants;
-  if (g) applyEffect(w, a, { op: "learn", flag: g });
 }
 
 /**

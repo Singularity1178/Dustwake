@@ -260,26 +260,6 @@ const TOOL_ART: Record<ToolItemId, ItemArt> = (() => {
   return out as Record<ToolItemId, ItemArt>;
 })();
 
-/** The cover both books share. */
-const BOOK = [
-  "................",
-  "..nYCCCCCCCCBY..",
-  "..ncCCCCCCCCCb..",
-  "..ncCccccccccc..",
-  "..ncCccccccccc..",
-  "..nbcccccccccc..",
-  "..ncCccccccccc..",
-  "..ncCccccccccc..",
-  "..nbcccccccccc..",
-  "..ncCccccccccc..",
-  "..ncccccccccccn.",
-  "..nBccccccccbBn.",
-  "..nPPPPPPPPPPPn.",
-  "..npppppppppppn.",
-  "..nnnnnnnnnnnn..",
-  "................",
-];
-
 // ---------------------------------------------------------------- runes
 // A rough standing stone with a pointed crown, its sigil (the one the golem wears) lit in the face.
 
@@ -844,22 +824,6 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     "................",
     "................",
   ], ROCK, ROCK_LINE),
-  // The books: a bound cover seen a little from above, spine on the left, page block below, brass corners.
-  book_build: (p) => {
-    stamp(p, BOOK, { C: "#a07438", c: "#76522a", n: "#4a3018", P: "#eadfc2", p: "#b0a282", ...BRASS }, "#1a1008");
-    // a mason's hammer
-    p.r(6, 4, 6, 3, BRASS.B); p.r(6, 4, 6, 1, BRASS.Y); p.r(11, 5, 1, 2, BRASS.b);
-    p.r(8, 7, 2, 4, BRASS.B); p.r(8, 7, 1, 4, BRASS.Y);
-  },
-  // Water-damaged: a tide stain up one corner, the spine stitched back on, a loose marker hanging out.
-  book_repair: (p) => {
-    stamp(p, BOOK, { C: "#4a8090", c: "#2e5868", n: "#1a3440", P: "#d8d4b8", p: "#98987c", b: "#4a5a60", B: "#7a949c", Y: "#b8d0d6" }, "#08141a");
-    const ink = "#d0ecf0";
-    p.r(8, 4, 2, 7, ink); p.r(6, 6, 6, 2, ink); p.p(9, 10, "#7aa8b4"); p.p(11, 7, "#7aa8b4");
-    for (const y of [3, 6, 9]) { p.r(3, y, 3, 1, "#c8b890"); p.p(5, y, "#7a6a48"); }
-    p.r(11, 10, 2, 1, "#264450"); p.r(10, 11, 3, 1, "#264450"); p.p(12, 9, "#264450"); p.p(9, 11, "#3a6c7c"); p.p(10, 10, "#3a6c7c");
-    p.r(9, 12, 2, 3, "#8e3036"); p.p(9, 14, "#6e1f24"); p.p(9, 12, "#b84a50");
-  },
   // A stack of sawn boards, tops and end grain showing, the grain running along them.
   planks: (p) => {
     for (const [x, y] of [[1, 10], [2, 6], [1, 2]] as [number, number][]) {

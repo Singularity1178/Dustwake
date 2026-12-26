@@ -136,7 +136,6 @@ test("carving end to end: stone -> cut stone -> rune (chisel carried) -> worn ->
   const w = newWorld(); frame(w);
   const pl = player(w);
   useOn(w, propItem(w, "workbench@13.5,37")); // the tutorial's chisel
-  setFlag(w, FLAGS.knowBuild);
   const bench = currentArea(w).prop("workbench@13.5,37")!;
   pl.x = bench.x; pl.y = bench.y + 12; pl.facing = "up";
   addItems(w, pl, "stone", 6);

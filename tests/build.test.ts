@@ -15,7 +15,7 @@ import { canBuild, placement, siteFor, deconstructCheck, deconTargetAt, salvageO
 import { enqueueTask, applyEffect } from "../src/game/sim/tasks";
 import { interactables, allInteractables } from "../src/game/sim/interact";
 import { catalogEntries, queryCatalog, matchesSearch, sortEntries, entryFor, entryReason, type CatalogEntry, type CatalogQuery } from "../src/game/sim/catalog";
-import { craftEntries, orderCraft, craftLocked, CRAFT_LOCKED_TEXT } from "../src/game/sim/crafting";
+import { craftEntries, orderCraft, craftLocked, craftLockedText } from "../src/game/sim/crafting";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { ScreenStack } from "../src/game/ui/screens";
 import { RECIPES, AUTHORED_SALVAGE, BUILD_CATEGORIES, type Recipe } from "../src/game/content/build";
@@ -33,7 +33,7 @@ import { learnAllPlans } from "../src/game/sim/debug";
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
 const kit = (w: World, wood = 30, stone = 30, planks = 30, cut = 30) => {
   // A builder who has also read every plan (analysis gating has its own tests: tests/rollout.test.ts).
-  const pl = player(w); setFlag(w, FLAGS.knowBuild); learnAllPlans(w);
+  const pl = player(w); learnAllPlans(w);
   addItems(w, pl, "wood", wood); addItems(w, pl, "stone", stone); addItems(w, pl, "planks", planks); addItems(w, pl, "cut_stone", cut);
 };
 
@@ -141,8 +141,7 @@ test("cost and knowledge gating for the new recipes (and the catalog's locked en
   for (const id of ["wall_torch", "craftbench", "barricade", "table", "chair", "wall_banner", "brazier"])
     assert.equal(entryFor(w, pl, id)!.status, "unknown", id);
   assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: false, reason: "unknown" });
-  setFlag(w, FLAGS.knowBuild);
-  // knowing how to build is not enough for an analysis-gated plan: the reason says what to scan, and that vision is Z
+  // knowing how to build is not enough: the plan has to be read, and the reason says what to scan, and that vision is Z
   assert.deepEqual(placement(w, pl, a, "craftbench", tx, ty), { ok: false, reason: "unknown" });
   assert.equal(entryFor(w, pl, "craftbench")!.lock, "analysis");
   assert.equal(entryReason(entryFor(w, pl, "craftbench")!), "SCAN A CRAFTING BENCH IN VISION (Z)");
@@ -157,7 +156,7 @@ test("cost and knowledge gating for the new recipes (and the catalog's locked en
   assert.equal(entryReason(e), "NEED 1 WOOD MORE");
   addItems(w, pl, "wood", 1);
   assert.deepEqual(canBuild(w, pl, "craftbench"), { ok: true });
-  // the brazier needs masonry on top of know.build: listed, but locked
+  // the brazier needs masonry on top of its plan: listed, but locked
   addItems(w, pl, "stone", 6); addItems(w, pl, "cut_stone", 4);
   assert.equal(entryFor(w, pl, "brazier")!.status, "unknown");
   assert.equal(entryReason(entryFor(w, pl, "brazier")!), "UNKNOWN RECIPE - NOT YET LEARNED");
@@ -292,26 +291,30 @@ test("the dungeon's workbench gives up its chisel first, then works as a craftin
   assert.deepEqual(salvageOf(a.prop(id)!), RECIPES.craftbench.cost);
 });
 
-test("without the knowledge to build, a workbench still opens but nothing is viewable or craftable", () => {
+test("a workbench needs nothing known; without the craft a smelter still opens but nothing is viewable or craftable", () => {
   const w = newWorld(); frame(w);
   const a = currentArea(w), pl = player(w);
-  const id = "workbench@13.5,37";
-  useOn(w, propItem(w, id)); // the chisel
-  assert.ok(!hasFlag(w, FLAGS.knowBuild));
-  assert.ok(craftLocked(w, pl, "crafting"));
-  assert.deepEqual(craftEntries(w, pl, "crafting"), [], "no plans are listed, not even greyed ones");
+  const count = (station: string) => CRAFT_RECIPES.filter((r) => r.station === station).length;
+  for (const free of ["crafting", "smithing"]) {
+    assert.ok(!craftLocked(w, pl, free), free);
+    assert.equal(craftEntries(w, pl, free).length, count(free));
+  }
+  const id = a.props.find((p) => p.kind === "forge")!.id;
+  assert.ok(!hasFlag(w, FLAGS.knowSmelt));
+  assert.ok(craftLocked(w, pl, "smelting"));
+  assert.deepEqual(craftEntries(w, pl, "smelting"), [], "no plans are listed, not even greyed ones");
   // using it is not refused: the station still opens (the screen shows it greyed out)
   events(w);
   useOn(w, interactables(a).find((i) => i.propId === id)!);
   assert.ok(events(w).some((e) => e.t === "openStation"));
   // and CRAFT, even for a real plan id, only says why
   events(w);
-  assert.equal(orderCraft(w, pl, "crafting", "planks"), false);
-  assert.deepEqual(events(w), [{ t: "message", text: CRAFT_LOCKED_TEXT }]);
-  // learning to build unlocks the plans
-  setFlag(w, FLAGS.knowBuild);
-  assert.ok(!craftLocked(w, pl, "crafting"));
-  assert.equal(craftEntries(w, pl, "crafting").length, CRAFT_RECIPES.filter((r) => r.station === "crafting").length);
+  assert.equal(orderCraft(w, pl, "smelting", "iron_ingot"), false);
+  assert.deepEqual(events(w), [{ t: "message", text: craftLockedText("smelting") }]);
+  // learning to smelt unlocks the plans
+  setFlag(w, FLAGS.knowSmelt);
+  assert.ok(!craftLocked(w, pl, "smelting"));
+  assert.equal(craftEntries(w, pl, "smelting").length, count("smelting"));
 });
 
 /** A UiHost just big enough to drive the crafting screen against a real world and the recording canvas. */
@@ -334,7 +337,8 @@ test("the crafting screen opens greyed out and empty while the craft is unknown,
   const ui = new CraftingUi(host);
   const draw = () => { resetTrace(); ui.screen.render(); return traceHash(); };
 
-  ui.open("crafting", "workbench@13.5,37");
+  const forge = currentArea(w).props.find((p) => p.kind === "forge")!.id;
+  ui.open("smelting", forge);
   assert.ok(host.screens.is("crafting"));
   assert.equal(ui.locked, true);
   const greyed = draw();
@@ -344,14 +348,14 @@ test("the crafting screen opens greyed out and empty while the craft is unknown,
   assert.deepEqual([ui.cursor, ui.focus], [0, "list"]);
   press("e");
   host.screens.update(1 / 60);
-  assert.deepEqual(notes, [CRAFT_LOCKED_TEXT]);
+  assert.deepEqual(notes, [craftLockedText("smelting")]);
   assert.ok(host.screens.is("crafting"), "E doesn't close it");
   press("escape");
   host.screens.update(1 / 60);
   assert.ok(host.screens.is("play"), "Esc closes it");
 
-  setFlag(w, FLAGS.knowBuild);
-  ui.open("crafting", "workbench@13.5,37");
+  setFlag(w, FLAGS.knowSmelt);
+  ui.open("smelting", forge);
   assert.equal(ui.locked, false);
   assert.notEqual(draw(), greyed, "the unlocked screen draws differently from the greyed one");
   assert.equal(draw(), draw(), "rendering is deterministic");
@@ -407,7 +411,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   const v2 = new AreaView(a2); v2.flush();
   assert.ok(!v2.lights.has("area" + li));
   // and a built wall torch can go back on the same face
-  setFlag(w2, FLAGS.knowBuild); learnAllPlans(w2);
+  learnAllPlans(w2);
   assert.deepEqual(placement(w2, player(w2), a2, "wall_torch", 7, 2), { ok: true });
 });
 
@@ -527,7 +531,7 @@ test("catalog filters: tabs, favorites and can-build-only compose", () => {
 
 test("the real catalog lists all recipes for a builder and reflects carried materials", () => {
   const w = newWorld(); const pl = player(w); frame(w);
-  setFlag(w, FLAGS.knowBuild); learnAllPlans(w); addItems(w, pl, "planks", 2); addItems(w, pl, "wood", 3);
+  learnAllPlans(w); addItems(w, pl, "planks", 2); addItems(w, pl, "wood", 3);
   const list = catalogEntries(w, pl);
   assert.equal(list.length, Object.keys(RECIPES).length);
   const chair = list.find((e) => e.id === "chair")!;

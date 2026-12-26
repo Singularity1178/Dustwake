@@ -1,8 +1,7 @@
 // The inner monologue (sim side) and the opening cutscene that uses it:
 // line data lint, one-shot and cooldown rules, the three ways a line fires
 // (event triggers, the `think` effect, the `think` command), the shipped
-// power lines through real interactions, save/load and the v10 -> v11 migration, the
-// Primer's note, and the intro script played through the real host.
+// power lines through real interactions, save/load and the v10 -> v11 migration, and the intro script played through the real host.
 import { RUINS_AT } from "./support/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +11,7 @@ const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { THOUGHTS, thoughtTriggers, type ThoughtLine } from "../src/game/content/monologue";
 import { INTRO } from "../src/game/content/cutscenes";
-import { FLAGS, learnedText } from "../src/game/content/flags";
+import { FLAGS } from "../src/game/content/flags";
 import { FONT_GLYPHS, textWidth } from "../src/game/font";
 import { BASE_W } from "../src/game/view/zoom";
 import { MONO, MonologueLog } from "../src/game/ui/monologue";
@@ -20,7 +19,7 @@ import { beatsCrossed, controlAt, timeline, trackAt } from "../src/game/ui/cutsc
 import { CUTSCENE_CUES } from "../src/game/screens/intro";
 import { THOUGHT_CONDITIONS, think, thoughtBlocked, reactToEvents, hasThought, playerThinks } from "../src/game/sim/monologue";
 import { applyEffect } from "../src/game/sim/tasks";
-import { readItem } from "../src/game/sim/commands";
+import { learnPlans } from "../src/game/sim/analysis";
 import { addItems } from "../src/game/sim/inventory";
 import { createWorld, enterArea, getArea, makeActor, player, setFlag, actorById, type SimEvent } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
@@ -93,7 +92,7 @@ test("think: emits a thought for the player, one-shot lines never repeat, other 
 });
 
 test("recurring lines respect their cooldown on sim time; `when` and `if` gate a line", () => {
-  withLine("t.recur", { text: "AGAIN.", once: false, cooldown: 2 }, () => withLine("t.gated", { text: "KNOWN.", when: { flags: [FLAGS.knowBuild] } }, () => {
+  withLine("t.recur", { text: "AGAIN.", once: false, cooldown: 2 }, () => withLine("t.gated", { text: "KNOWN.", when: { flags: [FLAGS.knowSmelt] } }, () => {
     const w = newWorld(), pl = player(w);
     assert.ok(think(w, pl, "t.recur"));
     assert.ok(!think(w, pl, "t.recur"), "cooling down");
@@ -102,7 +101,7 @@ test("recurring lines respect their cooldown on sim time; `when` and `if` gate a
     frames(w, 70);
     assert.ok(think(w, pl, "t.recur"), "fires again after 2 s of sim time");
     assert.equal(thoughtBlocked(w, pl, "t.gated"), "when");
-    setFlag(w, FLAGS.knowBuild);
+    setFlag(w, FLAGS.knowSmelt);
     assert.ok(think(w, pl, "t.gated"));
   }));
 });
@@ -127,15 +126,15 @@ test("event triggers: a data row with `on` fires from the matching player event,
   });
 });
 
-test("events from paused-world commands are seen when the host drains: reading the Primer", () => {
-  withLine("t.learned", { text: "PATTERNS STORED.", on: { event: "learned", match: { flag: FLAGS.knowBuild } } }, () => {
+test("events from paused-world commands are seen when the host drains: learning to smelt", () => {
+  withLine("t.learned", { text: "PATTERNS STORED.", on: { event: "learned", match: { flag: FLAGS.knowSmelt } } }, () => {
     const w = newWorld(), pl = player(w);
-    addItems(w, pl, "book_build", 1);
-    readItem(w, pl, "book_build"); // the book screen, world paused
+    const smelter = { id: "forge", kind: "forge" };
+    learnPlans(w, pl, smelter);
     reactToEvents(w); // what Game.drainEvents does first
     const evs = events(w);
-    assert.deepEqual(evs.map((e) => e.t), ["learned", "thought"]);
-    readItem(w, pl, "book_build"); reactToEvents(w);
+    assert.deepEqual(evs.map((e) => e.t), ["analyzed", "learned", "thought", "thought"]);
+    learnPlans(w, pl, smelter); reactToEvents(w);
     assert.deepEqual(events(w), [], "learning is once; so is the thought");
   });
 });
@@ -150,7 +149,6 @@ test("the `think` effect op: interaction rules, schedules and beats can fire lin
 test("golem vision: analyzing a buildable thinks OBJECT ANALYZED. once per analysis", () => {
   const w = createWorld(12), area = getArea(w, "debug_workshop"), pl = player(w), chest = area.prop("chest.fixture")!;
   enterArea(w, pl, area.id, chest.x, chest.y + 11); pl.facing = "up";
-  setFlag(w, FLAGS.knowBuild);
   events(w);
   frame(w, { ix: 0, iy: 0, use: true, toggleScan: true });
   frames(w, 90);
@@ -214,25 +212,16 @@ test("monologue state saves and loads: one-shot lines stay said, cooldowns carry
 });
 
 test("v10 -> v11: the migration adds an empty monologue; a migrated save plays on", () => {
-  assert.equal(SAVE_VERSION, 52); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w = newWorld();
   const s: any = serialize(w);
   s.version = 10; delete s.monologue;
   const m: any = migrate(s);
-  assert.equal(m.version, 52);
+  assert.equal(m.version, 53);
   assert.deepEqual(m.monologue, { said: [], ready: {} });
   const w2 = deserialize(s);
   assert.deepEqual(serialize(w2), serialize(w));
   assert.ok(playerThinks(w2, "intro.arm"));
-});
-
-// ------------------------------------------------------------------ the Primer
-test("the Builder's Primer: the learned event brings YOU LEARNED TO BUILD., once", () => {
-  assert.equal(learnedText(FLAGS.knowBuild), "YOU LEARNED TO BUILD.");
-  const w = newWorld(), pl = player(w);
-  addItems(w, pl, "book_build", 1);
-  readItem(w, pl, "book_build"); readItem(w, pl, "book_build");
-  assert.deepEqual(events(w).filter((e) => e.t === "learned"), [{ t: "learned", flag: FLAGS.knowBuild }]);
 });
 
 // ------------------------------------------------------------------ the opening, through the host

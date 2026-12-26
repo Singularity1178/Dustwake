@@ -9,7 +9,7 @@ import { STRIP_ORIGIN } from "../src/game/content/places";
 import type { PropInst } from "../src/game/world/area";
 import { serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import { capacity, addItems, giveItem, countItem, hasItem, reconcileCapacity } from "../src/game/sim/inventory";
-import { dropFromSlot, readItem, wearFromSlot } from "../src/game/sim/commands";
+import { dropFromSlot, wearFromSlot } from "../src/game/sim/commands";
 import { placement } from "../src/game/sim/build";
 import { travel, arrivalSpot } from "../src/game/sim/runes";
 import { checkRune } from "../src/game/sim/ritual";
@@ -180,7 +180,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 52); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -315,7 +315,7 @@ test("queued work aimed at an area is dropped when its actor travels", () => {
   assert.equal(a.queue.length, 0);
 });
 
-test("build placement is validated in sim and gated by know.build", () => {
+test("build placement is validated in sim and gated by its plan", () => {
   const w = newWorld(); toSurface(w);
   const pl = player(w), a = currentArea(w);
   pl.x = 20 * TS + 8; pl.y = 50 * TS + 14; pl.facing = "down";
@@ -323,8 +323,7 @@ test("build placement is validated in sim and gated by know.build", () => {
   a.props = a.props.filter((p) => Math.abs(p.x - pl.x) > 64 || Math.abs(p.y - pl.y) > 64);
   const tx = 20, ty = 51;
   assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: false, reason: "unknown" });
-  addItems(w, pl, "book_build", 1); readItem(w, pl, "book_build");
-  assert.ok(w.flags.has(FLAGS.knowBuild));
+  w.flags.add("analysis.torch_post");
   assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: true }, "a blueprint needs no materials");
   a.setTile(tx, ty + 60, T.FLOOR);
   for (const p of [...a.props]) if (Math.abs(p.x - tx * TS) < 64 && Math.abs(p.y - (ty + 60) * TS) < 64) a.removeProp(p.id);
@@ -337,9 +336,9 @@ test("build placement is validated in sim and gated by know.build", () => {
 });
 
 test("placing a torch consumes materials, creates a lit prop and registers its light; saves", () => {
-  const w = newWorld(); toSurface(w);
+  const w = newWorld(); toSurface(w); w.flags.add("analysis.torch_post");
   const pl = player(w), a = currentArea(w);
-  setFlag(w, FLAGS.knowBuild); addItems(w, pl, "wood", 3); addItems(w, pl, "stone", 1);
+  addItems(w, pl, "wood", 3); addItems(w, pl, "stone", 1);
   const rp = a.prop("rune.surface")!;
   pl.x = rp.x + 72; pl.y = rp.y + 8; pl.facing = "right";
   const tx = Math.floor(pl.x / TS) + 1, ty = Math.floor((pl.y - 3) / TS);

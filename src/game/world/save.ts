@@ -226,8 +226,12 @@ import { rleEncode, rleDecode } from "./rle";
  *      on their way back, each with its stage and the day it is next due; the saplings and young trees themselves are
  *      ordinary built props. Nothing older is rewritten (MIGRATIONS[51] only bumps the version): a save from before
  *      already says which trees are stumps or gone, and they are dated from the day it is loaded.
+ * v53: the Builder's Primer and the Mender's Manual are gone: the golem has always known how to build, and `know.build`
+ *      and `know.repair` with them. MIGRATIONS[52] (toNoBooks) takes both books out of wherever a save has them. The
+ *      torch post and the barricade, which anyone who could build used to know, are read like every other plan now: a
+ *      save that had learned to build keeps them.
  */
-export const SAVE_VERSION = 52;
+export const SAVE_VERSION = 53;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -257,7 +261,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 52;
+  version: 53;
   seed: number;
   rng: number;
   time: number;
@@ -599,6 +603,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   50: (s) => ({ ...s, version: 51, guild: { ...s.guild, day: -1, board: s.guild.board.slice(0, 8) } }),
   // v52: the trees felled before now are dated on the first tick (sim/regrowth.ts)
   51: (s) => ({ ...s, version: 52 }),
+  // v53: no more books, and no flag for knowing how to build
+  52: (s) => toNoBooks(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1054,6 +1060,38 @@ const V14_SOLID: Record<string, Rect[]> = {
     [591, 743, 607, 751], [928, 279, 944, 287], [1215, 856, 1231, 864], [1295, 183, 1311, 191], [881, 119, 897, 127], [1155, 903, 1171, 911],
   ],
 };
+
+/** v53 (see the list above). The items, flags, plans and ids are frozen. */
+const V53_BOOKS: readonly string[] = ["book_build", "book_repair"];
+function toNoBooks(s: any): any {
+  const book = (o: any) => V53_BOOKS.includes(o?.item);
+  const slots = (list: any) => (Array.isArray(list) ? list.map((x: any) => (book(x) ? null : x)) : list);
+  /** Work about a book (an order to carry one, a hand reaching for one). */
+  const about = (v: any): boolean => (typeof v === "string" ? V53_BOOKS.includes(v) : !!v && typeof v === "object" && Object.values(v).some(about));
+  const holder = (o: any) => (o.inventory ? { ...o, inventory: slots(o.inventory) } : o);
+  const prop = ({ item, ...p }: any) => holder(V53_BOOKS.includes(item) ? p : item === undefined ? p : { ...p, item });
+  const flags: string[] = s.flags ?? [], plans = flags.includes("know.build") ? ["analysis.torch_post", "analysis.barricade"] : [];
+  return {
+    ...s, version: 53,
+    flags: [...flags.filter((f) => f !== "know.build" && f !== "know.repair"), ...plans.filter((f) => !flags.includes(f))],
+    actors: (s.actors ?? []).map((a: any) => ({
+      ...holder(a), task: about(a.task) ? null : a.task, queue: (a.queue ?? []).filter((t: any) => !about(t)), ...(about(a.job) ? { job: null } : {}),
+    })),
+    corpses: (s.corpses ?? []).map(holder),
+    areas: Object.fromEntries(Object.entries<any>(s.areas ?? {}).map(([id, d]) => {
+      const props = Object.fromEntries(Object.entries<any>(d.props ?? {}).map(([pid, p]) => [pid, prop(p)]));
+      // the library table the Primer lay on: nothing has been taken from it
+      if (id === "dungeon" && props["table@11,29"]) {
+        const { taken: _t, ...table } = props["table@11,29"];
+        if (Object.keys(table).length) props["table@11,29"] = table; else delete props["table@11,29"];
+      }
+      return [id, {
+        ...d, props, looseTaken: (d.looseTaken ?? []).filter((l: string) => !V53_BOOKS.includes(l)),
+        looseAdded: (d.looseAdded ?? []).filter((l: any) => !book(l)), propsAdded: (d.propsAdded ?? []).map(prop),
+      }];
+    })),
+  };
+}
 
 /** v12's analysis-gated plans that v10/v11 had open to anyone with know.build (frozen: not the live catalog). */
 const V11_BUILDABLE = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];

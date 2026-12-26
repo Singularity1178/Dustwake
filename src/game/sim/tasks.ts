@@ -21,7 +21,7 @@ import { tell } from "./renown";
 import { guildAct, readBoard } from "./guild";
 import { strikeSturdy, sturdyReach } from "./sturdy";
 import { meets } from "./requirements";
-import { emit, setFlag, setActorFlag, hasFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
+import { emit, setActorFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import { checkRune, deactivate, stepCoreSlot } from "./ritual";
 import { addItems, dropSpot, giveItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
@@ -355,9 +355,6 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (p && station) emit(w, { t: "openStation", actor: a.id, prop: p.id, station });
       break;
     }
-    case "learn":
-      if (!hasFlag(w, e.flag)) { setFlag(w, e.flag); emit(w, { t: "learned", flag: e.flag }); }
-      break;
     case "think":
       return think(w, a, e.line, { target });
     case "folkTalk":

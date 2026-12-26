@@ -4,7 +4,7 @@
 // capitals (font.ts): speech, the golem's thoughts, bubbles, signs, the drafted
 // schematic, the title. What the INTERFACE tells the keeper of the dungeon is
 // written in the mixed-case v2 face (ui/font2.ts): the HUD, notices, the pack,
-// storage, orders, crafting, the build menu, the debug menu, books, key hints.
+// storage, orders, crafting, the build menu, the debug menu, key hints.
 //
 // The base UI canvas is too coarse for the v2 face, so a screen keeps drawing
 // its frames, slots and sprites on the base canvas and asks for text here, in

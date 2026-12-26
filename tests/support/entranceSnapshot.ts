@@ -31,7 +31,7 @@ export function run(dir = ".preview/entrance"): number {
   const save = (name: string, c: RCanvas, scale: number) => { writeFileSync(`${dir}/${name}.png`, png(c, scale)); console.log(`${dir}/${name}.png  ${c.width * scale}x${c.height * scale}`); };
   const view = mk(320, 180), ui = mk(320, 180);
   const g = new Game(view as unknown as HTMLCanvasElement, ui as unknown as HTMLCanvasElement), w = createWorld(7), pl = player(w);
-  setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.knowSmelt);
+  setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.knowSmelt);
   g.resume(w);
   advanceDayTo(w, 12);
   const run = (n: number) => { for (let i = 0; i < n; i++) g.update(DT); };

@@ -2,10 +2,9 @@ import { onGround } from "./helpers";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECIPES } from "../src/game/content/build";
-import { FLAGS } from "../src/game/content/flags";
 import { ITEMS } from "../src/game/content/items";
 import { HIGHLIGHT_RULES } from "../src/game/content/vision";
-import { actorById, createWorld, enterArea, getArea, makeActor, player, setFlag } from "../src/game/world/world";
+import { actorById, createWorld, enterArea, getArea, makeActor, player } from "../src/game/world/world";
 import { SAVE_VERSION, deserialize, serialize, migrate, saveToStorage, loadFromStorage } from "../src/game/world/save";
 import { registerFoundations } from "../src/game/sim/debugFoundations";
 import { classifyHighlight, visionTargets } from "../src/game/sim/analysis";
@@ -22,7 +21,7 @@ registerFoundations();
 function scanWorld() {
   const w = createWorld(12), area = getArea(w, "debug_workshop"), pl = player(w), chest = area.prop("chest.fixture")!;
   enterArea(w, pl, area.id, chest.x, chest.y + 11); pl.facing = "up";
-  setFlag(w, FLAGS.knowBuild); addItems(w, pl, "planks", 8);
+  addItems(w, pl, "planks", 8);
   return { w, pl, area, chest };
 }
 
@@ -60,7 +59,7 @@ test("buildable furniture is a scan-only target, and analysis gating is an optio
     assert.equal(pl.task?.kind, "scan");
     tickTask(w, pl, 1);
     assert.equal(entryFor(w, pl, "table")!.status, "ok");
-    assert.deepEqual(canBuild(w, pl, "torch_post"), { ok: false, reason: "cost" }, "a recipe without an analysis key needs only knowledge/materials");
+    assert.deepEqual(canBuild(w, pl, "torch_post"), { ok: false, reason: "unknown" }, "one plan read says nothing of another");
   } finally {
     if (old) RECIPES.table.analysis = old; else delete RECIPES.table.analysis;
   }
@@ -91,7 +90,7 @@ test("scan work is saved, fires once, and revalidates a missing or distant prop"
 });
 
 test("highlight classification is data-driven with important items, interactables, NPCs and buildables", () => {
-  for (const item of ["arm", "book_build", "crown", "rune_swift", "glyph0", "core"] as const) assert.equal(classifyHighlight({ item, buildable: true }), "important");
+  for (const item of ["arm", "schematic", "crown", "rune_swift", "glyph0", "core"] as const) assert.equal(classifyHighlight({ item, buildable: true }), "important");
   assert.equal(classifyHighlight({ item: "wood", interactable: true }), "interactable");
   assert.equal(classifyHighlight({ actor: true }), "npc");
   assert.equal(classifyHighlight({ buildable: true, interactable: true }), "buildable");
@@ -135,7 +134,7 @@ function oldSave(knowledge: boolean) {
 
 test("v9 migrates body flags onto only the player, preserves gear and grants only frozen legacy analyses", () => {
   const raw = oldSave(true), original = JSON.stringify(raw), w = deserialize(raw), pl = player(w), guardian = actorById(w, "npc.guardian")!;
-  assert.equal(SAVE_VERSION, 52); assert.equal(serialize(w).version, 52); // v20: dynamic areas, compressed grids (tests/areaSpec.test.ts) // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 53); assert.equal(serialize(w).version, 53); // v20: dynamic areas, compressed grids (tests/areaSpec.test.ts) // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.equal(JSON.stringify(raw), original, "migrating never mutates the caller's JSON");
   assert.equal(pl.definition, "golem"); assert.equal(guardian.definition, "guardian");
   assert.deepEqual(pl.upgrades, ["golem.arm", "golem.slot.rune1"]); assert.deepEqual(guardian.upgrades, []);
@@ -157,7 +156,7 @@ test("old players who knew building remain able to build when a legacy row opts 
   try {
     const w = deserialize(oldSave(true)), pl = player(w); addItems(w, pl, "planks", 4);
     assert.ok(canBuild(w, pl, "table").ok);
-    const unlearned = deserialize(oldSave(false)); setFlag(unlearned, "know.build"); addItems(unlearned, player(unlearned), "planks", 4);
+    const unlearned = deserialize(oldSave(false)); addItems(unlearned, player(unlearned), "planks", 4);
     assert.deepEqual(canBuild(unlearned, player(unlearned), "table"), { ok: false, reason: "unknown" });
   } finally { if (old) RECIPES.table.analysis = old; else delete RECIPES.table.analysis; }
 });
@@ -194,4 +193,33 @@ test("save persistence is injected, DOM-free, and rejects unknown future version
   assert.equal(loadFromStorage(storage), null); saveToStorage(w, storage);
   assert.deepEqual(serialize(loadFromStorage(storage)!), serialize(w));
   assert.throws(() => migrate({ ...serialize(w), version: SAVE_VERSION + 1 }), /newer/);
+});
+
+test("v52 saves lose both books wherever they are and the building flags; whoever could build keeps the plans that were free", () => {
+  for (const knew of [true, false]) {
+    const w = createWorld(23), pl = player(w); addItems(w, pl, "wood", 2); getArea(w, "dungeon").addProp("storage_chest", 80, 80, {}, "chest");
+    const s: any = serialize(w), d = s.areas.dungeon, me = s.actors.find((a: any) => a.id === s.playerId);
+    s.version = 52;
+    s.flags.push("know.repair", ...(knew ? ["know.build"] : []));
+    me.inventory[3] = { item: "book_build", n: 1 };
+    me.queue = [{ kind: "reach", t: 0, dur: 1, effect: { op: "deposit", item: "book_build", n: 1 } }];
+    s.corpses = [{ id: "c", area: "dungeon", inventory: [{ item: "book_repair", n: 1 }, { item: "coin", n: 1 }] }];
+    d.props["table@11,29"] = { taken: true };
+    d.looseTaken.push("book_repair");
+    d.looseAdded.push({ id: "drop0", item: "book_repair", x: 90, y: 90 }, { id: "drop1", item: "coin", x: 95, y: 90 });
+    const chest = d.propsAdded.find((p: any) => p.id === "chest"); chest.inventory = [{ item: "book_build", n: 1 }, { item: "stone", n: 4 }];
+    const m: any = migrate(s), text = JSON.stringify(m), dungeon = m.areas.dungeon;
+    assert.equal(m.version, 53);
+    assert.ok(!/book_build|book_repair|know\.build|know\.repair/.test(text), "nothing of them is left");
+    const pack = m.actors.find((a: any) => a.id === m.playerId).inventory;
+    assert.equal(pack.length, me.inventory.length); assert.equal(pack[3], null); assert.deepEqual(pack[0], { item: "wood", n: 2 });
+    assert.deepEqual(m.corpses[0].inventory, [null, { item: "coin", n: 1 }]);
+    assert.deepEqual(dungeon.looseAdded.map((l: any) => l.id), ["drop1"]);
+    assert.deepEqual(dungeon.propsAdded.find((p: any) => p.id === "chest").inventory, [null, { item: "stone", n: 4 }]);
+    assert.equal(dungeon.props["table@11,29"], undefined);
+    for (const id of ["torch_post", "barricade"]) assert.equal(m.flags.includes(`analysis.${id}`), knew, id);
+    m.corpses = [];
+    const back = deserialize(m);
+    assert.deepEqual(serialize(deserialize(serialize(back))), serialize(back));
+  }
 });

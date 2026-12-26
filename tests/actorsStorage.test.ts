@@ -31,7 +31,6 @@ function workshop() {
   const w = createWorld(11), area = getArea(w, "debug_workshop");
   const pl = player(w), bench = area.prop("bench.fixture")!, chest = area.prop("chest.fixture")!;
   enterArea(w, pl, area.id, bench.x, bench.y + 14);
-  setFlag(w, "know.build");
   return { w, area, pl, bench, chest };
 }
 const total = (slots: readonly ({ item: ItemId; n: number } | null)[], item: ItemId) => slots.reduce((n, s) => n + (s?.item === item ? s.n : 0), 0);

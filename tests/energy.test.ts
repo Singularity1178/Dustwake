@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
-import { player, currentArea, setFlag, makeActor } from "../src/game/world/world";
+import { player, currentArea, makeActor } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { learnAllPlans } from "../src/game/sim/debug";
@@ -17,7 +17,6 @@ import {
 import { ENERGY, SLIME_GEL_MANA } from "../src/game/content/energy";
 import { ITEMS, ITEM_IDS, effectLines } from "../src/game/content/items";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
-import { FLAGS } from "../src/game/content/flags";
 import { rateAbs, rateText } from "../src/game/ui/energyIcon";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 import { PackUi } from "../src/game/screens/pack";
@@ -36,7 +35,7 @@ const GEL = SLIME_GEL_MANA.rate * SLIME_GEL_MANA.secs;
 function atBench() {
   const { w, pl } = fresh();
   useOn(w, propItem(w, BENCH));
-  setFlag(w, FLAGS.knowBuild); learnAllPlans(w);
+  learnAllPlans(w);
   const bench = currentArea(w).prop(BENCH)!;
   pl.x = bench.x; pl.y = bench.y + 12; pl.facing = "up";
   return { w, pl, bench };
@@ -278,7 +277,7 @@ test("a body with no energy store carves runes for nothing: the worker's orders 
 });
 
 test("saves: the store, what waits in the slot and the unit being absorbed all survive; a v34 save loads with none", () => {
-  assert.equal(SAVE_VERSION, 52);
+  assert.equal(SAVE_VERSION, 53);
   const { w, pl } = fresh();
   giveEnergy(pl, 12.5);
   addItems(w, pl, "slime_gel", 4);
@@ -293,7 +292,7 @@ test("saves: the store, what waits in the slot and the unit being absorbed all s
   // an older save has no energy: an empty store
   const old = JSON.parse(JSON.stringify(serialize(newWorld())));
   old.version = 34; for (const a of old.actors) delete a.energy;
-  assert.equal((migrate(old) as { version: number }).version, 52);
+  assert.equal((migrate(old) as { version: number }).version, 53);
   const w3 = deserialize(old);
   assert.equal(manaOf(player(w3)), 0); assert.equal(player(w3).energy, undefined);
 });
@@ -334,7 +333,7 @@ test("the pack's CORE tab: R switches menus, E on gel puts it in the slot, E on 
 for (const scale of SCALES) {
   test(`the CORE tab and the energy rows fit their panels at the ${scale} UI scale, empty, filled and absorbing`, () => {
     const { w, pl } = fresh();
-    setFlag(w, FLAGS.knowBuild); learnAllPlans(w);
+    learnAllPlans(w);
     addItems(w, pl, "coin", 1); addItems(w, pl, "slime_gel", 6); addItems(w, pl, "cut_stone", 3); addItems(w, pl, "chisel", 1);
     const sh = screenHost(w, scale), ui = new PackUi(sh.host);
     ui.open("view"); sh.press("r");

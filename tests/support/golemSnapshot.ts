@@ -48,7 +48,7 @@ export const ROWS: [string, Partial<GolemPose>][] = [
  */
 export function runPack(dir = "snapshots", scale = 3) {
   (globalThis as unknown as { document: unknown }).document = { createElement: () => new RCanvas() };
-  const kit = (w: World) => { setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.knowBuild); toggleGearKit(w, player(w)); };
+  const kit = (w: World) => { setFlag(w, FLAGS.golemArm); toggleGearKit(w, player(w)); };
   const shots: [string, (w: World) => void, number | GearSlot][] = [
     ["pack-basket-in-pack", (w) => { addItems(w, player(w), "basket", 1); addItems(w, player(w), "wood", 25); }, 0],
     ["pack-basket-worn", (w) => { setFlag(w, FLAGS.golemArm); ensureWorn(w, player(w), "basket"); addItems(w, player(w), "stone", 90); }, "back"],

@@ -99,8 +99,8 @@ const scanCache = new WeakMap<Area, { rev: number; list: Interactable[] }>();
  * Buildable props as scan targets. They are deliberately not normal
  * interactables: E on furniture does nothing unless vision/scan mode is on.
  * `taken` is no reason to skip one: on a buildable it only means the item that
- * rested on it was picked up (the workbench's chisel, the library table's
- * Primer), and the furniture is still there to read. Cached on the same
+ * rested on it was picked up (the workbench's
+ * chisel), and the furniture is still there to read. Cached on the same
  * revision as interactables because props move.
  */
 export function scanTargets(area: Area): Interactable[] {

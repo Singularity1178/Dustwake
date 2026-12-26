@@ -226,18 +226,6 @@ test("debug menu: tabs, quantity, double-click gives, close", () => {
   assert.ok(g.screens.is("play"));
 });
 
-test("books turn by clicking the pages and close with the x", () => {
-  const { g } = host();
-  g.bookUi.open("book_build");
-  for (let i = 0; i < 30; i++) step(g);
-  click(g, g.bookUi, "right");
-  assert.equal(g.bookUi.book!.page, 1);
-  click(g, g.bookUi, "left");
-  assert.equal(g.bookUi.book!.page, 0);
-  click(g, g.bookUi, "close");
-  assert.ok(g.screens.is("play"));
-});
-
 test("dialogue: a click goes on as E does; Esc Leave leaves", () => {
   const { g } = host();
   g.dialogueUi.open("npc.guardian", "guardian", "intro");

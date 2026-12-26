@@ -16,8 +16,8 @@
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.
 - **Faster ways to travel**: wagons between the stops, more runes, quick golems. The roads' lines are kept as data for whatever follows them (`kingdomLand().roads`).
 - **Walk spots the player picks on the map**, for a worker's GO TO. Any later analysis gate needs its own frozen grant in a migration, like v12's. Do not reuse the dungeon's `chest` kind for storage.
-- **A source for `know.masonry`** (a book or an NPC): until then the brazier can't be learned in normal play.
-- **Guardian repair and recruitment**: the effect for `know.repair` (the flag and its book exist, the effect does not), then guardian segments gated on it, plus speech. These are data rows plus a repair effect.
+- **A source for `know.masonry`** (an NPC, say): until then the brazier can't be learned in normal play.
+- **Guardian repair and recruitment**: a way for the golem to learn repair and the effect of it (neither exists), then guardian segments gated on it, plus speech. These are data rows plus a repair effect.
 - More rune sites are rows in `RUNE_NODES` / `RUNE_LINKS`. More recipes, rows in `RECIPES`.
 - **Equipment for the helm, core and extra rune slots**, and whatever opens `rune1..3` (the arm slots take tool heads since v14, and the iron arm opens the left one): only the slots, their rules and the two runes exist. Items are `ITEMS` rows with `wear`, unlocks are flags.
 - **Real golem cores in place of the placeholders.** Seven cores besides the ruby exist for testing, with flat colours, and only the debug menu gives them. They need art, ways to get them (common stones first) and perhaps effects of their own. See [golem cores](world/golem-cores.md#adding-a-core-or-finishing-a-placeholder).

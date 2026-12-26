@@ -89,7 +89,7 @@ test("tool rows: three types; a head plain, rusted, fine and with either rune se
 
 test("station rows: the smelter turns ore into ingots; the anvil forges, repairs, tempers and sets runes; the bench hafts; all within the screen's limits", () => {
   assert.deepEqual([...STATION_IDS], ["crafting", "smelting", "smithing"]);
-  assert.deepEqual(STATION_REQUIRES.crafting, { flags: [FLAGS.knowBuild] });
+  assert.equal(STATION_REQUIRES.crafting, undefined); assert.equal(STATION_REQUIRES.smithing, undefined);
   assert.deepEqual(STATION_REQUIRES.smelting, { flags: [FLAGS.knowSmelt] }, "smelting has its own knowledge, read off a smelter");
   assert.equal(PROPS.forge.station, "smelting"); assert.equal(PROPS.anvil.station, "smithing"); assert.equal(PROPS.workbench.station, "crafting");
   assert.deepEqual(craftRecipesFor("smelting").map((r) => r.id), ["iron_ingot", "iron_ingot_charge"]);
@@ -117,7 +117,7 @@ test("station rows: the smelter turns ore into ingots; the anvil forges, repairs
   }
   for (const id of STATION_IDS) {
     const s = STATIONS[id];
-    assert.ok(text(s.name) && text(s.verb) && s.verb.length <= 6 && text(s.lockedText) && text(s.lockedHint) && s.lockedHint.length <= 27, id);
+    assert.ok(text(s.name) && text(s.verb) && s.verb.length <= 6 && (!s.requires || (!!s.lockedText && text(s.lockedText) && !!s.lockedHint && text(s.lockedHint) && s.lockedHint.length <= 27)), id);
     assert.ok(PROP_ART[propDef(s.prop).art ?? s.prop], `${id}: its header sprite`);
     for (const t of s.tabs ?? []) { assert.ok(text(t.name) && t.name.length <= 8 && t.verb.length <= 6); assert.ok(t.empty.length <= 3 && t.empty.every((l) => l.length <= 27 && text(l)), t.id); }
   }
@@ -274,7 +274,6 @@ test("the smelter: E opens its screen's station; ore and a wood fire become ingo
 // ------------------------------------------------------------------ smithing
 test("the anvil: forge a head, repair a rusted one, temper it, set a rune in it and pry it out again; each tab lists what was brought", () => {
   const w = newWorld(), pl = player(w); frame(w);
-  setFlag(w, FLAGS.knowBuild);
   const tab = (id: string) => craftList(w, pl, "smithing", ANVIL, id).map((e) => [e.recipe.id, e.status]);
   assert.deepEqual(openStation(w, ANVIL), { t: "openStation", actor: pl.id, prop: ANVIL, station: "smithing" });
   // FORGE always lists the three heads; the others list nothing until there is something to work on
@@ -308,7 +307,6 @@ test("the anvil: forge a head, repair a rusted one, temper it, set a rune in it 
 
 test("a full tool is a head, wood and the workbench; the anvil tempers it on its haft", () => {
   const w = newWorld(), pl = player(w); frame(w);
-  setFlag(w, FLAGS.knowBuild);
   useOn(w, propItem(w, BENCH)); // the chisel comes off the bench first, as in the tutorial
   addItems(w, pl, "head_axe", 1); addItems(w, pl, "wood", 4); addItems(w, pl, "iron_ingot", 2);
   openStation(w, BENCH);

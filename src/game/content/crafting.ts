@@ -10,13 +10,11 @@
 // (content/energy.ts); the plan shows it. Ratios, durations and energy live
 // only in these rows, so tuning is editing a number here.
 //
-// Knowledge: a station can be used by anyone, but its plans can only be read by
-// someone who knows the craft (STATION_REQUIRES). Without it the screen still
-// opens, greyed out and empty, so the bench is never a dead prop. Every recipe
-// below, rune carving included, is unlocked by the existing building knowledge
-// (`know.build`, the Builder's Primer): no separate crafting flag or book, and
-// no analysis: nothing at a bench is ever gated by golem vision, so the ruby
-// chain (crown -> High-Grade Ruby -> Ruby Golem Core) needs only the Primer.
+// Knowledge: a station can be used by anyone. The bench and the anvil need
+// nothing known: a golem can work at them from the start, and nothing there is
+// ever gated by golem vision. A station may still ask for a craft (`requires`,
+// STATION_REQUIRES: the smelter does). Without it the screen opens all the
+// same, greyed out and empty, so a station is never a dead prop.
 //
 // Inverse rows (`mode: "deconstruct"`, ids `unmake_*`) take a crafted thing
 // back apart for less than it cost. They never value their output (rawValue).
@@ -38,27 +36,25 @@ export interface StationTab { id: string; name: string; /** The action button's 
 /**
  * What a station is to the screen and the rules (data): its title, the prop
  * kind whose sprite heads the screen, the action's word, what a crafter must
- * know before it shows any plans, what it says while that is unknown, its
- * accent colour, and its tabs if it has more than one list.
+ * know before it shows any plans and what it says while that is unknown (absent:
+ * anyone can work at it), its accent colour, and its tabs if it has more than one list.
  */
 export interface StationDef {
-  name: string; prop: string; verb: string; requires: Requirement;
-  lockedText: string; lockedHint: string; accent: string; tabs?: readonly StationTab[];
+  name: string; prop: string; verb: string; requires?: Requirement;
+  lockedText?: string; lockedHint?: string; accent: string; tabs?: readonly StationTab[];
 }
 
 export const STATIONS: Record<StationId, StationDef> = {
   crafting: {
-    name: "CRAFTING BENCH", prop: "workbench", verb: "CRAFT", requires: { flags: [FLAGS.knowBuild] },
-    lockedText: "YOU DON'T KNOW HOW TO CRAFT YET", lockedHint: "FIND OUT HOW TO BUILD.", accent: "#e8d8a8",
+    name: "CRAFTING BENCH", prop: "workbench", verb: "CRAFT", accent: "#e8d8a8",
   },
-  // Smelting is read off a smelter with golem vision (content/build.ts: the SMELTER row `teaches` it), not out of a book.
+  // Smelting is read off a smelter with golem vision (content/build.ts: the SMELTER row `teaches` it).
   smelting: {
     name: "SMELTER", prop: "forge", verb: "SMELT", requires: { flags: [FLAGS.knowSmelt] },
     lockedText: "YOU DON'T KNOW HOW TO SMELT YET", lockedHint: "STUDY A SMELTER: Z, THEN E.", accent: "#ffa860",
   },
   smithing: {
-    name: "ANVIL", prop: "anvil", verb: "FORGE", requires: { flags: [FLAGS.knowBuild] },
-    lockedText: "YOU DON'T KNOW HOW TO SMITH YET", lockedHint: "FIND OUT HOW TO BUILD.", accent: "#a8d0f0",
+    name: "ANVIL", prop: "anvil", verb: "FORGE", accent: "#a8d0f0",
     tabs: [
       { id: "forge", name: "FORGE", verb: "FORGE", empty: ["NOTHING TO FORGE."] },
       { id: "repair", name: "REPAIR", verb: "REPAIR", empty: ["NOTHING TO REPAIR.", "CARRY A RUSTED HEAD."] },
@@ -111,7 +107,7 @@ export interface CraftRecipe {
 }
 
 /** What a crafter must know before a station shows any plans (from STATIONS). The bench and the anvil: building. The smelter: smelting. */
-export const STATION_REQUIRES: Record<string, Requirement> = Object.fromEntries(STATION_IDS.map((id) => [id, STATIONS[id].requires]));
+export const STATION_REQUIRES: Record<string, Requirement | undefined> = Object.fromEntries(STATION_IDS.map((id) => [id, STATIONS[id].requires]));
 
 export const CRAFT_DUR = 1.2;
 

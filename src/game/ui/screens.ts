@@ -15,7 +15,7 @@ export interface Screen {
 }
 
 /** The overlay screens that are laid out as a 320x180 box and centred on the scaled UI canvas (ui/text.ts `inFrame`). */
-export const FRAMED_SCREENS: ReadonlySet<string> = new Set(["inv", "storage", "transfer", "crafting", "manage", "loot", "debug", "book"]);
+export const FRAMED_SCREENS: ReadonlySet<string> = new Set(["inv", "storage", "transfer", "crafting", "manage", "loot", "debug"]);
 
 export class ScreenStack {
   private stack: Screen[] = [];

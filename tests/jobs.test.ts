@@ -4,7 +4,7 @@ import { actorDef } from "../src/game/content/actors";
 import { JOB_KINDS } from "../src/game/content/jobs";
 import { RUNE_LINKS, RUNE_NODES } from "../src/game/content/runes";
 import { T, TS } from "../src/game/content/tiles";
-import { createWorld, getArea, player, makeActor, actorById, clearFlag, setFlag, type Actor, type World } from "../src/game/world/world";
+import { createWorld, getArea, player, makeActor, actorById, clearFlag, type Actor, type World } from "../src/game/world/world";
 import { AREAS } from "../src/game/world/areas";
 import { buildFoundationArea } from "../src/game/world/foundationAreas";
 import { serialize, deserialize } from "../src/game/world/save";
@@ -264,7 +264,6 @@ test("a dormant worker resumes its saved order when powered without a new assign
   const w = foundationDemo(), a = worker(w); a.powerCore = null;
   stepWorld(w, DT); assert.equal(a.job?.status, "paused");
   const loaded = deserialize(serialize(w)), b = worker(loaded); b.powerCore = "ruby_core";
-  setFlag(loaded, "know.build");
   until(loaded, () => b.job?.status === "done");
   assert.equal(stock(loaded), 6);
 });

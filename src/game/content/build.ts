@@ -2,16 +2,19 @@
 // in the build menu. Adding a buildable = a row here (plus its prop kind in
 // props.ts and its sprite in PROP_ART (art/props.ts) if the kind is new).
 //
-// Knowledge gating: `requires` is a normal Requirement (know.* flags, items).
+// The golem has always known how to build. What it lacks is plans: a new game
+// starts with none, and every row is locked until its plan is read.
+//
+// Knowledge gating: `requires` is an optional Requirement (know.* flags, items).
 // Entries the builder doesn't meet are shown locked ("unknown": "locked",
 // the default) or left out of the menu entirely ("hidden"), so recipes can be
 // unlocked later by setting a flag.
 //
-// Analysis gating: a row with `analysis` also needs its plan read from an
+// Analysis gating: a row with `analysis` needs its plan read from an
 // example in the world first (golem vision, Z: scan a prop of the recipe's own
 // kind, or of a `learnFrom` kind; taking one apart reads it too). The flag is
-// analysis.<key>. Rows without it (the torch post, the barricade) need only
-// knowledge and materials. Nothing the tutorial needs is ever built, so no gate
+// analysis.<key>. Every row has one, so every row needs an example standing
+// somewhere in the world. Nothing the tutorial needs is ever built, so no gate
 // can block it (tests/rollout.test.ts).
 //
 // Blueprints: placing one of these sets down a plan of it, free and at once; it
@@ -68,8 +71,9 @@ export interface Recipe {
   /** Prop variant (sprite `v`). Default 0. */
   v?: number;
   cost: Cost[];
-  requires: Requirement;
-  /** Optional analysis key. Omit for things not discoverable in an area (e.g. a torch post). */
+  /** Knowledge or items it takes besides the plan. Absent: none. */
+  requires?: Requirement;
+  /** Analysis key: the plan is known once `analysis.<key>` is set. A row without one would be known from the start. */
   analysis?: string;
   /**
    * Other prop kinds whose analysis also teaches this plan, with the name the
@@ -98,19 +102,18 @@ export interface Recipe {
   order?: number;
 }
 
-const KNOW_BUILD: Requirement = { flags: [FLAGS.knowBuild] };
 const BUILD_DUR = 0.9;
 
 export const RECIPES: Record<string, Recipe> = {
   torch_post: {
     name: "TORCH POST", category: "light", order: 0, prop: "torch_post", lit: true,
     desc: ["A FREESTANDING TORCH ON A", "WOODEN POLE. STANDS ON ANY", "OPEN GROUND."],
-    cost: [{ item: "wood", n: 2 }, { item: "stone", n: 1 }], requires: KNOW_BUILD,
+    cost: [{ item: "wood", n: 2 }, { item: "stone", n: 1 }], analysis: "torch_post",
   },
   wall_torch: {
     name: "WALL TORCH", category: "light", order: 1, prop: "torch", lit: true, place: "wall", dur: 0.7,
     desc: ["AN IRON SCONCE FOR WALLS. HANGS", "ON THE LIT FACE OF A WALL", "WITH FLOOR IN FRONT OF IT."],
-    cost: [{ item: "cut_stone", n: 1 }, { item: "wood", n: 1 }], requires: KNOW_BUILD, analysis: "wall_torch",
+    cost: [{ item: "cut_stone", n: 1 }, { item: "wood", n: 1 }], analysis: "wall_torch",
   },
   brazier: {
     name: "BRAZIER", category: "light", order: 2, prop: "brazier", lit: true, dur: 1.8,
@@ -121,46 +124,48 @@ export const RECIPES: Record<string, Recipe> = {
     // Builds the same `workbench` prop the dungeon's artificery has (same sprite, same station).
     name: "CRAFTING BENCH", category: "craft", order: 0, prop: "workbench", dur: 2.4,
     desc: ["A STURDY BENCH TO WORK AT.", "USE IT TO OPEN THE CRAFTING", "PLANS. TAKES THREE TILES."],
-    cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], requires: KNOW_BUILD, analysis: "craftbench",
+    cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], analysis: "craftbench",
   },
   smelter: {
     // Builds the artificery's own `forge` prop (same sprite, same station). Stone only: iron comes out of it.
     name: "SMELTER", category: "craft", order: 1, prop: "forge", dur: 3.0,
     desc: ["A STONE FURNACE. MELTS ORE", "INTO INGOTS OVER A WOOD FIRE.", "TAKES THREE TILES."],
-    cost: [{ item: "cut_stone", n: 6 }, { item: "stone", n: 4 }], requires: KNOW_BUILD, analysis: "smelter", teaches: FLAGS.knowSmelt,
+    cost: [{ item: "cut_stone", n: 6 }, { item: "stone", n: 4 }], analysis: "smelter", teaches: FLAGS.knowSmelt,
   },
   anvil: {
     name: "ANVIL", category: "craft", order: 2, prop: "anvil", dur: 2.1,
     desc: ["AN IRON ANVIL ON AN OAK BLOCK.", "FORGE, REPAIR AND TEMPER TOOLS", "AND SET RUNES IN THEM."],
-    cost: [{ item: "iron_ingot", n: 5 }, { item: "wood", n: 2 }], requires: KNOW_BUILD, analysis: "anvil",
+    cost: [{ item: "iron_ingot", n: 5 }, { item: "wood", n: 2 }], analysis: "anvil",
   },
   barricade: {
+    // None stands anywhere: its plan is read off the sharpened stakes at the front of a goblin camp.
     name: "BARRICADE", category: "defense", order: 0, prop: "barricade", dur: 1.0, row: true,
     desc: ["SHARPENED STAKES. NOTHING", "WALKS THROUGH IT. BLOCK A", "DOOR OR A PASSAGE."],
-    cost: [{ item: "wood", n: 3 }], requires: KNOW_BUILD,
+    cost: [{ item: "wood", n: 3 }],
+    analysis: "barricade", learnFrom: [{ kind: "goblin_stakes", name: "GOBLIN STAKE" }],
   },
   table: {
     name: "TABLE", category: "furniture", order: 0, prop: "table", dur: 1.4,
     desc: ["A PLAIN PLANK TABLE.", "TAKES THREE TILES OF FLOOR."],
-    cost: [{ item: "planks", n: 4 }], requires: KNOW_BUILD, analysis: "table",
+    cost: [{ item: "planks", n: 4 }], analysis: "table",
   },
   chair: {
     name: "CHAIR", category: "furniture", order: 1, prop: "chair", dur: 0.7,
     desc: ["SOMEWHERE TO SIT, IF A", "GOLEM EVER NEEDED TO."],
-    cost: [{ item: "planks", n: 2 }], requires: KNOW_BUILD, analysis: "chair",
+    cost: [{ item: "planks", n: 2 }], analysis: "chair",
   },
   storage_chest: {
     // Its own kind (sharing only the looted chest's art), never the dungeon's `chest`: those stay out of
     // AUTHORED_SALVAGE. No storage chest stands in the dungeon, so its plan is read off the looted ones.
     name: "STORAGE CHEST", category: "furniture", order: 2, prop: "storage_chest", dur: 1.4,
     desc: ["A PLANK CHEST WITH 32 SLOTS", "FOR KEEPING MATERIALS. TAKES", "ONE TILE OF FLOOR."],
-    cost: [{ item: "planks", n: 4 }], requires: KNOW_BUILD,
+    cost: [{ item: "planks", n: 4 }],
     analysis: "storage_chest", learnFrom: [{ kind: "chest", name: "OLD CHEST" }],
   },
   wall_banner: {
     name: "WALL BANNER", category: "decor", order: 0, prop: "banner", v: 3, place: "wall", dur: 0.7,
     desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
-    cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], requires: KNOW_BUILD, analysis: "wall_banner",
+    cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], analysis: "wall_banner",
   },
 };
 

@@ -14,7 +14,6 @@ import { player, currentArea, makeActor } from "../src/game/world/world";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { allSlotsUnlocked } from "../src/game/sim/debug";
 import { GOLEM_LIGHT, RUNE_GLOW_LIGHT } from "../src/game/content/gear";
-import { FLAGS } from "../src/game/content/flags";
 import { wornIn } from "../src/game/sim/gear";
 import { find, newWorld, standAt } from "./helpers";
 
@@ -91,7 +90,6 @@ test("Ctrl+6 gear kit: unlocks every slot, and the pack's paper doll wears a run
 test("crafting through the host: E at a bench opens the plans, CRAFT works at the bench, and the plans reopen after", () => {
   const { g, w } = play();
   const pl = player(w);
-  w.flags.add(FLAGS.knowBuild);
   addItems(w, pl, "chisel", 1);
   addItems(w, pl, "wood", 4);
   const bench = currentArea(w).prop("workbench@13.5,37")!;

@@ -168,7 +168,7 @@ export function run(dir = "snapshots") {
   const w = createWorld(7);
   stepWorld(w, 1 / 60);
   const pl = player(w);
-  setFlag(w, FLAGS.knowBuild); addItems(w, pl, "wood", 5); addItems(w, pl, "stone", 3);
+  addItems(w, pl, "wood", 5); addItems(w, pl, "stone", 3);
   const ui = new RCanvas(320, 180), world = new RCanvas(320, 180);
   const host: any = {
     ctx: ui.getContext(), fctx: ui.getContext(), fromFixedY: (y: number) => y, wctx: world.getContext(), world: w, get pl() { return player(w); }, get area() { return currentArea(w); },
@@ -199,10 +199,9 @@ export function run(dir = "snapshots") {
   const cu: any = new CraftingUi(host);
   cu.open("crafting", "x");
   shot("crafting", () => cu.screen.render());
-  // the same bench for a golem that doesn't know how to build: greyed out, nothing listed
-  w.flags.delete(FLAGS.knowBuild);
+  // a smelter for a golem that has not studied one: greyed out, nothing listed
   host.screens.popToBase();
-  cu.open("crafting", "x");
+  cu.open("smelting", "x");
   shot("crafting-locked", () => cu.screen.render());
   // the guardian's whole script (with the iron arm, so the optional page shows too)
   const dw = createWorld(7);

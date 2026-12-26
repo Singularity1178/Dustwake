@@ -49,7 +49,7 @@ export const CRAFT_TEXT: Record<Exclude<CraftStatus, "ok" | "tools">, string> = 
 export const CRAFT_LOCKED_TEXT = "YOU DON'T KNOW HOW TO CRAFT YET";
 export const CRAFT_GONE_TEXT = "THE BENCH IS GONE OR TOO FAR AWAY";
 /** What a station says while its craft is unknown, and when it has gone: the bench's own lines, or the station's (content/crafting.ts: STATIONS). */
-export const craftLockedText = (station: string) => (isStation(station) ? STATIONS[station].lockedText : CRAFT_LOCKED_TEXT);
+export const craftLockedText = (station: string) => (isStation(station) && STATIONS[station].lockedText) || CRAFT_LOCKED_TEXT;
 export const craftGoneText = (station: string) => (isStation(station) && station !== "crafting" ? `THE ${STATIONS[station].name} IS GONE OR TOO FAR AWAY` : CRAFT_GONE_TEXT);
 
 const validRecipe = (r: CraftRecipe) => !!ITEMS[r.output.item] && Number.isSafeInteger(r.output.n) && r.output.n > 0

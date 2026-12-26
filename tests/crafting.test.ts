@@ -27,7 +27,7 @@ import { screenHost } from "./support/screenHost";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
 // Knows how to build and has read every plan: crafting needs only the first; the build-cost tests here need both.
-const know = (w: World) => { setFlag(w, FLAGS.knowBuild); learnAllPlans(w); };
+const know = (w: World) => { learnAllPlans(w); };
 const BENCH = "workbench@13.5,37";
 const loose = (w: World, item: string) => currentArea(w).loose.filter((l) => !l.taken && l.item === item).reduce((s, l) => s + (l.n ?? 1), 0);
 /** The golem beside the dungeon's workbench with the chisel taken (it is a bench from then on). */
@@ -60,10 +60,10 @@ test("crafting data: planks and cut stone from raw materials, two runes carved f
   for (const r of CRAFT_RECIPES) {
     assert.ok(ok(r.name) && r.desc.length <= 3 && r.desc.every((l) => ok(l) && l.length <= 30), r.id);
     assert.ok(ITEMS[r.output.item] && r.inputs.every((c) => ITEMS[c.item]), r.id);
-    // The existing building knowledge unlocks every craft: no new flag, no recipe-level gate.
+    // Nothing needs to be known to craft: no flag, no recipe-level gate.
     assert.equal(r.requires, undefined, r.id);
   }
-  assert.deepEqual(STATION_REQUIRES.crafting, { flags: [FLAGS.knowBuild] });
+  assert.equal(STATION_REQUIRES.crafting, undefined);
   // new items: stack sizes, art names, effects only on runes
   assert.ok(ITEMS.planks.stack! > 1 && ITEMS.cut_stone.stack! > 1 && ITEMS.rune_swift.stack === undefined);
   assert.ok(ITEM_NAMES.planks === "PLANKS" && ITEM_NAMES.cut_stone === "CUT STONE");
@@ -116,10 +116,10 @@ test("the foraging basket is crafted from planks, then worn on the back for the 
 test("status and refusals: unknown craft, missing tool, missing materials; a refusal changes nothing and says why", () => {
   const w = newWorld(); frame(w);
   const pl = player(w);
-  assert.ok(craftLocked(w, pl, "crafting"));
+  assert.ok(craftLocked(w, pl, "smelting"));
   events(w);
-  assert.equal(orderCraft(w, pl, "crafting", "planks"), false);
-  assert.ok(events(w).some((e) => e.t === "message" && e.text.includes("CRAFT")));
+  assert.equal(orderCraft(w, pl, "smelting", "iron_ingot"), false);
+  assert.ok(events(w).some((e) => e.t === "message" && e.text.includes("SMELT")));
   know(w);
   addItems(w, pl, "cut_stone", 3);
   const swift = craftEntries(w, pl, "crafting").find((e) => e.recipe.id === "rune_swift")!;
@@ -294,7 +294,7 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
   // (v43 drops the rest: building became putting materials into a blueprint, sim/construct.ts)
-  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 52); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);

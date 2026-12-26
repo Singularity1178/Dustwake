@@ -17,8 +17,7 @@ import { folkLabel } from "../sim/folk";
 import { haulerDoing } from "../sim/haulers";
 import { keeperLabel } from "../sim/shops";
 import { ITEM_NAMES, type ItemId } from "../content/items";
-import { hasFlag, type Actor } from "../world/world";
-import { FLAGS } from "../content/flags";
+import { type Actor } from "../world/world";
 import { hasItem } from "../sim/inventory";
 import { MenuRail, HUD_LEFT } from "./menuRail";
 import { WorkUi } from "./workUi";
@@ -255,7 +254,7 @@ export class HiHud {
     if (hit) {
       if (hit.kind !== "loose") out.push({ label: "Inspect", run: () => this.showInspect(hit.kind === "actor" ? { kind: "actor", id: hit.a.id } : { kind: "prop", id: hit.p.id }) });
       if (this.isTarget(hit)) out.push({ label: "Use (E)", run: () => { g.mouseUse = true; } });
-      if (hit.kind === "prop" && hasFlag(g.world, FLAGS.knowBuild) && isRemovable(hit.p)) out.push({
+      if (hit.kind === "prop" && isRemovable(hit.p)) out.push({
         label: isBlueprint(hit.p) ? "Call off blueprint" : hit.p.decon ? "Don't take it apart" : "Take apart",
         run: () => { const r = orderRemove(g.world, g.pl, hit.p.id); if (r.did === "refused") { g.say(r.text); g.sfx.thud(); } g.drainEvents(); },
       });
@@ -266,11 +265,9 @@ export class HiHud {
     }
     if (this.selection.length) out.push({ label: "Clear selection", run: () => { this.selection = []; } });
     // building: the window, and the last plan straight back in hand
-    if (hasFlag(g.world, FLAGS.knowBuild)) {
-      const last = this.build.picked;
-      if (this.rail.current !== "build") out.push({ label: "Build...", run: () => this.rail.open("build") });
-      if (last) out.push({ label: `Place ${titled(propName({ kind: "", recipe: last }))}`, run: () => { if (this.rail.current !== "build") this.rail.open("build"); this.build.pick(last); } });
-    }
+    const last = this.build.picked;
+    if (this.rail.current !== "build") out.push({ label: "Build...", run: () => this.rail.open("build") });
+    if (last) out.push({ label: `Place ${titled(propName({ kind: "", recipe: last }))}`, run: () => { if (this.rail.current !== "build") this.rail.open("build"); this.build.pick(last); } });
     // the screens the keys open (not while the golem is busy, as with the keys)
     if (!g.pl.task) {
       out.push({ label: "Pack", run: () => g.packUi.open("view") });

@@ -219,8 +219,7 @@ export function deconTargetAt(area: Area, tx: number, ty: number): PropInst | nu
 /**
  * Can this prop be taken apart at all, whoever is to do it? Refused while something
  * progress-critical (`isCritical`) still rests on it or is kept in it: the
- * dungeon workbench holds the rune chisel and the library table holds the
- * Builder's Primer, which the tutorial and all building knowledge depend on.
+ * dungeon workbench holds the rune chisel, which the tutorial depends on.
  * Take the item first, then the prop can go. Anything else resting on a prop
  * is spilled onto the ground when it is taken apart.
  */

@@ -16,8 +16,6 @@ import { sentence, titled } from "../ui/text";
 import { keyLabel } from "../ui/settings";
 import { BUILD_CATEGORIES, RECIPES, categoryName, isBlueprint, placeRule, planOf } from "../content/build";
 import { ITEM_NAMES } from "../content/items";
-import { FLAGS } from "../content/flags";
-import { hasFlag } from "../world/world";
 import type { PropInst } from "../world/area";
 import { SORT_KEYS, SORT_NAMES, TAB_ALL, TAB_FAV, catalogEntries, entryReason, queryCatalog, type CatalogEntry, type SortKey } from "../sim/catalog";
 import { BLOCK_TEXT, DECON_TEXT, deconMessage, deconTargetAt, isRemovable, placement, salvageCheck } from "../sim/build";
@@ -41,7 +39,6 @@ const TABS: readonly { id: string; name: string }[] = [
 const COL = 50, CELL = 20, PITCH = 21, INFO_H = 34, BAR = 5, CARD_W = 152;
 const SEARCH_MAX = 18;
 const FAV_KEY = "dustwake.buildFavorites";
-const NO_KNOWLEDGE = "You don't know how to build yet. Perhaps a book...";
 
 const STAR = ["....#....", "....#....", "...###...", "#########", ".#######.", "..#####..", "..#####..", ".###.###.", ".#.....#."];
 const CROSS = ["#.....#", "##...##", ".##.##.", "..###..", ".##.##.", "##...##", "#.....#"];
@@ -93,7 +90,6 @@ export class BuildUi {
   /** Esc, before the HUD's own: put away what is in hand. True if there was anything. */
   dismiss(): boolean { return this.putAway(); }
 
-  private get knows() { return hasFlag(this.g.world, FLAGS.knowBuild); }
   private blip(f = 460) { this.g.sfx.tone(f, 0.04, "triangle", 0.025); }
 
   // ------------------------------------------------------------ the tool in hand
@@ -102,14 +98,14 @@ export class BuildUi {
     this.picked = id;
     if (this.tool?.kind === "place" && this.tool.recipe === id) { this.putAway(); return; }
     const e = catalogEntries(this.g.world, this.g.pl).find((x) => x.id === id);
-    if (!e || e.status === "unknown") { this.tool = null; this.refuse(this.knows && e ? entryReason(e) : NO_KNOWLEDGE); return; }
+    if (!e) { this.tool = null; return; }
+    if (e.status === "unknown") { this.tool = null; this.refuse(entryReason(e)); return; }
     this.tool = { kind: "place", recipe: id };
     this.blip(560);
   }
   /** Take up the Remove tool, or put it away. */
   toggleRemove() {
     if (this.tool?.kind === "remove") { this.putAway(); return; }
-    if (!this.knows) { this.refuse(NO_KNOWLEDGE); return; }
     this.tool = { kind: "remove" };
     this.blip(400);
   }
@@ -262,12 +258,12 @@ export class BuildUi {
 
   /** The two at the foot of the categories: the Remove tool, and whether a plan stays in hand. */
   private drawTools(L: BuildLayout) {
-    const gui = this.g.gui, rm = this.tool?.kind === "remove", can = this.knows;
+    const gui = this.g.gui, rm = this.tool?.kind === "remove";
     const s = gui.hit("build.remove", L.remove, "Call off blueprints, and mark things to be taken apart for what they cost");
-    gui.fill(L.remove, rm ? "#6a3420" : s.hover && can ? "#33201a" : THEME.row);
-    gui.stroke(L.remove, rm ? "#f0a040" : s.hover && can ? "#a8683a" : THEME.edge);
-    this.pixels(CROSS, L.remove.x + 5, L.remove.y + 3, can ? "#f0a040" : THEME.faint);
-    gui.text("Remove", L.remove.x + 16, L.remove.y + 3, can ? (rm ? "#ffd9a0" : "#f0b060") : THEME.faint);
+    gui.fill(L.remove, rm ? "#6a3420" : s.hover ? "#33201a" : THEME.row);
+    gui.stroke(L.remove, rm ? "#f0a040" : s.hover ? "#a8683a" : THEME.edge);
+    this.pixels(CROSS, L.remove.x + 5, L.remove.y + 3, "#f0a040");
+    gui.text("Remove", L.remove.x + 16, L.remove.y + 3, rm ? "#ffd9a0" : "#f0b060");
     if (s.clicked) this.toggleRemove();
     if (this.check("build.repeat", L.repeat, "Repeat", this.repeat, "Keep the plan in hand after placing it")) { this.repeat = !this.repeat; this.blip(this.repeat ? 560 : 400); }
   }
@@ -311,7 +307,6 @@ export class BuildUi {
     const g = this.g, gui = g.gui, ctx = gui.ctx!, r = L.info, x = r.x + 4, w = r.w - 8;
     gui.fill(r, THEME.bg); gui.stroke(r, THEME.edge);
     const say = (text: string, color: string = THEME.dim) => wrapText2(text, w).slice(0, 3).forEach((l, i) => drawText2(ctx, l, x, r.y + 3 + i * 10, color));
-    if (!this.knows && !looking) return say(NO_KNOWLEDGE);
     if (this.tool?.kind === "remove" && !looking) return say("Click a thing to mark it. E beside it, or a worker on Constructing, takes it apart.", "#f0b060");
     if (!e) return say("Pick a plan, then click wherever on the map it should stand.");
     const held = this.tool?.kind === "place" && this.tool.recipe === e.id, fav = this.favorites.has(e.id), locked = e.status === "unknown";

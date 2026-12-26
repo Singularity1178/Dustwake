@@ -19,7 +19,7 @@
 // Movement keys move it spatially: inside the doll to the nearest slot in that
 // direction, and across between doll and pack (right off the doll's right-hand
 // column into the pack, left off the pack's first column onto the doll).
-//   view   - E reads a book / the schematic, or puts gear on (it goes to the
+//   view   - E reads the schematic, or puts gear on (it goes to the
 //            first free usable slot of its kind: the basket on the back, a rune
 //            into a rune slot) and the cursor follows it; Q drops one. E on a
 //            worn slot takes the item off, if everything still fits.

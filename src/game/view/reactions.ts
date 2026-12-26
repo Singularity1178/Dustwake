@@ -46,7 +46,7 @@ export class EventReactions {
   constructor(private g: Game) {}
 
   drainEvents() {
-    // Monologue triggers must see events from paused-world commands (a book, the pack) before they are drained.
+    // Monologue triggers must see events from paused-world commands (the pack, a bench) before they are drained.
     reactToEvents(this.g.world);
     const evs = this.g.world.events;
     if (!evs.length) return;
@@ -100,7 +100,7 @@ export class EventReactions {
         this.g.sfx.pickup();
         if (e.stored) for (let i = 0; i < 10; i++) this.g.spawn({ x: pl.x, y: pl.y - 4, z: 14, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 20, vz: 20 + Math.random() * 20, life: 0.6, kind: "glint", col: "#fff0c0", emit: true, g: 40 });
         const def = ITEMS[e.item], id = e.item;
-        if (def.opensOnPickup) this.g.later(0.5, () => { if (this.g.screens.is("play")) def.opens === "book" ? this.g.bookUi.open(id) : this.g.schemUi.open(); });
+        if (def.opensOnPickup) this.g.later(0.5, () => { if (this.g.screens.is("play")) this.g.read(id); });
         break;
       }
       case "itemDropped":

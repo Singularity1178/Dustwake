@@ -35,7 +35,7 @@ import { type UiHost, UI, frame, panel, selEdge, clipText, TextField, nav, tabSt
 import { HotSpots } from "../ui/spots";
 import { ITEM_NAMES } from "../content/items";
 import { STATIONS, isStation, type StationDef, type StationTab } from "../content/crafting";
-import { craftList, craftLocked, craftReason, matchesRecipe, orderCraft, type CraftEntry } from "../sim/crafting";
+import { craftList, craftLocked, craftLockedText, craftReason, matchesRecipe, orderCraft, type CraftEntry } from "../sim/crafting";
 import { itemIcon } from "../art/items";
 import { propSprite } from "../art/props";
 import { ENERGY_UI, drawBolt } from "../ui/energyIcon";
@@ -290,9 +290,9 @@ export class CraftingUi {
       // Grey the whole station over, then say why on top of it.
       ctx.fillStyle = "rgba(34,32,40,0.5)"; ctx.fillRect(PX + 2, PY + 2, PW - 4, PH - 4);
       thin(ctx, PX + 2, PY + 2, PW - 4, PH - 4, 0.5);
-      const why = flow([def.lockedText], DW - 12, 3);
+      const why = flow([craftLockedText(this.station)], DW - 12, 3);
       why.forEach((l, i) => label(ctx, l, DX + DW / 2, this.top + 40 + i * 8, UI.mid, "center", { case: "raw" }));
-      flow([def.lockedHint], DW - 12, 3).forEach((l, i) => label(ctx, l, DX + DW / 2, this.top + 44 + (why.length + i) * 8, UI.dim, "center", { case: "raw" }));
+      flow([def.lockedHint ?? ""], DW - 12, 3).forEach((l, i) => label(ctx, l, DX + DW / 2, this.top + 44 + (why.length + i) * 8, UI.dim, "center", { case: "raw" }));
     }
     const close = () => g.screens.popToBase();
     const esc: HintButton = ["ESC", "CLOSE", close];

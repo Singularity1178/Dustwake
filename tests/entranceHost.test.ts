@@ -82,7 +82,6 @@ test("the host: E digs the stair head out stroke by stroke, says when the earth 
 
 test("the host: E on the smelter and on the anvil opens the station screen under its own name, with the anvil's tabs", () => {
   const w = newWorld(), pl = player(w), g = new Game(canvas(), canvas());
-  setFlag(w, FLAGS.knowBuild);
   g.resume(w);
   tick(g, 5);
   const a = getArea(w, "dungeon"), forge = a.prop("forge@5.5,37")!, anvil = a.prop("anvil@6,40")!;

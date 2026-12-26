@@ -25,7 +25,7 @@ import { buildSurface } from "../src/game/surface";
 import { makeCanvas, Pen } from "../src/game/util";
 import type { ItemId } from "../src/game/content/items";
 
-// items: updated deliberately for the crown's retexture (its main stone is the High-Grade Ruby now); with the old
+// items: the two books left the game, and this list (no other icon moved). Before that, updated deliberately for the crown's retexture (its main stone is the High-Grade Ruby now); with the old
 // crown swapped back in the list still hashes to the previous "6253c0e8", so no other legacy icon moved.
 // props and tiles: updated deliberately for the dungeon audit (docs/world/dungeon-audit.md).
 // Compared pixel for pixel with the art as it was: of the prop sprites only `bed` and `brazier` differ
@@ -78,7 +78,7 @@ import type { ItemId } from "../src/game/content/items";
 // none resized; of the kinds in this list only `torch_post` is among them. items, tiles, glyphs and surface: unmoved.
 // Trees come back (docs/world/regrowth.md): props (was "c4fddf1"): one kind added, `youngtree`; with it taken out of the
 // registry the list hashes as before, so no other sprite moved (`sprout` draws the sapling's own art).
-const GOLDEN = { props: "5c0ac650", items: "daacd00", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
+const GOLDEN = { props: "5c0ac650", items: "f9ec975d", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
@@ -94,7 +94,7 @@ test("village goods, waymarks and fittings have registered sprites", () => {
 
 // The icons that existed before crafted materials, runes and slot silhouettes, in their original registry order.
 // Items added since have their own golden below (tests/gearArt.test.ts); this one must never move.
-const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "crown", "goblet", "coin", "glyph0", "glyph1", "glyph2", "glyph3", "wood", "stone", "book_build", "book_repair", "basket"];
+const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "crown", "goblet", "coin", "glyph0", "glyph1", "glyph2", "glyph3", "wood", "stone", "basket"];
 
 test("every ITEM_ART icon is pixel-identical", () => {
   resetTrace();

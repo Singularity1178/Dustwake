@@ -17,7 +17,6 @@ import { StorageUi } from "../src/game/screens/storage";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
-import { BookUi } from "../src/game/screens/book";
 import { FLAGS } from "../src/game/content/flags";
 import { debugPlaces, placeName } from "../src/game/sim/debug";
 import { addItems, countItem } from "../src/game/sim/inventory";
@@ -165,13 +164,13 @@ test("Game: PgDn, tabs and quantity repeat; holding E, G, X or D on an action ne
   assert.equal(countItem(pl, "wood"), 0);
   // FLAGS: E / D on a row flips it once, however long it is held
   ui.setTab(2);
-  assert.ok(ui.select("flag", FLAGS.knowRepair));
-  clearFlag(w, FLAGS.knowRepair);
+  assert.ok(ui.select("flag", FLAGS.knowMasonry));
+  clearFlag(w, FLAGS.knowMasonry);
   g.keyDown("d"); tick(2); g.keyUp("d");
-  assert.ok(hasFlag(w, FLAGS.knowRepair), "held D toggled the flag once, not on and off");
-  assert.ok(ui.select("flag", FLAGS.knowRepair));
+  assert.ok(hasFlag(w, FLAGS.knowMasonry), "held D toggled the flag once, not on and off");
+  assert.ok(ui.select("flag", FLAGS.knowMasonry));
   g.keyDown("e"); tick(2); g.keyUp("e");
-  assert.ok(!hasFlag(w, FLAGS.knowRepair), "and held E toggled it once more");
+  assert.ok(!hasFlag(w, FLAGS.knowMasonry), "and held E toggled it once more");
   // PgDn scrolls a page at a time while held
   ui.setTab(0);
   const before = cursors(ui)[0];
@@ -330,12 +329,12 @@ test("debug screen: repeats move the cursor and the quantity, never activate", (
   rep(sh, 3, "r"); assert.equal(ui.tab, 3, "R held steps on, a tab per repeat");
   rep(sh, 30, "r"); assert.equal(ui.tab, DEBUG_TABS.length - 1, "and stops at the last tab");
   ui.setTab(2);
-  assert.ok(ui.select("flag", FLAGS.knowRepair));
-  clearFlag(w, FLAGS.knowRepair);
+  assert.ok(ui.select("flag", FLAGS.knowMasonry));
+  clearFlag(w, FLAGS.knowMasonry);
   rep(sh, 3, "d"); rep(sh, 3, "e"); rep(sh, 3, "arrowright");
-  assert.ok(!hasFlag(w, FLAGS.knowRepair), "repeats never toggle a flag");
+  assert.ok(!hasFlag(w, FLAGS.knowMasonry), "repeats never toggle a flag");
   sh.press("d");
-  assert.ok(hasFlag(w, FLAGS.knowRepair), "a press does");
+  assert.ok(hasFlag(w, FLAGS.knowMasonry), "a press does");
 });
 
 test("pack, storage and transfer: a repeat moves the cursor like a press", () => {
@@ -392,7 +391,7 @@ test("manage and crafting: a repeat steps the rows and the choice rows; crafting
   assert.ok(!f.worker.job, "a repeating E / D never gives the order");
 
   const w = newWorld(), pl = player(w);
-  setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.golemArm);
+  setFlag(w, FLAGS.golemArm);
   addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5); addItems(w, pl, "planks", 8);
   const sc = screenHost(w), craft = new CraftingUi(sc.host);
   craft.open("crafting", BENCH.prop);
@@ -410,25 +409,4 @@ test("manage and crafting: a repeat steps the rows and the choice rows; crafting
   if (craft.tabs.length > 1) {
     rep(sc, 20, "r"); assert.equal(craft.tab, craft.tabs.length - 1, "held R goes to the last tab and stops");
   }
-});
-
-test("book: a held right turns pages to the last one and never closes the book", () => {
-  const w = newWorld(), pl = player(w);
-  addItems(w, pl, "book_build", 1);
-  const sh = screenHost(w), ui = new BookUi(sh.host);
-  ui.open("book_build");
-  assert.ok(sh.host.screens.is("book"));
-  const sc = sh.host.screens.top!;
-  sc.t = 1; // past the page-turn grace
-  const page = () => (ui as unknown as { book: { page: number } }).book.page;
-  rep(sh, 40, "arrowright");
-  assert.ok(page() > 0, "pages turned");
-  assert.ok(sh.host.screens.is("book"), "a repeat never closes it");
-  rep(sh, 5, "d"); assert.ok(sh.host.screens.is("book"));
-  const last = page();
-  rep(sh, 40, "a");
-  assert.equal(page(), 0, "held left goes back to the first page");
-  assert.ok(last >= 0);
-  rep(sh, 3, "e");
-  assert.ok(sh.host.screens.is("book"), "and a repeating E does not close it either");
 });

@@ -22,6 +22,8 @@ import {
   clearPack, debugFlags, debugPlaces, deleteItem, fillMaterials, flagOn, grantBuildKit, grantStoryKit, setAllSlots,
   summonItem, summonLoose, teleportTo, allSlotsUnlocked, placeName, PLACE_FOLDERS, type DebugPlace,
 } from "../src/game/sim/debug";
+import { RECIPES } from "../src/game/content/build";
+import { recipeKnown } from "../src/game/sim/analysis";
 import { DT, newWorld } from "./helpers";
 import { screenHost, assertTextFits } from "./support/screenHost";
 
@@ -70,13 +72,13 @@ test("deleteItem, clearPack and fillMaterials", () => {
   for (const id of ITEM_IDS) if (ITEMS[id].tags.includes("material")) assert.ok(countItem(pl, id) >= 40, id);
 });
 
-test("kits: the story kit gives each piece once, the build kit teaches building and wears the basket, slots toggle", () => {
+test("kits: the story kit gives each piece once, the build kit teaches every plan and wears the basket, slots toggle", () => {
   const w = newWorld(), pl = player(w);
   const first = grantStoryKit(w, pl);
   assert.ok(first >= 7, "four glyphs, core, chisel, schematic");
   assert.equal(grantStoryKit(w, pl), 0, "nothing given twice");
   grantBuildKit(w, pl);
-  assert.ok(hasFlag(w, FLAGS.knowBuild) && hasFlag(w, FLAGS.knowMasonry));
+  assert.ok(hasFlag(w, FLAGS.knowMasonry) && Object.values(RECIPES).every((r) => recipeKnown(w, pl, r)));
   assert.ok(wears(pl, "basket"));
   assert.ok(!allSlotsUnlocked(w, pl));
   setAllSlots(w, pl, true); assert.ok(allSlotsUnlocked(w, pl));
@@ -91,7 +93,7 @@ test("the flag list covers the FLAGS table, rune sites, plans and NPC states, on
   for (const n of Object.values(RUNE_NODES)) assert.ok(names.includes(n.flag), n.flag);
   assert.ok(names.includes(npcFlag("npc.guardian", NPC_AWAKE)), "the guardian's awake state");
   assert.ok(list.some((f) => f.group === "PLANS"), "analysis plans");
-  const f = FLAGS.knowRepair;
+  const f = FLAGS.knowMasonry;
   assert.ok(!flagOn(w, f)); setFlag(w, f); assert.ok(flagOn(w, f)); clearFlag(w, f); assert.ok(!flagOn(w, f));
   const arm = FLAGS.golemArm; setFlag(w, arm); assert.ok(flagOn(w, arm), "body flags read from the actor");
   for (const x of list) assert.ok(/^[A-Z0-9 .,:\-/'()+=?!<>#^*]*$/.test(x.label), `label font check: ${x.label}`);
@@ -285,9 +287,9 @@ test("PLAYER: arm, eye, noclip, slots, speed cycling both ways, kits and pack to
 test("FLAGS: E toggles the flag under the cursor; the list can be searched", () => {
   const { w, sh, ui } = menu();
   sh.press("3");
-  assert.ok(ui.select("flag", FLAGS.knowRepair));
-  sh.press("e"); assert.ok(hasFlag(w, FLAGS.knowRepair));
-  sh.press("e"); assert.ok(!hasFlag(w, FLAGS.knowRepair));
+  assert.ok(ui.select("flag", FLAGS.knowMasonry));
+  sh.press("e"); assert.ok(hasFlag(w, FLAGS.knowMasonry));
+  sh.press("e"); assert.ok(!hasFlag(w, FLAGS.knowMasonry));
   sh.press("/"); type(sh, "g", "u", "a", "r", "d");
   assert.ok(ui.rows.length >= 1 && ui.rows.every((r) => r.label.includes("GUARDIAN")));
 });

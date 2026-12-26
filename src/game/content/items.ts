@@ -18,7 +18,6 @@ export type ItemId =
   | "rune_swift" | "rune_glow" | "ruby_core" | "large_ruby"
   // placeholder golem cores: debug menu only (content/power.ts)
   | "quartz_core" | "garnet_core" | "amethyst_core" | "agate_core" | "sapphire_core" | "emerald_core" | "diamond_core"
-  | "book_build" | "book_repair"
   | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel"
   // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
   | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
@@ -78,9 +77,7 @@ export interface ItemDef {
   /** Drawn as a separate icon when resting on a prop (false: part of the prop sprite). */
   showOnProp?: boolean;
   /** Inventory "use" opens a reading screen. */
-  opens?: "schematic" | "book";
-  /** Book contents (opens: "book"). Reading grants `grants` (a know.* flag). */
-  book?: { title: string; pages: string[][]; grants?: string };
+  opens?: "schematic";
   /** Reading screen opens automatically shortly after pickup. */
   opensOnPickup?: boolean;
 }
@@ -205,24 +202,6 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     name: "RUNE OF GLOW", tags: ["rune"], wear: { kind: "rune" }, desc: ["A STONE CARVED WITH THE SIGN", "OF LIGHT."],
     worn: RUNE_WORN.glow,
   },
-  book_build: {
-    name: "BUILDER'S PRIMER", tags: ["document"], opens: "book", opensOnPickup: true, desc: ["HOW TO RAISE THINGS. READING", "IT TEACHES BUILDING (E)."],
-    book: {
-      title: "ON RAISING THINGS", grants: FLAGS.knowBuild,
-      pages: [
-        ["EVERY WORK BEGINS WITH", "GROUND THAT WILL BEAR IT.", "CLEAR THE PLACE. JUDGE", "IT LEVEL AND FIRM."],
-        ["GATHER MATERIAL FIRST.", "TIMBER FOR FRAME AND", "FIRE. STONE FOR FOOTING", "AND FOR WEIGHT."],
-        ["MEASURE TWICE, SET ONCE.", "A THING BADLY PLACED", "IS WORSE THAN NOTHING.", "(BUILD, IN THE LEFT MENU)"],
-      ],
-    },
-  },
-  book_repair: {
-    name: "MENDER'S MANUAL", tags: ["document"], opens: "book", opensOnPickup: true, desc: ["A WATER-DAMAGED BOOK ON", "MENDING (E TO READ)."],
-    book: {
-      title: "ON MENDING", grants: FLAGS.knowRepair,
-      pages: [["WHAT WAS WHOLE REMEMBERS", "ITS SHAPE. THE MENDER", "ONLY REMINDS IT.", "(THE REST IS WATER-DAMAGED)"]],
-    },
-  },
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
@@ -232,12 +211,11 @@ export const isGlyph = (id: ItemId) => ITEMS[id].glyph !== undefined;
 export const glyphItem = (gi: number) => ("glyph" + gi) as ItemId;
 export const maxStack = (id: ItemId) => ITEMS[id].stack ?? 1;
 /**
- * Progress hangs on it: the tutorial's items (`keyItem`) and
- * any book that teaches something. A prop holding one can't be taken apart until
+ * Progress hangs on it: the tutorial's items (`keyItem`). A prop holding one can't be taken apart until
  * the item is taken (sim/build.ts: deconstructCheck), so it is never put in play
  * loose by a deconstruction.
  */
-export const isCritical = (id: ItemId) => !!ITEMS[id].keyItem || !!ITEMS[id].book?.grants;
+export const isCritical = (id: ItemId) => !!ITEMS[id].keyItem;
 
 /** The effect lines the pack shows for a worn item (generated from its data, so a new rune describes itself). The font has no percent sign: multipliers. */
 export function effectLines(id: ItemId): string[] {

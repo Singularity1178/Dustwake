@@ -526,13 +526,12 @@ export function buildMap(seed: number): AreaData {
   for (const x of [5, 6, 11, 12, 14]) P("shelfrow", x, 26, { v: (x + 1) % 3 });
   P("shelf_fallen", 8, 27);
   P("shelf_fallen", 15.25, 27.85, { id: "shelf_fallen@15.25,27.25" });
-  P("table", 11, 29, { v: 1, item: "book_build", itemZ: 11 });
+  P("table", 11, 29, { v: 1 });
   P("chair", 9.7, 29);
   P("chair_fallen", 12.5, 29.2);
   F("h_wax", 14.3, 29.4);
   P("candles", 13.8, 28.6, { id: "candles@13.7,28.6", v: 1 });
   P("lectern", 5, 29, { item: "glyph1", itemZ: 12 });
-  loose.push({ id: "book_repair", item: "book_repair", x: 9 * TS + 4, y: 28 * TS + 12 });
   P("mushrooms", 3, 30);
   P("mushrooms", 3, 24);
 

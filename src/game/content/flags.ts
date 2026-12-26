@@ -16,11 +16,9 @@ export const FLAGS = {
   // "golem.basket" (the basket installed on pickup) was retired in save v8: the
   // basket is gear worn in the actor's own back slot (Actor.gear, sim/gear.ts).
   knowSchematic: "know.schematic",
-  knowBuild: "know.build",
-  knowRepair: "know.repair",
   /** Smelting ore into ingots. Nobody teaches it: the golem reads it off a smelter (content/build.ts: Recipe.teaches). */
   knowSmelt: "know.smelt",
-  /** Stonework (the brazier recipe). No book teaches it yet; Ctrl+4 grants it. */
+  /** Stonework (the brazier recipe). Nothing teaches it yet; Ctrl+4 grants it. */
   knowMasonry: "know.masonry",
   /**
    * Gear slot unlocks (content/gear.ts: GEAR_SLOT_DEFS[].unlock). A slot with no
@@ -46,8 +44,6 @@ export const FLAGS = {
 
 /** The note shown once when a knowledge flag is learned (the `learned` event). Unlisted flags show their name. */
 export const LEARNED_TEXT: Record<string, string> = {
-  [FLAGS.knowBuild]: "YOU LEARNED TO BUILD.",
-  [FLAGS.knowRepair]: "YOU LEARNED THE ART OF MENDING",
   [FLAGS.knowMasonry]: "YOU LEARNED THE MASON'S CRAFT",
   [FLAGS.knowSmelt]: "YOU LEARNED TO SMELT ORE.",
 };

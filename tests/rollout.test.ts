@@ -28,13 +28,13 @@ import { ARTIFICERY_WORKER, buildDungeon } from "../src/game/map";
 import { buildSurface } from "../src/game/surface";
 import { actorById, createWorld, currentArea, enterArea, getArea, player, setFlag, type Actor, type SimEvent, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
-import { addItems, countItem, hasItem } from "../src/game/sim/inventory";
-import { readItem, orderCoreSwap } from "../src/game/sim/commands";
+import { addItems, countItem } from "../src/game/sim/inventory";
+import { orderCoreSwap } from "../src/game/sim/commands";
 import { canBuild, siteFor } from "../src/game/sim/build";
 import { entryFor, entryReason } from "../src/game/sim/catalog";
 import { orderCraft } from "../src/game/sim/crafting";
 import { scanTargets, npcInteractables, interactables } from "../src/game/sim/interact";
-import { visionTargets, planLock } from "../src/game/sim/analysis";
+import { visionTargets, planLock, recipeKnown } from "../src/game/sim/analysis";
 import { powered } from "../src/game/sim/actorStats";
 import { relicCount } from "../src/game/sim/discovery";
 import { talkTo, playSegment, scriptOf, npcActor } from "../src/game/sim/dialogue";
@@ -47,7 +47,7 @@ import { Game } from "../src/game/game";
 import { answerTutorial, pickNewGame, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, takeApart } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
-const GATED = ["anvil", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "wall_banner", "wall_torch"];
+const GATED = ["anvil", "barricade", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "torch_post", "wall_banner", "wall_torch"];
 const thoughts = (evs: SimEvent[]) => evs.filter((e) => e.t === "thought").map((e) => (e as { line: string }).line);
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 900) frame(w); };
 
@@ -88,9 +88,10 @@ const boxes = (w: World, area: string, except?: string): Box[] =>
 // ------------------------------------------------------------------ the catalog
 test("gating data: which plans need analysis, and every gate has an example to read in a production area", () => {
   assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].analysis).sort(), GATED);
-  assert.ok(!RECIPES.torch_post.analysis && !RECIPES.barricade.analysis, "the torch post and the barricade stay free");
-  const kinds = new Set([...buildDungeon().props, ...buildSurface().props].map((p) => p.kind));
-  for (const free of ["torch_post", "barricade"]) assert.ok(!kinds.has(RECIPES[free].prop), `${free}: no example stands anywhere, so a gate would lock it forever`);
+  assert.deepEqual(GATED, Object.keys(RECIPES).sort(), "every one of them: a golem starts with no plans at all");
+  const world = newWorld(), kinds = new Set(["dungeon", "surface"].flatMap((id) => getArea(world, id).props.map((p) => p.kind)));
+  for (const id of GATED) assert.ok(!recipeKnown(world, player(world), RECIPES[id]), `${id} is not known from the start`);
+  assert.deepEqual(RECIPES.barricade.learnFrom, [{ kind: "goblin_stakes", name: "GOBLIN STAKE" }]);
   for (const id of GATED) {
     const r = RECIPES[id], sources = [r.prop, ...(r.learnFrom ?? []).map((l) => l.kind)];
     assert.equal(r.analysis, id, `${id}: its flag is analysis.${id}`);
@@ -111,15 +112,13 @@ test("gating data: which plans need analysis, and every gate has an example to r
   assert.deepEqual([by.unmake_rune_swift.name, by.unmake_rune_glow.name, by.unmake_crown.name], ["UNMAKE RUNE OF SWIFT", "UNMAKE RUNE OF GLOW", "UNMAKE BROKEN CROWN"]);
   assert.deepEqual([by.unmake_crown.output, by.unmake_rune_swift.output, by.unmake_rune_glow.output], [{ item: "large_ruby", n: 1 }, { item: "stone", n: 1 }, { item: "stone", n: 1 }]);
   assert.deepEqual([by.ruby_core.inputs, by.ruby_core.tools, by.ruby_core.output], [[{ item: "large_ruby", n: 1 }], ["chisel"], { item: "ruby_core", n: 1 }]);
-  assert.ok(CRAFT_RECIPES.every((r) => !r.requires), "station knowledge (know.build) only: nothing at a bench is analysis-gated");
+  assert.ok(CRAFT_RECIPES.every((r) => !r.requires), "nothing at a bench is analysis-gated");
   assert.deepEqual([ITEMS.large_ruby.name, ITEMS.ruby_core.name], ["HIGH-GRADE RUBY", "RUBY GOLEM CORE"]);
   assert.ok(!ITEMS.large_ruby.desc!.join(" ").includes("UNCUT"));
 });
 
-test("the build menu says what to scan and that vision is Z, distinct from missing knowledge, within the panel", () => {
+test("the build menu says what to scan and that vision is Z, distinct from missing knowledge, from the start, within the panel", () => {
   const w = newWorld(), pl = player(w);
-  for (const id of GATED) assert.equal(entryReason(entryFor(w, pl, id)!), "UNKNOWN RECIPE - NOT YET LEARNED", `${id} before the Primer`);
-  setFlag(w, FLAGS.knowBuild);
   for (const id of GATED.filter((x) => x !== "brazier")) {
     const e = entryFor(w, pl, id)!, why = entryReason(e);
     assert.equal(e.status, "unknown"); assert.equal(e.lock, "analysis");
@@ -128,16 +127,15 @@ test("the build menu says what to scan and that vision is Z, distinct from missi
   }
   assert.equal(entryReason(entryFor(w, pl, "storage_chest")!), "SCAN AN OLD CHEST IN VISION (Z)");
   assert.equal(entryReason(entryFor(w, pl, "table")!), "SCAN A TABLE IN VISION (Z)");
-  // the brazier still needs masonry, which no book grants yet: that is a knowledge lock, said as before
+  // the brazier still needs masonry, which nothing teaches yet: that is a knowledge lock, said as before
   assert.equal(entryFor(w, pl, "brazier")!.lock, "knowledge");
   assert.equal(entryReason(entryFor(w, pl, "brazier")!), "UNKNOWN RECIPE - NOT YET LEARNED");
-  assert.equal(entryFor(w, pl, "torch_post")!.lock, undefined);
+  assert.equal(entryReason(entryFor(w, pl, "barricade")!), "SCAN A GOBLIN STAKE IN VISION (Z)");
 });
 
 // ------------------------------------------------------------------ the taken-prop scan fix
-test("taking the chisel or the Primer leaves the workbench and the library table scannable; scanning never steals", () => {
+test("taking the chisel leaves the workbench scannable, and the library table reads; scanning never steals", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
-  setFlag(w, FLAGS.knowBuild);
   // scanning the occupied workbench reads it and leaves the chisel where it is
   scanProp(w, "workbench@13.5,37");
   assert.ok(w.flags.has("analysis.craftbench")); assert.equal(countItem(pl, "chisel"), 0);
@@ -148,18 +146,14 @@ test("taking the chisel or the Primer leaves the workbench and the library table
   assert.ok(scanTargets(area).some((t) => t.propId === "workbench@13.5,37"), "still a scan target once taken");
   scanProp(w, "workbench@13.5,37");
   assert.ok(w.flags.has("analysis.craftbench"), "and scanning it after the chisel is gone reads the bench");
-  frame(w, { ix: 0, iy: 0, use: false, toggleScan: true });
-  useOn(w, propItem(w, "table@11,29"));
-  assert.ok(hasItem(pl, "book_build") && area.prop("table@11,29")!.taken);
   scanProp(w, "table@11,29");
-  assert.ok(w.flags.has("analysis.table"), "the library table reads after the Primer is taken");
+  assert.ok(w.flags.has("analysis.table"), "the library table reads");
   const vt = visionTargets(w, area).find((t) => t.id === "table@11,29")!;
   assert.deepEqual([vt.category, vt.analysis], ["buildable", "done"]);
 });
 
 test("taking a buildable apart reads its plan too, so the only workbench can go and crafting is never lost", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
-  setFlag(w, FLAGS.knowBuild);
   useOn(w, propItem(w, "workbench@13.5,37")); // the chisel first: the bench refuses while it holds it
   const bench = area.prop("workbench@13.5,37")!;
   pl.x = bench.x; pl.y = bench.y + 14; pl.facing = "up";
@@ -175,7 +169,6 @@ test("taking a buildable apart reads its plan too, so the only workbench can go 
 
 test("the treasury's looted chests teach the storage chest, and stay what they are", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
-  setFlag(w, FLAGS.knowBuild);
   area.setTile(51, 5, T.FLOOR);
   enterArea(w, pl, "dungeon", 54 * TS + 8, 6 * TS);
   assert.equal(visionTargets(w, area).find((t) => t.id === "chest@54,4")!.analysis, "pending");
@@ -190,7 +183,7 @@ test("the treasury's looted chests teach the storage chest, and stay what they a
 test("the tutorial's critical path needs no building, crafting or analysis, and no rule or story step reads a gate", () => {
   const reqs = [...Object.values(RULES).flat().map((r) => r.when), ...Object.values(SLAM_RULES).flat().map((r) => r.when),
     ...Object.values(DIALOGUE).flatMap((d) => d.segments.flatMap((s) => [s.when, ...s.pages.map((p) => p.when)]))];
-  for (const q of reqs) assert.ok(!(q?.flags ?? []).some((f) => f.startsWith("analysis.") || f === FLAGS.knowBuild), JSON.stringify(q));
+  for (const q of reqs) assert.ok(!(q?.flags ?? []).some((f) => f.startsWith("analysis.")), JSON.stringify(q));
   const made = new Set([...CRAFT_RECIPES.map((r) => r.output.item)]);
   for (const id of Object.keys(ITEMS) as (keyof typeof ITEMS)[]) if (isCritical(id) && ITEMS[id].tags.includes("glyph")) assert.ok(!made.has(id));
   for (const id of ["chisel", "key", "core", "schematic", "glyph0", "glyph1", "glyph2", "glyph3", "arm"] as const) assert.ok(!made.has(id), `${id} is never made at a bench`);
@@ -381,15 +374,13 @@ test("with the core in the guardian, every interaction thinks INSUFFICIENT POWER
 });
 
 // ------------------------------------------------------------------ the whole route, no debug tools
-test("a fresh game reaches it all with no debug tools: Primer, scans, a storage chest, the crown, the ruby, the core, the golem", () => {
+test("a fresh game reaches it all with no debug tools: scans, a storage chest, the crown, the ruby, the core, the golem", () => {
   const w = newWorld(4242), pl = player(w), area = currentArea(w);
   const start = area.base.start, crown = area.looseItem("crown")!;
   const canReach = (x: number, y: number) => nearReached(area, reachable(area, boxes(w, "dungeon"), { x: pl.x, y: pl.y }), x, y);
-  // The Primer (library) and the chisel (artificery) are reachable from the start; the crown only past the cracked wall.
+  // The library table and the chisel (artificery) are reachable from the start; the crown only past the cracked wall.
   assert.ok(nearReached(area, reachable(area, boxes(w, "dungeon"), start), area.prop("table@11,29")!.x, area.prop("table@11,29")!.y + 12));
   assert.ok(!nearReached(area, reachable(area, boxes(w, "dungeon"), start), crown.x, crown.y), "the throne hall is sealed by the cracked wall");
-  useOn(w, propItem(w, "table@11,29")); readItem(w, pl, "book_build");
-  assert.ok(w.flags.has(FLAGS.knowBuild));
   useOn(w, propItem(w, "workbench@13.5,37"));
   useOn(w, propItem(w, "limbrack@65.5,3"));
   for (const x of [48, 47, 46]) {
@@ -401,7 +392,7 @@ test("a fresh game reaches it all with no debug tools: Primer, scans, a storage 
   assert.ok(canReach(crown.x, crown.y), "walkable from the start once the wall is down");
   useOn(w, find(w, (i) => i.looseId === "crown"));
   assert.equal(countItem(pl, "crown"), 1); assert.equal(relicCount(w, pl), 1);
-  // scan the dungeon furniture: the bench (chisel gone), the library table (Primer gone), a chair, the treasury's old chest
+  // scan the dungeon furniture: the bench (chisel gone), the library table, a chair, the treasury's old chest
   assert.equal(entryFor(w, pl, "table")!.lock, "analysis");
   scanProp(w, "workbench@13.5,37"); scanProp(w, "table@11,29"); scanProp(w, "chair@58.6,18");
   useOn(w, propItem(w, "skeleton@66,32"));
@@ -423,11 +414,11 @@ test("a fresh game reaches it all with no debug tools: Primer, scans, a storage 
   events(w); useOn(w, find(w, (i) => i.propId === chest.id));
   assert.ok(events(w).some((e) => e.t === "openStorage" && e.prop === chest.id));
   assert.equal(chest.inventory!.filter(Boolean).length, 0, "an empty 32-slot chest; its screen is tests/storageScreen.test.ts");
-  // the bench: unmake the crown into the High-Grade Ruby, carve the Ruby Golem Core (station knowledge only)
+  // the bench: unmake the crown into the High-Grade Ruby, carve the Ruby Golem Core (nothing to know first)
   const flagsBefore = [...w.flags].filter((f) => f.startsWith("analysis.")).sort();
   const bench = area.prop("workbench@13.5,37")!;
   pl.x = bench.x; pl.y = bench.y + 12; pl.facing = "up";
-  assert.deepEqual(STATION_REQUIRES.crafting, { flags: [FLAGS.knowBuild] });
+  assert.equal(STATION_REQUIRES.crafting, undefined);
   assert.ok(orderCraft(w, pl, "crafting", "unmake_crown", bench.id)); finish(w);
   assert.equal(countItem(pl, "large_ruby"), 1); assert.equal(ITEMS.large_ruby.name, "HIGH-GRADE RUBY");
   assert.equal(relicCount(w, pl), 1, "the relics display doesn't drop: credit is discovery");
@@ -466,11 +457,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 52);
+  assert.equal(SAVE_VERSION, 53);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 52);
+    assert.equal((migrate(raw) as { version: number }).version, 53);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");

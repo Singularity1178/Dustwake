@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
-import { player, currentArea, setFlag, getArea, type World } from "../src/game/world/world";
+import { player, currentArea, getArea, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate } from "../src/game/world/save";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { orderRemove } from "../src/game/sim/commands";
@@ -16,7 +16,6 @@ import { deconstructCheck, deconMessage, salvageOf, isDeconstructable } from "..
 import { RECIPES, AUTHORED_SALVAGE, type Cost } from "../src/game/content/build";
 import { isCritical } from "../src/game/content/items";
 import { PROPS } from "../src/game/content/props";
-import { FLAGS } from "../src/game/content/flags";
 import { newWorld, frame, events, useOn, propItem, dismantle, takeApart } from "./helpers";
 
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
@@ -74,7 +73,7 @@ test("each authored target is taken apart through the dismantle task and refunds
   assert.equal(a.loose.filter((l) => l.dyn && !l.taken && l.item === "planks").reduce((s, l) => s + (l.n ?? 1), 0), 4);
 });
 
-test("tutorial-critical props: the workbench holds the chisel and the library table holds the Builder's Primer, so both refuse until the item is taken", () => {
+test("tutorial-critical props: the workbench holds the chisel, so it refuses until the chisel is taken; the library table holds nothing", () => {
   const w = newWorld(); frame(w);
   const a = currentArea(w), pl = player(w);
   // the general rule: no authored prop that is deconstructable may be dismantled while it holds a critical item
@@ -86,7 +85,7 @@ test("tutorial-critical props: the workbench holds the chisel and the library ta
     const c = deconstructCheck(w, pl, a, p.id);
     assert.ok(!c.ok && c.reason === "holds" && c.item === p.item, p.id);
   }
-  assert.equal(held, 2, "exactly the workbench (chisel) and the table (primer)");
+  assert.equal(held, 1, "exactly the workbench (chisel)");
   const bench = "workbench@13.5,37", table = "table@11,29";
   stand(w, bench);
   events(w);
@@ -104,16 +103,10 @@ test("tutorial-critical props: the workbench holds the chisel and the library ta
   assert.equal(a.prop(bench), undefined);
   assert.equal(countItem(pl, "chisel"), 1, "the chisel is never lost");
   assert.deepEqual({ wood: countItem(pl, "wood"), stone: countItem(pl, "stone") }, { wood: 6, stone: 2 }, "a raw bench refunds raw materials, so it can always be rebuilt");
-  // the table and its primer
-  stand(w, table);
-  assert.equal(orderRemove(w, pl, table).did, "refused");
-  setFlag(w, FLAGS.knowBuild); // (reading the primer teaches this; the book stays obtainable either way)
-  useOn(w, propItem(w, table));
-  assert.equal(countItem(pl, "book_build"), 1);
+  // the table goes as it stands
   stand(w, table);
   takeApart(w, table);
   assert.equal(a.prop(table), undefined);
-  assert.equal(countItem(pl, "book_build"), 1);
   assert.equal(countItem(pl, "planks"), RECIPES.table.cost[0].n);
 });
 

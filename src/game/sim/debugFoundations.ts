@@ -29,7 +29,7 @@ export function foundationDemo(seed = 1178) {
   discover(w, "debug_yard");
   const worker = makeActor("debug.worker", "worker_golem", "debug_workshop", 120, 123);
   w.actors.push(worker);
-  for (const f of ["know.build", "tutorial.done", "rune.debug_yard.active", "rune.debug_workshop.active"]) setFlag(w, f);
+  for (const f of ["tutorial.done", "rune.debug_yard.active", "rune.debug_workshop.active"]) setFlag(w, f);
   giveItem(w, pl, "ruby_core"); insertPowerCore(w, pl, worker, "ruby_core");
   giveItem(w, pl, "chisel"); giveItem(w, pl, "crown"); giveItem(w, pl, "planks", 8);
   assignJob(w, worker, gatherOrder("wood", "debug_yard", { area: "debug_workshop", prop: "chest.fixture" }, 6));

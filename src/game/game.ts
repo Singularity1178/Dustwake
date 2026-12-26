@@ -18,7 +18,6 @@ import { ManageUi } from "./screens/manage";
 import { TransferUi } from "./screens/transfer";
 import { LootUi } from "./screens/loot";
 import { BoardUi } from "./screens/board";
-import { BookUi } from "./screens/book";
 import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
 import { IntroCutscene } from "./screens/intro";
@@ -225,7 +224,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "board" | "schem" | "book" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "board" | "schem" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -269,8 +268,6 @@ export class Game {
   boardUi!: BoardUi;
   /** The Ctrl+0 debug menu (screens/debug.ts). */
   debugUi!: DebugUi;
-  /** Book reading screen (screens/book.ts). */
-  bookUi!: BookUi;
   /** Schematic overlay (screens/schematic.ts). */
   schemUi!: SchematicUi;
   /** Dialogue box overlay (screens/dialogue.ts). */
@@ -688,7 +685,6 @@ export class Game {
     this.lootUi = new LootUi(this);
     this.boardUi = new BoardUi(this);
     this.debugUi = new DebugUi(this);
-    this.bookUi = new BookUi(this);
     this.schemUi = new SchematicUi(this);
     this.dialogueUi = new DialogueUi(this);
     this.introUi = new IntroCutscene(this);
@@ -722,7 +718,6 @@ export class Game {
         if (g.tele.first) g.renderSkipHint(g.S.tele.t);
       }),
       crossing: this.crossingUi.screen,
-      book: this.bookUi.screen,
       crafting: this.craftUi.screen,
       storage: this.storageUi.screen,
       manage: this.manageUi.screen,
@@ -1457,9 +1452,7 @@ export class Game {
   }
   /** Open an item's reading screen (pack E, UiHost.read). */
   read(id: ItemId) {
-    const opens = ITEMS[id].opens;
-    if (opens === "schematic") this.schemUi.open();
-    else if (opens === "book") this.bookUi.open(id);
+    if (ITEMS[id].opens === "schematic") this.schemUi.open();
   }
   boostEye(level: number) { this.eyeBoost = level; }
   /** World presentation without simulation (overlays that keep the scene alive, e.g. dialogue). */

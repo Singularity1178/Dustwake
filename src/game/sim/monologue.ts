@@ -7,7 +7,7 @@
 //   reactToEvents(w)       event triggers (`on`): run at the end of stepPlayer /
 //                          stepWorld and by the host just before it drains
 //                          events, so events emitted by paused-world commands
-//                          (reading a book, the pack) are seen too.
+//                          (the pack, a bench) are seen too.
 import { isHome } from "../content/homes";
 import { THOUGHTS, thoughtTriggers, type ThoughtLine } from "../content/monologue";
 import type { Target } from "../content/tasks";

@@ -66,7 +66,7 @@ export function learnAllPlans(w: World) {
 export const allSlotsUnlocked = (w: World, a = player(w)) => slotUnlockFlags(a).every((f) => a.upgrades.includes(f));
 
 /**
- * Ctrl+6, a toggle. ON: building knowledge (and masonry, for the brazier), the
+ * Ctrl+6, a toggle. ON: every build plan (and masonry, for the brazier), the
  * basket worn so everything fits, the materials topped up (never stacked past
  * the target on a second press), the rune chisel, both runes (unless already
  * held or worn), and every locked gear slot unlocked (the second arm and the
@@ -80,7 +80,7 @@ export function toggleGearKit(w: World, a: Actor): boolean {
     reconcileGear(w, a);
     return false;
   }
-  setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.knowMasonry); learnAllPlans(w);
+  setFlag(w, FLAGS.knowMasonry); learnAllPlans(w);
   ensureWorn(w, a, "basket");
   for (const [item, n] of GEAR_KIT) { const have = countItem(a, item); if (have < n) giveItem(w, a, item, n - have); }
   for (const r of GEAR_KIT_RUNES) if (!wears(a, r) && countItem(a, r) === 0) giveItem(w, a, r, 1);
@@ -164,7 +164,7 @@ export function grantStoryKit(w: World, a: Actor): number {
 
 /** The build kit (Ctrl+4): every build flag and plan, the basket worn, 40 of each raw and crafted material. */
 export function grantBuildKit(w: World, a: Actor) {
-  setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.knowMasonry); learnAllPlans(w); ensureWorn(w, a, "basket");
+  setFlag(w, FLAGS.knowMasonry); learnAllPlans(w); ensureWorn(w, a, "basket");
   for (const id of ["wood", "stone", "planks", "cut_stone"] as ItemId[]) addItems(w, a, id, 40);
 }
 

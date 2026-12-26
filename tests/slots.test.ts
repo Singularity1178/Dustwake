@@ -173,7 +173,7 @@ test("debug kit (Ctrl+6): grants the materials and both runes, unlocks every loc
   for (const [item, n] of GEAR_KIT) assert.ok(countItem(pl, item) >= n, item);
   assert.ok(countItem(pl, "planks") >= 40 && countItem(pl, "cut_stone") >= 40);
   assert.equal(countItem(pl, "rune_swift"), 1); assert.equal(countItem(pl, "rune_glow"), 1);
-  assert.ok(w.flags.has(FLAGS.knowBuild));
+  assert.ok(w.flags.has(FLAGS.knowMasonry));
   // wear a rune in the slot that will lock again, and one in the slot that stays open
   wearFromSlot(w, pl, slotOf(w, "rune_swift")); wearFromSlot(w, pl, slotOf(w, "rune_glow"));
   assert.deepEqual([pl.gear.rune0, pl.gear.rune1], ["rune_swift", "rune_glow"]);
@@ -262,7 +262,6 @@ test("pack screen: renders every slot state (empty, filled, locked, selected) an
   assert.notEqual(draw(), lockedSel, "unlocking changes how the slot is drawn");
   ensureWorn(w, pl, "rune_swift");
   ui.slot = "rune0"; draw();
-  w.flags.delete(FLAGS.knowBuild);
   for (const n of [8, 16, 48]) { const L = packLayout(n); assert.ok(L.gx >= 156 && L.gx + L.gw <= 308 && L.gy + L.gh <= 134, `tier ${n} fits beside the doll`); }
   // the doll never overlaps itself or the pack column
   const rs = GEAR_SLOTS.map((s) => dollRect(s));

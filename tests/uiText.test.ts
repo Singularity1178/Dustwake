@@ -32,7 +32,6 @@ import { leaveBody } from "../src/game/sim/corpses";
 import { TransferUi } from "../src/game/screens/transfer";
 import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
-import { BookUi } from "../src/game/screens/book";
 import { DebugUi } from "../src/game/screens/debug";
 import { DialogueUi } from "../src/game/screens/dialogue";
 import { itemIcon } from "../src/game/art/items";
@@ -141,8 +140,8 @@ const WHOLE = { x: 0, y: 0, w: 320, h: 180 };
 /** Open every base-grid screen in a busy state and hand each to `each`. */
 function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<typeof screenHost>, panel?: { x: number; y: number; w: number; h: number }) => void) {
   const pl = player(w);
-  setFlag(w, FLAGS.knowBuild); setFlag(w, FLAGS.golemArm);
-  addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5); addItems(w, pl, "iron_ore", 3); addItems(w, pl, "rune_glow", 1); addItems(w, pl, "book_build", 1); addItems(w, pl, "planks", 8); addItems(w, pl, "slime_gel", 7);
+  setFlag(w, FLAGS.golemArm);
+  addItems(w, pl, "wood", 12); addItems(w, pl, "stone", 5); addItems(w, pl, "iron_ore", 3); addItems(w, pl, "rune_glow", 1); addItems(w, pl, "planks", 8); addItems(w, pl, "slime_gel", 7);
   const open = (name: string, make: (sh: ReturnType<typeof screenHost>) => void, after?: (sh: ReturnType<typeof screenHost>) => void, pn?: { x: number; y: number; w: number; h: number }) => {
     const sh = screenHost(w, scale);
     make(sh);
@@ -178,7 +177,6 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
     transfer.open(worker(w).id);
   }, (sh) => { sh.press("d"); each("transfer other side", sh); });
   open("crafting", (sh) => new CraftingUi(sh.host).open("crafting", BENCH.prop), (sh) => { sh.press("s"); each("crafting next", sh); });
-  open("book", (sh) => new BookUi(sh.host).open("book_build"));
   open("debug", (sh) => {
     Object.assign(sh.host, {
       debugSpeed: false, debugSpeedMult: 3, debugNoclip: false, debugHud: false, zoom: 1, hasArm: true,
@@ -199,7 +197,7 @@ for (const scale of SCALES) {
       assert.ok(b.some((x) => /[a-z]/.test(x.shown)), `${scale} ${name}: mixed case on screen`);
       if (!seen.has(name)) { seen.add(name); sh.save(`${SHOTS}/${scale}-${name.replace(/ /g, "-")}.png`); }
     });
-    for (const n of ["pack", "pack core", "quests none", "quests", "board", "storage", "loot", "manage", "transfer", "crafting", "book", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
+    for (const n of ["pack", "pack core", "quests none", "quests", "board", "storage", "loot", "manage", "transfer", "crafting", "debug"]) assert.ok(seen.has(n), `${n} was drawn`);
   });
 }
 

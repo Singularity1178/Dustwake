@@ -17,6 +17,8 @@
 
 **v52** (trees come back): an area may save `growth`, the builder's trees on their way back as `[tree id, stage, due day]` ([regrowth.md](regrowth.md)); the saplings and young trees are ordinary `propsAdded`. `MIGRATIONS[51]` only bumps the version: a v51 save already says which trees are stumps (`props`) or gone (`propsRemoved`), they are noted as the diff is applied and dated on the first tick. Tested in `tests/regrowth.test.ts`.
 
+**v53** (no books): the Builder's Primer, the Mender's Manual, `know.build` and `know.repair` are gone. `MIGRATIONS[52]` takes both books out of packs, bodies, storage and the ground, drops work about one, and removes the flags. A save that had `know.build` gets `analysis.torch_post` and `analysis.barricade`, the two plans that used to come free with it.
+
 **v51** (goblins): a person may be of a `tribe`, and their `life` carry a `raid`: what that goblin is doing about the golem ([goblins.md](../sim/goblins.md)). Who is dead or gone is the flags `<id>.slain` and `<id>.fled`. Two camps stand where there was only wood: an older save gains them and their people on load, and whatever the player had built there stays, with the camp's own things out of its way. `MIGRATIONS[50]` takes two papers off a full guild board, so that the new jobs have somewhere to hang. Tested in `tests/goblins.test.ts`.
 
 **v50** (the guild): `quests` lists every quest the golem has taken on, and `guild` what hangs on the board and which papers it has in hand ([guild.md](../sim/guild.md)). `MIGRATIONS[49]` starts both empty.

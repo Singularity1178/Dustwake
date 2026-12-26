@@ -28,7 +28,7 @@ export function buildRows(kind: string): readonly [string, Recipe][] {
 
 /**
  * Why a recipe is unknown to an actor: `knowledge` (its `requires`, e.g. the
- * Primer's know.build), `analysis` (its plan hasn't been read from an example
+ * brazier's know.masonry), `analysis` (its plan hasn't been read from an example
  * yet), or null when it is known. The catalog, the build effect and the menu's
  * reason all read this one gate.
  */
