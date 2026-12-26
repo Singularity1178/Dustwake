@@ -13,6 +13,9 @@
 - **A voice for the golem.** Setting the flag `golem.voice` opens every answer it cannot give people today ([dialogue](sim/dialogue.md#answers-that-cannot-be-given)).
 
 ## Next up
+- **The quarry.** The room at its head is there, with the pit and an exit marked on the plan, and nothing below it ([the sanctum](world/sanctum.md#set-up-for-later)).
+- **Running the mana reserve.** Its parts can be built and mended, and the rate it gains is worked out. Still to do: something that teaches the plans, a store that fills and is saved, things that spend from it, upgrades, and a screen at the gauge ([what to add next](sim/mana.md#what-to-add-next)).
+- **Planting and harvesting fungus** in the garden's beds ([the sanctum](world/sanctum.md#set-up-for-later)).
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.
 - **Faster ways to travel**: wagons between the stops, more runes, quick golems. The roads' lines are kept as data for whatever follows them (`kingdomLand().roads`).
 - **Walk spots the player picks on the map**, for a worker's GO TO. Any later analysis gate needs its own frozen grant in a migration, like v12's. Do not reuse the dungeon's `chest` kind for storage.

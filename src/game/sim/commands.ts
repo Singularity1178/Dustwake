@@ -12,7 +12,7 @@ import { CORE_TEXT, coreActionFor, coreCheck } from "./power";
 import { countItem } from "./inventory";
 import { findTargetIn } from "./interact";
 import { applyEffect, beginTask } from "./tasks";
-import { placement, recipeAnchor, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
+import { placement, recipeAnchor, mendable, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
 import { cancelBlueprint } from "./construct";
 import { dropSpot } from "./inventory";
 import { actorBoxes } from "./collision";
@@ -81,7 +81,10 @@ export type PlaceOutcome = { ok: true; prop: PropInst } | { ok: false; reason: B
 export function orderBlueprint(w: World, a: Actor, recipe: string, tx: number, ty: number): PlaceOutcome {
   const area = areaOf(w, a), ok = placement(w, a, area, recipe, tx, ty);
   if (!ok.ok) return ok;
-  const at = recipeAnchor(recipe, tx, ty, area), prop = area.addProp(BLUEPRINT_KIND[placeRule(RECIPES[recipe])], at.x, at.y, { recipe });
+  // (over a broken thing it mends, the blueprint takes its place, just where it stood, with what is still good in it)
+  const r = RECIPES[recipe], old = mendable(area, r, tx, ty), at = old ?? recipeAnchor(recipe, tx, ty, area);
+  if (old) area.removeProp(old.id);
+  const prop = area.addProp(BLUEPRINT_KIND[placeRule(r)], at.x, at.y, { recipe, ...(old ? { over: old.kind, placed: r.mends![old.kind].map((c) => ({ ...c })) } : {}) });
   emit(w, { t: "blueprintPlaced", actor: a.id, prop: prop.id, recipe, x: prop.x, y: prop.y });
   return { ok: true, prop };
 }

@@ -230,8 +230,14 @@ import { rleEncode, rleDecode } from "./rle";
  *      and `know.repair` with them. MIGRATIONS[52] (toNoBooks) takes both books out of wherever a save has them. The
  *      torch post and the barricade, which anyone who could build used to know, are read like every other plan now: a
  *      save that had learned to build keeps them.
+ * v54: the works (works.ts): the mana reserve, the quarry's head, the stores and the garden, north of the old halls. The
+ *      dungeon's map grew from 72 x 56 tiles to 72 x 76 to take them, and the halls lie 20 rows further down it.
+ *      MIGRATIONS[53] (toWorks) moves everything saved by position in the dungeon with them, and the tiles saved by
+ *      index. Six collectors stand in the old rooms now: a body where one does is set down beside it, and one that
+ *      would stand in something the player built is left out. (Prop ids are the halls' own and did not change.) A
+ *      blueprint laid over a broken thing to mend it remembers what stood there (`over`).
  */
-export const SAVE_VERSION = 53;
+export const SAVE_VERSION = 54;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
 
@@ -261,7 +267,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 53;
+  version: 54;
   seed: number;
   rng: number;
   time: number;
@@ -376,7 +382,7 @@ export const MIGRATIONS: Record<number, Migration> = {
       || !!dungeon?.ritual?.core
       || Object.values(s.areas ?? {}).some((d: any) => (d.looseAdded ?? []).some((l: any) => l.item === "core"));
     if (coreOut && !flags.includes(GUARDIAN_FLAGS.coreGiven)) flags.push(GUARDIAN_FLAGS.coreGiven);
-    if (dungeon) for (const sp of AREAS.dungeon().npcs ?? []) if (!actors.some((a) => a.id === sp.id)) actors.push(makeNpc(sp, "dungeon"));
+    if (dungeon && !actors.some((a) => a.id === V5_GUARDIAN.id)) actors.push(makeNpc(V5_GUARDIAN, "dungeon"));
     return { ...s, version: 5, flags, actors };
   },
   5: (s) => {
@@ -474,10 +480,9 @@ export const MIGRATIONS: Record<number, Migration> = {
     const flags: string[] = [...(s.flags ?? [])];
     if (flags.includes("know.build")) for (const id of V11_BUILDABLE) if (!flags.includes(`analysis.${id}`)) flags.push(`analysis.${id}`);
     // (2) Actors live on the World, so a dungeon visited before v12 never re-runs
-    // its spawns: add the dormant worker (the v4 guardian precedent). A v4 save
-    // already got it from MIGRATIONS[4], which loops the live builder's spawns:
-    // match by id, never a second one. If the player stands where it goes, it
-    // takes its second spot, so no body ever starts inside another.
+    // its spawns: add the dormant worker (the v4 guardian precedent), by id,
+    // never a second one. If the player stands where it goes, it takes its
+    // second spot, so no body ever starts inside another.
     const actors: any[] = [...(s.actors ?? [])];
     if (s.areas?.dungeon) {
       let worker = actors.find((a) => a.id === V12_WORKER.id);
@@ -605,6 +610,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   51: (s) => ({ ...s, version: 52 }),
   // v53: no more books, and no flag for knowing how to build
   52: (s) => toNoBooks(s),
+  // v54: the halls lie further down the dungeon's map, south of the works (see toWorks below)
+  53: (s) => toWorks(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -757,11 +764,16 @@ const V36 = { area: "surface", dx: 48, dy: 56, oldW: 272, oldH: 72, newW: 368, v
 const V37 = { area: "surface", dx: 1810, dy: 1070, oldW: 368, oldH: 184, newW: 2575, version: 37 };
 /** v46: the surface is widened to hold the Empire, all of it to the east and south, so nothing on it moves (frozen likewise). */
 const V46 = { area: "surface", dx: 0, dy: 0, oldW: 2575, oldH: 2326, newW: 3136, version: 46 };
+/**
+ * v54: the dungeon's map is lengthened to the north, so the halls lie 20 rows further down it (frozen likewise). No
+ * dungeon was ever saved as a whole grid: its tiles only change by being cleared, and the halls had some 120 to clear.
+ */
+const V54 = { area: "dungeon", dx: 0, dy: 20, oldW: 72, oldH: 56, newW: 72, version: 54 };
 
 /**
- * Moves every position on the surface by `dir` times the shift (1: forward, -1: back; tests use the back to make a
+ * Moves every position in one area by `dir` times the shift (1: forward, -1: back; tests use the back to make a
  * save "as v35 had it" from a world of today: what lies in the new country has no place in the old and is dropped).
- * A position is any object with numeric `x` and `y` (px) or `tx` and `ty` (tiles) on the surface: the object's own
+ * A position is any object with numeric `x` and `y` (px) or `tx` and `ty` (tiles) in that area: the object's own
  * `area` says whether it is, and without one it is wherever its owner is (an actor's tasks, paths and goals).
  */
 function toWiderLand(s: any, dir: 1 | -1, V: typeof V36): any {
@@ -821,9 +833,39 @@ function toWiderLand(s: any, dir: 1 | -1, V: typeof V36): any {
   return {
     ...s, version: dir === 1 ? V.version : V.version - 1, actors, areas,
     ...(zoning ? { zoning } : {}),
+    ...(s.corpses ? { corpses: deep(s.corpses, false) } : {}),
     scheduled: deep(s.scheduled ?? [], false),
     specs: deep(s.specs ?? [], false),
   };
+}
+
+/**
+ * v54, frozen: the collectors set up in the old rooms, by prop id, with the footprint (px, on the longer map) of each;
+ * and the floors of the rooms they stand in: the treasury, the translocation room, the artificery, the library, the
+ * armory and the chapel.
+ */
+const V54_COLLECTORS: readonly [string, number, number, number, number][] = [
+  ["w.collector_cracked@59,25", 947, 410, 957, 416], ["w.collector_cracked@19,32", 307, 522, 317, 528],
+  ["w.collector_broken@16,58", 259, 938, 269, 944], ["w.collector_broken@17,43", 275, 698, 285, 704],
+  ["w.collector_broken@68,30", 1091, 490, 1101, 496], ["w.collector_broken@19,67", 307, 1082, 317, 1088],
+];
+const V54_ROOMS: Record<string, Rect[]> = {
+  dungeon: [[832, 368, 960, 464], [48, 368, 320, 576], [64, 896, 272, 1056], [48, 640, 288, 816], [992, 368, 1104, 496], [304, 1072, 464, 1184]],
+};
+
+function toWorks(old: any): any {
+  const s = toWiderLand(old, 1, V54), d = s.areas?.dungeon;
+  const actors = s.actors.map((a: any) => setDown(a, { dungeon: V54_COLLECTORS.map(([, ...box]) => box as Rect) }, V54_ROOMS));
+  // what the player built stays: a collector that would stand in it (or hard against it) is left out
+  const built: { x: number; y: number }[] = d?.propsAdded ?? [];
+  const under = V54_COLLECTORS.filter(([, x0, y0, x1, y1]) => built.some((p) => p.x > x0 - 8 && p.x < x1 + 8 && p.y > y0 - 4 && p.y < y1 + 12)).map(([id]) => id);
+  const areas = under.length ? { ...s.areas, dungeon: { ...d, propsRemoved: [...(d.propsRemoved ?? []), ...under] } } : s.areas;
+  return { ...s, actors, areas };
+}
+
+/** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
+export function asV53Layout(s: any): any {
+  return toWiderLand(s, -1, V54);
 }
 
 /** A v36 save written in v35's layout (for tests): the surface's ground and everything on it moved back to where the strip lay. */
@@ -836,9 +878,9 @@ export function asV36Layout(s: any): any {
   return toWiderLand(asV45Layout(s), -1, V37);
 }
 
-/** A v46 save written in v45's layout (for tests): tile indices as they were on the narrower surface. */
+/** A save of today written in v45's layout (for tests): tile indices as they were on the narrower surface. */
 export function asV45Layout(s: any): any {
-  return toWiderLand(s, -1, V46);
+  return toWiderLand(asV53Layout(s), -1, V46);
 }
 
 /**
@@ -1095,7 +1137,9 @@ function toNoBooks(s: any): any {
 
 /** v12's analysis-gated plans that v10/v11 had open to anyone with know.build (frozen: not the live catalog). */
 const V11_BUILDABLE = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
-/** The v12 dormant worker's spawn (as map.ts places it), and its second spot (the artificery's south-west corner). */
+/** Where the Guardian stood when v5 made it an actor (frozen; px on the map as it was up to v53, like all below). */
+const V5_GUARDIAN = { id: "npc.guardian", npc: "guardian", x: 896, y: 74, facing: "down" } as const;
+/** The v12 dormant worker's spawn (as map.ts placed it then), and its second spot (the artificery's south-west corner). */
 const V12_WORKER = { id: "npc.worker.artificery", npc: "worker_golem", x: 7 * 16 + 13, y: 37 * 16 + 14 };
 const V12_WORKER_ALT = { x: 5 * 16 + 8, y: 43 * 16 + 12 };
 

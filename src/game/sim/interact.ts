@@ -162,7 +162,7 @@ export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (
   const fx = a.facing === "left" ? -1 : a.facing === "right" ? 1 : 0;
   const fy = a.facing === "up" ? -1 : a.facing === "down" ? 1 : 0;
   const px = a.x + fx * 6, py = a.y - 3 + fy * 6;
-  let best: Interactable | null = null, bd = 1;
+  let best: Interactable | null = null, bd = 1, plan: Interactable | null = null, pd = 1;
   for (let i = 0; i < list.length + extra.length; i++) {
     const it = i < list.length ? list[i] : extra[i - list.length];
     if (accept && !accept(it)) continue;
@@ -171,8 +171,11 @@ export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (
     // (a body underfoot gives way to whatever else is in reach)
     const d = Math.hypot(dx, dy) / it.r + (it.kind === "corpse" ? 0.15 : 0);
     if (d < bd) { bd = d; best = it; }
+    if (it.kind === "blueprint" && d < pd) { pd = d; plan = it; }
   }
-  return best;
+  // (what is only there to be looked at gives way to a plan in reach: among the crystals of the mana reserve there is
+  // always a broken one nearer than the one being mended)
+  return plan && best?.kind === "examine" ? plan : best;
 }
 
 export { meets };

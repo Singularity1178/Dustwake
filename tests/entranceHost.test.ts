@@ -68,7 +68,7 @@ test("the host: E digs the stair head out stroke by stroke, says when the earth 
   // down into the halls, the view following, the place named
   assert.ok(hold(g, "w", () => pl.area === "dungeon", 120), "pushing north into the stairwell walks down");
   assert.equal(g.area.id, "dungeon");
-  assert.equal(g.note?.text, "THE HALLS: FIRST CELLAR");
+  assert.equal(g.note?.text, "THE HALLS");
   assert.ok(g.doorFade > 0);
   g.render(); // the stair from inside, the sky coming down it
   tick(g, 60);

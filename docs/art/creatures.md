@@ -27,7 +27,7 @@ Look at changes with `node scripts/folkPreview.mjs` (townsfolk), `node scripts/g
 
 ## The Treasury Guardian
 
-The Guardian remembers Westwake as a village. Its armour belongs to the sunken keep, not the blue watch on the Throne Road. The comb echoes the stone knights in the hall. The crimson, gilt and eye in the triangle come from the house banners and floor seal. The blow that took the right arm runs through that seal. The small ember behind the split is separate from the blue aether core the Guardian gives away.
+The Guardian remembers Westwake as a village. Its armour belongs to the sanctum, not the blue watch on the Throne Road. The comb echoes the stone knights in the hall. The crimson, gilt and eye in the triangle come from the house banners and floor seal. The blow that took the right arm runs through that seal. The small ember behind the split is separate from the blue aether core the Guardian gives away.
 
 `npcArt.ts` uses pixel maps like the maintainer's, with the halls' material ramps. Both boots stay planted. The torn leads move with the broken shoulder; the surviving hand braces, mends the maintainer's eye, cups the gift, then rests over the seal on "I held the door". Unlike the silent maintainer, the Guardian has a voice grille that lights with its speech.
 

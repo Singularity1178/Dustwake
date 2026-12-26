@@ -21,8 +21,8 @@ test("tile changes publish padded dirty rects and invalidate derived data", () =
   const off = a.onChange((r) => rects.push(r));
   const before = interactables(a);
   assert.equal(interactables(a), before, "cached while unchanged");
-  a.setTile(51, 5, T.FLOOR);
-  assert.deepEqual(rects, [{ x0: 49, y0: 3, x1: 53, y1: 7 }]);
+  a.setTile(51, 25, T.FLOOR);
+  assert.deepEqual(rects, [{ x0: 49, y0: 23, x1: 53, y1: 27 }]);
   assert.notEqual(interactables(a), before);
   assert.ok(!interactables(a).some((i) => i.kind === "door"));
   off();
@@ -54,9 +54,9 @@ test("save/load round-trips world changes, pending schedule and in-progress work
   const w2 = deserialize(JSON.parse(json));
   assert.deepEqual(serialize(w2), serialize(w));
   const a2 = currentArea(w2);
-  assert.equal(a2.tile(51, 5), T.FLOOR);
-  assert.equal(a2.tile(46, 10), T.FLOOR);
-  assert.equal(a2.tile(47, 10), T.CRACKED);
+  assert.equal(a2.tile(51, 25), T.FLOOR);
+  assert.equal(a2.tile(46, 30), T.FLOOR);
+  assert.equal(a2.tile(47, 30), T.CRACKED);
   assert.ok(hasFlag(w2, FLAGS.golemArm));
   assert.ok(player(w2).task, "task in progress survives");
   assert.equal(w2.scheduled.length, 1);
@@ -121,7 +121,7 @@ test("travel to a second area of a different size; both areas persist", () => {
   try {
     const w = newWorld();
     const pl = player(w);
-    currentArea(w).setTile(51, 5, T.FLOOR);
+    currentArea(w).setTile(51, 25, T.FLOOR);
     enterArea(w, pl, "fixture", 40, 40);
     assert.equal(currentArea(w).id, "fixture");
     assert.equal(currentArea(w).w, 10);
@@ -130,7 +130,7 @@ test("travel to a second area of a different size; both areas persist", () => {
     assert.ok(pl.x > 40, "can move in the new area");
     const w2 = deserialize(serialize(w));
     assert.equal(currentArea(w2).id, "fixture");
-    assert.equal(getArea(w2, "dungeon").tile(51, 5), T.FLOOR, "dungeon changes kept while away");
+    assert.equal(getArea(w2, "dungeon").tile(51, 25), T.FLOOR, "dungeon changes kept while away");
   } finally {
     delete AREAS.fixture;
   }

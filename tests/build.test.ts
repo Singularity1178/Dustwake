@@ -18,7 +18,7 @@ import { catalogEntries, queryCatalog, matchesSearch, sortEntries, entryFor, ent
 import { craftEntries, orderCraft, craftLocked, craftLockedText } from "../src/game/sim/crafting";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { ScreenStack } from "../src/game/ui/screens";
-import { RECIPES, AUTHORED_SALVAGE, BUILD_CATEGORIES, type Recipe } from "../src/game/content/build";
+import { RECIPES, AUTHORED_SALVAGE, EXTRA_SALVAGE, BUILD_CATEGORIES, type Recipe } from "../src/game/content/build";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
 import { PROPS } from "../src/game/content/props";
 import { PROP_ART } from "../src/game/art/props";
@@ -37,14 +37,14 @@ const kit = (w: World, wood = 30, stone = 30, planks = 30, cut = 30) => {
   addItems(w, pl, "wood", wood); addItems(w, pl, "stone", stone); addItems(w, pl, "planks", planks); addItems(w, pl, "cut_stone", cut);
 };
 
-/** In the dungeon's translocation room, below a free plain wall face on row 2. */
+/** In the dungeon's translocation room, below a free plain wall face on row 22. */
 function atWallFace(w: World) {
   const a = currentArea(w), pl = player(w);
   frame(w);
   for (let tx = 9; tx <= 13; tx++) {
-    if (a.tile(tx, 2) === T.WALL && a.tile(tx, 3) === T.FLOOR && a.tile(tx, 4) === T.FLOOR && siteFor(w, a, "wall_torch", tx, 2).ok) {
-      pl.x = tx * TS + 8; pl.y = 4 * TS + 12; pl.facing = "up";
-      return { a, pl, tx, ty: 2 };
+    if (a.tile(tx, 22) === T.WALL && a.tile(tx, 23) === T.FLOOR && a.tile(tx, 24) === T.FLOOR && siteFor(w, a, "wall_torch", tx, 22).ok) {
+      pl.x = tx * TS + 8; pl.y = 24 * TS + 12; pl.facing = "up";
+      return { a, pl, tx, ty: 22 };
     }
   }
   throw new Error("no free wall face in the translocation room");
@@ -82,8 +82,10 @@ test("catalog data: every recipe has a prop kind with art, a known category, and
   assert.equal(RECIPES.wall_torch.prop, "torch");
   assert.equal(RECIPES.wall_torch.place, "wall");
   assert.ok(PROPS.torch.wallMounted);
-  // Every kind a recipe builds opts in among authored props (derived from the catalog).
-  assert.deepEqual(Object.keys(AUTHORED_SALVAGE).sort(), Object.values(RECIPES).map((r) => r.prop).sort());
+  // Every kind a recipe builds opts in among authored props (derived from the catalog), but for the mana works, whose
+  // own parts stay where they were set (tests/manaWorks.test.ts); and the looted stores' racks, which no recipe builds.
+  assert.deepEqual(Object.keys(AUTHORED_SALVAGE).sort(), [...Object.values(RECIPES).filter((r) => !r.fixture).map((r) => r.prop), ...Object.keys(EXTRA_SALVAGE)].sort());
+  assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].fixture).sort(), ["collector", "conduit", "manacrystal"]);
   // The crafting bench IS the dungeon's workbench: same prop kind, same sprite, one station. No second kind.
   assert.equal(RECIPES.craftbench.prop, "workbench");
   assert.equal(PROPS.workbench.station, "crafting");
@@ -102,16 +104,16 @@ test("wall torch: valid only on a plain wall face with floor below; failing case
   assert.deepEqual(siteFor(w, a, "wall_torch", tx, ty - 1), { ok: false, reason: "wallFace" });
   // the authored torch's face is taken (pl stands below it)
   pl.x = 7 * TS + 8;
-  assert.deepEqual(placement(w, pl, a, "wall_torch", 7, 2), { ok: false, reason: "occupied" });
+  assert.deepEqual(placement(w, pl, a, "wall_torch", 7, 22), { ok: false, reason: "occupied" });
   // how far off the golem stands does not matter: a blueprint goes wherever the thing fits
-  pl.x = tx * TS + 8; pl.y = 8 * TS + 12;
+  pl.x = tx * TS + 8; pl.y = 28 * TS + 12;
   assert.deepEqual(placement(w, pl, a, "wall_torch", tx, ty), { ok: true });
   // the tutorial's cracked wall (and doors, pillars, rubble) never count as walls
   const ca = currentArea(w);
-  assert.equal(ca.tile(47, 10), T.CRACKED);
-  assert.deepEqual(siteFor(w, ca, "wall_torch", 47, 10), { ok: false, reason: "noWall" });
+  assert.equal(ca.tile(47, 30), T.CRACKED);
+  assert.deepEqual(siteFor(w, ca, "wall_torch", 47, 30), { ok: false, reason: "noWall" });
   // the floor torch post is the opposite: never on a wall
-  pl.y = 4 * TS + 12;
+  pl.y = 24 * TS + 12;
   assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: false, reason: "solid" });
   // the ruins have no masonry walls at all: no site anywhere for a wall torch (Westwake, west along the road, has)
   const { a: sa } = inClearing(w);
@@ -392,9 +394,9 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   const view = new AreaView(a); view.flush();
   assert.ok(view.lights.has("area" + li));
   const interBefore = interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.socket ?? i.tx}`);
-  pl.x = 7 * TS + 8; pl.y = 4 * TS + 12; pl.facing = "up";
+  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12; pl.facing = "up";
   assert.deepEqual(salvageOf(torch), RECIPES.wall_torch.cost);
-  assert.equal(deconTargetAt(a, 7, 2)?.id, id);
+  assert.equal(deconTargetAt(a, 7, 22)?.id, id);
   takeApart(w, id);
   assert.equal(a.prop(id), undefined);
   assert.equal(countItem(pl, "cut_stone"), 1); assert.equal(countItem(pl, "wood"), 1);
@@ -412,7 +414,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   assert.ok(!v2.lights.has("area" + li));
   // and a built wall torch can go back on the same face
   learnAllPlans(w2);
-  assert.deepEqual(placement(w2, player(w2), a2, "wall_torch", 7, 2), { ok: true });
+  assert.deepEqual(placement(w2, player(w2), a2, "wall_torch", 7, 22), { ok: true });
 });
 
 test("refund overflow lands on the ground when the pack is full; nothing is deleted", () => {
@@ -420,7 +422,7 @@ test("refund overflow lands on the ground when the pack is full; nothing is dele
   const a = currentArea(w), pl = player(w);
   addItems(w, pl, "coin", capacity(w, pl));
   assert.ok(pl.inventory.every((s) => s));
-  pl.x = 7 * TS + 8; pl.y = 4 * TS + 12;
+  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12;
   events(w);
   takeApart(w, "torch@7,2");
   const ev = events(w);
@@ -447,9 +449,9 @@ test("deconstruction is refused on authored props that haven't opted in, and re-
   }
   assert.ok(events(w).some((e) => e.t === "message" && e.text === "THAT CAN'T BE TAKEN APART"));
   // begun in reach, then the golem is moved away before the blow lands
-  pl.x = 7 * TS + 8; pl.y = 4 * TS + 12;
+  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12;
   dismantle(w, "torch@7,2");
-  pl.x = 30 * TS; pl.y = 30 * TS;
+  pl.x = 30 * TS; pl.y = 50 * TS;
   finish(w);
   assert.ok(a.prop("torch@7,2"), "re-validated: too far away when it fired");
   assert.equal(countItem(pl, "cut_stone"), 0);

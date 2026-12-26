@@ -9,7 +9,7 @@
 import type { DecalDef } from "../../map";
 import { hash2, Pen, Rng } from "../../util";
 import { S, WD, IR, GD, BN } from "../palette";
-import { vn } from "./noise";
+import { cobbles, vn } from "./noise";
 
 const rect = (dc: DecalDef, w: number, h: number): [number, number] => [dc.w ?? w, dc.h ?? h];
 
@@ -24,9 +24,10 @@ export function hallDecalExtent(dc: DecalDef): [number, number, number, number] 
     case "h_grime": case "h_straw": case "h_rubble": { const [w, h] = rect(dc, 32, 20); return [-(w >> 1) - 4, -(h >> 1) - 4, (w >> 1) + 5, (h >> 1) + 5]; }
     case "h_block": return [-12, -10, 16, 12];
     case "h_beam": { const [w] = rect(dc, 48, 6); return [-2, -2 - (w >> 2), w + 4, 12 + (w >> 2)]; }
-    case "h_hole": case "h_rug": case "h_inlay": case "h_gutter": case "h_clean": { const [w, h] = rect(dc, 32, 20); return [-3, -3, w + 3, h + 3]; }
+    case "h_hole": case "h_rug": case "h_inlay": case "h_gutter": case "h_clean": case "h_cradle": case "h_kerb": case "h_ruts": { const [w, h] = rect(dc, 32, 20); return [-3, -3, w + 3, h + 3]; }
     case "h_seal": { const [w] = rect(dc, 40, 40); return [-(w >> 1) - 1, -(w >> 1) - 1, (w >> 1) + 2, (w >> 1) + 2]; }
     case "h_drain": return [-8, -7, 9, 8];
+    case "h_socket": return [-9, -7, 10, 8];
     case "h_shards": return [-10, -8, 11, 9];
     case "h_wax": return [-7, -5, 8, 8];
     case "h_tally": return [0, 0, 30, 10];
@@ -328,6 +329,62 @@ export function drawHallDecal(p: Pen, dc: DecalDef, x: number, y: number, r: Rng
       }
       return true;
     }
+    case "h_cradle": {
+      // the low bed the reserve's crystals are set in: black stone, its corners cut off, a step down at the front
+      const w = dc.w ?? 160, h = dc.h ?? 88, lip = 6, cut = 22;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const top = j < h - lip, ii = Math.min(i, w - 1 - i), jj = Math.min(j, h - lip - 1 - j);
+        const rim = Math.min(ii, jj, (ii + jj - cut) * 0.7);
+        if (top && ii + jj < cut) continue;
+        if (!top) { // the front of the step, only under the edge that has nothing before it
+          if (ii < cut) continue;
+          p.p(x + i, y + j, j === h - 1 ? "rgba(0,0,0,0.5)" : j === h - lip ? "#2a2638" : (x + i) % 23 === 0 ? "#14121d" : "#211e2e");
+          continue;
+        }
+        const s = cobbles(x + i, (y + j) * 1.15, 15, 79), seam = s.d2 - s.d1 < 1.2, t = Math.round((hash2(s.id, 1, 80) - 0.5) * 12);
+        if (rim < 1) p.p(x + i, y + j, j < h / 2 ? "#6e6886" : "#8f88aa");
+        else if (rim < 6) p.p(x + i, y + j, (i + j * 2) % 19 === 0 ? "#231f30" : rim < 2 ? "#7a7394" : "#575170");
+        else if (rim < 7) p.p(x + i, y + j, "#1a1725");
+        // (small dead crystal has grown over the bed of it, and here and there a grain is still alight)
+        else if (hash2((x + i) >> 1, (y + j) >> 1, 81) < 0.09) p.p(x + i, y + j, (i + j) & 1 ? "#7a6fa0" : "#4a4168");
+        else p.p(x + i, y + j, seam ? "#17141f" : `rgb(${52 + t},${48 + t},${68 + t})`);
+      }
+      return true;
+    }
+    case "h_ruts": {
+      // two grooves worn into the floor by whatever was rolled along here, the long way of (w, h)
+      const w = dc.w ?? 64, h = dc.h ?? 14, flat = w >= h, len = flat ? w : h, wide = flat ? h : w;
+      for (let t = 0; t < len; t++) for (const side of [0, wide - 3]) {
+        const q = flat ? x + t : y + t, off = Math.round((vn(q, side, 19, 88) - 0.5) * 2);
+        if (vn(q, side + 50, 11, 89) > 0.74) continue; // (worn out of a softer slab, and not of its neighbour)
+        for (let a = 0; a < 3; a++) { const X = flat ? x + t : x + side + off + a, Y = flat ? y + side + off + a : y + t; p.p(X, Y, a === 0 ? "rgba(8,7,9,0.62)" : a === 1 ? "rgba(8,7,9,0.38)" : "rgba(190,182,170,0.26)"); }
+      }
+      return true;
+    }
+    case "h_socket": {
+      // a seat for a crystal, empty: a ring of cut stone round a dark hole, a splinter or two left in it
+      blot(p, x, y, 15, 10, 82, (_a, _b, v) => (v < 0.98 ? "#59536f" : null));
+      for (let i = -6; i <= 6; i++) { p.p(x + i, y - Math.round(Math.sqrt(36 - i * i) * 0.62) - 1, "#8983a0"); p.p(x + i, y + Math.round(Math.sqrt(36 - i * i) * 0.62), "#36314a"); }
+      for (let j = -3; j <= 3; j++) for (let i = -5; i <= 5; i++) if ((i * i) / 25 + (j * j) / 10 <= 1) p.p(x + i, y + j, j < -1 ? "#0b0911" : "#15121e");
+      p.p(x - 2, y + 1, "#8d86a4"); p.p(x - 2, y, "#6c667c"); p.p(x + 2, y + 2, "#6c667c");
+      return true;
+    }
+    case "h_kerb": {
+      // the edging of a planting bed: old brick on end, sunk, gapped and mossed over
+      const w = dc.w ?? 64, h = dc.h ?? 48;
+      for (let j = -2; j < h + 2; j++) for (let i = -2; i < w + 2; i++) {
+        const out = Math.min(i + 2, w + 1 - i, j + 2, h + 1 - j);
+        if (out > 3) continue;
+        const along = i < 2 || i > w - 3 ? y + j : x + i, brick = Math.floor(along / 5), gone = hash2(brick, (i < 2 ? 1 : i > w - 3 ? 2 : j < 2 ? 3 : 4) + x, 83) < 0.14;
+        if (gone) { if (out === 1 && hash2(x + i, y + j, 84) < 0.4) p.p(x + i, y + j, "#2c2119"); continue; }
+        const t = Math.round((hash2(brick, x + (j < 2 ? 1 : 2), 85) - 0.5) * 22);
+        let c = along % 5 === 0 ? "#231a15" : `rgb(${94 + t},${70 + t},${56 + t})`;
+        if (out === 0) c = j < 0 || i < 0 ? "#8a7260" : "#2a201a"; else if (out === 3) c = "#1d1611";
+        if (vn(x + i, y + j, 8, 86) > 0.62) c = hash2(x + i, y + j, 87) < 0.3 ? "#6c8a46" : "#445c30";
+        p.p(x + i, y + j, c);
+      }
+      return true;
+    }
     case "h_drain": {
       p.r(x - 7, y - 6, 15, 13, "#2c2828"); p.r(x - 7, y - 6, 15, 1, "#8a8284"); p.r(x - 6, y - 5, 13, 11, "#0a090b");
       for (let i = -5; i <= 5; i += 3) { p.r(x + i, y - 5, 1, 11, "#5a5456"); p.p(x + i, y - 5, "#8a8284"); }
@@ -336,12 +393,14 @@ export function drawHallDecal(p: Pen, dc: DecalDef, x: number, y: number, r: Rng
       return true;
     }
     case "h_gutter": {
-      // an open channel cut in the floor, with a skin of black water and a green lip
+      // an open channel cut in the floor, with a skin of black water and a green lip. v 1: clear water running; 2: silted up
       const w = dc.w ?? 64, h = dc.h ?? 6, flat = w >= h;
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const across = flat ? j : i, size = flat ? h : w, along = flat ? x + i : y + j;
         let c = across === 0 ? "#8a8480" : across === size - 1 ? "#6a6460" : across === 1 ? "#0c0c0e" : "#14191c";
         if (across > 1 && across < size - 1 && hash2(x + i, y + j, 67) < 0.05) c = "#4a6470";
+        if (dc.v === 1 && across > 0 && across < size - 1) { const k = hash2(x + i, (y + j) >> 1, 77); c = across === 1 ? "#1c3a45" : k < 0.1 ? "#b4dbe4" : k < 0.34 ? "#4d8799" : k < 0.62 ? "#38697a" : "#2a5363"; }
+        if (dc.v === 2 && across > 0 && across < size - 1) { const k = vn(x + i, y + j, 6, 78); c = k > 0.7 ? "#3b5130" : k > 0.42 ? "#3d3325" : k > 0.3 ? "#2c261d" : "#19231f"; }
         if ((across === 0 || across === size - 1) && along % 17 === 0) c = "#3a3636";
         if ((across === 1 || across === size - 2) && vn(x + i, y + j, 9, 68) > 0.6) c = "#34482a";
         p.p(x + i, y + j, c);
@@ -362,7 +421,7 @@ export function drawHallDecal(p: Pen, dc: DecalDef, x: number, y: number, r: Rng
       return true;
     }
     case "h_shards": {
-      const [a, b] = [["#9a5a38", "#c07a4a"], ["#6a6a70", "#9a9aa2"], ["#3e5a50", "#6a8a7a"], ["#7a6a52", "#a49478"]][dc.v % 4];
+      const [a, b] = [["#9a5a38", "#c07a4a"], ["#6a6a70", "#9a9aa2"], ["#3e5a50", "#6a8a7a"], ["#7a6a52", "#a49478"], ["#4e495c", "#a89fc0"]][dc.v % 5];
       p.r(x - 3, y, 5, 3, a); p.r(x - 3, y, 5, 1, b); p.r(x - 2, y + 1, 3, 1, "#241812"); p.r(x - 2, y + 3, 5, 1, "rgba(0,0,0,0.35)");
       for (let i = 0; i < 9; i++) {
         const sx = x + ((r() * 18) | 0) - 9, sy = y + ((r() * 12) | 0) - 6;

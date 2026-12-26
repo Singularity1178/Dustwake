@@ -16,7 +16,7 @@ import { applyEffect } from "../src/game/sim/tasks";
 import { talkTo, playSegment, dialogueBeat, finishSegment, isAwake, scriptOf, currentSegment } from "../src/game/sim/dialogue";
 import { propBlocks, actorBoxes, actorBox, boxFree } from "../src/game/sim/collision";
 import { reachable, nearReached, type Box } from "../src/game/sim/reach";
-import { serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
+import { asV53Layout, serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import type { ItemId } from "../src/game/content/items";
 import { events, frames, newWorld, useOn, guardianIt, talkThrough, GUARDIAN, find } from "./helpers";
 
@@ -40,7 +40,7 @@ test("the guardian is an NPC actor, dormant in the treasury, with an empty pack"
   assert.equal(g.area, "dungeon");
   assert.deepEqual(g.inventory, []);
   const tx = Math.floor(g.x / TS), ty = Math.floor(g.y / TS);
-  assert.ok(tx >= 52 && tx <= 59 && ty >= 3 && ty <= 8, `in the treasury (${tx},${ty})`);
+  assert.ok(tx >= 52 && tx <= 59 && ty >= 23 && ty <= 28, `in the treasury (${tx},${ty})`);
   assert.equal(isAwake(w, G), false);
   frames(w, 120);
   assert.deepEqual(g.inventory, [], "capacity tiers (golem.*) do not apply to NPCs");
@@ -174,14 +174,14 @@ test("the treasury chest is looted: open, empty, not a container", () => {
 
 test("the treasury and the guardian are reachable; the guardian blocks nothing", () => {
   const w = newWorld(), a = getArea(w, "dungeon");
-  a.setTile(51, 5, T.FLOOR); // the door, once unlocked
-  for (const x of [46, 47, 48]) a.setTile(x, 10, T.FLOOR); // the cracked wall, once broken
+  a.setTile(51, 25, T.FLOOR); // the door, once unlocked
+  for (const x of [46, 47, 48]) a.setTile(x, 30, T.FLOOR); // the cracked wall, once broken
   const withG = reachable(a, boxesOf(w), a.base.start);
   const without = reachable(a, boxesOf(w, false), a.base.start);
   const g = actorById(w, G)!, gb = actorBox(g)!;
   // the doorway and the treasury floor in front of the guardian are reachable
-  assert.equal(withG[5 * a.w + 51], 1, "doorway");
-  assert.equal(withG[6 * a.w + 55], 1, "treasury floor");
+  assert.equal(withG[25 * a.w + 51], 1, "doorway");
+  assert.equal(withG[26 * a.w + 55], 1, "treasury floor");
   const it = guardianIt(w);
   assert.ok(nearReached(a, withG, it.x, it.y + it.r / 2, 0), "a spot to talk from");
   // every cell reachable without the guardian is still reachable, unless the golem would overlap its body
@@ -198,7 +198,7 @@ test("the treasury and the guardian are reachable; the guardian blocks nothing",
 
 test("the golem cannot walk through the guardian", () => {
   const w = newWorld(), pl = player(w), g = actorById(w, G)!;
-  currentArea(w).setTile(51, 5, T.FLOOR);
+  currentArea(w).setTile(51, 25, T.FLOOR);
   pl.x = g.x; pl.y = g.y + 20; pl.facing = "up";
   frames(w, 240, { ix: 0, iy: -1, use: false });
   assert.ok(pl.y - 5 >= g.y - 0.01, `stopped at its body (golem feet ${pl.y.toFixed(1)}, guardian feet ${g.y})`);
@@ -244,7 +244,7 @@ test("dialogue text, as wrapped for the box, uses font glyphs only and never ove
 // ------------------------------------------------------------------ saves
 /** A v4 save of `w`, as the old build would have written it (no NPC actors or flags; the chest was a closed container). */
 function asV4(w: World, chestOpened: boolean) {
-  const s: any = JSON.parse(JSON.stringify(serialize(w)));
+  const s: any = asV53Layout(JSON.parse(JSON.stringify(serialize(w)))); // (the halls where they were on the map of the time)
   s.version = 4;
   s.actors = s.actors.filter((a: any) => a.kind !== "npc");
   s.flags = s.flags.filter((f: string) => !f.startsWith("npc."));
@@ -256,10 +256,10 @@ function asV4(w: World, chestOpened: boolean) {
 }
 
 test("v4 -> v5: a save without the core gets a dormant guardian who still gives it", () => {
-  assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 54); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w0 = newWorld(11), pl0 = player(w0);
   addItems(w0, pl0, "chisel", 1);
-  pl0.x = 56 * TS; pl0.y = 7 * TS;
+  pl0.x = 56 * TS; pl0.y = 27 * TS;
   const w = deserialize(asV4(w0, false)), pl = player(w);
   const g = actorById(w, G)!;
   assert.ok(g && g.kind === "npc" && g.npc === "guardian");

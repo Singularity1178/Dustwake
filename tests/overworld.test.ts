@@ -411,7 +411,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 53);
+  assert.equal(SAVE_VERSION, 54);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -452,7 +452,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 53);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 54);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -619,7 +619,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   const m: any = migrate(hand), { x: ox, y: oy } = STRIP_ORIGIN;
   assert.deepEqual(m.areas[OVERWORLD_ID].tiles, [[(5 + oy) * OVERWORLD_W + 7 + ox, T.FLOOR]]);
   assert.deepEqual(m.areas[OVERWORLD_ID].tileDmg, [[(5 + oy) * OVERWORLD_W + 7 + ox, 2]]);
-  assert.deepEqual(m.zoning.zones.map((z: any) => z.runs), [[3 + oy, 10 + ox, 4], [3, 10, 4]], "only the surface's zones move");
+  assert.deepEqual(m.zoning.zones.map((z: any) => z.runs), [[3 + oy, 10 + ox, 4], [23, 10, 4]], "only the surface's zones move with its ground (the dungeon's go down with the halls, v54)");
   // a save that held its whole grid (many edits) keeps exactly the tiles that differed from the strip, at their new places
   const grid = buildStrip().grid.slice();
   grid[9 * STRIP_W + 11] = grid[9 * STRIP_W + 11] === T.FLOOR ? T.WALL : T.FLOOR;
@@ -630,7 +630,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 53);
+  assert.equal(SAVE_VERSION, 54);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

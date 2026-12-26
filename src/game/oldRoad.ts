@@ -1,5 +1,5 @@
 // The old road's country: the stretch between the Throne Road (which passes
-// Westwake's east wall) and the wood that closed over the sunken keep. A site of
+// Westwake's east wall) and the wood that closed over the buried halls. A site of
 // the overworld (overworld.ts), authored like the others in its own coordinates.
 // Pure, deterministic builder (no DOM): fixed seed, stable prop ids (kind@tx,ty).
 //

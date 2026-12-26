@@ -325,7 +325,7 @@ test("a full tool is a head, wood and the workbench; the anvil tempers it on its
 test("the artificery and the armory: the smelter and the anvil where they were, the new pieces drawn, two rusted heads to find; the town's own stay whole and idle", () => {
   const d = buildDungeon(), kinds = (x0: number, y0: number, x1: number, y1: number) =>
     d.props.filter((p) => p.x >= x0 * TS && p.x < (x1 + 1) * TS && p.y > (y0 - 1) * TS && p.y <= (y1 + 1) * TS).map((p) => p.kind).sort();
-  const art = kinds(4, 36, 16, 45), arm = kinds(62, 3, 68, 10);
+  const art = kinds(4, 56, 16, 65), arm = kinds(62, 23, 68, 30);
   for (const k of ["forge", "anvil", "workbench", "cradle", "slab", "coalbin", "quench", "toolboard", "runetable", "clayvat", "husk"]) assert.ok(art.includes(k), `artificery: ${k}`);
   for (const k of ["limbrack", "weaponrack", "armorstand", "staffrack", "wallhooks", "armorpile"]) assert.ok(arm.includes(k), `armory: ${k}`);
   assert.equal(arm.filter((k) => k === "weaponrack").length, 2); assert.equal(arm.filter((k) => k === "armorstand").length, 3);
@@ -333,8 +333,8 @@ test("the artificery and the armory: the smelter and the anvil where they were, 
   for (const k of new Set([...art, ...arm])) assert.equal(typeof PROP_ART[propDef(k).art ?? k], "function", `${k}: a sprite`);
   const loose = Object.fromEntries(d.loose.map((l) => [l.id, l]));
   assert.equal(loose.rusted_shovel.item, "head_shovel_rusted"); assert.equal(loose.rusted_axe.item, "head_axe_rusted");
-  assert.ok(loose.rusted_shovel.x < 17 * TS && loose.rusted_shovel.y > 36 * TS, "the coal shovel's head, by the smelter");
-  assert.ok(loose.rusted_axe.x > 62 * TS && loose.rusted_axe.y < 11 * TS, "an old axe head, in the armory");
+  assert.ok(loose.rusted_shovel.x < 17 * TS && loose.rusted_shovel.y > 56 * TS, "the coal shovel's head, by the smelter");
+  assert.ok(loose.rusted_axe.x > 62 * TS && loose.rusted_axe.y > 22 * TS && loose.rusted_axe.y < 31 * TS, "an old axe head, in the armory");
   // both can be picked up where they lie
   const w = newWorld(), pl = player(w); frame(w);
   useOn(w, find(w, (i) => i.looseId === "rusted_shovel"));

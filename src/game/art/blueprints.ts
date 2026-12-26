@@ -33,9 +33,9 @@ const INK: Record<"plan" | "bad", Ink> = {
 };
 const HOT: RGB = [255, 226, 160];
 
-/** The finished look of what a recipe builds. */
-export function recipeSprite(r: Recipe): Sprite | null {
-  return propSprite(r.prop, r.v ?? 0, propDef(r.prop).alt === "lit" ? !!r.lit : false);
+/** The finished look of what a recipe builds (`v`: another variant of it than the recipe's own). */
+export function recipeSprite(r: Recipe, v = r.v ?? 0): Sprite | null {
+  return propSprite(r.prop, v, propDef(r.prop).alt === "lit" ? !!r.lit : false);
 }
 
 interface Plan {
@@ -50,10 +50,10 @@ const plans = new Map<string, Plan | null>();
 const looks = new Map<string, Sprite>();
 
 /** Read a recipe's sprite once: which pixel goes in when, and which are lines in the drawing. */
-function planFor(id: string): Plan | null {
-  const known = plans.get(id);
+function planFor(id: string, v?: number): Plan | null {
+  const key = `${id}|${v ?? ""}`, known = plans.get(key);
   if (known !== undefined) return known;
-  const r = RECIPES[id], s = r ? recipeSprite(r) : null;
+  const r = RECIPES[id], s = r ? recipeSprite(r, v) : null;
   let plan: Plan | null = null;
   if (r && s) {
     const read = (c: HTMLCanvasElement) => c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, s.w, s.h).data;
@@ -77,20 +77,21 @@ function planFor(id: string): Plan | null {
     order.sort((p, q) => p.k - q.k || p.i - q.i).forEach((o, rank) => { at[o.i] = rank / order.length; });
     plan = { s, a, e, at, part };
   }
-  plans.set(id, plan);
+  plans.set(key, plan);
   return plan;
 }
 
 /**
  * A recipe's thing at a stage of being built. `hot`: work is going on, and what went in last glows. `bad`: the plan as
- * it shows over ground it does not fit. Null: a recipe (or its art) that is not there.
+ * it shows over ground it does not fit. `v`: a variant other than the recipe's (view/manaLook.ts: planLook). Null: a
+ * recipe (or its art) that is not there.
  */
-export function blueprintSprite(id: string, stage: number, o: { hot?: boolean; bad?: boolean } = {}): Sprite | null {
-  const plan = planFor(id);
+export function blueprintSprite(id: string, stage: number, o: { hot?: boolean; bad?: boolean; v?: number } = {}): Sprite | null {
+  const plan = planFor(id, o.v);
   if (!plan) return null;
   const n = Math.max(0, Math.min(STAGES, Math.round(stage)));
   if (n === STAGES && !o.hot) return plan.s;
-  const key = `${id}|${n}|${o.hot ? "h" : ""}${o.bad ? "b" : ""}`, had = looks.get(key);
+  const key = `${id}|${o.v ?? ""}|${n}|${o.hot ? "h" : ""}${o.bad ? "b" : ""}`, had = looks.get(key);
   if (had) return had;
   const { s, at, part } = plan, A = makeCanvas(s.w, s.h), E = makeCanvas(s.w, s.h), oa = A.ctx.createImageData(s.w, s.h), oe = E.ctx.createImageData(s.w, s.h);
   const share = n / STAGES, ink = INK[o.bad ? "bad" : "plan"];

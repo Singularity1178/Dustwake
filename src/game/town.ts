@@ -182,7 +182,7 @@ export function buildTown(): AreaData {
   Pt("brazier", 91, 29.4, { lit: true });      // the watch fire outside the gate
   Pt("brazier", 70.5, 56.4, { lit: true });    // and the yard's, where the day's hauling is counted
 
-  // ---- the east gate: towers, the keep's stones in their walls, the road out
+  // ---- the east gate: towers, the gate court's stones in their walls, the road out
   const gn = BUILDINGS.find((b) => b.id === "gate_n")!, gateFoot = (gn.y + gn.h) * TS;
   P("rune_sconce", (gn.x + 2) * TS, gateFoot - 10); P("keepstone", gn.x * TS + 11, gateFoot - 5); P("keepstone", (gn.x + 3) * TS + 6, gateFoot - 17, { v: 1 });
   P("banner", (gn.x + 1) * TS, gateFoot - 12, { v: 1 }); P("banner", (gn.x + 3) * TS, gateFoot - 12, { v: 1 });
@@ -217,7 +217,7 @@ export function buildTown(): AreaData {
     spot(`idle.${id}`, "idle", x * TS, y * TS, f);
   D("wear", 47.5 * TS, 32.5 * TS, 0, 120, 70); D("wear", 47.5 * TS, 28 * TS, 0, 60, 26);
 
-  // ---- the old quarter: the well the village grew round, a keep statue set up as a keepsake
+  // ---- the old quarter: the well the village grew round, a statue from the gate court set up as a keepsake
   Pt("well", 25.5, 11.5); Pt("keepstatue", 28.6, 9.4, { v: 1 }); Pt("towntree", 22.6, 9.6, { v: 0 }); Pt("bench", 25.4, 13.5);
   for (let i = 0; i < 7; i++) D("wildflowers", 28.4 * TS + rng() * 22, 10 * TS + rng() * 10, i % 4);
   D("wear", 25.5 * TS + 8, 12.4 * TS, 0, 70, 34);

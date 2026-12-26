@@ -20,6 +20,8 @@ export const FLAGS = {
   knowSmelt: "know.smelt",
   /** Stonework (the brazier recipe). Nothing teaches it yet; Ctrl+4 grants it. */
   knowMasonry: "know.masonry",
+  /** How mana is gathered, led and kept: the mana works can be built and mended (content/build.ts). Nothing teaches it yet; the debug menu's flags grant it. */
+  knowMana: "know.mana",
   /**
    * Gear slot unlocks (content/gear.ts: GEAR_SLOT_DEFS[].unlock). A slot with no
    * unlock requirement is always usable; the ones below are locked until their
@@ -46,6 +48,7 @@ export const FLAGS = {
 export const LEARNED_TEXT: Record<string, string> = {
   [FLAGS.knowMasonry]: "YOU LEARNED THE MASON'S CRAFT",
   [FLAGS.knowSmelt]: "YOU LEARNED TO SMELT ORE.",
+  [FLAGS.knowMana]: "YOU LEARNED HOW MANA IS LED AND KEPT.",
 };
 export const learnedText = (flag: string) => LEARNED_TEXT[flag] ?? `YOU LEARNED ${flag}`;
 

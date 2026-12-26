@@ -23,7 +23,7 @@ import { MenuRail, HUD_LEFT } from "./menuRail";
 import { WorkUi } from "./workUi";
 import { ScheduleUi } from "./scheduleUi";
 import { ZoneUi } from "./zoneUi";
-import { BuildUi, propName } from "./buildUi";
+import { BuildUi, kindName, propName } from "./buildUi";
 import { isBlueprint } from "../content/build";
 import { needText } from "../sim/construct";
 import { condemned, isRemovable } from "../sim/build";
@@ -180,7 +180,7 @@ export class HiHud {
     const g = this.g;
     if (p.kind === "loose") return titled(ITEM_NAMES[p.item] ?? p.item);
     if (p.kind === "prop" && isBlueprint(p.p)) return `${titled(propName(p.p))} (blueprint)`;
-    if (p.kind === "prop") return titled(p.p.name ?? p.p.kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase());
+    if (p.kind === "prop") return titled(p.p.name ?? kindName(p.p.kind));
     const a = p.a;
     if (a.id === g.world.playerId) return "You (the maintainer)";
     return titled(a.person ? folkLabel(a) : a.keeper ? keeperLabel(a) : actorName(a));

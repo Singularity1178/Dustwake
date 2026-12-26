@@ -1,6 +1,6 @@
-// The old halls' own vocabulary: the floor and wall styles only the dungeon
-// builder lays (map.ts), and the few fixed points their paving is set out from.
-// Pure data; no DOM. Pixels in art/halls/.
+// The dungeon's own vocabulary: the floor and wall styles only its builders lay
+// (map.ts, works.ts), and the few fixed points the old halls' paving is set out
+// from. Pure data; no DOM. Pixels in art/halls/.
 //
 // Floor styles are 40..59 and wall styles 60..79, clear of the surface and
 // town styles in content/tiles.ts, so retexturing the halls can never change
@@ -34,6 +34,17 @@ export const HF = {
   QUARRY: 51,
   /** The passages: irregular flags, trodden smooth. */
   PASSAGE: 52,
+  // ---- the works (works.ts)
+  /** Mana reserve: black basalt cut in six-sided blocks, a hair of old light in some of the joints. */
+  BASALT: 53,
+  /** Stores: big square flags, scraped by whatever was dragged over them. */
+  STORE: 54,
+  /** Fungus garden: the paths, wet flags with moss in every joint. */
+  PATH: 55,
+  /** Fungus garden: a planting bed, black compost raked in furrows. What grows here is planted a tile at a time. */
+  BED: 56,
+  /** Quarry head: the living rock, cut level and dressed with the pick. */
+  HEWN: 57,
 } as const;
 
 /** Walls. The style of a WALL tile picks its face and the coping seen from above. */
@@ -64,6 +75,14 @@ export const HW = {
   SCULLERY: 71,
   /** The passages, and any wall no room claims: coursed rubble. */
   ROUGH: 72,
+  /** Mana reserve, and the gallery out of it: black stone between ribs, a socketed channel along it. */
+  RIBBED: 73,
+  /** Stores: plain big blocks, tally marks and hooks. */
+  LARDER: 74,
+  /** Fungus garden: living rock, wet and rooted, over a footing of brick. */
+  GROTTO: 75,
+  /** Quarry head: a cut face, scored by picks. */
+  QUARRIED: 76,
 } as const;
 
 export const isHallFS = (s: number) => s >= 40 && s < 60;
@@ -74,10 +93,11 @@ export const HALL_WALL_OF: Record<number, number> = {
   [HF.THRONE]: HW.ROYAL, [HF.COURT]: HW.COLONNADE, [HF.SLATE]: HW.ARCANE, [HF.PLANK]: HW.WAINSCOT,
   [HF.WORKS]: HW.FORGE, [HF.CHAPEL]: HW.NICHE, [HF.ROSE]: HW.FRIEZE, [HF.VAULT]: HW.STRONG,
   [HF.SETTS]: HW.PEGRAIL, [HF.BOARDS]: HW.BILLET, [HF.CELL]: HW.DUNGEON, [HF.QUARRY]: HW.SCULLERY,
-  [HF.PASSAGE]: HW.ROUGH,
+  [HF.PASSAGE]: HW.ROUGH, [HF.BASALT]: HW.RIBBED, [HF.STORE]: HW.LARDER, [HF.PATH]: HW.GROTTO, [HF.BED]: HW.GROTTO,
+  [HF.HEWN]: HW.QUARRIED,
 };
 
-/** Fixed points the paving is set out from (area px). The builder places the things they are named for here. */
+/** Fixed points the halls' paving is set out from, in the halls' own px (AreaData.artAt). Their builder places the things they are named for here. */
 export const HALL_ANCHORS = {
   /** The long axis of the throne hall, the great hall and the vestibule. */
   axisX: 576,

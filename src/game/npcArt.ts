@@ -29,7 +29,7 @@ export interface NpcPose {
 
 export type NpcArt = (p: Pen, x: number, y: number, pose: NpcPose) => void;
 
-// The keep's own house, not the blue watch of modern Westwake. Blued plate
+// The sanctum's own house, not the blue watch of modern Westwake. Blued plate
 // over dark joints, with the same worn gilt, velvet and damp as the halls.
 const INK: Record<string, string> = {
   o: FE.o, x: "#222333", d: "#374058", m: "#55637c", l: "#8194ab", h: "#aec2d1", i: "#d9e0de",
@@ -125,7 +125,7 @@ const gorget = part(
 );
 
 // Cuirass struck through from the missing shoulder. The seal cut into it
-// is the eye in the triangle on the keep's banners and the inlaid house seal.
+// is the eye in the triangle on the sanctum's banners and the inlaid house seal.
 const cuirass = part(
   "...ooooooooooooooo...",
   ".oohhlllllmmmlmmddoo.",

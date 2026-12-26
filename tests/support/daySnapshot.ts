@@ -136,7 +136,7 @@ export function run(dir = ".preview/day") {
   // the wild, the halls' broken roof, and a room
   save("surface", sheet(2, hours("surface", 48, 37, true, day)));
   save("halls_and_rooms", sheet(2, [
-    ...hours("dungeon", 31, 11, false, [[1, "ROOF CRACK 01:00"], [12, "ROOF CRACK 12:00"]]),
+    ...hours("dungeon", 31, 31, false, [[1, "ROOF CRACK 01:00"], [12, "ROOF CRACK 12:00"]]),
     ...hours("town_tavern", -1, -1, false, [[1, "DOOR 01:00"], [12, "DOOR 12:00"]]),
   ]), 2);
 

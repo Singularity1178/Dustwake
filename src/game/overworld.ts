@@ -2,7 +2,7 @@
 //
 // Westwake, the old road and the ruins used to be reached through a fade
 // between separate maps. They are one area now: you walk out of the East Gate,
-// along the hunters' path and into the wood over the keep without a screen in between,
+// along the hunters' path and into the wood over the halls without a screen in between,
 // and so does anyone else. Rooms behind doors and the halls underground stay
 // areas of their own (they really are somewhere else: under a roof, under the
 // ground), joined to the overworld by portals and runes as before.
@@ -65,7 +65,7 @@ export const STRIP_SITES: readonly SiteDef[] = [
     anchor: trailAnchor("oldroad"),
   },
   {
-    // The wild over the sunken keep: the rune circle, the buried stair, the hunters' camp. Its ids stay bare, as
+    // The wild over the buried halls: the rune circle, the buried stair, the hunters' camp. Its ids stay bare, as
     // every save, rune and stair has always named them.
     zone: ZONE.ruins, name: "THE RUINS", kind: "wild", at: STRIP_AT.ruins, build: once(() => buildSurface()), ids: "",
     label: "THE RUINS", dropPortals: [WEST_ROAD.portal],

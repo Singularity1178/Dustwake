@@ -7,6 +7,7 @@ import type { LightHabit } from "./daycycle";
 import type { StationId } from "./crafting";
 import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP } from "./geography";
 import { VILLAGES } from "./villages";
+import { MANA_COL } from "./mana";
 
 export interface PropLightDef {
   dx: number; dy: number; rad: number; col: [number, number, number]; int: number; flick: number;
@@ -15,6 +16,8 @@ export interface PropLightDef {
 }
 
 export interface PropKindDef {
+  /** What it is called, where its kind's own name would not do (`barrel` does, `conduit_broken` does not). */
+  title?: string;
   /** Generic inventory, separate from a one-shot story container. */
   storage?: { slots: number };
   /** Reuse existing art without reusing its gameplay kind. */
@@ -91,8 +94,8 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   ...Object.fromEntries(SIGNS.map(([kind, text]) => [kind, { wallMounted: true, art: "shopsign", examine: text } satisfies PropKindDef])),
   // ---- landmarks: the town's history, in the order it happened
   well: { box: [20, 10], examine: "THE OLD VILLAGE WELL. THE RIM IS WORN SMOOTH BY MORE HANDS THAN YOU CAN COUNT. THE TOWN GREW OUTWARD FROM HERE." },
-  keepstatue: { box: [18, 10], art: "statue", examine: "A STATUE FROM THE KEEP, HAULED HERE LONG AGO AND SET UPRIGHT. NOBODY REMEMBERS WHO IT WAS. SOMEONE STILL LEAVES FLOWERS." },
-  keepstone: { wallMounted: true, examine: "DRESSED STONE, OLDER THAN THE WALL AROUND IT. THE SAME CUT AS THE HALLS YOU WOKE IN. THE TOWN WAS BUILT FROM WHAT THE KEEP LEFT BEHIND." },
+  keepstatue: { box: [18, 10], art: "statue", examine: "A STATUE FROM THE GATE OF THE SANCTUM, HAULED HERE LONG AGO AND SET UPRIGHT. NOBODY REMEMBERS WHO IT WAS. SOMEONE STILL LEAVES FLOWERS." },
+  keepstone: { wallMounted: true, examine: "DRESSED STONE, OLDER THAN THE WALL AROUND IT. THE SAME CUT AS THE HALLS YOU WOKE IN. THE TOWN WAS BUILT FROM WHAT THE SANCTUM LEFT ABOVE GROUND." },
   marketcross: {
     box: [26, 12], light: { dx: 0, dy: -22, rad: 132, col: RUNE_COL, int: 1, flick: 0, when: "always" },
     examine: "THE CHARTER STONE. BY GRANT OF THE ALIGARCH THRONE, WESTWAKE HOLDS MARKET EVERY SEVENTH DAY. THE LIGHT RUNE AT ITS HEAD HAS NEVER GONE OUT.",
@@ -133,7 +136,7 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   shieldwall: { wallMounted: true }, armordisplay: { box: [10, 5] }, gembench: { box: [28, 9] }, trophy: { wallMounted: true },
   bellows: { box: [18, 8], examine: "THE GREAT BELLOWS. ITS CRANK IS SET HIGH AND STIFF, AND THE FLAGSTONE UNDER IT IS WORN INTO TWO FLAT HOLLOWS. NO APPRENTICE TURNS THIS." },
   cellarhatch: { flat: true, examine: "THE CELLAR HATCH, CUT WIDE. THE RAMP BELOW IS SCORED BY SOMETHING HEAVY AND FLAT-FOOTED THAT CARRIES THE KEGS UP." },
-  crownplaque: { wallMounted: true, examine: "A CROWN OF BEATEN TIN, NAILED OVER THE HEARTH. THE REAL ONE, THEY SAY, WENT DOWN WITH THE KEEP." },
+  crownplaque: { wallMounted: true, examine: "A CROWN OF BEATEN TIN, NAILED OVER THE HEARTH. THE REAL ONE, THEY SAY, WAS LOST WITH THE SANCTUM." },
   /** The guild's board: E reads what is pinned to it (content/guild.ts, screens/board.ts). */
   questboard: { wallMounted: true, use: "questboard" },
 };
@@ -206,7 +209,7 @@ const HOME_PROPS: Record<string, PropKindDef> = {
   homerune: { art: "rune_sconce", wallMounted: true, habit: "house", light: { dx: 0, dy: 8, rad: 118, col: RUNE_COL, int: 0.86, flick: 0, when: "always" } },
   tradepegs: { wallMounted: true }, keepshelf: { wallMounted: true, examine: "KEEPSAKES. A WREN CARVED FROM A SPOON. A TOOTH. TWO FINGERS OF A STONE HAND, DUG UP WITH THE TURNIPS." },
   dutyboard: { wallMounted: true, examine: "THE ROTA. DAY COMPANY, NIGHT COMPANY. SOMEONE HAS WRITTEN YOUR DESCRIPTION AT THE BOTTOM: LARGE. STONE. UNFAILINGLY POLITE. WATCH IT." },
-  homebooks: { box: [22, 7], examine: "A HISTORY OF THE THRONE IN NINE VOLUMES. THE KEEP UNDER THE HILL HAS ONE LINE, IN THE FOURTH. IT IS WRONG." },
+  homebooks: { box: [22, 7], examine: "A HISTORY OF THE THRONE IN NINE VOLUMES. THE SANCTUM UNDER THE HILL HAS ONE LINE, IN THE FOURTH. IT IS WRONG." },
   homedesk: { box: [28, 8], habit: "house", light: { ...CANDLE, dx: 9 }, examine: "LETTERS, TIED IN RIBBON. THE TOP ONE BEGINS: MY DEAREST. YOU LEARN NOTHING BY READING ON, AND DO NOT." },
   // ---- the corner of the room that is work
   doughtrough: { box: [32, 8] }, breadrack: { box: [24, 6], examine: "LOAVES, COOLING. ONE FOR EVERY DOOR ON OLD LANE, AND ONE WITH A BITE OUT OF IT." },
@@ -215,6 +218,44 @@ const HOME_PROPS: Record<string, PropKindDef> = {
   shavehorse: { box: [28, 7], examine: "A SHAVING HORSE, A HALF-MADE CASK, AND A DRIFT OF CURLS UNDERNEATH THAT NOBODY HAS EVER SWEPT." },
   cat: { flat: true, examine: "A CAT. IT HAS SEEN YOU. IT IS NOT GOING TO TELL ANYONE." },
   boots: { flat: true }, broom: {},
+};
+
+/**
+ * What stands in the works (works.ts): the mana reserve and its lines, the garden, the stores and the head of the quarry. Art: art/propsSanctum.ts.
+ * How sound a mana part is, is its kind, and mending one is building the whole one over it (content/mana.ts).
+ */
+const SANCTUM_PROPS: Record<string, PropKindDef> = {
+  // ---- collectors, and the crystals of the reserve
+  collector: {
+    box: [10, 6], light: { dx: 0, dy: -16, rad: 58, col: MANA_COL, int: 0.55, flick: 0.03, when: "always" },
+    examine: "A COLLECTOR. ITS CRYSTAL DRAWS MANA OUT OF THE AIR, A LITTLE AT A TIME, AND SENDS IT DOWN THE LINE.",
+  },
+  collector_cracked: {
+    title: "CRACKED COLLECTOR", box: [10, 6], light: { dx: 0, dy: -14, rad: 38, col: MANA_COL, int: 0.36, flick: 0.12, when: "always" },
+    examine: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SPLIT, BUT IT STILL GATHERS A LITTLE.",
+  },
+  collector_broken: { title: "BROKEN COLLECTOR", box: [10, 6], examine: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SHATTERED, AND NOTHING STIRS IN IT." },
+  manacrystal: {
+    title: "RESERVE CRYSTAL", box: [12, 7], light: { dx: 0, dy: -12, rad: 66, col: MANA_COL, int: 0.5, flick: 0.03, when: "always" },
+    examine: "ONE CRYSTAL OF THE RESERVE. WHAT THE COLLECTORS GATHER IS KEPT IN IT. THE LIGHT INSIDE MOVES LIKE SOMETHING POURED.",
+  },
+  manacrystal_cracked: {
+    title: "CRACKED RESERVE CRYSTAL", box: [12, 7], light: { dx: 0, dy: -9, rad: 40, col: MANA_COL, int: 0.3, flick: 0.1, when: "always" },
+    examine: "ONE CRYSTAL OF THE RESERVE, SPLIT DOWN ITS LENGTH. MOST OF WHAT IT HELD HAS BLED AWAY.",
+  },
+  manacrystal_broken: { title: "BROKEN RESERVE CRYSTAL", box: [12, 6], examine: "ONE CRYSTAL OF THE RESERVE, BROKEN OFF AT THE ROOT. IT IS AS DEAD AS GLASS." },
+  // (no `examine`: E would pick up every tile of a line. What a line is, the things at its ends say.)
+  conduit: { title: "MANA LINE", flat: true }, conduit_broken: { title: "BROKEN MANA LINE", flat: true },
+  managauge: { title: "RESERVE GAUGE", box: [14, 7], examine: "A GAUGE FOR THE WHOLE RESERVE, AND A DESK TO SET NEW LINES FROM. THE GLASS IS CRACKED AND THE NEEDLE LIES AT REST." },
+  // ---- the stores
+  storerack: { title: "STORE RACK", box: [30, 7] }, storerack_fallen: { title: "FALLEN STORE RACK", box: [32, 10] },
+  sack_burst: { title: "BURST SACK" },
+  // ---- the garden
+  gardenspring: { title: "SPRING", box: [44, 14], examine: "WATER RISES HERE OUT OF THE ROCK, COLD AND CLEAN. IT IS DRAWN AT THE BASIN, BEFORE IT RUNS DOWN PAST THE BEDS." },
+  bigcap: { title: "GREAT MUSHROOM", box: [6, 4], light: { dx: 0, dy: -10, rad: 60, col: [0.35, 0.95, 0.8], int: 0.6, flick: 0.04, when: "always" } },
+  fungushusk: { title: "DEAD MUSHROOM" },
+  // ---- the head of the quarry: only the way in. What lies below is an area of its own, still to be made.
+  quarrypit: { title: "QUARRY PIT", box: [50, 30], examine: "THE QUARRY THAT GAVE THIS PLACE ITS STONE. THE HOIST ROPE HAS ROTTED THROUGH, AND THE LADDER ENDS IN THE DARK." },
 };
 
 export const PROPS: Record<string, PropKindDef> = {
@@ -266,6 +307,7 @@ export const PROPS: Record<string, PropKindDef> = {
     fire: { big: false, embers: 1.5, emberDy: 1 },
   },
   mushrooms: { light: { dx: 0, dy: -3, rad: 44, col: [0.35, 0.95, 0.8], int: 0.55, flick: 0.04, when: "always" } },
+  ...SANCTUM_PROPS,
   banner: { wallMounted: true },
   // ---- surface
   tree: { box: [10, 6], alt: "taken", sway: true },
@@ -285,7 +327,7 @@ export const PROPS: Record<string, PropKindDef> = {
   // is a plan of (world/area.ts), and its look is made from that thing's own sprite (art/blueprints.ts).
   blueprint: {}, blueprint_wall: { wallMounted: true },
   // The head of the old stair down into the halls, buried: flat, walkable ground with the stair's kerb showing
-  // through the grass and a ward glyph of the lost upper hall cut in its lintel, dark. Nothing here glows, so the
+  // through the grass and a ward glyph of the old gate court cut in its lintel, dark. Nothing here glows, so the
   // halls stay hidden. It is a dig site (content/digging.ts); dug out, it is an open stairwell that blocks
   // (openBox) except at its south lip, and the glyph wakes (`lit`: the surface builder's light follows it).
   buriedgate: { flat: true, openBox: [60, 44], light: { dx: 0, dy: -47, rad: 40, col: [0.62, 0.5, 1], int: 0.45, flick: 0.05, when: "lit" } },

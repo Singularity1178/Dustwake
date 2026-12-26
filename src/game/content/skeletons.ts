@@ -6,12 +6,13 @@
 // undead is seen moving, and then they go for it. They have lived beside the slimes so long that they take them for
 // part of the place and never touch them. They have one pace, a shamble, whatever they are doing: they never hurry,
 // and an attack does not stop them coming.
+import { fromHalls } from "./geography";
 import type { SightDef } from "./reactions";
 
-/** Where each skeleton is first found: a tile of the dungeon (map.ts), on open floor, away from where the golem wakes. */
+/** Where each skeleton is first found: a tile of the dungeon, on open floor, away from where the golem wakes (given below in the halls' own tiles: map.ts). */
 export interface SkeletonRow { id: string; tx: number; ty: number }
 
-const row = (n: number, tx: number, ty: number): SkeletonRow => ({ id: `skeleton.${n}`, tx, ty });
+const row = (n: number, hx: number, hy: number): SkeletonRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `skeleton.${n}`, tx, ty }; };
 
 export const SKELETONS: SkeletonRow[] = [
   row(1, 30, 7), // throne hall, west of the dais

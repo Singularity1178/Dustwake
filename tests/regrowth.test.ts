@@ -244,14 +244,14 @@ test("a save holds every stage exactly, and the loaded world goes on as the save
 });
 
 test("a save from before trees came back (v51) has its felled trees back in time", () => {
-  assert.equal(SAVE_VERSION, 53);
+  assert.equal(SAVE_VERSION, 54);
   const w = newWorld(), a = getArea(w, "surface");
   const [one, two] = a.propsOfKind("tree").slice(0, 2).map((p) => p.id), trees = standing(a);
   stumpIt(a, one); a.removeProp(two); // as a v51 save would hold them: a stump, and a stump broken up
   const old = JSON.parse(JSON.stringify(serialize(w)));
   old.version = 51;
   assert.equal(old.areas.surface.growth, undefined);
-  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 53);
+  assert.equal((migrate(old, MIGRATIONS) as { version: number }).version, 54);
   const back = deserialize(old), b = back.areas.get("surface")!;
   assert.ok(b.prop(one)!.taken && !b.prop(two), "loaded as it was");
   tickRegrowth(back);

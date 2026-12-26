@@ -10,7 +10,7 @@
 - **Load game** and **Settings** are the system menu's own pages (`screens/system.ts`) opened over the menu: Load game shows only Saves (nothing to save here, so no "Save here"), Settings shows Settings and Controls. `fromMenu` tells the two uses apart: there is no `play` screen on the stack. `Game.menuOverPlay` asks the same, so no world runs behind it.
 
 ## The picture behind it
-`screens/menuScene.ts` draws the country and, cut open beneath it, the halls. It is a picture, not the sim: no world is built for it. What it shows comes from the newest save through `screens/menuStory.ts: readStory`, which reads a few facts off the stored text (the hour, whether the golem was above ground, how many powered workers there are, the circle, the arm, the eye).
+`screens/menuScene.ts` draws the country and, cut open beneath it, the halls. They are **one row of rooms, because the place is one floor** ([the sanctum's rules](../world/sanctum.md#rules)): the mana reserve, the circle, the forge, and the stair up to the gate court with the stores under it. A line runs along the floor from the reserve towards the circle, and mushrooms glow where it has parted. The rooms are a selection, not a map. It is a picture, not the sim: no world is built for it. What it shows comes from the newest save through `screens/menuStory.ts: readStory`, which reads a few facts off the stored text (the hour, whether the golem was above ground, how many powered workers there are, the circle, the arm, the eye).
 
 | In the save | In the picture |
 | --- | --- |
@@ -19,7 +19,7 @@
 | The translocation circle, the arm, the eye | Lit, fitted, mended |
 | The golem above ground | It stands by the stair up there |
 
-Picking **New game** puts it all out (`MenuScene.awake` eases to 0): rubble back, lamps dead, the golem slumped in a shaft of moonlight. That is also what a player with no saves sees. The golem looks toward the pointer, and people on the road stop and wave at it.
+Picking **New game** puts it all out (`MenuScene.awake` eases to 0): rubble back, lamps dead, the reserve down to a glimmer, the golem slumped in a shaft of moonlight. That is also what a player with no saves sees. The golem looks toward the pointer, and people on the road stop and wave at it.
 
 A new fact for the picture is a field on `MenuStory`, read in `readStory`, drawn in `MenuScene`. `SaveStore.revision` goes up whenever stored saves change, and the menu reads them again then.
 

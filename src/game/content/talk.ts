@@ -87,8 +87,8 @@ export const EXCHANGES: ExchangeDef[] = [
   X("work_going", STREET, [["a", "ANY WORK GOING?"], ["b", "RATS. IT'S ALWAYS RATS."]], { b: { arch: ["adventurer"] } }),
   X("hurry", STREET, [["a", "WHERE'S THE FIRE, {b}?"], ["b", "CAN'T STOP!"]], { b: { trait: ["brisk"] }, weight: 2 }),
   X("homebody", STREET, [["a", "EVER THINK OF LEAVING WESTWAKE?"], ["b", "WHATEVER FOR?"]], { a: { trait: ["restless"] } }),
-  X("in_the_walls", STREET, [["a", "THE KEEP'S STONE IS IN EVERY WALL HERE."], ["b", "WHO TOLD YOU THAT?"], ["a", "MY GRANDMOTHER."]], { a: { arch: ["resident"] } }),
-  X("under_the_hill", STREET, [["a", "THERE'S A KEEP UNDER THE HILL, THEY SAY."], ["b", "THEY SAY ALL SORTS."]], { a: { arch: ["elder"] } }),
+  X("in_the_walls", STREET, [["a", "THE SANCTUM'S STONE IS IN EVERY WALL HERE."], ["b", "WHO TOLD YOU THAT?"], ["a", "MY GRANDMOTHER."]], { a: { arch: ["resident"] } }),
+  X("under_the_hill", STREET, [["a", "THERE ARE HALLS UNDER THE HILL, THEY SAY."], ["b", "THEY SAY ALL SORTS."]], { a: { arch: ["elder"] } }),
   X("the_statue", STREET, [["a", "THAT STATUE CAME UP FROM THE OLD STONES."], ["b", "AND NOBODY KNOWS WHO IT IS."]], { a: { arch: ["elder"] } }),
   // ---- the golem has been up to something, and one of them at least knows of it (sim/memory.ts, sim/folk.ts: stirred)
   // ---- word of the golem: `a` has heard that it cannot speak and `b` has not (`word`), or the other way about (`wordAsk`)
@@ -152,7 +152,7 @@ export const EXCHANGES: ExchangeDef[] = [
   X("coast", ["shop"], [["a", "THEY SAY IT'S FROM THE COAST."], ["b", "THEY SAY THAT OF EVERYTHING."]]),
   // ---- two people at the guild board (or the notice board in the square)
   X("rats", ["board"], [["a", "RATS IN A CELLAR. AGAIN.", "point"], ["b", "PAYS FOUR SILVER, THOUGH."], ["a", "PER RAT?"], ["b", "PER CELLAR.", "shake"]], { weight: 2 }),
-  X("keep", ["board"], [["a", "SEE THIS ONE? THE SUNKEN KEEP.", "point"], ["b", "NOBODY COMES BACK FROM THAT.", "shake"]], { weight: 2 }),
+  X("halls", ["board"], [["a", "SEE THIS ONE? THE BURIED HALLS.", "point"], ["b", "NOBODY COMES BACK FROM THAT.", "shake"]], { weight: 2 }),
   X("wolves", ["board"], [["a", "WOLF BOUNTY'S STILL UP.", "point"], ["b", "SO ARE THE WOLVES."]]),
   X("goat", ["board"], [["a", "LOST: ONE GOAT.", "point"], ["b", "IT'S IN MY GARDEN. AGAIN.", "nod"]]),
   X("escort", ["board"], [["a", "ESCORT TO THE COAST. TEN DAYS.", "point"], ["b", "TEN DAYS OF YOUR SINGING? NO.", "shake"]], { a: { arch: ["adventurer"] }, weight: 2 }),
@@ -174,7 +174,7 @@ export const EXCHANGES: ExchangeDef[] = [
   X("slate", ["deal.order"], [["a", "PUT IT ON THE SLATE?"], ["b", "THE SLATE'S FULL, {a}."], ["a", "HMPH.", "pay"]], { a: { trait: ["thirsty", "grumpy"] }, weight: 3 }),
   X("trouble", ["deal.rounds"], [["a", "ANY TROUBLE?"], ["b", "NONE. QUIET AS STONE."], ["a", "KEEP IT SO.", "nod"]], { weight: 2 }),
   X("locks", ["deal.rounds"], [["a", "LOCK UP WELL TONIGHT."], ["b", "I ALWAYS DO."]]),
-  X("new_work", ["deal.desk"], [["a", "ANYTHING NEW ON THE BOARD?"], ["b", "RATS. AND THE OLD KEEP SURVEY."], ["a", "NOBODY'S TAKING THAT.", "shake"]], { weight: 2 }),
+  X("new_work", ["deal.desk"], [["a", "ANYTHING NEW ON THE BOARD?"], ["b", "RATS. AND THE OLD HALLS SURVEY."], ["a", "NOBODY'S TAKING THAT.", "shake"]], { weight: 2 }),
   X("caravan", ["deal.desk"], [["a", "WHEN'S THE NEXT CARAVAN?"], ["b", "WHEN IT GETS HERE."]]),
   X("dues", ["deal.desk"], [["a", "ABOUT MY DUES..."], ["b", "THREE MONTHS BEHIND, {a}."], ["a", "IS IT THREE? MY.", "nod"]], { a: { arch: ["adventurer"] }, weight: 3 }),
   X("notice", ["deal.desk"], [["a", "CAN I PIN UP A NOTICE?"], ["b", "MEMBERS ONLY. ASK AGAIN SOON."]], { a: { arch: ["resident", "elder", "apprentice"] }, weight: 3 }),
@@ -188,7 +188,7 @@ export const PEER_LINES: Record<string, string[]> = {
   watch: ["THE GATE HINGE WANTS OIL.", "NIGHT SHIFT GETS THE GOOD STEW.", "SOMEBODY'S GOAT IS LOOSE AGAIN."],
   labourer: ["THE YARD'S SHORT A HAULER.", "NEW STONE'S IN FROM THE QUARRY.", "MY BOOTS ARE MORE HOLE THAN BOOT."],
   apprentice: ["I BURNT MY THUMB. LOOK.", "MASTER SAYS I'M NEARLY USEFUL.", "ONE DAY I'LL HAVE MY OWN FORGE."],
-  adventurer: ["THE ARMOURER WANTS NINE GOLD. NINE!", "I FOUGHT A BEAR ONCE. NEARLY.", "THERE'S A KEEP UNDER THAT HILL. I KNOW IT."],
+  adventurer: ["THE ARMOURER WANTS NINE GOLD. NINE!", "I FOUGHT A BEAR ONCE. NEARLY.", "THERE ARE HALLS UNDER THAT HILL. I KNOW IT."],
   resident: ["THE WASHING WON'T DRY IN THIS.", "MARKET'S ON THE SEVENTH DAY.", "THE TAILOR HAS NEW CLOTH IN."],
   elder: ["MY KNEES SAY FROST.", "THE OLD WELL NEVER RAN DRY. NOT ONCE.", "NOBODY BOWS TO THE STATUE ANY MORE."],
   hunter: ["TRACKS BY THE STREAM. FRESH.", "THE DEER ARE THIN THIS YEAR.", "MY BOWSTRING'S FRAYED AGAIN."],

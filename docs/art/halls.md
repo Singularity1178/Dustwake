@@ -1,5 +1,7 @@
 # The halls retexture
 
+> Index: [docs/index.md](../index.md). The place itself: [the sanctum](../world/sanctum.md).
+
 The dungeon ("the halls") was an old map with one brick wall, one grid per floor and random litter. It is now painted
 room by room, and each room shows what it was for and what twenty years did to it. Presentation only: the grid, the
 tile plan, the falls, the door, the cracked wall and every item and prop id are as they were.
@@ -19,6 +21,21 @@ tile plan, the falls, the door, the cracked wall and every item and prop id are 
   webs, bones, straw, shards, wax, tally marks, drains and gutters. `art/decals.ts` hands these kinds over.
 - `map.ts`: `HW`/`HF` assigned to rooms and passages; every wall takes the style of the room it faces; the dressing of
   each room is re-laid (see the comments there). Moved props keep their old ids.
+
+## The works (v54)
+
+The four rooms of [the works](../world/sanctum.md) are drawn the same way, by the same files, with styles of their own:
+
+| Room | Floor | Walls |
+|---|---|---|
+| Mana reserve | `BASALT`: black six-sided blocks, a hair of old light in some joints | `RIBBED`: black stone between ribs, a socketed channel along it |
+| Quarry head | `HEWN`: the living rock, cut level | `QUARRIED`: a cut face, scored by picks |
+| Stores | `STORE`: big scraped flags | `LARDER`: plain big blocks, tally marks and hooks |
+| Fungus garden | `PATH`: wet flags, moss in every joint; `BED`: black compost in furrows | `GROTTO`: living rock, wet and rooted, over a footing of brick |
+
+What stands in them is in `art/propsSanctum.ts`. Mana is one colour everywhere, the violet of the rune circle, and how much of a thing glows is how much mana is in it: a whole crystal all through, a cracked one only in its foot, a dead one not at all.
+
+The halls' paving is set out from fixed points in the halls' own pixels. `AreaData.artAt` says where on the map those begin, so the paving did not change when the halls moved down it.
 
 ## Old saves
 

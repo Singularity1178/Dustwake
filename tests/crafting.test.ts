@@ -29,7 +29,8 @@ const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) fr
 // Knows how to build and has read every plan: crafting needs only the first; the build-cost tests here need both.
 const know = (w: World) => { learnAllPlans(w); };
 const BENCH = "workbench@13.5,37";
-const loose = (w: World, item: string) => currentArea(w).loose.filter((l) => !l.taken && l.item === item).reduce((s, l) => s + (l.n ?? 1), 0);
+/** Units of an item dropped on the ground since the game began (not what lay about in the dungeon already). */
+const loose = (w: World, item: string) => currentArea(w).loose.filter((l) => l.dyn && !l.taken && l.item === item).reduce((s, l) => s + (l.n ?? 1), 0);
 /** The golem beside the dungeon's workbench with the chisel taken (it is a bench from then on). */
 function atBench() {
   const w = newWorld(); frame(w);
@@ -258,7 +259,7 @@ test("build menu: cost lines, the can-build filter and the cost sort handle craf
   // search finds buildables by crafted material names
   const hits = (s: string) => list.filter((e) => matchesSearch(e, s)).map((e) => e.id).sort();
   assert.deepEqual(hits("planks"), ["chair", "storage_chest", "table", "wall_banner"]);
-  assert.deepEqual(hits("cut stone"), ["brazier", "smelter", "wall_banner", "wall_torch"]);
+  assert.deepEqual(hits("cut stone"), ["brazier", "collector", "conduit", "manacrystal", "smelter", "wall_banner", "wall_torch"]);
   // the cost sort weighs a crafted unit by what it costs to make (planks 2/3 of a wood, cut stone 1.5 stone)
   assert.equal(rawValue("planks"), 2 / 3); assert.equal(rawValue("cut_stone"), 1.5); assert.equal(rawValue("wood"), 1);
   assert.equal(costTotal(RECIPES.chair), 1.33); assert.equal(costTotal(RECIPES.table), 2.67);
@@ -294,7 +295,7 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
   // (v43 drops the rest: building became putting materials into a blueprint, sim/construct.ts)
-  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 54); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);

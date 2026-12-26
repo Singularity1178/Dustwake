@@ -7,7 +7,7 @@ import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { SPRINT } from "../src/game/content/sprint";
 import { TS } from "../src/game/content/tiles";
 import { createWorld, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate } from "../src/game/world/save";
+import { asV53Layout, serialize, deserialize, migrate } from "../src/game/world/save";
 import { slainFlag, tickSkeletons } from "../src/game/sim/skeletons";
 import { stepPlayer, stepWorld } from "../src/game/sim/step";
 import { boxFree, nearestFree } from "../src/game/sim/collision";
@@ -262,10 +262,10 @@ test("a skeleton mid-chase is saved and resumes", () => {
 
 test("a save from before skeletons gains them", () => {
   const w = createWorld(7);
-  const old = JSON.parse(JSON.stringify(serialize(w)));
+  const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 40;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "skeleton");
-  assert.equal((migrate(old) as { version: number }).version, 53);
+  assert.equal((migrate(old) as { version: number }).version, 54);
   assert.equal(skeletons(deserialize(old)).length, SKELETONS.length);
 });
 

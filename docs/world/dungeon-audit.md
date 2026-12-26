@@ -16,6 +16,9 @@ What was wrong, and what was done:
 - **Four great hall statues stood in the side walls** (their plinths' collision boxes, by a pixel). They stand two pixels clear, with the ids they had.
 - **Roots ran across the top of a wall.** Three of the SURFACE GATE's root decals trailed over the Vestibule's south wall. They start higher and stay on the floor and the gate's rubble.
 
-Left alone on purpose (the audit reports them; `tests/dungeonAudit.test.ts` names them): the boulders heaped on the gate's rubble and the seam of night air buried in it, and the four places nobody can walk to yet (the throne hall behind the cracked wall, the treasury behind its locked door, two gaol cells behind their bars).
+Left alone on purpose (the audit reports them; `tests/dungeonAudit.test.ts` names them): the boulders heaped on the gate's rubble and the seam of night air buried in it, and the places nobody can walk to yet: the throne hall behind the cracked wall, the treasury behind its locked door, two gaol cells behind their bars, and (since v54) the three parts of [the works](sanctum.md) behind their falls.
 
 The pixel goldens that moved (`tests/art.test.ts`, `tests/artRegistry.test.ts`) were checked against the art as it was, pixel for pixel: of the prop sprites only `bed` and `brazier` differ, of the tile sprites only the cracked wall, and of the dungeon's bake only the cracked wall's tiles with the ring round them and the tiles under the three moved roots.
+
+## Since the works were added (v54)
+The halls lie 20 rows further down a longer map, so every position given above is in the halls' own tiles (`buildHalls`). The audit runs over the whole map, the works included, and holds the same things there. `dungeonSnapshot.ts` has a picture of each new room (`reserve`, `quarry`, `stores`, `garden`).

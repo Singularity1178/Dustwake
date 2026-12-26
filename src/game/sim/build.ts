@@ -89,6 +89,13 @@ function rootedIn(w: World, area: Area, box: Box): boolean {
   });
 }
 
+/** The broken thing on tile (tx, ty) that this recipe mends by being built over it (`Recipe.mends`), if there is one. */
+export function mendable(area: Area, r: Recipe, tx: number, ty: number): PropInst | null {
+  if (!r.mends) return null;
+  const x = tx * TS, y = ty * TS, here = (p: PropInst) => { const t = propTile(p); return t.tx === tx && t.ty === ty; };
+  return area.propsIn(x, y, x + TS, y + TS).find((p) => !!r.mends![p.kind] && here(p)) ?? null;
+}
+
 /** Where-only check for a floor recipe. */
 function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Placement {
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h || isSolidT(area.grid[ty * area.w + tx])) return { ok: false, reason: "solid" };
@@ -97,8 +104,9 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
     for (let x = Math.floor(fp[0] / TS); x <= Math.floor((fp[2] - 0.01) / TS); x++)
       if (isSolidT(area.tile(x, y))) return { ok: false, reason: "solid" };
   const [x0, y0, x1, y1] = fp;
-  const margin = Math.max(40, area.propMargin); // rune clearance and overlapping footprints
+  const margin = Math.max(40, area.propMargin), old = mendable(area, r, tx, ty); // rune clearance and overlapping footprints
   for (const p of area.propsIn(x0 - margin, y0 - margin, x1 + margin, y1 + margin)) {
+    if (p === old) continue; // (it is what this is built over)
     // Rune circles keep a clear ring; any prop anchored in the footprint or a blocking box overlapping it occupies it.
     if (propDef(p.kind).rune && Math.hypot(p.x - (tx * TS + 8), p.y - (ty * TS + 8)) < 40) return { ok: false, reason: "occupied" };
     if (propDef(p.kind).wallMounted) continue;

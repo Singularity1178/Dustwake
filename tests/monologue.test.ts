@@ -22,7 +22,7 @@ import { applyEffect } from "../src/game/sim/tasks";
 import { learnPlans } from "../src/game/sim/analysis";
 import { addItems } from "../src/game/sim/inventory";
 import { createWorld, enterArea, getArea, makeActor, player, setFlag, actorById, type SimEvent } from "../src/game/world/world";
-import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { asV53Layout, serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { registerFoundations } from "../src/game/sim/debugFoundations";
 import { Game } from "../src/game/game";
 import { answerTutorial, pickNewGame, events, find, frame, frames, newWorld, guardianIt, useOn, standAt, GUARDIAN } from "./helpers";
@@ -212,12 +212,12 @@ test("monologue state saves and loads: one-shot lines stay said, cooldowns carry
 });
 
 test("v10 -> v11: the migration adds an empty monologue; a migrated save plays on", () => {
-  assert.equal(SAVE_VERSION, 53); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 54); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w = newWorld();
-  const s: any = serialize(w);
+  const s: any = asV53Layout(JSON.parse(JSON.stringify(serialize(w)))); // (the halls where they were on the map of the time)
   s.version = 10; delete s.monologue;
   const m: any = migrate(s);
-  assert.equal(m.version, 53);
+  assert.equal(m.version, 54);
   assert.deepEqual(m.monologue, { said: [], ready: {} });
   const w2 = deserialize(s);
   assert.deepEqual(serialize(w2), serialize(w));

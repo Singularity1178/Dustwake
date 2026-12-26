@@ -14,6 +14,7 @@ import { footprint, isRemovable, placement, propTile, recipeAnchor, salvageCheck
 import { builtShare } from "../sim/construct";
 import { blueprintSprite, recipeSprite } from "../art/blueprints";
 import { propSprite } from "../art/props";
+import { planLook } from "./manaLook";
 import type { PropInst } from "../world/area";
 import type { Game } from "../game";
 
@@ -95,7 +96,7 @@ function drawGhost(g: Game, recipe: string, ctx: Ctx, camX: number, camY: number
   const x = Math.round(b[0] - camX), y = Math.round(b[1] - camY), w = Math.round(b[2] - b[0]), h = Math.round(b[3] - b[1]);
   ctx.fillStyle = `rgba(${c.fill},${pulse})`; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = c.edge; outline(ctx, x, y, w, h);
-  const s = blueprintSprite(recipe, 0, { bad: !ok }), a = recipeAnchor(recipe, at.tx, at.ty, g.area);
+  const s = blueprintSprite(recipe, 0, { bad: !ok, v: planLook(g.area, recipe, at.tx, at.ty) }), a = recipeAnchor(recipe, at.tx, at.ty, g.area);
   if (s) ctx.drawImage(s.a, Math.round(a.x - s.ax - camX), Math.round(a.y - s.ay - camY));
 }
 

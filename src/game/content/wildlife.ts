@@ -14,7 +14,7 @@ const herd = (k: number, site: SiteId, tx: number, ty: number, n: number): Group
 const pack = (k: number, site: SiteId, tx: number, ty: number, n: number): GroupRow => ({ id: `wolf.${k}`, species: "wolf", site, tx, ty, n });
 
 export const WILDLIFE: GroupRow[] = [
-  // herds: north of the ruins, in the wood over the keep, the south-east, the east, and the meadows far west of the wolves
+  // herds: north of the ruins, in the wood over the halls, the south-east, the east, and the meadows far west of the wolves
   herd(1, "northland", 262, 40, 4),
   herd(2, "ruins", 72, 56, 3),
   herd(3, "southland", 250, 14, 5),

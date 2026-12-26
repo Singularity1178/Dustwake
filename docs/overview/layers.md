@@ -11,7 +11,8 @@ src/game/
                monologue lines, cutscene scripts, the day/night cycle (daycycle.ts),
                tools (tools.ts), dig sites (digging.ts), stations (crafting.ts), entrances (geography.ts), townsfolk (folk.ts),
                shops, visits and shopping habits (shops.ts), what townsfolk say to each other (talk.ts)
-  map.ts       tutorial dungeon builder -> AreaData (deterministic)  no DOM
+  map.ts       dungeon builder -> AreaData (deterministic)           no DOM
+  works.ts     the dungeon's working rooms, mana lines, collectors    no DOM
   world/       runtime state that is simulated and saved              no DOM
     area.ts      Area: one area's mutable state + change notifications
     world.ts     World: areas, actors, flags, clock, rng, schedule, events

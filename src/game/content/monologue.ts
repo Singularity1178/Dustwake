@@ -72,7 +72,7 @@ export const THOUGHTS: Record<string, ThoughtLine> = {
   },
 };
 
-// ---- the town. The Treasury Guardian spoke of a village west of the keep; the road ends at a town.
+// ---- the town. The Treasury Guardian spoke of a village west of the halls; the road ends at a town.
 THOUGHTS["town.arrive"] = { text: "ON RECORD: A VILLAGE. OBSERVED: A TOWN.", on: { event: "zoneEntered", match: { zone: "westwake" } } };
 
 export const thoughtTriggers = (l: ThoughtLine): ThoughtTrigger[] => (!l.on ? [] : Array.isArray(l.on) ? l.on : [l.on]);
@@ -89,7 +89,7 @@ THOUGHTS["cross.timber"] = { text: "SITE 3: ROOT AND TIMBER. REJECTED.", tone: "
 THOUGHTS["cross.clear"] = { text: "SITE 4: GROUND CLEAR." };
 THOUGHTS["cross.rewrite"] = { text: "INSCRIBING NEW ANCHOR..." };
 THOUGHTS["cross.arrived"] = { text: "ANCHOR SET. ARRIVAL CONFIRMED." };
-THOUGHTS["cross.observed"] = { text: "ON RECORD: THE UPPER HALLS. OBSERVED: FOREST." };
+THOUGHTS["cross.observed"] = { text: "ON RECORD: THE GATE COURT. OBSERVED: FOREST." };
 THOUGHTS["cross.light"] = { text: "LIGHT LEVEL RISING.", tone: "void", pace: 0.7 };
 
 // ---- people's houses (content/homes.ts). The first one it walks into, and the first time it is told to walk out again.

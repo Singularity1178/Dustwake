@@ -23,7 +23,7 @@ import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails">>;
+export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt">>;
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
@@ -338,6 +338,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   const d = img.data;
   resetTownGround();
   const shade = WALL_SHADE[bakeStyle.wallShade];
+  // the tile the art counts from (AreaData.artAt): stone and boards are cut from noise and set out from fixed points in
+  // those tiles, so what is painted for a place does not change when the place is moved about on its map
+  const ax = m.artAt?.x ?? 0, ay = m.artAt?.y ?? 0;
   for (let ty = y0; ty <= y1; ty++)
     for (let tx = x0; tx <= x1; tx++) {
       const t = m.grid[ty * MW + tx];
@@ -385,10 +388,10 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
           else if (room && (c = roomPix(m, tx, ty, lx, ly) ?? wallTopPix(m, tx, ty, lx, ly))) { /* a room's own shell */ }
           else if (under) c = underTown ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly);
-          else if (wall && hw) c = face ? hallFacePix(hw, tx, ty, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx, ty, lx, ly, hallTopOpen(m, tx, ty));
+          else if (wall && hw) c = face ? hallFacePix(hw, tx - ax, ty - ay, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx - ax, ty - ay, lx, ly, hallTopOpen(m, tx, ty));
           else if (wall) c = face ? (st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
-            c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx, ty, lx, ly);
+            c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx - ax, ty - ay, lx, ly);
             if (trail) c = trailPix(trail, groundTexture, c, tx * TS + lx, ty * TS + ly);
             if (shore) c = shorePix(m, groundTexture, c, tx * TS + lx, ty * TS + ly);
             let f = 1;
@@ -420,7 +423,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   const p = new Pen(ctx, false);
   const X0 = x0 * TS - 1, X1 = (x1 + 1) * TS + 1, Y0 = y0 * TS - 1, Y1 = (y1 + 1) * TS + 1;
   // the decals that reach this region, in the order they were laid (art/decals.ts: a grid index, not a walk of every decal in the area)
-  for (const i of decalsNear(m.decals, X0, Y0, X1, Y1)) drawDecal(p, m.decals[i]);
+  if (ax || ay) ctx.translate(ax * TS, ay * TS);
+  for (const i of decalsNear(m.decals, X0, Y0, X1, Y1)) {
+    const dc = m.decals[i];
+    drawDecal(p, ax || ay ? { ...dc, x: dc.x - ax * TS, y: dc.y - ay * TS } : dc);
+  }
   ctx.restore();
   if (bakeStyle.wallShade !== "off") bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy, !!shade.houses);
 }

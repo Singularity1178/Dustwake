@@ -386,7 +386,7 @@ const PIT = "#14151f", GLINT = "#d9e0de";
 
 /**
  * Paint the Treasury Guardian (npcArt.ts, x 1.85): an oval helm sunk between pauldrons that stand as high as its visor,
- * velvet at the throat, the keep's seal on its breast. It is drawn at the picture's own size like everybody else, never
+ * velvet at the throat, the sanctum's seal on its breast. It is drawn at the picture's own size like everybody else, never
  * its sprite enlarged: pixels of two sizes in one picture show. Dark or bowed, the helm hangs forward and shows its crown.
  */
 export function paintGuardian(s: Sculpt, f: Face) {
@@ -400,7 +400,7 @@ export function paintGuardian(s: Sculpt, f: Face) {
     }
   };
 
-  // ---- the breastplate, and the keep's seal cut into it: the eye in the triangle
+  // ---- the breastplate, and the sanctum's seal cut into it: the eye in the triangle
   s.loft(-22, even(17, 18, 19, 19, 19, 19, 19, 19, 19, 19, 18, 18, 18, 17, 17, 17, 16, 16, 16, 15, 15, 14), PLATE, { group: 10, bias: -1 });
   for (let j = 0; j < 12; j++) for (const m of [-1, 1]) { s.mark(m * j, -12 + j, GILT, m < 0 ? 2 : 1); s.mark(m * (j + 1), -12 + j, GILT, m < 0 ? 1 : 0); }
   for (let j = 2; j < 10; j++) s.rect(1 - j, -12 + j, 2 * j - 1, 1, PIT);

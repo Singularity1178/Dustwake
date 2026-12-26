@@ -73,7 +73,7 @@ function floorOf(b: Building, zone: string, kind: HouseKind, trade: HomeTrade): 
   if (trade === "baker") return FS.PAVER;
   if (zone === ZONE.marshend) return FS.FENBOARD;
   if (b.wall === "rubble" || (kind === "townhouse" && b.wall === "stone")) return FS.SLAB;
-  // the oldest cottages were floored with the keep's own flags; everyone since has made do with boards
+  // the oldest cottages were floored with the gate court's own flags; everyone since has made do with boards
   if (zone === ZONE.westwake && kind === "cottage" && b.y < 16) return FS.SLAB;
   return FS.BOARD;
 }

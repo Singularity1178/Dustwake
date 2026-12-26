@@ -78,7 +78,12 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // was redrawn to match art/halls/* and pillarSprite, and shared decals (puddle, weapon, books, bars_broken, door_open)
 // plus prop/decal placements in map.ts (throne seated on dais, library puddles clear of holes, etc.) were updated.
 // Pickable items and pillarSprite are untouched (props was "5a4f230d", bake was "4211ae3c").
-const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "a1cf683f" };
+// The works (docs/world/sanctum.md): bake (was "a1cf683f"): the map grew to the north, so the trace is a new one. Compared
+// pixel by pixel with the bake as it was, the halls 20 rows further down: 73 of their 4032 tiles differ, all where they
+// were changed on purpose (the heads of the two long corridors, now open under their falls; the wall behind the quarry;
+// grit under the three falls that give now; two drains and the barracks' banner, set on their tiles). props and items:
+// unmoved.
+const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "e6198f6" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

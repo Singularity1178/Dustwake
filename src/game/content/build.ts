@@ -14,8 +14,9 @@
 // example in the world first (golem vision, Z: scan a prop of the recipe's own
 // kind, or of a `learnFrom` kind; taking one apart reads it too). The flag is
 // analysis.<key>. Every row has one, so every row needs an example standing
-// somewhere in the world. Nothing the tutorial needs is ever built, so no gate
-// can block it (tests/rollout.test.ts).
+// somewhere in the world, but for the mana works, whose craft comes whole with
+// its flag. Nothing the tutorial needs is ever built, so no gate can block it
+// (tests/rollout.test.ts).
 //
 // Blueprints: placing one of these sets down a plan of it, free and at once; it
 // is built by putting its materials in one at a time (sim/construct.ts). That,
@@ -25,8 +26,11 @@
 //
 // Deconstruction: anything built from a recipe can be taken apart for the full
 // cost of that recipe, and so can every authored (map-placed) prop whose kind a
-// recipe builds (AUTHORED_SALVAGE is derived from this table). Other authored
-// kinds opt in with a data row in EXTRA_SALVAGE.
+// recipe builds (AUTHORED_SALVAGE is derived from this table), unless its row
+// is a `fixture`. Other authored kinds opt in with a data row in EXTRA_SALVAGE.
+//
+// Mending: a row with `mends` can also be built over a broken thing. The
+// blueprint takes its place and starts with what is still good in it.
 //
 // Materials: rough builds stay cheap and raw (wood, stone); better ones use
 // crafted materials (planks, cut stone: content/crafting.ts), replacing the raw
@@ -73,7 +77,7 @@ export interface Recipe {
   cost: Cost[];
   /** Knowledge or items it takes besides the plan. Absent: none. */
   requires?: Requirement;
-  /** Analysis key: the plan is known once `analysis.<key>` is set. A row without one would be known from the start. */
+  /** Analysis key: the plan is known once `analysis.<key>` is set. A row without one has no plan to scan, and is known as soon as `requires` is met. */
   analysis?: string;
   /**
    * Other prop kinds whose analysis also teaches this plan, with the name the
@@ -92,6 +96,14 @@ export interface Recipe {
   unknown?: "locked" | "hidden";
   /** Placement rule. Default "floor". */
   place?: PlaceRule;
+  /**
+   * Broken things it may also be built over, by prop kind, and what of its cost is still good in each and need not be
+   * brought (sim/build.ts: mendable). Never iron: a mend that is called off, or a mended thing taken apart later, must
+   * not have made metal out of a ruin.
+   */
+  mends?: Record<string, Cost[]>;
+  /** The ones that came with the place are part of it and are not taken apart. What is built still is. */
+  fixture?: boolean;
   /** Laid in a row by dragging, as walls are: a blueprint on every tile the pointer is taken over. Default: one a click. */
   row?: boolean;
   /** Initial prop state. */
@@ -167,6 +179,30 @@ export const RECIPES: Record<string, Recipe> = {
     desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
     cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], analysis: "wall_banner",
   },
+  // ---- the mana works (content/mana.ts, docs/sim/mana.md). Ready to be built and to be mended, and left out of the menu
+  // until the golem knows how mana is led (FLAGS.knowMana): nothing teaches it yet. They have no plan to scan, so golem
+  // vision passes over them. Costs are a first guess.
+  collector: {
+    name: "COLLECTOR", category: "craft", order: 10, prop: "collector", dur: 2.4, fixture: true,
+    desc: ["DRAWS MANA OUT OF THE AIR INTO", "THE LINE BESIDE IT, A LITTLE", "AT A TIME, ALL BY ITSELF."],
+    cost: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 3 }, { item: "iron_ingot", n: 1 }],
+    requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
+    mends: { collector_cracked: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 1 }], collector_broken: [{ item: "cut_stone", n: 2 }] },
+  },
+  manacrystal: {
+    name: "RESERVE CRYSTAL", category: "craft", order: 11, prop: "manacrystal", v: 2, dur: 3.0, fixture: true,
+    desc: ["KEEPS WHAT THE COLLECTORS", "GATHER. GROWS TALLER AMONG", "OTHERS OF ITS KIND."],
+    cost: [{ item: "cut_stone", n: 1 }, { item: "slime_gel", n: 5 }],
+    requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
+    mends: { manacrystal_cracked: [{ item: "cut_stone", n: 1 }, { item: "slime_gel", n: 2 }], manacrystal_broken: [{ item: "cut_stone", n: 1 }] },
+  },
+  conduit: {
+    name: "MANA LINE", category: "craft", order: 12, prop: "conduit", v: 10, dur: 0.8, row: true, fixture: true,
+    desc: ["LEADS MANA FROM TILE TO TILE.", "LIES FLAT, AND IS WALKED OVER.", "NEVER THROUGH STONE."],
+    cost: [{ item: "cut_stone", n: 1 }, { item: "iron_ingot", n: 1 }],
+    requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
+    mends: { conduit_broken: [{ item: "cut_stone", n: 1 }] },
+  },
 };
 
 /** What the build menu tells the player to scan for a plan: the first `learnFrom` example, else the thing itself. */
@@ -199,16 +235,19 @@ export const costTotal = (r: Recipe) => Math.round(r.cost.reduce((s, c) => s + c
  * Authored (area-builder) prop kinds that may be deconstructed, and what they
  * refund: the full cost of a recipe, or an explicit refund. Built props are
  * always deconstructable (they remember what they cost); an authored prop only
- * if its kind has a row here. Every kind a recipe builds is in it already, so a
+ * if its kind has a row here. Every kind a recipe builds is in it already (but for a `fixture`), so a
  * new buildable is deconstructable everywhere it appears (the dungeon's torches,
  * braziers, workbench, tables, chairs and banners) with no extra row.
  */
 export type SalvageRow = { recipe: string } | { refund: Cost[] };
-/** Authored kinds that no recipe builds but may still be taken apart (none yet). */
-export const EXTRA_SALVAGE: Record<string, SalvageRow> = {};
+/** Authored kinds that no recipe builds but may still be taken apart: the looted stores' racks, so the room can be cleared and used. */
+export const EXTRA_SALVAGE: Record<string, SalvageRow> = {
+  storerack: { refund: [{ item: "planks", n: 2 }] },
+  storerack_fallen: { refund: [{ item: "planks", n: 1 }] },
+};
 export const AUTHORED_SALVAGE: Record<string, SalvageRow> = (() => {
   const t: Record<string, SalvageRow> = {};
-  for (const [id, r] of Object.entries(RECIPES)) if (!(r.prop in t)) t[r.prop] = { recipe: id };
+  for (const [id, r] of Object.entries(RECIPES)) if (!r.fixture && !(r.prop in t)) t[r.prop] = { recipe: id };
   return { ...t, ...EXTRA_SALVAGE };
 })();
 

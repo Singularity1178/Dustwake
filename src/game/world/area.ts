@@ -75,6 +75,8 @@ export class Area {
   readonly tvar: Uint8Array;
   /** Paths worn into the ground (looks only; from the builder). */
   readonly trails: AreaData["trails"];
+  /** The tile its art counts from (looks only; from the builder). */
+  readonly artAt: AreaData["artAt"];
   props: PropInst[];
   loose: LooseInst[];
   /** base.decals followed by decals added during play (append-only). */
@@ -152,6 +154,7 @@ export class Area {
     this.style = base.style;
     this.tvar = base.tvar;
     this.trails = base.trails;
+    this.artAt = base.artAt;
     this.decals = base.decals.slice();
     this.lights = base.lights;
     this.props = base.props.map((p) => this.instProp(p));

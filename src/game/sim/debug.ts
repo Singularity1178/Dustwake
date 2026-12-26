@@ -60,6 +60,8 @@ export const slotUnlockFlags = (a?: Actor): string[] => Object.values((a ? actor
 export function learnAllPlans(w: World) {
   for (const r of Object.values(RECIPES)) if (r.teaches) setFlag(w, r.teaches);
   for (const r of Object.values(RECIPES)) if (r.analysis) w.flags.add(analysisFlag(r.analysis));
+  // (a row with no plan to read is known by its flags: the mana works)
+  for (const r of Object.values(RECIPES)) if (!r.analysis) for (const f of r.requires?.flags ?? []) setFlag(w, f);
 }
 
 /** Are all the slots that can be unlocked, unlocked? */
