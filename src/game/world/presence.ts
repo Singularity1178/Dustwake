@@ -27,10 +27,12 @@ function cacheOf(w: World): Cache {
   let c = caches.get(w);
   if (c && c.actors === w.actors && c.time === w.time && c.n === w.actors.length && c.epoch === epoch) return c;
   const solid: Actor[] = [], byArea = new Map<string, Actor[]>();
+  let last = "", mine: Actor[] | undefined;
   for (const a of w.actors) {
     if (a.kind !== "folk" && a.kind !== "keeper" && a.kind !== "hauler" && a.kind !== "slime" && a.kind !== "wildlife" && a.kind !== "skeleton") solid.push(a);
-    const list = byArea.get(a.area);
-    if (list) list.push(a); else byArea.set(a.area, [a]);
+    // (most stand in the same area as the one before)
+    if (a.area !== last || !mine) { last = a.area; mine = byArea.get(last); if (!mine) byArea.set(last, (mine = [])); }
+    mine.push(a);
   }
   c = { actors: w.actors, time: w.time, n: w.actors.length, epoch, solid, byArea };
   caches.set(w, c);
@@ -41,6 +43,42 @@ function cacheOf(w: World): Cache {
 export const solidActors = (w: World): readonly Actor[] => cacheOf(w).solid;
 /** The actors in an area. Always re-check `actor.area` when it matters: someone may have left since the list was made. */
 export const actorsIn = (w: World, area: string): readonly Actor[] => cacheOf(w).byArea.get(area) ?? EMPTY;
+
+// ---------------------------------------------------------------- who is what
+//
+// What somebody IS (a keeper, a goblin, a slime) is settled when they are made, so the list of each sort is kept for
+// as long as the same actors are there, and a system that ticks one sort never walks the rest of the world to find it.
+interface Kept { n: number; first: Actor | undefined; last: Actor | undefined }
+const keptFor = (k: Kept, src: Actor[]) => k.n === src.length && k.first === src[0] && k.last === src[src.length - 1];
+const keep = (src: Actor[]): Kept => ({ n: src.length, first: src[0], last: src[src.length - 1] });
+
+const sorts = new WeakMap<Actor[], { kept: Kept; lists: Map<(a: Actor) => boolean, Actor[]> }>();
+/**
+ * Everyone `is` holds for, in every area, in `World.actors` order. `is` must be one function kept by the caller (the
+ * list goes by it), and ask only what never changes about somebody: not where they are or what they are doing.
+ */
+export function actorsWho(w: World, is: (a: Actor) => boolean): readonly Actor[] {
+  let c = sorts.get(w.actors);
+  if (!c || !keptFor(c.kept, w.actors)) sorts.set(w.actors, (c = { kept: keep(w.actors), lists: new Map() }));
+  let list = c.lists.get(is);
+  if (!list) c.lists.set(is, (list = w.actors.filter(is)));
+  return list;
+}
+
+const names = new WeakMap<Actor[], { kept: Kept; byId: Map<string, Actor> }>();
+/** The actor with this id (the first, if it could be two). */
+export function actorNamed(w: World, id: string): Actor | undefined {
+  const src = w.actors;
+  let c = names.get(src);
+  if (!c || !keptFor(c.kept, src)) {
+    // (people are made one at a time, and asked after in between: those new at the end are added to what is known)
+    const grown = !!c && c.kept.n > 0 && src.length > c.kept.n && src[0] === c.kept.first && src[c.kept.n - 1] === c.kept.last;
+    const byId = grown ? c!.byId : new Map<string, Actor>();
+    for (let i = grown ? c!.kept.n : 0; i < src.length; i++) if (!byId.has(src[i].id)) byId.set(src[i].id, src[i]);
+    names.set(src, (c = { kept: keep(src), byId }));
+  }
+  return c.byId.get(id);
+}
 
 // ---------------------------------------------------------------- who is beside whom
 //

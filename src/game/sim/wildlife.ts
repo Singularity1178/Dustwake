@@ -19,7 +19,7 @@ import { hash01, hourOf } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
 import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
-import { actorsIn } from "../world/presence";
+import { actorsIn, actorsWho } from "../world/presence";
 import type { Area } from "../world/area";
 import { pursuitStep, sweptFree, type Detour } from "./navigation";
 import { boxFree, nearestFree } from "./collision";
@@ -448,11 +448,12 @@ function comeBack(w: World, a: Actor, pl: Actor) {
 }
 
 /** Advance the animals (stepWorld calls this): only those in the player's area and near enough to matter. */
+const isAnimal = (a: Actor) => !!a.animal;
 export function tickWildlife(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of actorsIn(w, pl.area)) {
-    if (!a.animal || a.area !== pl.area) continue;
+  for (const a of actorsWho(w, isAnimal)) {
+    if (a.area !== pl.area) continue;
     if (animalGone(a)) { comeBack(w, a, pl); continue; }
     if (!w.lod) { tickAnimal(w, a, dt); continue; }
     const tier = lodTier(w, a, pl);

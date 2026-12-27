@@ -37,6 +37,8 @@ import { RUNE_NODES } from "../content/runes";
 import { coreSeated, slotWalking } from "../sim/ritual";
 import { corePose, drawLooseCore, drawSeatedCore, SURGE_DUR } from "./coreSocket";
 import { hasFlag, type Actor } from "../world/world";
+import { actorsWho } from "../world/presence";
+import { isTribal } from "../sim/tribes";
 import type { PropInst } from "../world/area";
 import { drawActor, actorShadowMask, actorSilhouette } from "./actors";
 import { drawTransitBody, drawTransitMotes } from "./runeTransit";
@@ -409,7 +411,7 @@ export class WorldRenderer {
       cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { id: a.id, castK: there, ao: there, bw: 10 });
     }
     // stones from goblins' slings (sim/goblins.ts), over their own small shadows
-    for (const a of this.g.world.actors) {
+    for (const a of actorsWho(this.g.world, isTribal)) {
       const s = a.area === area.id ? a.life?.raid?.stone : null;
       if (!s) continue;
       const k = clamp(s.t / s.dur, 0, 1), x = s.x0 + (s.x1 - s.x0) * k, y = s.y0 + (s.y1 - s.y0) * k, z = 9 * (1 - k * 0.4) + Math.sin(k * Math.PI) * Math.hypot(s.x1 - s.x0, s.y1 - s.y0) * GOBLIN.stone.arc;

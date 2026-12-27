@@ -27,5 +27,16 @@ Whatever a person asks about those round them (who to steer round, who to step a
 
 What a person is doing by the hour (`planAt`) is likewise kept until the clock leaves that stretch of their routine. The plan returned is shared: read it, never write to it. `tests/presence.test.ts` holds both against the plain way.
 
+## What a sleeping settlement costs
+The world will hold many more people than anybody can see, so what somebody far away costs each tick is kept to a glance:
+
+- **One sort, one list.** A system that ticks keepers, goblins, slimes, animals, skeletons or labour golems walks `actorsWho(w, is)` (`world/presence.ts`), a list kept while the same actors are there, never `World.actors`. `is` asks only what somebody was made as, never where they are or what they are at. `actorById` goes by a kept index too.
+- **The cheap question first.** In a loop over people, where they are comes before anything that has to be worked out (are they hostile, what is their plan, is their body about). `lodTier` itself first asks whether they are on the ground the awake settlements cover (`LodState.within`).
+- **Nobody is asked where they want to be if it could not be here** (`tickOne`): with the golem in a street, only that street's own people and those on a duty are.
+- Townsfolk and beasts have neither pack nor gear slots, so their gear and pack are looked over once when the list of actors changes, not every tick (`stepWorld`).
+- Interpolation remembers only those in view (`view/interp.ts`).
+
+Measured December 2026, 150 people round the golem, mean per tick: 0.6 ms alone, 1.1 ms with 1,700 more asleep elsewhere, 6 ms with 9,000 (before: 2.7, 8.1 and 49 ms). It is still a little for each of them; past several thousand the next step is to not look at a sleeping settlement's people at all.
+
 ## Budget
 `tests/soak.test.ts` runs a 300-actor town (60 s of game time, the player walking) and fails if the mean simulation time per tick exceeds 4 ms (a quarter of a 60 Hz frame) or p95 exceeds 12 ms. On the reference machine, a 45 s midday soak with the player walking among the townsfolk (about 80 actors active, 170 near, 55 far): 2.7 ms mean and 5.4 ms p95 per tick with LOD; with LOD off the same run takes 5.8 ms mean and 9.1 ms p95 and fails the budget (`node scripts/soak.mjs --residents 300 --seconds 45 --walk --no-lod`). LOD is what makes the 300-actor exit criterion hold. The first second (settling 300 people in where the hour says) costs about 0.5 s in total and is reported apart.

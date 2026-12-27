@@ -33,9 +33,10 @@
 // run by sim/step.ts). LOD is a host policy: `World.lod` is null (everything
 // stepped every tick, as before) unless the host enables it, which the game
 // does from its settings and the soak harness does always.
-import type { Actor, World } from "../world/world";
+import { player, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
 import { hash01 } from "../content/daycycle";
+import { TS } from "../content/tiles";
 import { zoneAt, zoneGap, zonesOf } from "../world/zones";
 
 export type LodTier = "active" | "near" | "far";
@@ -64,6 +65,8 @@ export interface LodState {
   focusArea: string | null;
   /** Zones of the player's area that are awake as a whole this tick (settlements the bubble touches). Transient. */
   awake: Set<string>;
+  /** The ground those zones cover between them (px), and of which area: whoever is outside it is in none of them. Transient. */
+  within: { area: string; x0: number; y0: number; x1: number; y1: number } | null;
   /** Actors seen per tier on the last tick (presentation, the soak report). */
   counts: Record<LodTier, number>;
   /** Actor steps actually run on the last tick. */
@@ -74,7 +77,7 @@ export interface LodState {
 export type CatchUp = (w: World, area: Area, elapsed: number) => void;
 
 export function enableLod(w: World, policy: Partial<LodPolicy> = {}): LodState {
-  w.lod = { policy: { ...DEFAULT_LOD, ...policy }, focusArea: null, awake: new Set(), counts: { active: 0, near: 0, far: 0 }, steps: 0 };
+  w.lod = { policy: { ...DEFAULT_LOD, ...policy }, focusArea: null, awake: new Set(), within: null, counts: { active: 0, near: 0, far: 0 }, steps: 0 };
   return w.lod;
 }
 
@@ -88,6 +91,8 @@ export function lodTier(w: World, a: Actor, pl: Actor | undefined): LodTier {
   if (dx <= P.nearW && dy <= P.nearH) return "near";
   const awake = w.lod?.awake;
   if (awake?.size) {
+    const G = w.lod!.within;
+    if (G && G.area === a.area && (a.x < G.x0 || a.y < G.y0 || a.x >= G.x1 || a.y >= G.y1)) return "far";
     const area = w.areas.get(a.area), z = area ? zoneAt(area, a.x, a.y) : null;
     if (z && awake.has(z.id)) return "near";
   }
@@ -103,7 +108,7 @@ export const zoneAwake = (w: World, zone: string | undefined) => !w.lod || !zone
  */
 export function isAbstract(w: World, a: Actor): boolean {
   if (!w.lod || a.id === w.playerId) return false;
-  const pl = w.actors.find((p) => p.id === w.playerId);
+  const pl = player(w);
   return !!pl && lodTier(w, a, pl) === "far";
 }
 
@@ -160,12 +165,15 @@ export function wakeZones(w: World, pl: Actor, area: Area) {
   const lod = w.lod;
   if (!lod) return;
   const zones = zonesOf(area);
-  if (!zones.length) { if (lod.awake.size) lod.awake = new Set(); return; }
-  const P = lod.policy, next = new Set<string>();
+  if (!zones.length) { if (lod.awake.size) lod.awake = new Set(); lod.within = null; return; }
+  const P = lod.policy, next = new Set<string>(), G = { area: area.id, x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   for (const z of zones) {
     if (z.wake !== "whole") continue;
     const g = zoneGap(z, pl.x, pl.y);
-    if (g.dx <= P.nearW && g.dy <= P.nearH) next.add(z.id);
+    if (g.dx <= P.nearW && g.dy <= P.nearH) {
+      next.add(z.id);
+      G.x0 = Math.min(G.x0, z.x * TS); G.y0 = Math.min(G.y0, z.y * TS); G.x1 = Math.max(G.x1, (z.x + z.w) * TS); G.y1 = Math.max(G.y1, (z.y + z.h) * TS);
+    }
   }
-  lod.awake = next;
+  lod.awake = next; lod.within = G;
 }

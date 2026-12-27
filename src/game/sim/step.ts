@@ -117,7 +117,7 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
     }
   }
   const scan = pl.task || pl.mode !== "scan" ? null : findScanTarget(area, pl);
-  const target = pl.task ? null : scan ?? findTarget(area, pl, npcInteractables(w, area));
+  const target = pl.task ? null : scan ?? findTarget(area, pl, npcInteractables(w, area, pl));
   let ui: InteractUi | null = null;
   if (!pl.task && target && input.use) ui = interact(w, pl, area, target);
   // C: the core seam, its own key so talking (E) can never slot or remove one by accident.
@@ -170,9 +170,11 @@ export function stepWorld(w: World, dt: number) {
   const here = pl && w.areas.get(pl.area);
   if (lod) { if (pl && here) wakeZones(w, pl, here); focusTick(w, dt, here, CATCH_UP); }
   if (pl && here) trackZone(w, pl, here);
-  for (const a of orderedActors(w)) {
-    reconcileGear(w, a);
-    reconcileCapacity(w, a);
+  const { list: order, bare, fresh } = orderedActors(w);
+  for (let i = 0; i < order.length; i++) {
+    const a = order[i];
+    // (townsfolk and beasts have no pack and wear nothing, and cannot come by either: looked over once)
+    if (fresh || !bare[i]) { reconcileGear(w, a); reconcileCapacity(w, a); }
     if (a.id === w.playerId) continue;
     if (!lod) { tickTask(w, a, dt); tickJob(w, a, dt); continue; }
     // work to do: a task under way, one queued, or an order not finished (an idle body has nothing to step)
@@ -250,13 +252,16 @@ function trackZone(w: World, pl: Actor, area: Area) {
  * The actors in id order (the order they are stepped in, so a world steps the same whatever order they were made
  * in). Sorted once and kept while the same actors are there: sorting hundreds of ids sixty times a second is real money.
  */
-const ordered = new WeakMap<Actor[], { n: number; first: Actor | undefined; last: Actor | undefined; list: Actor[] }>();
-function orderedActors(w: World): Actor[] {
+interface Ordered { n: number; first: Actor | undefined; last: Actor | undefined; list: Actor[]; /** Whose body has neither pack nor slots to wear anything in. */ bare: boolean[]; /** Only just made. */ fresh: boolean }
+const ordered = new WeakMap<Actor[], Ordered>();
+const isBare = (a: Actor) => { const d = actorDef(a); return !d.gearSlots.length && !d.inventory.slots && !d.inventory.tiers; };
+function orderedActors(w: World): Ordered {
   const src = w.actors, c = ordered.get(src);
-  if (c && c.n === src.length && c.first === src[0] && c.last === src[src.length - 1]) return c.list;
+  if (c && c.n === src.length && c.first === src[0] && c.last === src[src.length - 1]) { c.fresh = false; return c; }
   const list = [...src].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  ordered.set(src, { n: src.length, first: src[0], last: src[src.length - 1], list });
-  return list;
+  const made = { n: src.length, first: src[0], last: src[src.length - 1], list, bare: list.map(isBare), fresh: true };
+  ordered.set(src, made);
+  return made;
 }
 
 // ---------------------------------------------------------------- locomotion

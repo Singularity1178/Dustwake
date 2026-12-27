@@ -20,7 +20,7 @@ The sim only ever sees `TICK` (1/60 s, `SIM_HZ = 60`). The host feeds real frame
 Edge-triggered actions (E, Space, C, Z, a click on what E would use) wait in `Game.latch` until a tick takes them, so a press on a frame that runs no tick is never lost. While paused they are dropped.
 
 ## Interpolation
-`view/interp.ts`: before each tick the positions of the shown area's actors are captured; `render()` swaps in `prev + (cur - prev) * alpha` (alpha = the clock's remainder / TICK) and puts the sim's positions back in a `finally`. A move bigger than 12 px in one tick is a jump (portal, set-down) and is drawn where it lands. Settings: "Smooth motion" turns it off.
+`view/interp.ts`: before each tick the positions of the actors in view (and 96 px round it) are captured; `render()` swaps in `prev + (cur - prev) * alpha` (alpha = the clock's remainder / TICK) and puts the sim's positions back in a `finally`. A move bigger than 12 px in one tick is a jump (portal, set-down) and is drawn where it lands. Settings: "Smooth motion" turns it off.
 
 ## Deterministic replay
 `sim/replay.ts`: `simTick(w, input)` is exactly the host's tick; `InputLog` stores a per-tick input stream as runs; `playStream` drives a world through a `SimClock` at any speed and frame-rate pattern. `tests/timestep.test.ts` plays one save and one stream at 1x (60 Hz), at 8x (ragged frames) and at 2x (144 Hz) with LOD on, and requires byte-identical saves.

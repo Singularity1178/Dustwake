@@ -29,6 +29,7 @@ import { NAMES, TRAITS, type RoutineBlock } from "../content/folk";
 import { inTurn } from "../content/talk";
 import { hash01, hourOf, wrapHour } from "../content/daycycle";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
+import { actorsWho } from "../world/presence";
 import type { Facing } from "../golem";
 import { ATTEND, isFolk, shiftOf, spotById, type Person } from "./folk";
 import { slainFlag } from "./combat";
@@ -234,8 +235,7 @@ function moveToward(a: Actor, g: { x: number; y: number }, dt: number): boolean 
 export function tickKeepers(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of w.actors) {
-    if (!isKeeper(a)) continue;
+  for (const a of actorsWho(w, isKeeper)) {
     if (a.area === pl.area) tickKeeper(w, a, dt, pl);
     else if (a.reaction) tickReaction(w, a, dt); // (one of the watch is in there asking after the golem)
   }

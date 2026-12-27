@@ -217,7 +217,7 @@ const WIDE = 2 * Math.max(...Object.values(BUILDS).map((b) => b.rx)), TALL = 2 *
 export function tickBodies(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  const M = memoryOf(w), list = actorsIn(w, pl.area).filter((a) => a.area === pl.area && bodied(a) && (a !== pl || !golemDead(a)) && (!w.lod || lodTier(w, a, pl) === "active"));
+  const M = memoryOf(w), list = actorsIn(w, pl.area).filter((a) => a.area === pl.area && (!w.lod || lodTier(w, a, pl) === "active") && bodied(a) && (a !== pl || !golemDead(a)));
   const cells = new Map<number, number[]>(), S = 24, key = (x: number, y: number) => Math.floor(x / S) * 100003 + Math.floor(y / S);
   list.forEach((a, i) => { const k = key(a.x, a.y), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); });
   for (let i = 0; i < list.length; i++) {

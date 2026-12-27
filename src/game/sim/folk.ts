@@ -73,7 +73,7 @@ import { lodDue, lodTier, stepIn, zoneAwake } from "./lod";
 import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/zones";
 import { isHome } from "../content/homes";
 import { UNSEEN, atHome, finds, homeMutter, homePlace, homeRoams, homeRoom, homeStepAt, homeStop, wake } from "./homes";
-import { actorsIn, actorsNear, closeNear, movedFrom, nearLost, openNear, presenceChanged } from "../world/presence";
+import { actorsIn, actorsNear, actorsWho, closeNear, movedFrom, nearLost, openNear, presenceChanged } from "../world/presence";
 
 // ---------------------------------------------------------------- types (saved on the actor)
 export interface FolkLook { skin: number; hair: number; style: number; beard: number; build: number; tall: number; cloth: number; trim: number; hat: number; acc: number; fem: number }
@@ -945,20 +945,22 @@ function refugeOf(w: World, a: Actor, from: { x: number; y: number }): { x: numb
 export function tickFolk(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  const here = pl.area;
+  const here = pl.area, people = actorsWho(w, isFolk);
   // (who is beside whom is looked up in a grid while they take their turns: world/presence.ts)
   openNear(w, here);
   try {
-    for (const a of w.actors) {
-      if (!isFolk(a)) continue;
+    for (const a of people) {
       const { x, y } = a;
       tickOne(w, a, pl, here, dt);
       if (a.x !== x || a.y !== y) movedFrom(w, a, x, y);
     }
   } finally { closeNear(); }
   // a body that turned under a glance held from before takes the glance back: heads never turn round to the back
-  for (const a of w.actors) if (isFolk(a) && a.life!.head) a.life!.head = naturalHead(a.facing, a.life!.head);
+  for (const a of people) if (a.life!.head) a.life!.head = naturalHead(a.facing, a.life!.head);
 }
+
+/** The rooms people go to by the hour (desiredArea), their own homes aside. */
+const ROOMS: ReadonlySet<string> = new Set(Object.values(FOLK_INTERIORS).map((r) => r.area));
 
 /** One person's turn: whatever has the first claim on them, and their routine if nothing has. */
 function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
@@ -991,9 +993,9 @@ function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
         if (due > 0) stepIn(w, due, (s) => { if (a.area === here) tickPerson(w, a, s); });
       }
     }
-  } else if (habitatAreas(a).includes(here) || here === homeRoom(a)) {
-    // indoors while the golem is out in the open: they come out into the street only if their town is awake
-    if (here === a.person!.origin && !zoneAwake(w, a.person!.zone)) return;
+  // indoors while the golem is out in the open: they come out into the street only if their town is awake
+  // (and somebody who lives elsewhere has business here only if it is a room people go to, or on a duty)
+  } else if ((here === a.person!.origin ? zoneAwake(w, a.person!.zone) : ROOMS.has(here) || isHome(here) || !!L.duty) && (habitatAreas(a).includes(here) || here === homeRoom(a))) {
     // (behind their own doors half a town is looked in on on the near beat, not every tick)
     if (w.lod && isHome(a.area) && lodDue(w, a, "near", dt, true) <= 0) return;
     const want = desiredArea(w, a);

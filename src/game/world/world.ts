@@ -32,7 +32,7 @@ import type { EnergyState } from "../sim/energy";
 import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
 import type { LodState } from "../sim/lod";
-import { presenceChanged } from "./presence";
+import { actorNamed, presenceChanged } from "./presence";
 import { discover, discoverAt, type Discovered } from "./discovery";
 import { newZoning, type Zoning } from "./playerZones";
 import { newWorkLists, type WorkLists } from "./workLists";
@@ -385,7 +385,7 @@ export function createArea(w: World, spec: Omit<AreaSpec, "id"> & { id?: string 
 }
 
 export const player = (w: World) => w.actors.find((a) => a.id === w.playerId)!;
-export const actorById = (w: World, id: string) => w.actors.find((a) => a.id === id);
+export const actorById = (w: World, id: string) => actorNamed(w, id);
 export const areaOf = (w: World, a: Actor) => getArea(w, a.area);
 /** The area the player is in — what gets rendered. */
 export const currentArea = (w: World) => areaOf(w, player(w));

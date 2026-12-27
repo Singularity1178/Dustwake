@@ -16,15 +16,18 @@ export class Interpolator {
   alpha = 1;
   /** Off: draw exactly where the sim says (settings: "Smooth motion"). */
   enabled = true;
-  private prev = new Map<string, { area: string; x: number; y: number }>();
+  /** By actor id; `n`: the capture it is of. Only the latest counts. */
+  private prev = new Map<string, { area: string; x: number; y: number; n: number }>();
+  private n = 0;
 
-  /** Remember where the actors of `area` stand before a tick runs. */
-  capture(w: World, area: string) {
+  /** Remember where the actors of `area` stand before a tick runs. `view`: only those in this rect (px), which is all that is drawn. */
+  capture(w: World, area: string, view?: { x0: number; y0: number; x1: number; y1: number }) {
+    const n = ++this.n;
     for (const a of w.actors) {
-      if (a.area !== area) continue;
+      if (a.area !== area || (view && (a.x < view.x0 || a.x > view.x1 || a.y < view.y0 || a.y > view.y1))) continue;
       const p = this.prev.get(a.id);
-      if (p) { p.area = a.area; p.x = a.x; p.y = a.y; }
-      else this.prev.set(a.id, { area: a.area, x: a.x, y: a.y });
+      if (p) { p.area = a.area; p.x = a.x; p.y = a.y; p.n = n; }
+      else this.prev.set(a.id, { area: a.area, x: a.x, y: a.y, n });
     }
   }
 
@@ -33,7 +36,7 @@ export class Interpolator {
   /** The position `a` is drawn at this frame (no swapping). */
   drawn(a: Actor): { x: number; y: number } {
     const p = this.prev.get(a.id);
-    if (!this.enabled || !p || p.area !== a.area) return { x: a.x, y: a.y };
+    if (!this.enabled || !p || p.n !== this.n || p.area !== a.area) return { x: a.x, y: a.y };
     const dx = a.x - p.x, dy = a.y - p.y;
     if (Math.abs(dx) > SNAP || Math.abs(dy) > SNAP) return { x: a.x, y: a.y };
     return { x: p.x + dx * this.alpha, y: p.y + dy * this.alpha };
@@ -46,7 +49,7 @@ export class Interpolator {
     for (const a of w.actors) {
       if (a.area !== area) continue;
       const p = this.prev.get(a.id);
-      if (!p || p.area !== a.area) continue;
+      if (!p || p.n !== this.n || p.area !== a.area) continue;
       const dx = a.x - p.x, dy = a.y - p.y;
       if ((dx === 0 && dy === 0) || Math.abs(dx) > SNAP || Math.abs(dy) > SNAP) continue;
       saved.push([a, a.x, a.y]);

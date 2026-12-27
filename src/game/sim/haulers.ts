@@ -13,7 +13,7 @@ import { DAY_SECONDS, hash01, hourOf } from "../content/daycycle";
 import { OVERWORLD_ID, ZONE } from "../content/places";
 import { actorById, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { spotIn } from "../world/zones";
-import { actorsIn } from "../world/presence";
+import { actorsIn, actorsWho } from "../world/presence";
 import { navGrid, planPath, smooth, sweptFree } from "./navigation";
 import { groundSpeed } from "./terrain";
 import { lodDue, lodTier, stepIn } from "./lod";
@@ -222,8 +222,8 @@ function walk(w: World, a: Actor, goal: { x: number; y: number }, dt: number) {
 export function tickHaulers(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of actorsIn(w, pl.area)) {
-    if (!isHauler(a) || a.area !== pl.area) continue;
+  for (const a of actorsWho(w, isHauler)) {
+    if (a.area !== pl.area) continue;
     const tier = w.lod ? lodTier(w, a, pl) : "active";
     if (tier === "far") { w.lod!.counts.far++; continue; }
     const H = a.hauler!;

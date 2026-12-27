@@ -120,16 +120,20 @@ function buildableTargets(props: Area["props"]) {
   return list;
 }
 
+/** Further than anybody can be spoken to from: the longest reach (a keeper's, KEEPER_REACH) and how far ahead the golem feels. */
+const ARMS_LENGTH = 64;
 /**
  * Interactables derived from the NPC actors standing in an area, and the dead lying in it (both live
  * on the World, not the Area, so these are not part of the area's cached list).
  * One generic path for every NPC: the talk target carries the actor id and the
  * NpcDef id; the "npc" rules (content/interactions.ts) decide the work.
+ * `by`: only those within arm's length of there, and well over (what findTarget could pick for somebody standing there).
  */
-export function npcInteractables(w: World, area: Area): Interactable[] {
+export function npcInteractables(w: World, area: Area, by?: { x: number; y: number }): Interactable[] {
   const out: Interactable[] = [];
   for (const a of w.actors) {
     if (a.id === w.playerId || a.area !== area.id) continue;
+    if (by && (Math.abs(a.x - by.x) > ARMS_LENGTH || Math.abs(a.y - by.y) > ARMS_LENGTH)) continue;
     const d = actorDef(a).body;
     if (isHostile(w, a)) continue; // (there is no talking to one that means it harm: sim/tribes.ts)
     if (!folkPresent(a) || !keeperPresent(a)) continue; // a townsperson indoors, a keeper out of hours: not there to talk to

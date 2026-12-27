@@ -855,7 +855,7 @@ export class Game {
     const base = this.screens.top, w = this.world, n = this.clock.advance(dt, speed), t0 = perfNow();
     let res: PlayerStepResult | null = null, ran = 0;
     for (let i = 0; i < n; i++) {
-      this.interp.capture(w, this.pl.area);
+      this.interp.capture(w, this.pl.area, { x0: this.cam.x - 96, y0: this.cam.y - 96, x1: this.cam.x + this.vw + 96, y1: this.cam.y + this.vh + 96 });
       if (input) { res = stepPlayer(w, TICK, input()); if (play) addPlayTime(w, TICK); }
       stepWorld(w, TICK);
       if (this.debugClock > 1) advanceDay(w, ((this.debugClock - 1) * TICK * 24) / DAY_SECONDS);
@@ -1616,9 +1616,10 @@ export class Game {
     // (a shop out of hours stands a CLOSED card on its counter: drawn with the scene's depth-sorted things, so the golem
     // walks in front of it or behind it like anything else: view/worldRenderer.ts)
     for (const a of this.world.actors) {
-      if (a.area !== area.id || !(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper" && keeperPresent(a))) continue;
+      if (a.area !== area.id) continue;
       const x = Math.round(a.x - camX), y = Math.round(a.y - camY);
       if (x < -60 || y < -60 || x > this.vw + 60 || y > this.vh + 60) continue;
+      if (!(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper" && keeperPresent(a))) continue;
       // (a goblin's head is a good deal nearer the ground)
       const low = isTribal(a) ? 26 - actorDef(a).body.height : 0;
       if (a.life?.pose === "lie") {

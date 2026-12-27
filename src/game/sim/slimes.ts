@@ -10,7 +10,7 @@ import { hash01 } from "../content/daycycle";
 import { OVERWORLD_ID, SITE_AT } from "../content/places";
 import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
-import { actorsIn } from "../world/presence";
+import { actorsIn, actorsWho } from "../world/presence";
 import { boxFree, nearestFree } from "./collision";
 import { spawnLoose, tossFrom } from "./inventory";
 import { lodDue, lodTier, stepIn } from "./lod";
@@ -109,11 +109,12 @@ function tickSlime(w: World, a: Actor, dt: number) {
 }
 
 /** Advance the slimes (stepWorld calls this): only those in the player's area and near enough to matter. */
+const isSlime = (a: Actor) => !!a.slime;
 export function tickSlimes(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of actorsIn(w, pl.area)) {
-    if (!a.slime || a.area !== pl.area) continue;
+  for (const a of actorsWho(w, isSlime)) {
+    if (a.area !== pl.area) continue;
     if (!w.lod) { tickSlime(w, a, dt); continue; }
     const tier = lodTier(w, a, pl);
     if (tier === "far") { w.lod.counts.far++; continue; }

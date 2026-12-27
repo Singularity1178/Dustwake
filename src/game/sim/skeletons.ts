@@ -30,7 +30,7 @@ import { ATTACKS, golemBlow } from "../content/combat";
 import { hash01 } from "../content/daycycle";
 import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
-import { actorsIn } from "../world/presence";
+import { actorsIn, actorsWho } from "../world/presence";
 import type { Facing } from "../golem";
 import type { Portal } from "../map";
 import type { Area } from "../world/area";
@@ -387,10 +387,11 @@ function tickSkeleton(w: World, a: Actor, dt: number) {
  * Advance the skeletons (stepWorld calls this): those in the player's area and near enough to matter, and any on its way
  * through a door or out of its own halls, wherever it is.
  */
+const isSkeleton = (a: Actor) => !!a.skeleton;
 export function tickSkeletons(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  for (const a of w.actors) {
+  for (const a of actorsWho(w, isSkeleton)) {
     const S = a.skeleton, abroad = !!S && (!!S.door || !!S.den);
     if (!S || (a.area !== pl.area && !abroad)) continue;
     if (!w.lod || a.area !== pl.area) { tickSkeleton(w, a, dt); continue; }

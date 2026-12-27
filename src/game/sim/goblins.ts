@@ -22,7 +22,7 @@ import { WILD_SITES, siteCentre, siteCrew, wildSite } from "../content/wildSites
 import type { Facing } from "../golem";
 import type { Area, PropInst } from "../world/area";
 import { emit, getArea, player, type Actor, type World } from "../world/world";
-import { actorsIn, presenceChanged } from "../world/presence";
+import { actorsIn, actorsWho, presenceChanged } from "../world/presence";
 import { zoneById, zoneGap } from "../world/zones";
 import { damageGolem, golemDead } from "./combat";
 import { breakOff, calm, faceTo } from "./folk";
@@ -398,10 +398,11 @@ function away(a: Actor, pl: Actor): boolean {
 export const clearedFlag = (site: string) => `${site}.cleared`;
 
 /** Advance the goblins (stepWorld calls this after tickFolk, which has everything else about them). */
+const isGoblin = (a: Actor) => isTribal(a) && !!a.life;
 export function tickGoblins(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
-  const all = w.actors.filter((a) => isTribal(a) && !!a.life);
+  const all = actorsWho(w, isGoblin);
   // the last of a camp is dead or gone: it is said once
   for (const s of WILD_SITES) {
     if (w.flags.has(clearedFlag(s.id)) || all.some((a) => a.person!.zone === s.id) || !campCleared(w, s.id)) continue;
