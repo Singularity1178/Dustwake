@@ -53,6 +53,7 @@ import type { Game } from "../game";
 import { drawZoneGround, drawZoneMarks } from "./zoneOverlay";
 import { drawBuildMarks, drawPlanGround } from "./buildOverlay";
 import { gfx } from "./gfx";
+import { drawDiscoveryFog } from "./discoveryFog";
 import { GpuLighting, type GpuEpic, type GpuFrame, type GpuInfo } from "./gpu/gpuLighting";
 
 /** An area with no `ambient` of its own: the dark of the buried halls. */
@@ -585,6 +586,8 @@ export class WorldRenderer {
     if (gpu) gpu.blit(this.g.wctx); else this.g.wctx.putImageData(this.g.outImg, 0, 0);
     this.backend = gpu ? "gpu" : "cpu";
     if (this.bare) return;
+    // the discovery fog, over the lit world and under the player's own marks and the vision overlay
+    if (this.g.settings.bool("discoveryFog")) drawDiscoveryFog(this.g.wctx, this.g.world, area, camX, camY, W, H, this.g.t, this.g.pl.x, this.g.pl.y);
     // the picked zone's outline and a zone drag's preview, over the lit frame; and what the build menu's tools show there
     drawZoneMarks(this.g, this.g.wctx, camX, camY);
     drawBuildMarks(this.g, this.g.wctx, camX, camY);

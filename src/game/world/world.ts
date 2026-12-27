@@ -1,4 +1,5 @@
 import type { Arrest, Custody } from "../content/justice";
+import type { Explored } from "./explored";
 import type { Ledger } from "../sim/renown";
 import type { WordState } from "../sim/word";
 import type { Corpse } from "../sim/corpses";
@@ -283,6 +284,8 @@ export interface World {
    * an order screen may name is read from this, never from which areas happen to be loaded.
    */
   discovered: Discovered;
+  /** The tiles the golem has seen, for the discovery fog (world/explored.ts). Saved (v56). */
+  explored: Explored;
   /** The zones the keeper has painted, and their type labels (world/playerZones.ts). Saved (v25). */
   zoning: Zoning;
   /** The work priority lists Auto-Work goes by (world/workLists.ts). Saved (v26). */
@@ -309,7 +312,7 @@ export function createWorld(seed: number): World {
   const w: World = {
     seed, rng: new SeededRng(seed), time: 0, playTime: 0, day: START_HOUR / 24, flags: new Set(),
     areas: new Map(), actors: [], corpses: [], playerId: "golem", scheduled: [], monologue: { said: [], ready: {} }, events: [],
-    specs: new Map(), lod: null, discovered: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
+    specs: new Map(), lod: null, discovered: new Map(), explored: new Map(), zoning: newZoning(), work: newWorkLists(), schedules: newSchedules(),
     renown: {}, word: { step: START_HOUR * 20, road: [] }, custody: null, arrest: { stop: null, halt: null },
     quests: [], guild: newGuild(),
   };

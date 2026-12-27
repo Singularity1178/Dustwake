@@ -46,6 +46,7 @@
 | Punch (or slam) a cracked wall | Break it down once the iron arm is attached. Without the arm it takes the hit and holds. `E` only pushes it (with a hint) |
 | `E` on someone | Go up to them: whoever it is (the Treasury Guardian, townsfolk, shopkeepers, guard golems) has their say in the dialogue window, with their portrait. `E` / `Space` / `Enter` finish the line, then go on or give the answer under the cursor; `W` / `S` or the arrows choose among answers, `1`-`9` or a click give one straight away; `Esc` leaves. The golem cannot speak, so nearly always its one answer is `...` |
 | Mouse wheel | Zoom 1x / 1.5x / 2x (once your eye has been mended), unless a list or slider under the pointer takes it |
+| Settings > Game > Dungeon discovery fog | Off by default. In the halls, ground the golem has never had a line to on screen is black; once seen it stays visible ([docs/sim/vision.md](docs/sim/vision.md#discovery-fog)) |
 | `Esc` / `I` / `Tab` | Close menu |
 | `K` | Quick save (the quick slot of the save store: IndexedDB in the browser) |
 | `L` | Continue: load the newest save of any slot (also on the main menu) |

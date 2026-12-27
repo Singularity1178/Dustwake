@@ -14,3 +14,20 @@ Highlight priorities, colours and each category's hologram effect (`radiant`, `w
 - **Analysis state.** `pending` targets are fully animated and carry a pulsing diamond. `done` targets drop to a single still, dim outline (no fill, no motion) with a check mark. When a target flips from pending to done, the `lock` cue fires on the same frame the effect does: a flash, an outline echo, motes and a chime. A scan in progress draws a beam reading the target top to bottom up to the task's fire point, with a dotted data stream back to the eye.
 
 Actor drawing was extracted into `view/actors.ts` to keep these hooks from growing the host. It picks a painter by the ActorDef's art key: `NPC_ART` (guardian-shaped poses), `BODY_ART` (`workerArt.ts`: bodies whose pose carries power, activity, walking and task motion; the worker golem), the golem, or the test-only human fixture. Every path draws both passes, here and when vision retraces actors each frame into its scratch canvas. The old scaled-golem variant and `ActorDef.art.scale` are gone. The golem and guardian goldens are unchanged.
+
+## Discovery fog
+Settings > Game > **Dungeon discovery fog** (`discoveryFog`, off by default). In the halls only (`view/discoveryFog.ts: fogArea`), the layout is hidden until it is explored: a room cannot be made out until the golem has had a line of sight into it. Seen places are drawn as usual from then on, with whatever is happening on them.
+
+What the dark must look like:
+- **It means "you cannot see this", not weather.** A smooth blur into pure black, as smooth as the lighting on Epic. No haze, colour, texture or drift.
+- **It never covers what is seen.** A seen room is clear right up to and including its walls.
+- **The rock stays.** The packed stone behind the walls, and fallen stone in a blocked passage, show round a seen place and sink into the dark over about five tiles.
+- **It gives nothing away.** Rock between a seen room and an unseen one goes dark by about half way across, so the unseen room makes no outline.
+- **Discoveries ease in**, from the golem outward, over roughly a second. What is already known when the halls are entered is there at once.
+- **No mixels.** The fade is worked out for every world pixel, and dithered lightly with the light bands' own pattern.
+
+`Sight` works out how well each 4 px cell is seen, only round what has changed, and `paint` reads between the cells for each pixel.
+
+A tile is seen when it is on screen, or within five tiles of its edge (`SIGHT_PAST`, so what scrolls into view has already come out of the dark), and there is a clear line to it from the golem (`sim/explore.ts`). The screen is the limit, not the golem's light, so zooming out can show more. Walls, shut doors, cracked walls and fallen stone stop the line; pillars do not. A wall is seen along with the open tile it borders.
+
+The record (`world/explored.ts`, saved since v56) is kept whether or not the fog is on. The pointer and speech bubbles ignore what the fog hides. This is separate from `world/discovery.ts`, which says which places an order may name.
