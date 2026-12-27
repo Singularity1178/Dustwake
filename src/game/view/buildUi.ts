@@ -16,6 +16,7 @@ import { sentence, titled } from "../ui/text";
 import { keyLabel } from "../ui/settings";
 import { BUILD_CATEGORIES, RECIPES, categoryName, isBlueprint, placeRule, planOf } from "../content/build";
 import { ITEM_NAMES } from "../content/items";
+import { PROPS } from "../content/props";
 import type { PropInst } from "../world/area";
 import { SORT_KEYS, SORT_NAMES, TAB_ALL, TAB_FAV, catalogEntries, entryReason, queryCatalog, type CatalogEntry, type SortKey } from "../sim/catalog";
 import { BLOCK_TEXT, DECON_TEXT, deconMessage, deconTargetAt, isRemovable, placement, salvageCheck } from "../sim/build";
@@ -431,8 +432,10 @@ export class BuildUi {
   }
 }
 
-/** What a prop is called: its plan's name, else its kind. */
+/** What a prop is called: its plan's name, else its kind's. */
 export function propName(p: Pick<PropInst, "kind" | "recipe">): string {
   const id = p.recipe ?? Object.keys(RECIPES).find((k) => RECIPES[k].prop === p.kind);
-  return (id && RECIPES[id]?.name) || p.kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase();
+  return (id && RECIPES[id]?.name) || kindName(p.kind);
 }
+/** What a kind of prop is called: the name it has been given, else its id in words. */
+export const kindName = (kind: string) => PROPS[kind]?.title ?? kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase();

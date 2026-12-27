@@ -53,7 +53,7 @@ export const RUBBLE_HP = 5;
 export const DIG_DUR = 1.1;
 
 export const DIG_SITES: Record<string, DigSiteDef> = {
-  // The old stair down into the halls: turf and a cellar's depth of earth, then the vault that fell into the stairwell.
+  // The old stair down into the halls: turf and a good depth of earth, then the vault that fell into the stairwell.
   // (the stone's looks, art/fall.ts: the fill sinks to the stair, then the steps are cleared from the top down)
   buriedgate: { layers: [{ material: "dirt", work: 8, looks: 2 }, { material: "stone", work: 8, looks: 8 }], dy: -20, reach: 28, opens: "surface_stair" },
 };

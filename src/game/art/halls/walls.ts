@@ -229,6 +229,66 @@ function rough(wx: number, ly: number, ty: number): C3 {
   return add([80, 71, 66], t + (s.v === 0 ? 9 : s.v === s.h - 2 ? -7 : 0));
 }
 
+// ---- the works (works.ts)
+
+function ribbed(wx: number, ly: number, ty: number): C3 {
+  // black stone between ribs, with a channel let into it at the height of a hand: mana was led round the walls once
+  const u = mod(wx, 28), k = Math.floor(wx / 28);
+  if (ly === 3) return [84, 80, 104];
+  if (ly === 4) return [28, 26, 38];
+  if (u < 5) return u === 0 ? [92, 88, 114] : u === 4 ? [36, 34, 48] : ly === 7 || ly === 10 ? [58, 55, 74] : [72, 69, 90];
+  if (u === 5) return [24, 22, 33];
+  if (ly === 8 || ly === 9) {
+    const lit = vn(wx, ty * 5, 15, 461);
+    if (ly === 9) return [40, 36, 54];
+    return lit > 0.68 ? mix([44, 34, 68], [146, 110, 222], Math.min(1, (lit - 0.68) * 5)) : [22, 19, 32];
+  }
+  if (ly === 7 || ly === 10) return [66, 62, 82];
+  return add([45, 43, 58], (hash2(k, ly > 9 ? ty + 9 : ty, 462) - 0.5) * 9 + (hash2(wx >> 1, ly, 463) < 0.1 ? 6 : 0));
+}
+
+function larder(wx: number, ly: number, ty: number): C3 {
+  // a rail of hooks, and the storekeeper's tallies scratched under it
+  const u = mod(wx, 11), k = Math.floor(wx / 11);
+  if (ly === 5) return hash2(k, ty, 471) < 0.12 ? [44, 36, 30] : [104, 74, 46];
+  if (ly === 6) return u === 5 ? [138, 134, 138] : [58, 41, 27];
+  if (ly === 7 && u === 5) return [104, 100, 104];
+  if (ly === 8 && (u === 5 || u === 6)) return [84, 78, 80];
+  if (ly >= 9 && ly <= 11 && hash2(Math.floor(wx / 26), ty, 472) < 0.4) {
+    const t = mod(wx, 26);
+    if (t > 4 && t < 16 && (mod(t, 2) === 0 || ly === 10) && t !== 14) return [138, 130, 114];
+  }
+  return blocks(wx, ly, ty, 6, 21, [94, 86, 75], [50, 44, 37], 13, 473);
+}
+
+function grotto(wx: number, ly: number, ty: number): C3 {
+  if (ly >= 11) { // the footing: three courses of brick, green with wet
+    if (ly === 11) return [58, 62, 46];
+    return mod(wx + (ly & 1) * 4, 8) === 7 ? [36, 36, 28] : add([84, 64, 48], (hash2(Math.floor((wx + (ly & 1) * 4) / 8), ly + ty, 481) - 0.5) * 22);
+  }
+  const k = cobbles(wx, (ly + ty * 37) * 1.5, 12, 482);
+  let c: C3 = add([66, 72, 66], (hash2(k.id, 1, 483) - 0.5) * 14 - (k.dx + k.dy) * 1.5);
+  if (k.d2 - k.d1 < 1.1) c = [28, 32, 28];
+  // roots, and what grows where the wet runs
+  const root = Math.abs(mod(wx + Math.round((vn(ly, wx >> 5, 4, 484) - 0.5) * 7), 32) - 11 - hash2(wx >> 5, ty, 485) * 9);
+  if (root < 1 && hash2(wx >> 5, ty, 486) < 0.55) return ly & 1 ? [92, 70, 48] : [74, 55, 38];
+  const run = vn(wx, ly * 0.35 + ty * 13, 7, 487);
+  if (run > 0.6) c = mix(c, [54, 86, 48], Math.min(0.7, (run - 0.6) * 3.4));
+  return c;
+}
+
+function quarried(wx: number, ly: number, ty: number): C3 {
+  // the face as it was cut: long lifts, and the picks' strokes slanting down each
+  const lift = Math.floor((ly - 3) / 5), v = mod(ly - 3, 5);
+  const jog = Math.floor(hash2(Math.floor(wx / 19), lift + ty * 3, 491) * 19);
+  let c: C3 = add([88, 83, 84], (hash2(Math.floor((wx + jog) / 19), lift + ty * 3, 492) - 0.5) * 16);
+  if (v === 4) return add(c, -34);
+  if (v === 0) c = add(c, 12);
+  const s = mod(wx + ly * 2 + lift * 3, 6);
+  if (s === 0) c = add(c, -15); else if (s === 1) c = add(c, 9);
+  return c;
+}
+
 const LOOKS: Record<number, WallLook> = {
   [HW.ROYAL]: { cap: [128, 118, 126], plinth: [72, 64, 74], joint: [40, 34, 44], body: royal, damp: 0.5, spall: 0.5, moss: 0.15 },
   [HW.COLONNADE]: { cap: [112, 112, 130], plinth: [62, 62, 76], joint: [34, 34, 46], body: colonnade, damp: 0.6, spall: 0.6, moss: 0.35 },
@@ -243,6 +303,10 @@ const LOOKS: Record<number, WallLook> = {
   [HW.DUNGEON]: { cap: [96, 92, 92], plinth: [46, 46, 44], joint: [26, 26, 26], body: dungeon, damp: 0.9, spall: 0.3, moss: 0.7 },
   [HW.SCULLERY]: { cap: [128, 108, 86], plinth: [60, 48, 38], joint: [36, 30, 24], body: scullery, damp: 0.55, spall: 0, moss: 0.15 },
   [HW.ROUGH]: { cap: [108, 98, 92], plinth: [52, 45, 42], joint: [30, 26, 26], body: rough, damp: 0.75, spall: 0.5, moss: 0.5 },
+  [HW.RIBBED]: { cap: [86, 82, 106], plinth: [42, 40, 54], joint: [23, 21, 32], body: ribbed, damp: 0.35, spall: 0.4, moss: 0.05 },
+  [HW.LARDER]: { cap: [120, 110, 95], plinth: [62, 55, 47], joint: [36, 31, 27], body: larder, damp: 0.4, spall: 0.4, moss: 0.15 },
+  [HW.GROTTO]: { cap: [90, 98, 84], plinth: [46, 50, 38], joint: [27, 30, 25], body: grotto, damp: 1, spall: 0.1, moss: 0.9 },
+  [HW.QUARRIED]: { cap: [112, 107, 106], plinth: [58, 54, 55], joint: [34, 31, 32], body: quarried, damp: 0.4, spall: 0.15, moss: 0.1 },
 };
 const look = (ws: number) => LOOKS[ws] ?? LOOKS[HW.ROUGH];
 

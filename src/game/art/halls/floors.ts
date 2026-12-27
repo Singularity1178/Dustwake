@@ -306,10 +306,90 @@ function passage(wx: number, wy: number, n: number): C3 {
   return settle(add(c, n * 0.6), wx, wy, 0.85);
 }
 
+// ---- the works (works.ts). They lie north of the halls, so wy runs below 0 up there: `mod` and Math.floor only.
+
+/** Six-sided blocks `S` px across the flats: the block, and how near its edge the pixel is (px). */
+function hexes(x: number, y: number, S: number) {
+  const H = S * 0.866, row = Math.floor(y / H);
+  let best = 1e9, next = 1e9, id = 0;
+  for (let j = row - 1; j <= row + 1; j++) {
+    const off = mod(j, 2) * (S / 2), col = Math.floor((x - off) / S);
+    for (let i = col - 1; i <= col + 1; i++) {
+      const d = Math.hypot(x - (i * S + off + S / 2), y - (j * H + H / 2));
+      if (d < best) { next = best; best = d; id = i * 911 + j * 57; } else if (d < next) next = d;
+    }
+  }
+  return { id, edge: (next - best) / 2 };
+}
+
+function basalt(wx: number, wy: number, n: number): C3 {
+  const h = hexes(wx, wy, 17), t = (hash2(h.id, 3, 211) - 0.5) * 13;
+  let c: C3 = [47 + t, 46 + t, 60 + t * 1.1];
+  if (h.edge < 0.9) {
+    // what mana has soaked in where the joints run: dull, and only here and there
+    const v = vn(wx, wy, 26, 212);
+    c = v > 0.63 ? mix([24, 21, 34], [96, 70, 150], Math.min(0.7, (v - 0.63) * 3.4)) : [24, 22, 33];
+  } else if (h.edge < 1.9) c = add(c, 8);
+  else if (hash2(h.id, 5, 213) < 0.1) c = add(c, -11); // a block sunk a little
+  return settle(add(c, n * 0.4), wx, wy, 0.6);
+}
+
+function store(wx: number, wy: number, n: number): C3 {
+  const s = course(wx, wy, 22, 25, 6, 221);
+  const t = (hash2(s.id, 3, 222) - 0.5) * 14;
+  let c = dress([83 + t, 76 + t, 66 + t * 0.9], s, [40, 35, 30], 223, 0.22);
+  // scored pale by everything that was ever dragged across it
+  const drag = Math.abs(mod(wy + Math.round((vn(wx, 3, 40, 224) - 0.5) * 9), 37) - 18);
+  if (drag < 1 && vn(wx, wy >> 4, 19, 225) > 0.56) c = add(c, 15);
+  return settle(add(c, n * 0.5), wx, wy, 1);
+}
+
+function path(wx: number, wy: number, n: number): C3 {
+  const s = course(wx, wy, 14, 17, 9, 231);
+  const t = (hash2(s.id, 3, 232) - 0.5) * 15;
+  const edge = Math.min(s.u, s.v, s.w - 1 - s.u, s.h - 1 - s.v);
+  let c: C3 = dress([64 + t, 70 + t, 66 + t], s, [34, 42, 28], 233, 0.12, 7);
+  // moss creeps in from the joints
+  const m = vn(wx, wy, 13, 234) * 0.7 + vn(wx, wy, 4, 235) * 0.3;
+  if (m + (3 - edge) * 0.055 > 0.66) c = hash2(wx, wy, 236) < 0.16 ? [92, 112, 56] : hash2(wx >> 1, wy >> 1, 237) < 0.4 ? [50, 68, 36] : [61, 82, 43];
+  // a skin of water on the stones
+  else if (vn(wx, wy, 21, 238) > 0.58) c = add(mix(c, [36, 52, 58], 0.4), hash2(wx, wy, 239) < 0.02 ? 46 : 0);
+  return add(c, n * 0.45);
+}
+
+function bed(wx: number, wy: number, n: number): C3 {
+  // heaped in long low ridges that have slumped: the crest crumbles one way and the furrow silts up the other
+  const y = wy + (vn(wx, wy, 21, 241) - 0.5) * 7 + (vn(wx, wy, 5, 246) - 0.5) * 4, v = mod(y, 9) / 9;
+  const k = Math.sin(v * Math.PI * 2) * 0.6 + (vn(wx, wy, 3, 247) - 0.5) * 1.3;
+  let c: C3 = add([46, 35, 26], k * 13);
+  const clod = vn(wx, wy, 4, 242);
+  if (clod > 0.74) c = add(c, hash2(wx, wy, 248) < 0.5 ? 13 : 6); else if (clod < 0.24) c = add(c, -10);
+  // the threads the caps come up from, and bits of straw and bone turned in
+  const web = Math.abs(vn(wx, wy, 9, 243) - 0.5);
+  if (web < 0.018 && hash2(wx >> 1, wy >> 1, 244) < 0.55) c = mix(c, [150, 146, 128], 0.42);
+  const h = hash2(wx, wy, 245);
+  if (h < 0.006) c = [116, 96, 62]; else if (h > 0.997) c = [128, 122, 104];
+  return add(c, n * 0.6);
+}
+
+function hewn(wx: number, wy: number, n: number): C3 {
+  // facets of living rock, and the short slanting strokes of the picks that levelled it
+  const k = cobbles(wx, wy * 1.2, 23, 251), t = (hash2(k.id, 1, 252) - 0.5) * 15;
+  let c: C3 = add([80, 76, 78], t - (k.dx + k.dy) * 0.5);
+  if (k.d2 - k.d1 < 0.8) c = add(c, -22); else if (k.d2 - k.d1 < 1.8 && k.dx + k.dy < 0) c = add(c, 10);
+  const u = wx + wy, a = Math.floor(u / 5), b = Math.floor((wx - wy) / 11 + hash2(a, 3, 253) * 7);
+  if (hash2(a, b, 254) < 0.24) { const m = mod(u, 5); if (m === 0) c = add(c, -17); else if (m === 1) c = add(c, 11); }
+  // stone dust, pale, in everything
+  const d = vn(wx, wy, 17, 255);
+  if (d > 0.55) c = mix(c, [136, 130, 122], Math.min(0.34, (d - 0.55) * 1.5));
+  return settle(add(c, n * 0.7), wx, wy, 0.35);
+}
+
 const FLOORS: Record<number, (wx: number, wy: number, n: number) => C3> = {
   [HF.THRONE]: throne, [HF.COURT]: court, [HF.SLATE]: slate, [HF.PLANK]: plank, [HF.WORKS]: works,
   [HF.CHAPEL]: chapel, [HF.ROSE]: rose, [HF.VAULT]: vault, [HF.SETTS]: setts, [HF.BOARDS]: boards,
   [HF.CELL]: cell, [HF.QUARRY]: quarry, [HF.PASSAGE]: passage,
+  [HF.BASALT]: basalt, [HF.STORE]: store, [HF.PATH]: path, [HF.BED]: bed, [HF.HEWN]: hewn,
 };
 
 export function hallFloorPix(style: number, wx: number, wy: number, n: number): C3 {

@@ -108,7 +108,7 @@ test("nothing from the wild overlaps the rune circle's footprint", () => {
 
 // ------------------------------------------------------------------ entrance
 test("one shared offset maps the dungeon's SURFACE STAIR onto the surface", () => {
-  assert.deepEqual(DUNGEON_TO_SURFACE, { dx: 12, dy: 6 });
+  assert.deepEqual(DUNGEON_TO_SURFACE, { dx: 12, dy: -14 });
   const d = buildDungeon();
   const ex = d.exits.find((e) => e.label === "SURFACE STAIR")!;
   assert.deepEqual({ x: ex.x, y: ex.y }, GATE_EXIT, "schematic exit marker");

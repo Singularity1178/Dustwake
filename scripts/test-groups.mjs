@@ -5,7 +5,7 @@ export const GROUPS = {
   world: [
     "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "dungeonAudit", "entrance",
     "drops", "entranceHost", "foundation", "foundationEdges", "kingdom", "overworld", "regrowth", "rollout", "routes", "rubble", "runeHost",
-    "runeTransit", "runes", "saveStore", "surface", "terrain", "town", "townHost", "townWall", "wild", "zoning",
+    "runeTransit", "runes", "saveStore", "surface", "terrain", "town", "townHost", "townWall", "wild", "works", "zoning",
   ],
   // townsfolk, the watch, shops, workers and other actors
   folk: [
@@ -14,7 +14,7 @@ export const GROUPS = {
   ],
   // what the player does: fighting, building, crafting, gear, energy
   play: [
-    "attack", "build", "crafting", "energy", "gear", "health", "money", "salvage", "slots", "smithing", "sprint", "transfer", "tutorial", "tutorialTips",
+    "attack", "build", "crafting", "energy", "gear", "health", "manaWorks", "money", "salvage", "slots", "smithing", "sprint", "transfer", "tutorial", "tutorialTips",
   ],
   // screens, menus, input, text and settings
   ui: [

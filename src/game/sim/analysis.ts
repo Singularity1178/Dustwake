@@ -20,7 +20,8 @@ export function buildRows(kind: string): readonly [string, Recipe][] {
   let rows = plansByKind.get(kind);
   if (!rows) {
     // Only the catalog is static. Knowledge and analysis flags must still be read live.
-    rows = Object.entries(RECIPES).filter(([, r]) => r.prop === kind || !!r.learnFrom?.some((l) => l.kind === kind));
+    // (a row with no analysis key has no plan to read: the mana works)
+    rows = Object.entries(RECIPES).filter(([, r]) => r.analysis && (r.prop === kind || r.learnFrom?.some((l) => l.kind === kind)));
     plansByKind.set(kind, rows);
   }
   return rows;

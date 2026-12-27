@@ -47,7 +47,7 @@ const SCENES: [string, string, number, number, number][] = [
   ["square_dusk", "westwake", 47, 33, 18.6],
   ["square_night", "westwake", 47, 33, 23],
   ["gate_morning", "westwake", 30, 40, 8],
-  ["halls", "dungeon", 35, 37, 1],
+  ["halls", "dungeon", 35, 57, 1],
 ];
 
 export function run(frames = 20, only = "", detail = false) {

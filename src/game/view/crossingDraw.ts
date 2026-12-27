@@ -7,6 +7,7 @@ import type { Sprite } from "../util";
 import { makeCanvas, hash2, clamp } from "../util";
 import { propSprite } from "../art/props";
 import { propLook } from "../content/digging";
+import { manaLook } from "./manaLook";
 import { carvingVisible, underPen } from "../runeReveal";
 import { MOTE_COLOURS } from "./runeTransit";
 
@@ -77,7 +78,7 @@ export function drawCrossingAir(g: Game, camX: number, camY: number) {
     }
     // what stands in the way is picked out
     if (a.failed >= 0) for (const k of hit) {
-      const id = site.obstacles[k].prop, p = id ? g.area.prop(id) : undefined, art = p && propSprite(p.kind, propLook(p), false);
+      const id = site.obstacles[k].prop, p = id ? g.area.prop(id) : undefined, art = p && propSprite(p.kind, manaLook(g.area, p, 0) ?? propLook(p), false);
       if (!p || !art) continue;
       const x = Math.round(p.x - art.ax - camX) - 1, y = Math.round(p.y - art.ay - camY) - 1;
       sc.globalAlpha = flicker * 0.8; ec.globalAlpha = flicker * 0.8;

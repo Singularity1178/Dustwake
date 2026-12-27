@@ -1,5 +1,7 @@
 # The golem's energy (v35)
 
+> Index: [docs/index.md](../index.md). What mana is: [mana](../world/mana.md). The base's own store of it: [the mana works](mana.md).
+
 Code: `content/energy.ts` (numbers), `sim/energy.ts` (the rules), `sim/crafting.ts` (rune cost),
 `screens/pack.ts` (the CORE tab), `view/healthBar.ts` (the HUD strip).
 

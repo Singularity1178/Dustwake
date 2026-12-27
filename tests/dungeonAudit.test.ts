@@ -1,4 +1,4 @@
-// The tutorial dungeon's audit, kept: the layout checks the town gets
+// The dungeon's audit, kept: the layout checks the town gets
 // (tests/support/townAudit.ts) run over the dungeon with the findings that are
 // there by design named one by one, and the things the audit fixed pinned so
 // they stay fixed (the throne hall's colonnade, the cracked wall as wall mass,
@@ -27,9 +27,11 @@ test("the layout audit finds nothing in the dungeon but what is there by design"
   const buried = found.filter((f) => stonework.test(f.msg) && (f.check === "in-wall" || ((f.check === "crowded" || f.check === "overlap") && f.msg.startsWith("rockpile@"))));
   assert.equal(buried.filter((f) => f.check === "in-wall").length, 4, buried.map((f) => f.msg).join("\n"));
   const gate = found.filter((f) => (f.check === "in-wall" && f.msg.startsWith("rockpile@")) || f.check === "light" || buried.includes(f));
-  // the throne hall (behind the cracked wall), the treasury (behind the locked door) and two gaol cells (behind bars)
+  // the throne hall (behind the cracked wall), the treasury (behind the locked door) and two gaol cells (behind bars);
+  // and the works, behind the falls at the heads of the two long corridors: the reserve's side, the stores' and the
+  // garden's, parted from it by the fall in the gallery, and the quarry's head, whose door that fall lies across
   const sealed = found.filter((f) => f.check === "sealed");
-  assert.equal(sealed.length, 4, sealed.map((f) => f.msg).join("\n"));
+  assert.equal(sealed.length, 7, sealed.map((f) => f.msg).join("\n"));
   const rest = found.filter((f) => !gate.includes(f) && !sealed.includes(f));
   assert.deepEqual(rest.map((f) => `[${f.check}] ${f.msg}`), []);
 });
@@ -42,13 +44,13 @@ test("no pillar stands on the capital of the one in front of it", () => {
     n++;
     for (let k = 1; k <= rows; k++) assert.notEqual(tile(x, y + k), T.PILLAR, `pillars at ${x},${y} and ${x},${y + k} are drawn into each other`);
   }
-  assert.equal(n, 16, "ten in the great hall, six in the throne hall");
+  assert.equal(n, 20, "ten in the great hall, six in the throne hall, four round the mana reserve");
 });
 
 test("the cracked wall is part of the wall it stands in until it is broken", () => {
   assert.ok(isWallMassT(T.CRACKED) && isSolidT(T.CRACKED) && isOpaqueT(T.CRACKED));
   assert.ok(!isWallMassT(T.FLOOR) && !isWallMassT(T.RUBBLE), "broken, it is floor: the wall above shows its face again");
-  for (const y of [10, 11]) for (const x of [46, 47, 48]) {
+  for (const y of [30, 31]) for (const x of [46, 47, 48]) {
     assert.equal(tile(x, y), T.CRACKED);
     for (const dy of [-1, 1]) assert.ok(tile(x, y + dy) === T.WALL || tile(x, y + dy) === T.CRACKED, `cracked wall at ${x},${y} is not built into the wall`);
     for (const dx of [-1, 1]) assert.equal(tile(x + dx, y), x + dx < 46 || x + dx > 48 ? T.FLOOR : T.CRACKED);

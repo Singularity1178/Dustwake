@@ -27,7 +27,7 @@ import { FONT_GLYPHS } from "../src/game/font";
 import { ARTIFICERY_WORKER, buildDungeon } from "../src/game/map";
 import { buildSurface } from "../src/game/surface";
 import { actorById, createWorld, currentArea, enterArea, getArea, player, setFlag, type Actor, type SimEvent, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { asV53Layout, serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { orderCoreSwap } from "../src/game/sim/commands";
 import { canBuild, siteFor } from "../src/game/sim/build";
@@ -88,7 +88,8 @@ const boxes = (w: World, area: string, except?: string): Box[] =>
 // ------------------------------------------------------------------ the catalog
 test("gating data: which plans need analysis, and every gate has an example to read in a production area", () => {
   assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].analysis).sort(), GATED);
-  assert.deepEqual(GATED, Object.keys(RECIPES).sort(), "every one of them: a golem starts with no plans at all");
+  assert.deepEqual(GATED, Object.keys(RECIPES).filter((id) => !RECIPES[id].fixture).sort(), "every one of them: a golem starts with no plans at all");
+  for (const id in RECIPES) if (RECIPES[id].fixture) assert.ok(RECIPES[id].requires && RECIPES[id].unknown === "hidden", `${id}: the mana works wait on knowledge nothing teaches yet, and are not shown (tests/manaWorks.test.ts)`);
   const world = newWorld(), kinds = new Set(["dungeon", "surface"].flatMap((id) => getArea(world, id).props.map((p) => p.kind)));
   for (const id of GATED) assert.ok(!recipeKnown(world, player(world), RECIPES[id]), `${id} is not known from the start`);
   assert.deepEqual(RECIPES.barricade.learnFrom, [{ kind: "goblin_stakes", name: "GOBLIN STAKE" }]);
@@ -169,8 +170,8 @@ test("taking a buildable apart reads its plan too, so the only workbench can go 
 
 test("the treasury's looted chests teach the storage chest, and stay what they are", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
-  area.setTile(51, 5, T.FLOOR);
-  enterArea(w, pl, "dungeon", 54 * TS + 8, 6 * TS);
+  area.setTile(51, 25, T.FLOOR);
+  enterArea(w, pl, "dungeon", 54 * TS + 8, 26 * TS);
   assert.equal(visionTargets(w, area).find((t) => t.id === "chest@54,4")!.analysis, "pending");
   scanProp(w, "chest@54,4");
   assert.ok(w.flags.has("analysis.storage_chest"));
@@ -228,7 +229,7 @@ test("the dormant worker golem: placed by the builder with a stable id, a worker
 });
 
 test("the worker keeps every route open: cradle, forge, workbench, start and the exit, from both of its spots", () => {
-  for (const spot of [ARTIFICERY_WORKER, { x: 5 * TS + 8, y: 43 * TS + 12 }]) {
+  for (const spot of [ARTIFICERY_WORKER, { x: 5 * TS + 8, y: 63 * TS + 12 }]) {
     const w = newWorld(), a = getArea(w, "dungeon"), wk = actorById(w, WORKER)!;
     wk.x = spot.x; wk.y = spot.y;
     const withW = reachable(a, boxes(w, "dungeon"), a.base.start), without = reachable(a, boxes(w, "dungeon", WORKER), a.base.start);
@@ -238,7 +239,7 @@ test("the worker keeps every route open: cradle, forge, workbench, start and the
       const fx = tx * TS + 8, fy = ty * TS + 11;
       assert.ok(fx + 5 > wb[0] && fx - 5 < wb[2] && fy > wb[1] && fy - 5 < wb[3], `the worker at ${spot.x},${spot.y} cuts off ${tx},${ty}`);
     }
-    for (const [tx, ty, what] of [[9, 38, "start / cradle"], [5, 38, "forge"], [13, 38, "workbench"], [17, 40, "exit"], [21, 40, "corridor"]] as const)
+    for (const [tx, ty, what] of [[9, 58, "start / cradle"], [5, 58, "forge"], [13, 58, "workbench"], [17, 60, "exit"], [21, 60, "corridor"]] as const)
       assert.equal(withW[ty * a.w + tx], 1, `${what} reachable`);
     const it = npcInteractables(w, a).find((i) => i.actorId === WORKER)!;
     assert.ok(nearReached(a, withW, it.x, it.y + it.r / 2, 0), "somewhere to stand to reach it");
@@ -271,13 +272,13 @@ test("C slots the core into the dormant golem and takes it out again; powered wi
   // E never slots anything, and C facing nothing does nothing
   useOn(w, npcInteractables(w, currentArea(w)).find((i) => i.actorId === WORKER)!);
   assert.equal(wk.powerCore, null);
-  pl.x = 300; pl.y = 660; frame(w, { ix: 0, iy: 0, use: false, core: true });
+  pl.x = 300; pl.y = 980; frame(w, { ix: 0, iy: 0, use: false, core: true });
   assert.equal(pl.task, null);
 });
 
 test("the guardian takes the core with C (it fits, too weak to run it) and gives it back; E always talks", () => {
   const w = newWorld(), pl = player(w), g = actorById(w, GUARDIAN)!;
-  currentArea(w).setTile(51, 5, T.FLOOR);
+  currentArea(w).setTile(51, 25, T.FLOOR);
   addItems(w, pl, "ruby_core", 1);
   // carrying the core, E still opens the guardian's dialogue and slots nothing
   events(w); useOn(w, guardianIt(w));
@@ -294,7 +295,7 @@ test("the guardian takes the core with C (it fits, too weak to run it) and gives
 
 test("one core moves freely: pack -> golem -> pack -> guardian -> pack -> golem, exactly one throughout, across a save/load", () => {
   let w = newWorld(31);
-  currentArea(w).setTile(51, 5, T.FLOOR);
+  currentArea(w).setTile(51, 25, T.FLOOR);
   addItems(w, player(w), "ruby_core", 1);
   const check = (where: string) => assert.equal(coreCount(w), 1, `one core (${where})`);
   check("pack");
@@ -337,7 +338,7 @@ test("the dormant line: E on the unpowered golem only, never about the guardian,
   assert.ok(!evs.some((e) => e.t === "manageActor"), "no screen for a body that never had a core");
   assert.deepEqual(thoughts(evs), ["golem.dormant"]);
   // the unpowered guardian also has no core, but talking to it is not managing a worker
-  currentArea(w).setTile(51, 5, T.FLOOR);
+  currentArea(w).setTile(51, 25, T.FLOOR);
   frames(w, 150); useOn(w, guardianIt(w));
   assert.deepEqual(thoughts(events(w)), []);
   addItems(w, pl, "ruby_core", 1);
@@ -355,7 +356,7 @@ test("the dormant line: E on the unpowered golem only, never about the guardian,
 
 test("with the core in the guardian, every interaction thinks INSUFFICIENT POWER SOURCE., and the story plays unchanged", () => {
   const w = newWorld(), pl = player(w), g = actorById(w, GUARDIAN)!;
-  currentArea(w).setTile(51, 5, T.FLOOR);
+  currentArea(w).setTile(51, 25, T.FLOOR);
   addItems(w, pl, "ruby_core", 1);
   coreKeyAt(w, g); events(w);
   const played: string[] = [];
@@ -384,7 +385,7 @@ test("a fresh game reaches it all with no debug tools: scans, a storage chest, t
   useOn(w, propItem(w, "workbench@13.5,37"));
   useOn(w, propItem(w, "limbrack@65.5,3"));
   for (const x of [48, 47, 46]) {
-    pl.x = (x + 1) * TS + 6; pl.y = 10 * TS + 12; pl.facing = "left";
+    pl.x = (x + 1) * TS + 6; pl.y = 30 * TS + 12; pl.facing = "left";
     ironPunchAt(w);
     if (x > 46) assert.ok(!canReach(crown.x, crown.y), "the next layer still seals the hall");
   }
@@ -445,9 +446,9 @@ test("a fresh game reaches it all with no debug tools: scans, a storage chest, t
 });
 
 // ------------------------------------------------------------------ v11 -> v12
-/** A pre-rollout save of `version`, made the way it would have been: no worker golem, the shapes of the time. */
+/** A pre-rollout save of `version`, made the way it would have been: no worker golem, the shapes and the map of the time. */
 function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: string[] = []) {
-  const s: any = serialize(newWorld(5));
+  const s: any = asV53Layout(JSON.parse(JSON.stringify(serialize(newWorld(5)))));
   s.version = version;
   s.actors = s.actors.filter((a: any) => a.id !== WORKER && (version > 4 || a.kind !== "npc"));
   s.flags = [...(knowBuild ? ["know.build"] : []), ...extraFlags];
@@ -457,11 +458,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 53);
+  assert.equal(SAVE_VERSION, 54);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 53);
+    assert.equal((migrate(raw) as { version: number }).version, 54);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");
@@ -486,15 +487,15 @@ test("v4 saves pass both worker migrations (MIGRATIONS[4] loops the live spawns)
 test("a migrated player standing where the worker goes: the worker takes its second spot, never overlapping a body", () => {
   const raw = preRollout(11, true);
   const p = raw.actors.find((a: any) => a.id === raw.playerId);
-  p.x = ARTIFICERY_WORKER.x + 2; p.y = ARTIFICERY_WORKER.y + 1;
+  p.x = ARTIFICERY_WORKER.x + 2; p.y = ARTIFICERY_WORKER.y - 20 * TS + 1; // (on the map of the time: the halls have moved since)
   const w = deserialize(raw), wk = actorById(w, WORKER)!, pl = player(w);
-  assert.deepEqual([wk.x, wk.y], [5 * TS + 8, 43 * TS + 12]);
+  assert.deepEqual([wk.x, wk.y], [5 * TS + 8, 63 * TS + 12]);
   const a = actorBox(wk)!, b = actorBox(pl)!;
   assert.ok(!(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]), "no overlap");
   frames(w, 30, { ix: 1, iy: 0, use: false });
   assert.ok(pl.x > ARTIFICERY_WORKER.x + 2, "the player walks freely");
   // a fresh v12 world is untouched by the migration
-  const fresh = serialize(newWorld(8)); const again: any = JSON.parse(JSON.stringify(fresh)); again.version = 11;
+  const fresh = serialize(newWorld(8)); const again: any = asV53Layout(JSON.parse(JSON.stringify(fresh))); again.version = 11;
   assert.deepEqual(migrate(again), fresh);
 });
 
@@ -536,7 +537,7 @@ test("host: C on the golem gives matching in/out feedback, E on it opens its man
   press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("manage")); press(g, "escape"); tick(g, 30);
   // a storage chest standing in the artificery: E opens its storage screen
-  const area = currentArea(w), chest = area.addProp("storage_chest", 11 * TS + 8, 42 * TS + 16);
+  const area = currentArea(w), chest = area.addProp("storage_chest", 11 * TS + 8, 62 * TS + 16);
   standAt(w, find(w, (i) => i.propId === chest.id)); tick(g);
   press(g, "e"); tick(g, 30);
   assert.ok(g.screens.is("storage")); press(g, "escape"); assert.ok(g.screens.is("play"));

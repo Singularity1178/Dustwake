@@ -23,20 +23,29 @@ import type { MenuStory } from "./menuStory";
 type Ctx = CanvasRenderingContext2D;
 type RGB = readonly [number, number, number];
 
-/** The top of the grass, and the halls cut into the rock under it. Each has a strip of floor `FLOOR` deep to stand on. */
-const GROUND = 86, FLOOR = 7;
-interface Hall { id: "stores" | "circle" | "stair" | "forge" | "mine"; x0: number; x1: number; y0: number; y1: number }
-const HALLS: readonly Hall[] = [
-  { id: "stores", x0: 114, x1: 174, y0: 95, y1: 132 }, { id: "circle", x0: 182, x1: 250, y0: 95, y1: 132 }, { id: "stair", x0: 258, x1: 312, y0: 95, y1: 132 },
-  { id: "forge", x0: 114, x1: 206, y0: 140, y1: 176 }, { id: "mine", x0: 214, x1: 312, y0: 140, y1: 176 },
-];
-const LADDER_X = 165;
-/** The lamps, in the order they catch as the halls wake: outward from the circle. */
-const LAMPS = [
-  { x: 187, y: 113 }, { x: 245, y: 113 }, { x: 154, y: 113 }, { x: 263, y: 113 }, { x: 120, y: 157 }, { x: 200, y: 157 }, { x: 246, y: 157 },
+/**
+ * The top of the grass, and the halls cut into the rock under it: one row of them, for the place is one floor
+ * (docs/world/sanctum.md). `ROOF` is their ceiling, `SOLE` the front edge of the strip of floor, `FLOOR` deep.
+ */
+const GROUND = 86, ROOF = 100, SOLE = 150, FLOOR = 7, FOOT = SOLE - 1;
+/** West to east: the mana reserve, the circle it feeds, the forge, and the stair up to the gate court. [from, to] in x. */
+const HALLS = { reserve: [112, 158], circle: [164, 218], forge: [224, 268], stair: [274, 314] } as const;
+/** The reserve is a crowd of crystals, and this is what is left of it: [kind, variant, x, y], from the back. */
+const CLUSTER = [
+  ["manacrystal_broken", 1, 125, 144], ["manacrystal_cracked", 2, 129, 144], ["manacrystal", 3, 136, 144], ["manacrystal_broken", 0, 144, 145],
+  ["manacrystal_broken", 3, 125, 147], ["manacrystal", 0, 131, 147], ["manacrystal_cracked", 0, 140, 147], ["manacrystal_broken", 2, 135, 149],
 ] as const;
-const FORGE = { x: 138, y: 172 };
-const CIRCLE = { x: 216, y: 128 };
+/** The lamps, in the order they catch as the halls wake: outward from the circle. The forge is lit with the third. */
+const LAMPS = [{ x: 169, y: 124 }, { x: 213, y: 124 }, { x: 263, y: 122 }, { x: 153, y: 124 }, { x: 279, y: 124 }] as const;
+const HEARTH = 2;
+const FORGE = { x: 241, y: 146 };
+const CIRCLE = { x: 191, y: SOLE - 4 };
+/** Where the line from the reserve to the circle has parted. What leaks out of it feeds the mushrooms. */
+const PARTED = 157;
+/** The stair: how far each of its steps goes in, and up. */
+const STEPS = 14, RUN = 3, RISE = 4, STAIR_X = 273;
+/** The top of the step at `x`. */
+const stepTop = (x: number) => SOLE - FLOOR - RISE * (1 + Math.max(0, Math.min(STEPS - 1, Math.floor((x - STAIR_X) / RUN))));
 
 const smooth = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const mix = (a: RGB, b: RGB, k: number): RGB => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
@@ -220,27 +229,31 @@ export class MenuScene {
     // both layers are drawn in screen coordinates
     L.save(); L.translate(0, -GROUND); E.save(); E.translate(0, -GROUND);
     const pens = [new Pen(L, false), new Pen(E, true)];
-    const put = (kind: string, x: number, y: number, a = 1, v = 0) => {
+    const put = (kind: string, x: number, y: number, a = 1, v = 0, glow = a) => {
       if (a <= 0) return;
       const s = propSprite(kind, v, false);
       if (!s) return;
-      L.globalAlpha = E.globalAlpha = a; stamp(L, s, x, y); E.drawImage(s.e, x - s.ax, y - s.ay); L.globalAlpha = E.globalAlpha = 1;
+      L.globalAlpha = a; stamp(L, s, x, y); L.globalAlpha = 1;
+      E.globalAlpha = glow; E.drawImage(s.e, x - s.ax, y - s.ay); E.globalAlpha = 1;
     };
     const lit = LAMPS.map((_, i) => smooth((k * 1.25 - i * 0.11) / 0.3));
-    put("banner", 200, 112); put("banner", 232, 112);
+    put("banner", CIRCLE.x - 11, 119); put("banner", CIRCLE.x + 11, 119);
     LAMPS.forEach((l) => put("torch", l.x, l.y + 8));
-    put("bookshelf", 124, 129); put("storage_chest", 142, 130); put("barrel", 156, 130);
-    put("workbench", 186, 173); put("ironore", 298, 174); put("mushrooms", 224, 173); put("cart", 246, 174);
+    // (dim while the golem lies there: it is the golem one should see first)
+    for (const [kind, v, x, y] of CLUSTER) put(kind, x, y, 1, v, lerp(0.35, 1, k));
+    // the stores, under the flight
+    put("storage_chest", 299, 147); put("barrel", 308, 148);
+    put("mushrooms", PARTED, 146);
     // the forge has no fire in it until somebody keeps one
-    { const s = propSprite("forge", 0, false); if (s) { stamp(L, s, FORGE.x, FORGE.y); E.globalAlpha = lit[4]; E.drawImage(s.e, FORGE.x - s.ax, FORGE.y - s.ay); E.globalAlpha = 1; if (lit[4] < 1) { L.globalAlpha = 0.7 * (1 - lit[4]); L.fillStyle = "#14101a"; L.fillRect(FORGE.x - 9, FORGE.y - 20, 18, 10); L.globalAlpha = 1; } } }
-    put("anvil", 162, 174);
-    // what an age of neglect left lying: cleared away as the place is taken in hand
-    put("rockpile", 279, 131, 1 - smooth(k * 2)); put("rock", 180, 175, 1 - smooth(k * 2 - 0.4)); put("rock", 120, 131, 1 - smooth(k * 2 - 0.7), 1);
+    { const s = propSprite("forge", 0, false); if (s) { stamp(L, s, FORGE.x, FORGE.y); E.globalAlpha = lit[HEARTH]; E.drawImage(s.e, FORGE.x - s.ax, FORGE.y - s.ay); E.globalAlpha = 1; if (lit[HEARTH] < 1) { L.globalAlpha = 0.7 * (1 - lit[HEARTH]); L.fillStyle = "#14101a"; L.fillRect(FORGE.x - 9, FORGE.y - 20, 18, 10); L.globalAlpha = 1; } } }
+    put("anvil", 260, 148);
+    // what twenty years of neglect left lying: cleared away as the place is taken in hand
+    put("rockpile", 283, FOOT, 1 - smooth(k * 2)); put("rock", 232, FOOT, 1 - smooth(k * 2 - 0.4)); put("rock", 148, FOOT, 1 - smooth(k * 2 - 0.7), 1);
 
     // the circle: carved in the floor either way, lit if the save has it lit
     const ring = story?.circle ? smooth(k * 1.6 - 0.3) : 0, pulse = 0.78 + 0.22 * Math.sin(t * 2.1);
     for (const p of circlePixels()) {
-      const x = Math.round(CIRCLE.x + p.x * 0.48), y = Math.round(CIRCLE.y + p.y * 0.075);
+      const x = Math.round(CIRCLE.x + p.x * 0.42), y = Math.round(CIRCLE.y + p.y * 0.07);
       L.fillStyle = "#1a1420"; L.fillRect(x, y, 1, 1);
       if (ring > 0) { E.globalAlpha = ring * pulse; E.fillStyle = "#a070ff"; E.fillRect(x, y, 1, 1); }
     }
@@ -248,8 +261,10 @@ export class MenuScene {
     if (ring > 0) for (let i = 0; i < 26; i++) {
       const u = (t * (0.22 + 0.2 * hash2(i, 1, 95)) + hash2(i, 2, 95)) % 1, a = hash2(i, 3, 95) * 6.283;
       E.globalAlpha = ring * (1 - u) * 0.9; E.fillStyle = i % 3 ? "#a070ff" : "#80e0ff";
-      E.fillRect(Math.round(CIRCLE.x + Math.cos(a) * 28), Math.round(CIRCLE.y + Math.sin(a) * 4 - u * 28), 1, 1);
+      E.fillRect(Math.round(CIRCLE.x + Math.cos(a) * 24), Math.round(CIRCLE.y + Math.sin(a) * 4 - u * 34), 1, 1);
     }
+    // what still runs out of the reserve gets as far as the break, and is lost there
+    for (let i = 0; i < 3; i++) { const u = (t * 0.35 + i / 3) % 1; E.globalAlpha = 0.9 * Math.sin(u * Math.PI); E.fillStyle = "#a070ff"; E.fillRect(Math.round(lerp(148, PARTED - 3, u)), SOLE - FLOOR + 2, 2, 1); }
     E.globalAlpha = 1;
 
     // the workers the save has, each at its own work
@@ -264,25 +279,25 @@ export class MenuScene {
     const blow = (off: number, rate: number) => { const u = (t * rate + off) % 1; return u < 0.55 ? { swing: smooth(u / 0.55), hit: false } : u < 0.65 ? { swing: 1 - 2 * ((u - 0.55) / 0.1), chop: true, hit: false } : { swing: -1 + (u - 0.65) / 0.35, dip: u < 0.8 ? 1 : 0, hit: u < 0.72 }; };
     if (hands > 0) {
       const b = blow(0, 0.7);
-      worker(175, 175, "left", b, undefined);
-      if (b.hit && k > 0.95) this.sparks(E, t, 163, 160, "#ffd070");
+      worker(247, FOOT, "right", b, undefined);
+      if (b.hit && k > 0.95) this.sparks(E, t, 259, 134, "#ffd070");
     }
     if (hands > 1) {
       const b = blow(0.4, 0.55);
-      worker(283, 176, "right", b, "#7c8a5e");
-      if (b.hit && k > 0.95) this.sparks(E, t, 291, 166, "#c8d4e8");
+      worker(152, FOOT, "left", b, "#7c8a5e");
+      if (b.hit && k > 0.95) this.sparks(E, t, 142, 136, "#bfa6ff");
     }
     if (hands > 2) {
-      // up and down the top row with a load, from the stores to the stair's foot
-      const span = 118, u = (t * 9) % (span * 2), back = u > span, x = 142 + (back ? span * 2 - u : u);
-      worker(Math.round(x), 131, back ? "left" : "right", { moving: true, phase: x * 0.32, swing: back ? 0 : 1 }, "#5f7f96");
-      if (!back && k > 0.95) stamp(L, propSprite("crate", 0, false), Math.round(x), 111);
+      // from one end of the floor to the other with a load, to the stores under the stair
+      const span = 122, u = (t * 9) % (span * 2), back = u > span, x = 160 + (back ? span * 2 - u : u);
+      worker(Math.round(x), FOOT, back ? "left" : "right", { moving: true, phase: x * 0.32, swing: back ? 0 : 1 }, "#5f7f96");
+      if (!back && k > 0.95) stamp(L, propSprite("crate", 0, false), Math.round(x), FOOT - 20);
     }
 
     // the golem: slumped on the circle, or up and about it (or above ground, with the halls left to the workers)
     const gone = story?.above ? smooth(k * 3) : 0, golemX = CIRCLE.x;
-    if (gone < 1) { L.globalAlpha = E.globalAlpha = 1 - gone; for (const p of pens) this.golem(p, golemX, 131, t, story, at, k); L.globalAlpha = E.globalAlpha = 1; }
-    lights.push({ x: golemX, y: 118, r: 36, c: [130, 215, 255], a: (0.26 + 0.3 * k + (k < 0.5 ? 0.08 * Math.sin(t * 1.7) : 0)) * (1 - gone) });
+    if (gone < 1) { L.globalAlpha = E.globalAlpha = 1 - gone; for (const p of pens) this.golem(p, golemX, FOOT, t, story, at, k); L.globalAlpha = E.globalAlpha = 1; }
+    lights.push({ x: golemX, y: FOOT - 13, r: 36, c: [130, 215, 255], a: (0.26 + 0.3 * k + (k < 0.5 ? 0.08 * Math.sin(t * 1.7) : 0)) * (1 - gone) });
 
     // flames
     LAMPS.forEach((l, i) => {
@@ -291,7 +306,7 @@ export class MenuScene {
       E.fillStyle = "#ff8a2a"; E.fillRect(l.x - 1, l.y - 7 - h, 3, h + 1);
       E.fillStyle = "#ffd878"; E.fillRect(l.x, l.y - 6 - h + (h > 3 ? 1 : 0), 1, h);
     });
-    if (lit[4] > 0.5) for (let i = 0; i < 7 * gfx.particles; i++) { const u = (t * (0.5 + 0.3 * hash2(i, 1, 96)) + i / 7) % 1; E.globalAlpha = 1 - u; E.fillStyle = i % 2 ? "#ffb040" : "#ff6a1a"; E.fillRect(Math.round(FORGE.x - 6 + hash2(i, 2, 96) * 12 + Math.sin(u * 5 + i) * 2), Math.round(FORGE.y - 16 - u * 14), 1, 1); }
+    if (lit[HEARTH] > 0.5) for (let i = 0; i < 7 * gfx.particles; i++) { const u = (t * (0.5 + 0.3 * hash2(i, 1, 96)) + i / 7) % 1; E.globalAlpha = 1 - u; E.fillStyle = i % 2 ? "#ffb040" : "#ff6a1a"; E.fillRect(Math.round(FORGE.x - 6 + hash2(i, 2, 96) * 12 + Math.sin(u * 5 + i) * 2), Math.round(FORGE.y - 16 - u * 14), 1, 1); }
     E.globalAlpha = 1;
     L.restore(); E.restore();
 
@@ -301,19 +316,21 @@ export class MenuScene {
     M.fillStyle = css(mix([44, 40, 62], [92, 84, 104], k)); M.fillRect(0, 0, W, H - GROUND);
     const add = (x: number, y: number, r: number, c: RGB, a: number) => this.shine(M, x, y - GROUND, r, c, a);
     LAMPS.forEach((l, i) => add(l.x, l.y - 6, 46, [255, 176, 100], 0.95 * lit[i] * wobble(i)));
-    add(FORGE.x, FORGE.y - 14, 52, [255, 130, 60], lit[4] * wobble(20));
+    add(FORGE.x, FORGE.y - 14, 52, [255, 130, 60], lit[HEARTH] * wobble(20));
     add(CIRCLE.x, CIRCLE.y - 6, 50, [170, 120, 255], 0.95 * ring * pulse);
-    add(224, 168, 24, [90, 240, 205], 0.5);
+    add(133, 132, 38, [150, 110, 255], lerp(0.34, 0.62, k) + 0.06 * Math.sin(t * 0.9));
+    add(PARTED, 141, 22, [90, 240, 205], 0.5);
     // the sky down the stair, and through the crack over the circle
     const day: RGB = mix([110, 130, 210], [255, 232, 176], sun);
-    add(300, 98, 40, day, (0.35 + 0.5 * sun) * (0.3 + 0.7 * k));
-    for (let i = 0; i < 4; i++) add(CIRCLE.x + 8 - i * 3, 97 + i * 9, 15 + i * 2, day, 0.5 - 0.15 * k);
+    for (let i = 0; i < 3; i++) add(304 - i * 11, 94 + i * 15, 34 - i * 5, day, (0.35 + 0.5 * sun) * (0.3 + 0.7 * k) * (1 - i * 0.25));
+    for (let i = 0; i < 5; i++) add(CIRCLE.x + 9 - i * 3, ROOF + 2 + i * 9, 15 + i * 2, day, 0.5 - 0.15 * k);
     for (const l of lights) add(l.x, l.y, l.r, l.c, l.a);
     L.globalCompositeOperation = "multiply"; L.drawImage(this.lit.c, 0, 0);
     L.globalCompositeOperation = "lighter"; L.drawImage(this.glow.c, 0, 0);
     // a breath of haze round each flame and the circle
     LAMPS.forEach((l, i) => this.shine(L, l.x, l.y - 8 - GROUND, 13, [255, 150, 60], 0.35 * lit[i] * wobble(i)));
-    this.shine(L, FORGE.x, FORGE.y - 14 - GROUND, 18, [255, 110, 40], 0.35 * lit[4]);
+    this.shine(L, FORGE.x, FORGE.y - 14 - GROUND, 18, [255, 110, 40], 0.35 * lit[HEARTH]);
+    this.shine(L, 133, 132 - GROUND, 26, [110, 70, 220], lerp(0.08, 0.2, k));
     this.shine(L, CIRCLE.x, CIRCLE.y - 6 - GROUND, 34, [120, 70, 230], 0.3 * ring * pulse);
     L.globalCompositeOperation = "source-over";
     ctx.drawImage(this.low.c, 0, GROUND);
@@ -353,31 +370,37 @@ export class MenuScene {
     }
     for (let i = 0; i < 26; i++) { const x = 106 + Math.floor(hash2(i, 1, 84) * 210), y = 94 + Math.floor(hash2(i, 2, 84) * 84), w = 3 + Math.floor(hash2(i, 3, 84) * 4); dot(x, y, "#5a5064", w, 2); dot(x, y, "#6e6478", w - 1, 1); }
     for (let i = 0; i < 12; i++) { let x = Math.floor(hash2(i, 5, 84) * W); for (let y = GROUND + 4; y < GROUND + 7 + hash2(i, 6, 84) * 7; y++) { dot(x, y, "#7a5a3c"); if (hash2(x, y, 85) > 0.6) x += hash2(y, i, 86) > 0.5 ? 1 : -1; } }
-    for (const r of HALLS) {
-      const cave = r.id === "mine";
-      dot(r.x0 - 2, r.y0 - 2, "#120e18", r.x1 - r.x0 + 4, r.y1 - r.y0 + 4);
-      for (let y = r.y0; y < r.y1; y++) for (let x = r.x0; x < r.x1; x++) {
-        const floor = y >= r.y1 - FLOOR;
-        if (floor) { const seam = y === r.y1 - FLOOR || (x + ((y - r.y1) >> 2) * 5) % 13 === 0; dot(x, y, y === r.y1 - FLOOR ? "#8c8494" : cave ? (hash2(x >> 1, y, 87) > 0.6 ? "#6a5a54" : "#5c4e4a") : seam ? "#5e5868" : hash2(x, y, 87) > 0.85 ? "#847c8e" : "#766e80"); continue; }
-        if (cave) { const top = 3 + Math.floor(4 * hash2(x >> 2, 1, 88)) + (hash2(x >> 1, 2, 88) > 0.8 ? 2 : 0); const n = hash2(x >> 1, y >> 1, 89); dot(x, y, y - r.y0 < top ? "#2a2431" : n > 0.8 ? "#5e5058" : n < 0.15 ? "#40363f" : "#4c4149"); continue; }
-        const row = Math.floor((y - r.y0) / 5), bx = (x + (row % 2) * 5) % 10, mortar = (y - r.y0) % 5 === 4 || bx === 9, n = hash2(Math.floor((x + (row % 2) * 5) / 10), row + r.x0, 99);
-        dot(x, y, mortar ? "#373042" : (y - r.y0) % 5 === 0 ? "#665d72" : n > 0.75 ? "#5c5368" : n < 0.2 ? "#494155" : "#524a5e");
+    // there is a little mana in everything, the rock too
+    for (let i = 0; i < 22; i++) dot(108 + Math.floor(hash2(i, 7, 84) * 208), SOLE + 4 + Math.floor(hash2(i, 8, 84) * 25), hash2(i, 9, 84) > 0.7 ? "#7a5fc0" : "#55458a");
+    const top = SOLE - FLOOR;
+    for (const [id, [x0, x1]] of Object.entries(HALLS)) {
+      // the reserve is walled in black stone, the rest in the grey of the halls
+      const c = id === "reserve" ? { gap: "#241f33", lit: "#4a4360", a: "#423a58", b: "#302a42", m: "#393250" } : { gap: "#373042", lit: "#665d72", a: "#5c5368", b: "#494155", m: "#524a5e" };
+      dot(x0 - 2, ROOF - 2, "#120e18", x1 - x0 + 4, SOLE - ROOF + 4);
+      for (let y = ROOF; y < SOLE; y++) for (let x = x0; x < x1; x++) {
+        if (y >= top) { const seam = (x + ((y - SOLE) >> 2) * 5) % 13 === 0; dot(x, y, y === top ? "#8c8494" : seam ? "#5e5868" : hash2(x, y, 87) > 0.85 ? "#847c8e" : "#766e80"); continue; }
+        const row = Math.floor((y - ROOF) / 5), bx = (x + (row % 2) * 5) % 10, mortar = (y - ROOF) % 5 === 4 || bx === 9, n = hash2(Math.floor((x + (row % 2) * 5) / 10), row + x0, 99);
+        dot(x, y, mortar ? c.gap : (y - ROOF) % 5 === 0 ? c.lit : n > 0.75 ? c.a : n < 0.2 ? c.b : c.m);
       }
       // corners keep their dark
-      for (let i = 0; i < 4; i++) { h.globalAlpha = 0.22; dot(r.x0, r.y0 + i, "#0a0810", r.x1 - r.x0); dot(r.x0 + i, r.y0, "#0a0810", 1, r.y1 - r.y0 - FLOOR); dot(r.x1 - 1 - i, r.y0, "#0a0810", 1, r.y1 - r.y0 - FLOOR); h.globalAlpha = 1; }
+      for (let i = 0; i < 4; i++) { h.globalAlpha = 0.22; dot(x0, ROOF + i, "#0a0810", x1 - x0); dot(x0 + i, ROOF, "#0a0810", 1, top - ROOF); dot(x1 - 1 - i, ROOF, "#0a0810", 1, top - ROOF); h.globalAlpha = 1; }
     }
-    // the ways between them: doorways along each row, a ladder down
-    for (const [x, y1] of [[172, 132], [248, 132], [204, 176]] as const) {
-      dot(x, y1 - 28, "#8c8494", 12, 22); dot(x + 1, y1 - 27, "#2c2634", 10, 20);
-      dot(x, y1 - FLOOR, "#766e80", 12, FLOOR); dot(x, y1 - FLOOR, "#8c8494", 12);
+    // the ways between them, all on the one level
+    for (const x of [HALLS.reserve[1], HALLS.circle[1], HALLS.forge[1]]) {
+      dot(x - 2, top - 25, "#8c8494", 10, 25); dot(x - 1, top - 24, "#2c2634", 8, 24);
+      dot(x - 2, top, "#766e80", 10, FLOOR); dot(x - 2, top, "#8c8494", 10);
     }
-    dot(LADDER_X - 4, 126, "#120e18", 9, 15);
-    for (const x of [LADDER_X - 4, LADDER_X + 3]) dot(x, 118, "#8a6238", 2, 52);
-    for (let y = 121; y < 169; y += 4) dot(LADDER_X - 3, y, "#a87c48", 7);
-    // the stair up to the day
-    for (let i = 0; i < 9; i++) { const x = 276 + i * 4, y = 121 - i * 4; dot(x, y, "#a49cac", 36 - i * 4, 1); dot(x, y + 1, "#6c6476", 36 - i * 4, 3); }
-    for (let y = GROUND; y < 96; y++) { dot(294, y, "#1c1824", 18); dot(292, y, "#8c8494", 2); dot(312, y, "#8c8494", 2); }
-    for (let i = 0; i < 2; i++) { dot(304 + i * 4, 91 - i * 4 + 2, "#a49cac", 8 - i * 4); }
+    // the reserve's cradle, and the line from it to the circle: in the open, along the floor and through the door
+    dot(114, top - 1, "#69637f", 36); dot(114, top, "#383449", 36, 5); dot(115, top + 5, "#1b1926", 34);
+    for (let x = 150; x < CIRCLE.x - 25; x++) if (Math.abs(x - PARTED) > 2) { dot(x, top + 1, x % 5 === 0 ? "#d2cbe4" : "#4a4362"); dot(x, top + 2, "#17141f", 1, 2); dot(x, top + 4, "#9a93a8"); }
+    // the forge's flue
+    dot(FORGE.x - 6, ROOF, "#373042", 12, FORGE.y - 34 - ROOF + 4); dot(FORGE.x - 5, ROOF, "#5c5368", 10, FORGE.y - 34 - ROOF + 4);
+    // the stair up to the day: the way cut for it over the flight, then the flight
+    for (let x = STAIR_X + 10; x < 312; x++) { const y = Math.max(GROUND, stepTop(x) - 28); if (y < ROOF) { dot(x, y, "#1c1824", 1, ROOF - y); dot(x, y - 1, "#8c8494"); } }
+    dot(312, GROUND, "#8c8494", 2, ROOF - GROUND);
+    for (let i = 0; i < STEPS; i++) { const x = STAIR_X + i * RUN, y = stepTop(x); dot(x, y, "#a49cac", 314 - x); dot(x, y + 1, "#6c6476", 314 - x, RISE - 1); }
+    // the stores, in the vault under it
+    dot(290, 125, "#8c8494", 23, top - 125); dot(291, 126, "#2c2634", 21, top - 126); dot(290, 125, "#6c6476", 2, 2); dot(311, 125, "#6c6476", 2, 2);
     // and the mouth of it, open in the turf
     g.clearRect(294, GROUND - 1, 18, 7);
     return (this.art = { ground: ground.c, halls: halls.c });

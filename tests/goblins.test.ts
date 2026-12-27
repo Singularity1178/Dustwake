@@ -217,7 +217,7 @@ test("a save from before goblins gains them, their camps, and room on the board 
   const s = JSON.parse(JSON.stringify(serialize(w)));
   const plain = JOBS.filter((j) => !j.urgent).map((j) => j.id);
   const old = { ...s, version: 50, actors: s.actors.filter((a: Actor) => !a.person?.tribe), flags: s.flags.filter((f: string) => !f.startsWith("census.camp_")), guild: { ...s.guild, board: PINS.map((_, pin) => ({ id: `job.${pin}`, quest: plain[pin], pin })) } };
-  assert.equal((migrate(old) as { version: number }).version, 53);
+  assert.equal((migrate(old) as { version: number }).version, 54);
   const back = deserialize(old);
   for (const c of WILD_SITES) assert.equal(campFolk(back, c.id).length, siteCrew(c), c.id);
   back.day += 1; stockBoard(back);

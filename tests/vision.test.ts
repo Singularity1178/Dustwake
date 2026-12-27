@@ -62,7 +62,7 @@ function hostAt(x: number, y: number, facing: "down" | "up") {
 }
 
 test("host vision overlay: Z switches it on and off with a cue each way, and the sweep pings what is in sight", () => {
-  const { g, cues, tick, press } = hostAt(576, 352, "down");
+  const { g, cues, tick, press } = hostAt(576, 672, "down");
   press("z");
   assert.equal(g.vision.on, true);
   tick(30);
@@ -79,7 +79,7 @@ test("host vision overlay: Z switches it on and off with a cue each way, and the
 });
 
 test("host vision overlay: finishing a scan locks the target in live, from pending to done", () => {
-  const { g, w, pl, cues, tick, press } = hostAt(536, 366, "down");
+  const { g, w, pl, cues, tick, press } = hostAt(536, 686, "down");
   press("z"); tick(30);
   assert.equal(g.vision.tracks.get("brazier@33,23")!.state, "pending");
   const pendingBefore = g.vision.counts.pending;
@@ -101,7 +101,7 @@ test("vision targets carry a kind, so copies of one thing share it", () => {
 });
 
 test("the readout counts kinds of thing, not copies", () => {
-  const { g, w } = hostAt(536, 366, "down");
+  const { g, w } = hostAt(536, 686, "down");
   g.keyDown("z"); g.update(1 / 60); g.keyUp("z");
   for (let i = 0; i < 40; i++) g.update(1 / 60);
   const seen = [...g.vision.tracks.values()].filter((t) => t.seen > 0.5).map((t) => t.target);

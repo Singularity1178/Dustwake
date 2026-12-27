@@ -1,16 +1,17 @@
 // Westwake, the market town west of the surface (data). Pure; no DOM.
 //
 // What the Treasury Guardian remembers as "a village west of here, above these
-// halls" has had a long time to grow. The keep sank and was forgotten; its
-// service village was not. It took the keep's dressed stone for its own walls,
-// a road found it, and the Aligarch Throne granted it a market. It is an
-// ordinary provincial town, days from anywhere that matters: mostly human,
-// built by hand and by hired labour golems (the plain kind that haul and lift
-// and are stood in a yard at night; nothing here thinks that is not a person).
+// halls" has had a long time to grow. The sanctum was shut and forgotten; its
+// service village was not. It took the stone of the sanctum's gate court, the
+// only part of it above ground, for its own walls, a road found it, and the
+// Aligarch Throne granted it a market. It is an ordinary provincial town, days
+// from anywhere that matters: mostly human, built by hand and by hired labour
+// golems (the plain kind that haul and lift and are stood in a yard at night;
+// nothing here thinks that is not a person).
 //
 // The town reads in layers, oldest first:
 //   - the OLD QUARTER (north-west): the original village. Thatch and daub
-//     around the old well, a keep statue hauled home as a keepsake.
+//     around the old well, a statue from the gate court hauled home as a keepsake.
 //   - the MARKET SQUARE and the HIGH STREET: the charter years. Stone and
 //     slate, the Guild's chapter house, the shops that sell what nobody needs.
 //     Paved in dressed setts and lit by light runes nobody has to tend:
@@ -94,7 +95,7 @@ export const STREETS = {
   low: { y0: 45, y1: 47 },
   back: { y0: 58, y1: 60 },
   /**
-   * The town wall: a closed ring of the sunken keep's stone, two tiles thick
+   * The town wall: a closed ring of the old gate court's stone, two tiles thick
    * (the north and south runs carry a third row, the south face of the wall).
    * `x0..x1` is the east run and `westX0..westX1` the west; the High Street
    * passes through both on rows `gateY0..gateY1`, between a pair of towers

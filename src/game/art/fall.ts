@@ -493,7 +493,7 @@ export function paintStairHead(p: Pen, r: Rng, v: number) {
     const x = (t() * (HW - 2)) | 0, y = t() < 0.5 ? 3 + ((t() * 4) | 0) : 16 + ((t() * 40) | 0), edge = y < 8 ? x : t() < 0.5 ? 0 : HW - 1;
     p.p(edge, y, SOIL[3]); if (y < 8) p.p(edge + 1, y, SOIL[2]); p.p(edge, y + 1, "rgba(8,5,3,0.4)");
   }
-  // the ward glyph cut in the lintel: what is left of the upper hall's magic. Dark while the stair lies buried
+  // the ward glyph cut in the lintel: what is left of the gate court's magic. Dark while the stair lies buried
   // (nothing up here glows but the rune); it wakes when the stair is open.
   for (const [x, y] of [[34, 10], [37, 10], [35, 11], [36, 11], [34, 12], [37, 12]] as const) { if (v >= open) p.gp(x, y, "#d8c4ff"); else p.p(x, y, "#2a2436"); }
   if (v >= open) { p.gp(32, 11, "#8a6ae0"); p.gp(39, 11, "#8a6ae0"); }

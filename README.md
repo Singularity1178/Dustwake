@@ -87,7 +87,7 @@ Debug keys (testing only): `Ctrl+1` toggle iron arm, `Ctrl+2` runes + core + too
 
 ## Iron, tools and the way in
 
-The halls are the first cellar floor of something much larger. The floor that stood above them is gone under the grass, and only what was warded is left up there: a glyph cut in the lintel of the old stair. That stair is the way in, and it is buried. To open it:
+The halls lie one floor deep under the wood, and there is no other floor. All that ever stood above them was a gate court round the head of the stair. It is gone under the grass, and only what was warded is left up there: a glyph cut in the lintel of the old stair. That stair is the way in, and it is buried. To open it:
 
 1. **Learn to smelt.** In the artificery, study the smelter (`Z`, then `E`). Study the anvil too.
 2. **Find iron.** Twelve rust-veined rocks stand on the surface, mostly in the rocky ground. Punch them: two blows a piece, three pieces each. They do not grow back.
@@ -104,6 +104,21 @@ Developer preview: `node scripts/entrancePreview.mjs` renders the stair head at 
 **How it looks.** Standing rock is cut stone, not blobs: a rock to be broken is an angular block with a lit top, a front face and a side in shade, usually with a piece already split from it; an iron vein is a broken tooth of dark ironstone with rust-red seams running through it (and rust washed down the face below); boulders are broad, worn and mossed, outcrops are bedrock with ledges. Only loose stone is round: rubble, cairns, and the fall that chokes the stair. That fall is cut rock bedded in earth at both ends: at the stair head the packed earth gives way to boulders, thinning to open gaps as you go down, and then the rock lying on the flight is cleared from the top step downward until the stair is open. The stair is one flight drawn at both its ends with the same stone steps: a lit lip, the tread falling into the shadow of the step above, a wall down each side. It has the same depth at both ends, too. From the surface you look down into it: each step lower is shallower, narrower and darker, down into the dark under the lintel. In the halls you look up it: a short flagged hall leaves the Vestibule, and from two newel posts (one broken off short) the flight climbs toward the daylight, each step deeper, wider and lighter than the one below, between two cheek walls whose faces show tall beside the lowest step and are gone by the highest (the east one lit, the west in shade, as in the well above). No steps stand out in the Vestibule: where the hall opens there is only the earth that poured in with the fall, and it stays once the stair is dug out, trodden along the hall to the first step.
 
 Rock and stair preview: `node scripts/rockPreview.mjs` renders a labelled sheet of every rock sprite and dig stage, the surface where veins stand among rocks, the stair head stage by stage and the hall and flight in the halls (choked and open, lit and full-bright, and close up with the golem against a cheek wall) to `.preview/rocks/*.png`; `node scripts/rockPreview.mjs pick` adds contact sheets of candidate rock shapes by seed (how the shapes in `src/game/art/rocks.ts: ROCK_SEEDS` were chosen).
+
+## The sanctum: a base that keeps itself going
+
+The dungeon is one floor, planned as a base that needs nothing from outside. Four rooms across the north kept it going, and all of them have had twenty years without anyone to mend them:
+
+- **The mana reserve**: a large cluster of crystals that holds the base's mana and feeds things like the rune circle. Most of it is cracked or dead.
+- **The quarry's head**: the way down to where the base cut its own stone. Only the entrance is there for now.
+- **The stores**: looted.
+- **The fungus garden**: food, and the spring the base drew its water from. Half of it is flooded, half has dried out.
+
+Falls of stone shut them off. A pick head breaks those up, so they are for when the golem comes home with iron from the surface.
+
+Mana is in everything, a little of it. **Collectors** (small crystals on stands, set up where there is most) draw it out of the air, and **lines** laid along the floors carry it to the reserve. All of these can be built and mended like anything else, but nothing in play teaches the plans yet: to try it, switch on `know.mana` under FLAGS in the debug menu (`Ctrl+0`).
+
+More: [the sanctum](docs/world/sanctum.md) (the plan of the place and its rules), [mana](docs/world/mana.md) (the lore), [the mana works](docs/sim/mana.md) (how the parts work).
 
 ## Day and night
 
@@ -135,7 +150,7 @@ Stepping onto the charged translocation circle for the first time, the golem sta
 2. **Search.** The surface, with nobody on it. A new circle is begun three times and broken each time by what is in its way: long grass, then boulders, then trees. The obstruction lights up red and the half-drawn lines burn out.
 3. **Inscription.** Clear ground. The pen starts as it did everywhere else, and everything round the middle is written. Only then is the ground declared good, and the middle is made last: the base a traveller stands on.
 4. **Arrival.** The new rune gives the golem back, mote by mote, from the feet up.
-5. **First light.** It looks about (ON RECORD: THE UPPER HALLS. OBSERVED: FOREST.), and the night ends while it stands there. This is the real clock: the first crossing always comes up at 04:00, the cutscene runs it on to about 06:40, and that dawn is the morning you then play in. A chapter card (title, time, relics) closes it: any key to walk on, `R` to wake again; left alone it hands over by itself.
+5. **First light.** It looks about (ON RECORD: THE GATE COURT. OBSERVED: FOREST.), and the night ends while it stands there. This is the real clock: the first crossing always comes up at 04:00, the cutscene runs it on to about 06:40, and that dawn is the morning you then play in. A chapter card (title, time, relics) closes it: any key to walk on, `R` to wake again; left alone it hands over by itself.
 
 Skipped or watched, the world is left the same: the new rune written, the clock at the first morning, the golem's lines on record.
 
@@ -165,7 +180,7 @@ The Treasury Guardian remembers "a village west of here". Follow the old road fr
 
 The town is lived in and its shops are in use (see "Townsfolk" and "Shops, shopkeepers and talk" below), but the golem cannot buy or sell there. A worker golem of your own can be sent there: once the golem has walked into the town its GO TO list has WESTWAKE START, and it walks there by the stair or the rune and then overland. How it is built: [docs/world/town.md](docs/world/town.md).
 
-- **How it reads.** Oldest first: the *old quarter* in the north-west (thatch and daub round the village well, a keep statue set up as a keepsake); the *market square* and the *High Street* (the charter years: the Charter Stone, dressed stone, slate, the Guild's chapter house); *Low Street* and the lanes behind it (where the work is: smithy, tavern, stable, the stone yard). The town wall and gate towers are built from the sunken keep's own stone.
+- **How it reads.** Oldest first: the *old quarter* in the north-west (thatch and daub round the village well, a statue from the sanctum's gate court set up as a keepsake); the *market square* and the *High Street* (the charter years: the Charter Stone, dressed stone, slate, the Guild's chapter house); *Low Street* and the lanes behind it (where the work is: smithy, tavern, stable, the stone yard). The town wall and gate towers are built from the old gate court's own stone.
 - **Light is the map.** Steady blue-white *light runes* stand along the paved streets and hang in the shops that can pay for them; everyone else burns fire, or sits in the dark. The line runs along the south side of the square. High-end (rune-lit): the Adventurers' Guild, the Gilded Buckler (armoury), the Bright Facet (jeweller), the Silver Needle (tailor). Ordinary (fire-lit): the Black Anvil (blacksmith) and the Sunken Crown (tavern).
 - **Six doors open.** Blacksmith, armoury, jeweller, tailor, tavern and the Adventurers' Guild each have a full interior.
 - **Labour golems.** Only plain hauling golems exist here. Three work by day, carrying stone, timber and crates out of the stone yard, and stand before their numbered pads at night. The town is built round them: yokes cut too wide for a man, hauler doors on the stable and the market store, broad flat tracks along the haul road, the bellows crank in the smithy, the tavern's cellar hatch.
@@ -184,7 +199,7 @@ Westwake and the north-west wood are lived in (save v18): thirty-seven people in
 
 - **They keep the hours.** Each lives by a routine on the day clock, shifted by their traits (an early riser is up first, a night owl and anyone fond of ale stay longer at the tavern). The watch holds the gates and walks its beats day and night (below), and two of each company light the fire lights one by one at dusk or douse them at dawn; labourers haul in the stone yard and dig the building site; apprentices work the smithy yard's anvils; residents do their chores and errands; elders sit on the benches; at dusk the town gathers at the tavern door and goes in to drink. At night the houses are shut and the night watch is out. At the camp (a lit campfire, a lean-to, a pelt rack, in the clearing in the north-west wood) the hunters stalk from blind to blind and draw their bows, the forager stoops and gathers, and at night all three sleep on their bedrolls round the fire.
 - **The watch.** Two companies of seven, one by day (06:00 to 18:00) and one by night. The company on watch keeps two sentries at each gate and three guards on the beats. Every three hours one gate is relieved: two from the beats march over, and the sentries they replace take up their round. A sentry does not leave until the relief is beside them (or four hours pass), and the two say a word at the handover. While posted they stand to attention, lean on their spears, look up the road, stretch late at night and mutter, and hail the golem as it passes.
-- **They live alongside the golem.** They glance at it, wave, step back or come closer to look, and step out of its way: they never block it. `E` on someone: they turn to it and wonder at it in the dialogue window ("..?", "What is it?", "Whose golem is this?"), and `...` is all it can answer, which ends it. To them it is just a golem that has turned up from nowhere: golems do not talk, so nobody makes conversation with it, and nobody knows it came from the keep. Among themselves they talk in speech bubbles, or little pictograms when they are far off. In vision mode they are violet ("someone"). Whoever is at home is behind their own front door, and can be found there: speak to them in their own house and what you get is what any intruder gets, not a conversation.
+- **They live alongside the golem.** They glance at it, wave, step back or come closer to look, and step out of its way: they never block it. `E` on someone: they turn to it and wonder at it in the dialogue window ("..?", "What is it?", "Whose golem is this?"), and `...` is all it can answer, which ends it. To them it is just a golem that has turned up from nowhere: golems do not talk, so nobody makes conversation with it, and nobody knows it came from the halls. Among themselves they talk in speech bubbles, or little pictograms when they are far off. In vision mode they are violet ("someone"). Whoever is at home is behind their own front door, and can be found there: speak to them in their own house and what you get is what any intruder gets, not a conversation.
 - **One at a time, and natural.** A stool, a bench, an anvil, a bedroll or a hunting blind holds one person; with none free, the next one waits. A head turns at most a quarter turn from the body.
 - Arriving at any hour finds people where they would plausibly be: only the area the golem is in is lived step by step, and everyone else is set down where the hour says when the golem comes back.
 
@@ -277,7 +292,8 @@ src/
                      inventory tiers, gear slots, rune network, harvest yields, tools, dig sites and entrances, build + station recipes,
                      NPC definitions, townsfolk (archetypes, traits, routines, census), dialogue scripts + beats, inner-monologue lines,
                      cutscene scripts (data)
-    map.ts           tutorial dungeon area builder
+    map.ts           dungeon area builder: the twelve old halls, set down on the longer map
+    works.ts         the rest of the dungeon: the mana reserve, the quarry's head, the stores, the fungus garden, the mana lines and collectors
     surface.ts       surface area builder (ruins above the buried dungeon; the hunters' camp)
     town.ts          Westwake area builder (streets, buildings, street light, yards, standing places)
     townInteriors.ts the six shop interiors (one small area each)

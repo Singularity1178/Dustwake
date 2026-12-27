@@ -18,6 +18,7 @@ import { FOLK_PROP_ART } from "../src/game/art/propsFolk";
 import { VILLAGE_ART } from "../src/game/art/propsVillage";
 import { GOBLIN_PROP_ART } from "../src/game/art/propsGoblin";
 import { HOME_ART } from "../src/game/art/homeFittings";
+import { SANCTUM_PROP_ART } from "../src/game/art/propsSanctum";
 import { ITEM_ART, itemIcon, glyphPattern } from "../src/game/art/items";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite, bakeRegion } from "../src/game/art/tiles";
 import { GLYPHS } from "../src/game/content/glyphs";
@@ -83,8 +84,9 @@ const GOLDEN = { props: "5c0ac650", items: "f9ec975d", tiles: "e9c5204c", glyphs
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
   // The surface's and the dungeon's sprites, in registry order. The market town's kinds were added after them
-  // (art/propsTown.ts, checked in tests/town.test.ts) and are left out here, so this golden never has to move.
-  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART) continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
+  // (art/propsTown.ts, checked in tests/town.test.ts) and are left out here, so this golden never has to move. So were
+  // the works' (art/propsSanctum.ts, checked in tests/manaWorks.test.ts).
+  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART || k in SANCTUM_PROP_ART) continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
   assert.equal(traceHash(), GOLDEN.props);
 });
 

@@ -19,7 +19,7 @@ export const T = {
 /** Floor styles (background art). */
 export const FS = {
   FLAG: 0, MARBLE: 1, BRICK: 2, WOOD: 3, COBBLE: 4,
-  /** Surface ground styles (7 was RUIN, the keep's masonry; retired). */
+  /** Surface ground styles (7 was RUIN, old masonry; retired). */
   GRASS: 5, DIRT: 6,
   /** Soft cushion moss (damp ground, buried stone). */
   MOSS: 8,

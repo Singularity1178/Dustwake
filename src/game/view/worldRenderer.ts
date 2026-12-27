@@ -17,6 +17,7 @@ import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
 import { eelRipple, hiveFlight, livelyLook } from "../art/propsVillage";
+import { manaLook } from "./manaLook";
 import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
@@ -277,7 +278,7 @@ export class WorldRenderer {
       const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
       const alt = def.alt === "lit" ? !!p.lit && lvl > 0.05 : def.alt === "taken" ? p.taken : p.open;
       // (a blueprint, as far as it is built, or a thing whose last piece is just going in: view/buildSites.ts)
-      const art = this.g.sites.art(p) ?? propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? propLook(p), alt);
+      const art = this.g.sites.art(p) ?? propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? manaLook(area, p, this.g.envT) ?? propLook(p), alt);
       if (!art) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
       // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)

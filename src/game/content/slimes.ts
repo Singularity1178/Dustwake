@@ -3,6 +3,7 @@
 // Small, neutral creatures: they hop about near where they were found and never attack. The golem's
 // slam hurts them, and a slain one leaves slime gel on the ground. They do not come back. sim/slimes.ts runs them
 // and slimeArt.ts draws them.
+import { fromHalls } from "./geography";
 import type { ItemId } from "./items";
 import type { SiteId } from "./places";
 
@@ -12,7 +13,7 @@ export interface SlimeRow { id: string; site: SiteId; tx: number; ty: number }
 const row = (n: number, site: SiteId, tx: number, ty: number): SlimeRow => ({ id: `slime.${n}`, site, tx, ty });
 
 export const SLIMES: SlimeRow[] = [
-  // the wood over the sunken keep
+  // the wood over the buried halls
   row(1, "ruins", 37, 17), row(2, "ruins", 67, 23), row(3, "ruins", 65, 28), row(4, "ruins", 77, 32),
   row(5, "ruins", 27, 44), row(6, "ruins", 23, 49), row(7, "ruins", 66, 55), row(8, "ruins", 84, 40),
   row(9, "ruins", 15, 59),
@@ -20,10 +21,10 @@ export const SLIMES: SlimeRow[] = [
   row(10, "oldroad", 31, 33), row(11, "oldroad", 35, 38), row(12, "oldroad", 13, 63),
 ];
 
-/** Where each rock slime lives: a tile of the dungeon (map.ts), on open floor near its fallen stone. */
+/** Where each rock slime lives: a tile of the dungeon, on open floor near its fallen stone (given below in the halls' own tiles: map.ts). */
 export interface RockSlimeRow { id: string; tx: number; ty: number }
 
-const rock = (n: number, tx: number, ty: number): RockSlimeRow => ({ id: `rockslime.${n}`, tx, ty });
+const rock = (n: number, hx: number, hy: number): RockSlimeRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `rockslime.${n}`, tx, ty }; };
 
 export const ROCK_SLIMES: RockSlimeRow[] = [
   rock(1, 35, 11), // throne hall, under the hole in the roof

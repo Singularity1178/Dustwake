@@ -1,13 +1,23 @@
+// The schematic: the plan of the whole base as it was drawn up, before the falls (AreaData.plan), on one sheet of
+// 320 x 180. The plan takes the left of it, two px to a tile; the detail of the rune circle, the list of rooms and the
+// title stand to the right. screens/schematic.ts shows it, and marks where the golem is.
 import { type AreaData, T, TS } from "./map";
 import { drawText, textWidth } from "./font";
 import { makeCanvas, hash2 } from "./util";
 import { GLYPHS } from "./content/glyphs";
+import { HF } from "./content/halls";
+import { HALLS_AT } from "./content/geography";
+import { isCollector, isManaLine, isReserveCrystal } from "./content/mana";
 
 const BG = "#173465";
 const INK = "#e4ecff";
 const INK2 = "#9db6e4";
 const HATCH = "#5f80bc";
-export const PLAN_X = 14, PLAN_Y = 26, PLAN_S = 2;
+/** What carries mana is drawn in an ink of its own. */
+const MANA = "#c0a4ff";
+export const PLAN_X = 12, PLAN_Y = 19, PLAN_S = 2;
+/** Where a room's number goes (tiles from its corner), if not in the middle: clear of what is drawn there. */
+const NUMBER_AT: Record<number, [number, number]> = { 1: [10, 10], 3: [2.5, 2.5], 13: [4, 3.5], 14: [4, 2], 16: [6.5, 12] };
 
 function circlePx(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, col: string, dashFrom?: number, dashTo?: number) {
   ctx.fillStyle = col;
@@ -47,6 +57,30 @@ function label(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, c
   drawText(ctx, s, x, y, col, 1, align);
 }
 
+/** Where the right hand column of the sheet begins (px). */
+const COL = 161;
+
+/**
+ * The mana lines, dotted, a px wide. Run by run, along the px of the tile that is clear of a wall beside it: the plan's
+ * walls take the edge px of the tiles they stand on, and the corridors are only two tiles wide.
+ */
+function manaLines(ctx: CanvasRenderingContext2D, m: AreaData) {
+  const on = new Set<number>();
+  for (const p of m.props) if (isManaLine(p.kind)) on.add(Math.floor((p.y - 1) / TS) * m.w + Math.floor(p.x / TS));
+  const wall = (i: number) => (m.plan[i] === T.WALL ? 1 : 0);
+  ctx.fillStyle = MANA;
+  for (const [step, side] of [[1, m.w], [m.w, 1]]) for (const first of on) {
+    if (on.has(first - step) || !on.has(first + step)) continue;
+    let n = 0, lean = 0;
+    for (let i = first; on.has(i); i += step) { n++; lean += wall(i - side) - wall(i + side); }
+    const x = PLAN_X + (first % m.w) * PLAN_S, y = PLAN_Y + Math.floor(first / m.w) * PLAN_S, off = lean >= 0 ? 1 : 0;
+    for (let k = 0; k < n * PLAN_S; k++) {
+      const px = step === 1 ? x + k : x + off, py = step === 1 ? y + off : y + k;
+      if ((px + py) % 4 !== 3) ctx.fillRect(px, py, 1, 1);
+    }
+  }
+}
+
 export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasElement {
   const MW = m.w, MH = m.h;
   const { c, ctx } = makeCanvas(320, 180);
@@ -65,7 +99,7 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
   box(ctx, 3, 3, 314, 174, INK);
   box(ctx, 5, 5, 310, 170, INK2);
   // header
-  drawText(ctx, "SANCTUM OF VEYRHOLD - PLAN OF THE LOWER FLOOR", 10, 9, INK);
+  drawText(ctx, "SANCTUM OF VEYRHOLD - GENERAL PLAN", 10, 9, INK);
   drawText(ctx, "DWG. 7-B", 310, 9, INK2, 1, "right");
   ctx.fillStyle = INK2; ctx.fillRect(8, 16, 304, 1);
 
@@ -108,78 +142,61 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
   circlePx(ctx, rcx, rcy, 7, INK, 0.26, 1.31);
   circlePx(ctx, rcx, rcy, 4, INK2);
   ctx.fillStyle = INK; ctx.fillRect(Math.round(rcx), Math.round(rcy), 1, 1);
-  // furniture hints
-  const thr = { x: PLAN_X + 35.5 * PLAN_S, y: PLAN_Y + 3 * PLAN_S };
-  ctx.fillStyle = INK; ctx.fillRect(Math.round(thr.x) - 2, Math.round(thr.y), 5, 3); ctx.fillStyle = BG; ctx.fillRect(Math.round(thr.x) - 1, Math.round(thr.y) + 1, 3, 1);
-  // carpet line down hall
-  lineD(ctx, PLAN_X + 36 * PLAN_S, PLAN_Y + 5 * PLAN_S, PLAN_X + 36 * PLAN_S, PLAN_Y + 41 * PLAN_S, INK2, 2);
+  // what stands in the rooms: the throne and the carpet up to it, the garden's beds, the crystals of the reserve
+  const hx = PLAN_X + HALLS_AT.x * PLAN_S, hy = PLAN_Y + HALLS_AT.y * PLAN_S;
+  ctx.fillStyle = INK; ctx.fillRect(hx + 69, hy + 6, 5, 3); ctx.fillStyle = BG; ctx.fillRect(hx + 70, hy + 7, 3, 1);
+  lineD(ctx, hx + 72, hy + 10, hx + 72, hy + 82, INK2, 2);
+  ctx.fillStyle = INK2;
+  for (let i = 0; i < m.style.length; i++) if (P[i] === T.FLOOR && m.style[i] === HF.BED) ctx.fillRect(PLAN_X + (i % MW) * PLAN_S, PLAN_Y + Math.floor(i / MW) * PLAN_S, 2, 1);
+  const spot = (p: { x: number; y: number }): [number, number] => [PLAN_X + Math.floor(p.x / TS) * PLAN_S, PLAN_Y + Math.floor((p.y - 1) / TS) * PLAN_S];
+  for (const p of m.props) if (isReserveCrystal(p.kind)) { const [x, y] = spot(p); ctx.fillStyle = MANA; ctx.fillRect(x, y, 1, 2); ctx.fillStyle = INK2; ctx.fillRect(x + 1, y + 1, 1, 1); }
+  manaLines(ctx, m);
+  for (const p of m.props) if (isCollector(p.kind)) { const [x, y] = spot(p); ctx.fillStyle = BG; ctx.fillRect(x - 1, y - 1, 4, 4); box(ctx, x - 1, y - 1, 4, 4, MANA); }
 
   // room numbers
   for (const r of m.rooms) {
-    let cx = PLAN_X + (r.x + r.w / 2) * PLAN_S, cy = PLAN_Y + (r.y + r.h / 2) * PLAN_S - 2;
-    if (r.num === 3) { cx = PLAN_X + (r.x + 2.5) * PLAN_S; cy = PLAN_Y + (r.y + 1.5) * PLAN_S; }
-    if (r.num === 1) cy += 6;
-    const s = String(r.num);
-    const w = textWidth(s);
+    const [nx, ny] = NUMBER_AT[r.num] ?? [r.w / 2, r.h / 2], cx = PLAN_X + (r.x + nx) * PLAN_S, cy = Math.round(PLAN_Y + (r.y + ny) * PLAN_S) - 2;
+    const s = String(r.num), w = textWidth(s);
     ctx.fillStyle = BG; ctx.fillRect(Math.round(cx - w / 2) - 2, cy - 2, w + 4, 9);
     box(ctx, Math.round(cx - w / 2) - 2, cy - 2, w + 4, 9, INK2);
     drawText(ctx, s, cx, cy, INK, 1, "center");
   }
-  // exits
+  // ways out: the stair up, off the foot of the plan; and the shaft of the quarry, which goes down where it is
   for (const e of m.exits) {
     const ex = PLAN_X + e.x * PLAN_S, ey = PLAN_Y + e.y * PLAN_S;
-    ctx.fillStyle = INK;
-    if (e.dir === "n") {
-      lineD(ctx, ex, ey + 2, ex, PLAN_Y - 6, INK);
-      ctx.fillRect(ex - 1, PLAN_Y - 5, 3, 1); ctx.fillRect(ex - 2, PLAN_Y - 4, 5, 1);
-      label(ctx, e.label, ex + 4, PLAN_Y - 8, INK2);
-    } else if (e.dir === "s") {
-      lineD(ctx, ex, ey - 2, ex, PLAN_Y + MH * PLAN_S + 3, INK);
-      ctx.fillRect(ex - 2, PLAN_Y + MH * PLAN_S + 1, 5, 1); ctx.fillRect(ex - 1, PLAN_Y + MH * PLAN_S + 2, 3, 1);
-      label(ctx, e.label, ex + 5, PLAN_Y + MH * PLAN_S - 3, INK2);
+    if (e.dir === "down") {
+      ctx.fillStyle = BG; ctx.fillRect(ex - 4, ey - 1, 9, 5);
+      box(ctx, ex - 4, ey - 1, 9, 5, INK);
+      lineD(ctx, ex - 3, ey, ex + 3, ey + 2, INK2); lineD(ctx, ex + 3, ey, ex - 3, ey + 2, INK2);
     } else {
-      lineD(ctx, ex - 2, ey, ex + 6, ey, INK);
-      ctx.fillRect(ex + 5, ey - 1, 1, 3); ctx.fillRect(ex + 4, ey - 2, 1, 5);
-      label(ctx, e.label, ex + 6, ey + 10, INK2, "right");
+      lineD(ctx, ex, ey - 6, ex, ey + 2, INK);
+      ctx.fillStyle = INK; ctx.fillRect(ex - 2, ey, 5, 1); ctx.fillRect(ex - 1, ey + 1, 3, 1);
+      label(ctx, e.label, ex + 7, ey - 3, INK2);
     }
   }
-  // callout to detail A
-  const dax = 168;
-  lineD(ctx, rcx + 6, rcy - 6, rcx + 14, PLAN_Y - 1, INK2, 2);
-  lineD(ctx, rcx + 14, PLAN_Y - 1, dax - 2, PLAN_Y - 1, INK2, 2);
-  ctx.fillStyle = BG; ctx.fillRect(rcx + 12, PLAN_Y - 5, 9, 9);
-  circlePx(ctx, rcx + 16, PLAN_Y - 1, 4, INK);
-  drawText(ctx, "A", rcx + 15, PLAN_Y - 3, INK);
+  // the circle is drawn again larger: detail A
+  ctx.fillStyle = BG; ctx.fillRect(rcx - 15, rcy + 3, 9, 9);
+  circlePx(ctx, rcx - 11, rcy + 7, 4, INK);
+  drawText(ctx, "A", rcx - 12, rcy + 5, INK);
 
-  // dimension line
-  const dy = PLAN_Y + MH * PLAN_S + 8;
-  lineD(ctx, PLAN_X, dy, PLAN_X + 60, dy, INK2);
-  ctx.fillStyle = INK2; ctx.fillRect(PLAN_X, dy - 2, 1, 5); ctx.fillRect(PLAN_X + 60, dy - 2, 1, 5);
-  label(ctx, "90 FT", PLAN_X + 30, dy - 2, INK2, "center");
+  // compass and scale, in the solid rock at the foot of the plan
+  const ccx = 15, ccy = 165;
+  circlePx(ctx, ccx, ccy, 5, INK2);
+  ctx.fillStyle = INK; for (let i = 0; i < 6; i++) ctx.fillRect(ccx - Math.floor(i / 3), ccy - 6 + i, 1 + 2 * Math.floor(i / 3), 1);
+  ctx.fillStyle = INK2; for (let i = 0; i < 4; i++) ctx.fillRect(ccx - Math.floor((3 - i) / 2), ccy + i + 1, 1 + 2 * Math.floor((3 - i) / 2), 1);
+  drawText(ctx, "N", ccx, ccy - 12, INK, 1, "center");
+  box(ctx, 26, 161, 20, 4, INK);
+  ctx.fillStyle = INK; ctx.fillRect(26, 161, 10, 4);
+  drawText(ctx, "30 FT", 36, 167, INK2, 1, "center");
 
-  // compass + scale bar + note
-  const ccx = 22, ccy = 162;
-  circlePx(ctx, ccx, ccy, 6, INK2);
-  ctx.fillStyle = INK; for (let i = 0; i < 7; i++) ctx.fillRect(ccx - Math.floor(i / 3), ccy - 7 + i, 1 + 2 * Math.floor(i / 3), 1);
-  ctx.fillStyle = INK2; for (let i = 0; i < 5; i++) ctx.fillRect(ccx - Math.floor((4 - i) / 2), ccy + i + 1, 1 + 2 * Math.floor((4 - i) / 2), 1);
-  drawText(ctx, "N", ccx, ccy - 14, INK, 1, "center");
-  const sbx = 36, sby = 160;
-  for (let i = 0; i < 4; i++) {
-    box(ctx, sbx + i * 10, sby, 10, 4, INK);
-    if (i % 2 === 0) { ctx.fillStyle = INK; ctx.fillRect(sbx + i * 10, sby, 10, 4); }
-  }
-  drawText(ctx, "0", sbx, sby + 6, INK2, 1, "center");
-  drawText(ctx, "20", sbx + 20, sby + 6, INK2, 1, "center");
-  drawText(ctx, "40", sbx + 40, sby + 6, INK2, 1, "center");
-  drawText(ctx, "FT", sbx, sby - 7, INK2);
-  drawText(ctx, "ARRAY SEG. IV UNCUT.", 84, 154, INK2);
-  drawText(ctx, "CUT PER DETAIL A,", 84, 161, INK2);
-  drawText(ctx, "SET GLYPHS + CORE.", 84, 168, INK2);
+  drawText(ctx, "ARRAY SEG. IV UNCUT.", COL, 119, INK2);
+  drawText(ctx, "CUT PER DETAIL A,", COL, 125, INK2);
+  drawText(ctx, "SET GLYPHS + CORE.", COL, 131, INK2);
 
   // ---- Detail A ----
-  box(ctx, 164, 20, 84, 96, INK);
-  drawText(ctx, "DEST: SURFACE", 167, 23, INK2);
-  const cx = 206, cy = 62, R = 30;
+  box(ctx, COL, 20, 84, 96, INK);
+  drawText(ctx, "DEST: SURFACE", COL + 3, 23, INK2);
+  const cx = COL + 42, cy = 62, R = 30;
   circlePx(ctx, cx, cy, R, INK, 0.26, 1.31);
   circlePx(ctx, cx, cy, R - 2, INK, 0.26, 1.31);
   circlePx(ctx, cx, cy, 23, INK, 0.26, 1.31);
@@ -217,36 +234,35 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
   label(ctx, "IV", cx + 31, cy + 25, INK);
   lineD(ctx, cx - 24, cy - 24, cx - 34, cy - 30, INK2);
   drawText(ctx, "I", cx - 28, cy - 34, INK2);
-  drawText(ctx, "CORE", 168, cy + 26, INK2);
-  lineD(ctx, 180, cy + 25, cx - 3, cy + 3, INK2, 1);
-  ctx.fillStyle = INK2; ctx.fillRect(166, 98, 80, 1);
-  drawText(ctx, "DETAIL A", 206, 101, INK, 1, "center");
-  drawText(ctx, "TRANSLOCATION ARRAY", 206, 108, INK2, 1, "center");
+  drawText(ctx, "CORE", COL + 4, cy + 26, INK2);
+  lineD(ctx, COL + 16, cy + 25, cx - 3, cy + 3, INK2, 1);
+  ctx.fillStyle = INK2; ctx.fillRect(COL + 2, 98, 80, 1);
+  drawText(ctx, "DETAIL A", cx, 101, INK, 1, "center");
+  drawText(ctx, "TRANSLOCATION ARRAY", cx, 108, INK2, 1, "center");
 
-  // ---- Room schedule ----
-  drawText(ctx, "ROOM SCHEDULE", 252, 22, INK);
-  ctx.fillStyle = INK2; ctx.fillRect(252, 28, 60, 1);
-  m.rooms.forEach((r, i) => drawText(ctx, `${r.num} ${r.name}`, 252, 31 + i * 7, INK2));
+  // ---- Room schedule, and what the violet ink is ----
+  const list = COL + 87;
+  drawText(ctx, "ROOM SCHEDULE", list, 20, INK);
+  ctx.fillStyle = INK2; ctx.fillRect(list, 26, 60, 1);
+  for (const r of m.rooms) drawText(ctx, `${r.num} ${r.name}`, list, 23 + r.num * 6, INK2);
+  lineD(ctx, list, 129, list + 8, 129, MANA); drawText(ctx, "MANA LINE", list + 12, 127, INK2);
+  box(ctx, list + 3, 133, 4, 4, MANA); drawText(ctx, "COLLECTOR", list + 12, 133, INK2);
 
   // ---- Title block ----
-  const tx = 164, ty = 119;
-  box(ctx, tx, ty, 150, 54, INK);
+  const tx = COL, ty = 140, tw = 150;
+  box(ctx, tx, ty, tw, 33, INK);
   ctx.fillStyle = INK2;
-  [ty + 11, ty + 21, ty + 31, ty + 42].forEach((y) => ctx.fillRect(tx, y, 150, 1));
-  ctx.fillRect(tx + 82, ty + 21, 1, 21);
-  drawText(ctx, "SANCTUM OF VEYRHOLD", tx + 3, ty + 3, INK);
-  drawText(ctx, "LOWER FLOOR - GEN. PLAN", tx + 3, ty + 14, INK2);
-  drawText(ctx, "DRAWN M. OSSEN", tx + 3, ty + 24, INK2);
-  drawText(ctx, "SHEET 2/5", tx + 85, ty + 24, INK2);
-  drawText(ctx, "SCALE 1:96", tx + 3, ty + 34, INK2);
-  drawText(ctx, "REV. C", tx + 85, ty + 34, INK2);
-  drawText(ctx, "BY ORDER OF THE THRONE", tx + 3, ty + 45, INK2);
+  [ty + 8, ty + 16, ty + 24].forEach((y) => ctx.fillRect(tx, y, tw, 1));
+  ctx.fillRect(tx + 95, ty, 1, 25);
+  const row = (n: number, left: string, right = "") => { drawText(ctx, left, tx + 3, ty + 2 + n * 8, n ? INK2 : INK); drawText(ctx, right, tx + 98, ty + 2 + n * 8, INK2); };
+  row(0, "SANCTUM OF VEYRHOLD", "SHEET 1/1"); row(1, "GEN. PLAN - ONE FLOOR", "SCALE 1:96"); row(2, "DRAWN M. OSSEN", "REV. C"); row(3, "BY ORDER OF THE THRONE");
   // seal
-  circlePx(ctx, tx + 136, ty + 33, 8, "#c88c8c");
-  circlePx(ctx, tx + 136, ty + 33, 6, "#c88c8c");
+  const slx = tx + 138, sly = ty + 24;
+  circlePx(ctx, slx, sly, 8, "#c88c8c");
+  circlePx(ctx, slx, sly, 6, "#c88c8c");
   ctx.fillStyle = "#c88c8c";
-  ctx.fillRect(tx + 135, ty + 30, 3, 1); ctx.fillRect(tx + 134, ty + 31, 5, 1); ctx.fillRect(tx + 133, ty + 32, 7, 1);
-  ctx.fillRect(tx + 135, ty + 34, 3, 1);
+  ctx.fillRect(slx - 1, sly - 3, 3, 1); ctx.fillRect(slx - 2, sly - 2, 5, 1); ctx.fillRect(slx - 3, sly - 1, 7, 1);
+  ctx.fillRect(slx - 1, sly + 1, 3, 1);
 
   // aging: fold lines, specks, stains
   for (let y = 6; y < 174; y++) if (hash2(1, y, 5) < 0.7) { ctx.fillStyle = "rgba(200,220,255,0.10)"; ctx.fillRect(160, y, 1, 1); }

@@ -1,5 +1,10 @@
-// The tutorial dungeon, as an area definition. Pure data builder (no DOM): the
-// same seed always yields the same layout. Runtime state lives in world/area.ts.
+// The dungeon, as an area definition: a base that was built to keep itself, all of it on one floor
+// (docs/world/sanctum.md). Pure data builder (no DOM): the same seed always yields the same layout. Runtime state
+// lives in world/area.ts.
+//
+// Two builders make it. `buildHalls` (here) lays out the twelve old rooms the game begins in, in tiles of their own.
+// works.ts adds the works that feed the place (the mana reserve, the quarry's head, the stores, the garden with its
+// spring) and lays the mana lines through all of it. `buildDungeon` puts them on one map.
 import { mulberry } from "./core/rng";
 import { TS, T, FS } from "./content/tiles";
 import type { ItemId } from "./content/items";
@@ -7,14 +12,18 @@ import type { Slot } from "./content/inventory";
 import { propDef } from "./content/props";
 import { socketPositions } from "./content/ritual";
 import { HF, HW, HALL_WALL_OF } from "./content/halls";
-import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
+import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, HALLS_AT, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
+import { addWorks } from "./works";
 
 export { TS, T, FS, isSolidT, isOpaqueT } from "./content/tiles";
 export type { ItemId } from "./content/items";
 
-/** Dungeon dimensions. Only this builder uses them; everything else reads area.w / area.h. */
+/** The dungeon's dimensions. Only its builders use them; everything else reads area.w / area.h. */
 export const MW = 72;
-export const MH = 56;
+export const MH = 76;
+/** The old halls' own dimensions: what `buildHalls` lays out, set down in the dungeon at HALLS_AT (content/geography.ts). */
+export const HALLS_W = 72;
+export const HALLS_H = 56;
 export const DUNGEON_SEED = 1337;
 
 export interface PropDef {
@@ -42,6 +51,8 @@ export interface PropDef {
   refund?: { item: ItemId; n: number }[];
   /** A blueprint (content/build.ts: BLUEPRINT_KIND; `recipe` says of what): the materials put into it so far. Absent: none yet. */
   placed?: { item: ItemId; n: number }[];
+  /** A blueprint laid over a broken thing it is to mend (content/build.ts: Recipe.mends): the kind that stood there, put back if the plan is called off. */
+  over?: string;
   /** Marked in the build menu to be taken apart, by whoever gets to it (sim/build.ts: condemned). */
   decon?: boolean;
   /** Optional authored storage contents. Runtime copies these into its own slots. */
@@ -59,7 +70,8 @@ export interface Room { num: number; name: string; x: number; y: number; w: numb
 export interface LooseItem { id: string; item: ItemId; x: number; y: number; /** Stack size (default 1). */ n?: number }
 /** An NPC placed by an area builder. Becomes an Actor (kind "npc") the first time the area is instantiated. */
 export interface NpcSpawn { id: string; npc: string; x: number; y: number; facing?: "down" | "up" | "left" | "right" }
-export interface Exit { x: number; y: number; label: string; dir: "n" | "s" | "e" | "w" }
+/** A way out, as the schematic marks it. `down`: a shaft in the middle of a floor. */
+export interface Exit { x: number; y: number; label: string; dir: "n" | "s" | "e" | "w" | "down" }
 /**
  * A walk-through connection to another area: a road running off the map, a
  * shop door, the way back out (sim/portals.ts). An actor whose feet are inside
@@ -177,8 +189,14 @@ export interface AreaData {
   /** Named regions (world/zones.ts). An area composed of sites has one per site. */
   zones?: Zone[];
   /**
-   * Tile rects of falls that run too deep for a pick (sim/rubble.ts): they close ways to places that do not exist
-   * yet, or are cleared some other way (the surface stair). Every other T.RUBBLE tile can be broken up.
+   * The tile the background art counts from, the area's own (0, 0) if absent. The halls' paving is set out from fixed
+   * points in the halls' own tiles (content/halls.ts: HALL_ANCHORS) and its stone is cut from noise, so the dungeon,
+   * which has the halls further down its map, says where they begin. Looks only: nothing in the sim reads it.
+   */
+  artAt?: { x: number; y: number };
+  /**
+   * Tile rects of falls that run too deep for a pick (sim/rubble.ts) and are cleared some other way (the surface
+   * stair, dug out from above). Every other T.RUBBLE tile can be broken up.
    */
   deepFalls?: { x: number; y: number; w: number; h: number }[];
   /** NPCs that live here (spawned as actors on first visit; saved as actors afterwards). */
@@ -187,11 +205,13 @@ export interface AreaData {
   exits: Exit[];
   drips: { x: number; y: number }[];
 }
-/** The dormant worker golem's spawn row (stable id; a save migration places the same one). */
-export const ARTIFICERY_WORKER = { id: "npc.worker.artificery", npc: "worker_golem", x: 7 * TS + 13, y: 37 * TS + 14 } as const;
+/** Hall tiles to px in the dungeon. */
+const HX = HALLS_AT.x * TS, HY = HALLS_AT.y * TS;
+/** The dormant worker golem's spawn row, in the dungeon's px (stable id). */
+export const ARTIFICERY_WORKER = { id: "npc.worker.artificery", npc: "worker_golem", x: HX + 7 * TS + 13, y: HY + 37 * TS + 14 } as const;
 
 /**
- * Where time has brought the vault down inside the halls, a tile each (clearable with a pick). Roofs fail where
+ * Where time has brought the vault down inside the halls, a hall tile each (clearable with a pick). Roofs fail where
  * they are least held up or most worn: under the throne hall's open roof, beside broken pillars, over the middle
  * of wide rooms and where water seeps. So the stone lies in heaps with a stray piece or two off them, not swept
  * into corners. None closes the only way to anything.
@@ -213,11 +233,40 @@ export const HALL_FALLS: readonly (readonly [number, number])[] = [
   [22, 30], [49, 30], [33, 49], [38, 49],
 ];
 
+/** The dungeon: the old halls set down on its map, and the works to the north of them. */
 export function buildDungeon(): AreaData {
-  return buildMap(DUNGEON_SEED);
+  return addWorks(setDown(buildHalls(), MW, MH, HALLS_AT), DUNGEON_SEED);
 }
 
-export function buildMap(seed: number): AreaData {
+/** `d` on a wider map of solid rock, its own (0, 0) at tile `at`: everything it made moves with it, and keeps its id. */
+function setDown(d: AreaData, w: number, h: number, at: { x: number; y: number }): AreaData {
+  const ox = at.x * TS, oy = at.y * TS;
+  const lay = (a: Uint8Array, fill: number) => {
+    const out = new Uint8Array(w * h).fill(fill);
+    for (let y = 0; y < d.h; y++) out.set(a.subarray(y * d.w, (y + 1) * d.w), (y + at.y) * w + at.x);
+    return out;
+  };
+  const px = <P extends { x: number; y: number }>(p: P): P => ({ ...p, x: p.x + ox, y: p.y + oy });
+  const tiles = <R extends { x: number; y: number }>(r: R): R => ({ ...r, x: r.x + at.x, y: r.y + at.y });
+  return {
+    ...d, w, h, artAt: { ...at },
+    grid: lay(d.grid, T.WALL), plan: lay(d.plan, T.WALL), style: lay(d.style, HW.ROUGH), tvar: lay(d.tvar, 0),
+    rooms: d.rooms.map(tiles), exits: d.exits.map(tiles), deepFalls: d.deepFalls?.map(tiles),
+    props: d.props.map(px), decals: d.decals.map(px), lights: d.lights.map(px), loose: d.loose.map(px), drips: d.drips.map(px),
+    npcs: d.npcs?.map(px), spots: d.spots?.map(px), start: px(d.start), ...(d.ritual ? { ritual: px(d.ritual) } : {}),
+    portals: d.portals?.map((p) => ({ ...px(p), ...(p.arrive ? { arrive: px(p.arrive) } : {}) })),
+  };
+}
+
+/**
+ * The twelve old rooms, in tiles of their own (72 by 56). The land above took its shape from these (surface.ts), and
+ * prop ids, the paving and the litter's rng all go by these tiles, so nothing here moves when the map around them does.
+ */
+export function buildHalls(seed = DUNGEON_SEED): AreaData {
+  const MW = HALLS_W, MH = HALLS_H;
+  // the way up to the surface, which geography.ts gives in the dungeon's tiles
+  const own = <R extends { x: number; y: number }>(r: R) => ({ ...r, x: r.x - HALLS_AT.x, y: r.y - HALLS_AT.y });
+  const CORRIDOR = own(GATE_CORRIDOR), EXIT = own(GATE_EXIT), PASSAGE = own(GATE_PASSAGE), HALL = own(GATE_HALL), STAIR = own(GATE_STAIR);
   const rng = mulberry(seed);
   const grid = new Uint8Array(MW * MH);
   const style = new Uint8Array(MW * MH);
@@ -268,11 +317,11 @@ export function buildMap(seed: number): AreaData {
   rect(51, 33, 2, 2, T.FLOOR, B);
   rect(51, 46, 2, 2, T.FLOOR, B);
   rect(35, 41, 2, 3, T.FLOOR, HF.ROSE);
-  // The way up to the surface (content/geography.ts): the halls are the first cellar floor. A short flagged hall
-  // leaves the Vestibule to the south, and from its end the stair climbs south to the buried stair head above.
+  // The way up to the surface (content/geography.ts), and the only one. A short flagged hall leaves the Vestibule to
+  // the south, and from its end the stair climbs south to the buried stair head above.
   // As built it is open: hall, then steps all the way.
-  rect(GATE_HALL.x, GATE_HALL.y, GATE_HALL.w, GATE_HALL.h, T.FLOOR, FS.FLAG);
-  rect(GATE_STAIR.x, GATE_STAIR.y, GATE_STAIR.w, GATE_STAIR.h, T.FLOOR, FS.STAIR);
+  rect(HALL.x, HALL.y, HALL.w, HALL.h, T.FLOOR, FS.FLAG);
+  rect(STAIR.x, STAIR.y, STAIR.w, STAIR.h, T.FLOOR, FS.STAIR);
   rect(29, 48, 2, 1, T.FLOOR, HF.CHAPEL);
   rect(34, 16, 4, 4, T.FLOOR, HF.COURT);
   rect(69, 46, 2, 2, T.FLOOR, HF.PASSAGE);
@@ -310,9 +359,10 @@ export function buildMap(seed: number): AreaData {
 
   // ---- Damage: collapses ----
   const R = T.RUBBLE;
-  // The ways on to places that are not built yet (UPPER WARD, TOWER, CELLARS): too deep for a pick (deepFalls).
-  const deepFalls = [{ x: 21, y: 1, w: 2, h: 5 }, { x: 49, y: 1, w: 2, h: 3 }, { x: 69, y: 46, w: 2, h: 2 }];
-  for (const f of deepFalls) rect(f.x, f.y, f.w, f.h, R);
+  // The heads of the two long corridors, where they lead on to the works, and the scullery off the kitchen. A pick
+  // opens them like any other fall (works.ts lays the grit under these three: see the foot of this builder).
+  const ends = [{ x: 21, y: 1, w: 2, h: 5 }, { x: 49, y: 1, w: 2, h: 3 }, { x: 69, y: 46, w: 2, h: 2 }];
+  for (const f of ends) rect(f.x, f.y, f.w, f.h, R);
   // The structure's weak points that gave way across a passage: between the throne and great halls, and the
   // corridor east of the great hall. A pick opens them.
   rect(34, 16, 4, 4, R);
@@ -320,7 +370,7 @@ export function buildMap(seed: number): AreaData {
   // the way up to the surface: the vault came down into it, and hall and stair are choked with rock and earth
   // from the Vestibule's wall to the top (the flags and the steps are still there under the fall: digging it out
   // from above clears them)
-  rect(GATE_PASSAGE.x, GATE_PASSAGE.y, GATE_PASSAGE.w, GATE_PASSAGE.h, R);
+  rect(PASSAGE.x, PASSAGE.y, PASSAGE.w, PASSAGE.h, R);
   for (const [x, y] of HALL_FALLS) set(x, y, R);
   // Seed the fracture first; extend it after the seeded litter pass so the rest of the halls stay identical.
   rect(47, 10, 1, 2, T.CRACKED);
@@ -613,7 +663,7 @@ export function buildMap(seed: number): AreaData {
   F("h_rubble", 55.8, 19.0, 1, 54, 34); F("h_rubble", 65.5, 19.6, 1, 28, 20);
   F("h_grime", 60.9, 19.4, GREASE, 40, 20);
   FF("h_shards", [[59.4, 19.7, 3], [61.9, 17.3, 2], [67.4, 21.3, 0]]);
-  F("h_banner", 65.8, 14.7, 1);
+  F("h_banner", 66.9, 15.2, 1);
   F("weapon", 66.2, 21.6, 0); F("weapon", 53.5, 14.9, 1);
   F("h_ash", 67.75, 18.7);
   F("h_grime", 60.2, 17.6, WORN, 88, 20);
@@ -699,7 +749,7 @@ export function buildMap(seed: number): AreaData {
   // Corridors: trodden pale down the middle, drains, damp where the water comes in, and what was dropped on the way out.
   for (const x of [22, 50]) for (let y = 8; y <= 44; y += 4) F("h_grime", x, y, WORN, 16, 62);
   for (const y of [25, 37]) for (const x of [25.5, 46]) F("h_grime", x, y, WORN, 70, 16);
-  FF("h_drain", [[22.0, 18.5], [50.0, 30.5], [50.0, 45.5], [22.0, 40.5]]);
+  FF("h_drain", [[22.5, 18.5], [50.0, 30.5], [50.0, 45.5], [22.5, 40.5]]);
   F("puddle", 21, 20, 1, 28, 12);
   drips.push({ x: 21 * TS + 10, y: 20 * TS + 6 });
   F("puddle", 49.25, 38, 0, 26, 16);
@@ -765,7 +815,7 @@ export function buildMap(seed: number): AreaData {
   // once it is dug out.
   {
     const gr = mulberry(seed ^ 0x6a7e);
-    const C = GATE_CORRIDOR;
+    const C = CORRIDOR;
     for (const x of [C.x, C.x + C.w - 1]) set(x, C.y - 1, R, FS.EARTH);
     const cx = (C.x + C.w / 2) * TS, top = C.y * TS;
     D("earthspill", cx, top - 10, 0, 76, 44);
@@ -792,12 +842,12 @@ export function buildMap(seed: number): AreaData {
     D("earthspill", cx - 4, top - 13, 3, 50, 30);
     D("earthspill", cx + 2, top + 7, 4, 58, 24);
     D("earthspill", cx - 11, top + 22, 5, 24, 12);
-    D("earthspill", cx + 14, top + GATE_HALL.h * TS - 2, 6, 14, 8);
-    for (const [x, y, v] of [[cx - 17, top + 9, 1], [cx + 15, top + 21, 2], [cx + 4, top + 5, 0], [cx - 12, top + GATE_HALL.h * TS - 9, 3]] as const) D("stones", x, y, v);
+    D("earthspill", cx + 14, top + HALL.h * TS - 2, 6, 14, 8);
+    for (const [x, y, v] of [[cx - 17, top + 9, 1], [cx + 15, top + 21, 2], [cx + 4, top + 5, 0], [cx - 12, top + HALL.h * TS - 9, 3]] as const) D("stones", x, y, v);
     // the stair's stonework: a newel post at the foot of each cheek wall (the east one broken off short), standing
     // in the hall with its feet on the flight's north edge, not down on the first step, and the cheek walls'
     // footprints up both sides of the flight from there
-    const S = GATE_STAIR, K = STAIR_CHEEK, sy = S.y * TS;
+    const S = STAIR, K = STAIR_CHEEK, sy = S.y * TS;
     for (const [side, x0, dir, v] of [["w", S.x * TS, 1, 0], ["e", (S.x + S.w) * TS, -1, 1]] as const) {
       ids.add("stairpost." + side); ids.add("staircheek." + side);
       props.push({ id: "stairpost." + side, kind: "stairpost", x: x0 + (dir * K.post.w) / 2, y: sy + STAIR_CHEEK_TOP, v });
@@ -809,11 +859,12 @@ export function buildMap(seed: number): AreaData {
 
   // ---- What lies under a fall that can be broken up (own rng, appended: nothing above moves): split flags and
   // grit, so cleared ground reads as ground the roof landed on. Hidden by the rock until then.
+  // (Not under the three at the ends of the halls: they could not be cleared when this rng was first drawn from.)
   {
     const fr = mulberry(seed ^ 0x5b1e);
-    const deep = (x: number, y: number) => deepFalls.some((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    const deep = (x: number, y: number) => ends.some((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-      if (grid[y * MW + x] !== R || deep(x, y) || (x >= GATE_PASSAGE.x && x < GATE_PASSAGE.x + GATE_PASSAGE.w && y >= GATE_PASSAGE.y)) continue;
+      if (grid[y * MW + x] !== R || deep(x, y) || (x >= PASSAGE.x && x < PASSAGE.x + PASSAGE.w && y >= PASSAGE.y)) continue;
       if (fr() < 0.55) D("crack", x * TS + 1 + fr() * 6, y * TS + 2 + fr() * 6, (fr() * 4) | 0);
       for (let i = 0, n = 1 + ((fr() * 2) | 0); i < n; i++) D("debris", x * TS + fr() * 9, y * TS + fr() * 9, (fr() * 4) | 0);
       // an apron of grit round the heap, drawn in from any wall beside it so it never runs up the masonry
@@ -833,30 +884,25 @@ export function buildMap(seed: number): AreaData {
   // corridor at 17,40 open (tests/rollout.test.ts checks the routes).
   const npcs: NpcSpawn[] = [
     { id: "npc.guardian", npc: "guardian", x: 55.5 * TS + 8, y: 4 * TS + 10, facing: "down" },
-    { id: ARTIFICERY_WORKER.id, npc: ARTIFICERY_WORKER.npc, x: ARTIFICERY_WORKER.x, y: ARTIFICERY_WORKER.y, facing: "down" },
+    { id: ARTIFICERY_WORKER.id, npc: ARTIFICERY_WORKER.npc, x: ARTIFICERY_WORKER.x - HX, y: ARTIFICERY_WORKER.y - HY, facing: "down" },
   ];
 
   return {
     id: "dungeon", w: MW, h: MH,
-    // (the surface stair's passage is dug out from above, never picked from below: it counts as deep too)
-    deepFalls: [...deepFalls, { ...GATE_PASSAGE }],
+    // (the surface stair's passage is dug out from above, never picked from below)
+    deepFalls: [{ ...PASSAGE }],
     grid, plan, style, tvar, rooms, props, decals, lights, loose, ritual, drips, npcs,
     // The stair's upper end: walk south off the top of the flight and you come out of the stair head on the surface
     // (and back). Shut until the stair is dug out. The spot (in the Vestibule, where the hall to the stair opens)
     // is for whoever finds the way in later.
     portals: [{
-      id: ENTRANCES.surface_stair.below.portal, x: GATE_STAIR.x * TS + 2, y: (GATE_STAIR.y + GATE_STAIR.h) * TS - 10, w: GATE_STAIR.w * TS - 4, h: 10, dir: "down",
+      id: ENTRANCES.surface_stair.below.portal, x: STAIR.x * TS + 2, y: (STAIR.y + STAIR.h) * TS - 10, w: STAIR.w * TS - 4, h: 10, dir: "down",
       to: { area: ENTRANCES.surface_stair.above.area, portal: ENTRANCES.surface_stair.above.portal },
-      arrive: { x: (GATE_STAIR.x + GATE_STAIR.w / 2) * TS, y: (GATE_STAIR.y + GATE_STAIR.h) * TS - 14 },
-      flag: ENTRANCES.surface_stair.flag, label: "THE HALLS: FIRST CELLAR",
+      arrive: { x: (STAIR.x + STAIR.w / 2) * TS, y: (STAIR.y + STAIR.h) * TS - 14 },
+      flag: ENTRANCES.surface_stair.flag, label: "THE HALLS",
     }],
-    spots: [{ id: "stairfoot", kind: "door", x: (GATE_PASSAGE.x + GATE_PASSAGE.w / 2) * TS, y: GATE_PASSAGE.y * TS - 4, facing: "up" }],
+    spots: [{ id: "stairfoot", kind: "door", x: (PASSAGE.x + PASSAGE.w / 2) * TS, y: PASSAGE.y * TS - 4, facing: "up" }],
     start: { x: 9 * TS + 8, y: 38 * TS + 14 },
-    exits: [
-      { x: 22, y: 1, label: "UPPER WARD", dir: "n" },
-      { x: 50, y: 1, label: "TOWER", dir: "n" },
-      { x: GATE_EXIT.x, y: GATE_EXIT.y, label: "SURFACE STAIR", dir: "s" },
-      { x: 71, y: 47, label: "CELLARS", dir: "e" },
-    ],
+    exits: [{ x: EXIT.x, y: EXIT.y, label: "SURFACE STAIR", dir: "s" }],
   };
 }

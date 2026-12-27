@@ -5,7 +5,7 @@ import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { FS, TS } from "../src/game/content/tiles";
 import { createWorld, enterArea, getArea, player, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate } from "../src/game/world/save";
+import { asV53Layout, serialize, deserialize, migrate } from "../src/game/world/save";
 import { slainFlag } from "../src/game/sim/slimes";
 import { stepPlayer, stepWorld } from "../src/game/sim/step";
 import { boxFree } from "../src/game/sim/collision";
@@ -90,10 +90,10 @@ test("the gel can be picked up", () => {
 
 test("a save from before slimes gains them", () => {
   const { w } = surface();
-  const old = JSON.parse(JSON.stringify(serialize(w)));
+  const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 32;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "slime");
-  assert.equal((migrate(old) as { version: number }).version, 53);
+  assert.equal((migrate(old) as { version: number }).version, 54);
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
 });
 
@@ -128,7 +128,7 @@ test("a rock slime hops about near home and never hurts the golem", () => {
 
 test("a slain rock slime stays dead, and a save from before them gains them", () => {
   const w = createWorld(7);
-  const old = JSON.parse(JSON.stringify(serialize(w)));
+  const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 39;
   old.actors = old.actors.filter((a: { definition: string }) => a.definition !== "rock_slime");
   assert.equal(rocks(deserialize(old)).length, ROCK_SLIMES.length);

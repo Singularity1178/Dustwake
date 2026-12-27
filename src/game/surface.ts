@@ -1,21 +1,23 @@
 // The surface above the buried dungeon, as an area definition. Pure,
 // deterministic builder (no DOM): fixed seed, stable prop ids (kind@tx,ty).
 //
-// Layout story: the keep that once stood here is gone, sunk and buried. Soil
-// heaped over its halls and walls, then the wild took it: meadow, dense woods,
-// rocky ground and damp hollows, all on uneven, noise-shaped land. The buried
-// footprint only shows if you look for it. Low earth humps sit over the halls
-// and grassy banks run along the old wall courses (both warped, so they never
-// match the plan exactly). A handful of moss-eaten remains break the turf. To
-// the south the old SURFACE GATE lies under plain-looking ground. Nothing from
-// before glows up here. The one rune circle is new: the golem writes it, on a
-// small clearing of bare earth, during its first crossing (screens/crossing.ts).
+// Layout story: the sanctum was only ever below ground, one floor of halls,
+// vaulted and earthed over (docs/world/sanctum.md). All that stood up here was
+// the gate court round the head of its stair, and most of that went into
+// Westwake's walls. Then the wild took it: meadow, dense woods, rocky ground
+// and damp hollows, all on uneven, noise-shaped land. What lies below only
+// shows if you look for it. Low earth humps sit over the vaults and grassy
+// banks run along the old wall courses (both warped, so they never match the
+// plan exactly). A handful of moss-eaten remains break the turf. To the south
+// the old SURFACE GATE lies under plain-looking ground. Nothing from before
+// glows up here. The one rune circle is new: the golem writes it, on a small
+// clearing of bare earth, during its first crossing (screens/crossing.ts).
 import { mulberry, hash2 } from "./core/rng";
 import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
-import { DUNGEON_TO_SURFACE, ENTRANCES, SURFACE_GATE, SURFACE_GATE_CORRIDOR, SURFACE_GATE_ZONE, WEST_ROAD } from "./content/geography";
+import { DUNGEON_TO_SURFACE, ENTRANCES, HALLS_AT, SURFACE_GATE, SURFACE_GATE_CORRIDOR, SURFACE_GATE_ZONE, WEST_ROAD } from "./content/geography";
 import { reachable, type Box } from "./sim/reach";
-import { buildDungeon, type AreaData, type DecalDef, type Exit, type LightDef, type LooseItem, type Portal, type PropDef, type Spot } from "./map";
+import { buildHalls, type AreaData, type DecalDef, type Exit, type LightDef, type LooseItem, type Portal, type PropDef, type Spot } from "./map";
 
 export const SW = 96, SH = 72;
 const SURFACE_SEED = 7331;
@@ -71,13 +73,17 @@ export function buildSurface(opts: { westRoad?: boolean; iron?: boolean; camp?: 
   const inGate = (x: number, y: number, m = 0) =>
     x >= SURFACE_GATE_ZONE.x0 - m && x <= SURFACE_GATE_ZONE.x1 + m && y >= SURFACE_GATE_ZONE.y0 - m && y <= SURFACE_GATE_ZONE.y1 + m;
 
-  // ---- what lies beneath: the dungeon's undamaged plan, sampled through a
-  // gentle warp so the land follows the footprint without copying it.
-  const dg = buildDungeon();
+  // ---- what lies beneath: the old halls' undamaged plan, sampled through a
+  // gentle warp so the land follows the footprint without copying it. (The
+  // halls' only: the works to the north run in under the wood, too deep to
+  // leave a mark. So this counts in the halls' own tiles, and does not change
+  // when the map round them does.)
+  const dg = buildHalls();
+  const above = { dx: DUNGEON_TO_SURFACE.dx + HALLS_AT.x, dy: DUNGEON_TO_SURFACE.dy + HALLS_AT.y };
   const under = new Int8Array(n).fill(-1); // -1 outside the footprint, 0 buried wall mass, 1 buried hall/corridor
   for (let y = 0; y < SH; y++) for (let x = 0; x < SW; x++) {
-    const ux = x - DUNGEON_TO_SURFACE.dx + Math.round((vnoise(x, y, 7, 210) - 0.5) * 3.2);
-    const uy = y - DUNGEON_TO_SURFACE.dy + Math.round((vnoise(x, y, 7, 211) - 0.5) * 3.2);
+    const ux = x - above.dx + Math.round((vnoise(x, y, 7, 210) - 0.5) * 3.2);
+    const uy = y - above.dy + Math.round((vnoise(x, y, 7, 211) - 0.5) * 3.2);
     if (ux < 0 || uy < 0 || ux >= dg.w || uy >= dg.h) continue;
     under[y * SW + x] = dg.plan[uy * dg.w + ux] === T.WALL ? 0 : 1;
   }
@@ -208,10 +214,10 @@ export function buildSurface(opts: { westRoad?: boolean; iron?: boolean; camp?: 
   // No baseline glow: presentation drives this light from 0 (not yet written) to full.
   lights.push({ x: rc.x, y: rc.y, rad: 185, col: [0.6, 0.38, 1], int: 0.9, flick: 0.06, id: "runeglow" });
 
-  // ---- the buried stair head: walkable, flat markers only. The halls below are the first cellar floor; the floor
-  // that stood here is gone under the grass, and of it only what was warded survives: the glyph on this stair's
-  // lintel. The prop is centred on the stair (between its two middle tiles) and is the dig
-  // site (content/digging.ts): dug out, it is the open stairwell, entered from its south lip (the portal below).
+  // ---- the buried stair head: walkable, flat markers only. The stair came up into the gate court, all there ever was
+  // of the sanctum above ground. The court is gone, and of it only what was warded survives: the glyph on this stair's
+  // lintel. The prop is centred on the stair (between its two middle tiles) and is the dig site (content/digging.ts):
+  // dug out, it is the open stairwell, entered from its south lip (the portal below).
   const gate = { x: (SURFACE_GATE_CORRIDOR.x + SURFACE_GATE_CORRIDOR.w / 2) * TS, y: (SURFACE_GATE.y + 1) * TS };
   const stairHead = P("buriedgate", gate.x, gate.y);
   // the ward glyph's glow: owned by the stair head, so it is dark until that is lit (when the stair is dug out)

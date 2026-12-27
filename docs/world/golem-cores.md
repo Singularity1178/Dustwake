@@ -1,6 +1,6 @@
 # Golem cores
 
-> Index: [docs/index.md](../index.md). Code: `content/power.ts` (`POWER_CORES`), `content/items.ts` (`ruby_core`, `large_ruby`), `content/crafting.ts` (the ruby chain). Tests: `tests/powerCores.test.ts`. How power works in play: [actors, bodies and power](../sim/actors.md). Who sells which stones: [the Aligarch region](aligarch-region.md).
+> Index: [docs/index.md](../index.md). Code: `content/power.ts` (`POWER_CORES`), `content/items.ts` (`ruby_core`, `large_ruby`), `content/crafting.ts` (the ruby chain). Tests: `tests/powerCores.test.ts`. Why a stone can power anything: [mana](mana.md). How power works in play: [actors, bodies and power](../sim/actors.md). Who sells which stones: [the Aligarch region](aligarch-region.md).
 
 The first part of this page is setting. The second is what the game has.
 

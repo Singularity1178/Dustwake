@@ -5,8 +5,17 @@
 // always agree. Pure; no DOM.
 import type { StripSiteId } from "./places";
 
+/**
+ * Where the old halls lie in the dungeon's own map (tiles). They were laid out first, in coordinates of their own (72 by
+ * 56: map.ts, buildHalls), and still are; the works to the north (works.ts) were drawn later, so the halls begin this far
+ * down. Whatever is authored in hall tiles adds this; everything else, and everything below, is in dungeon tiles.
+ */
+export const HALLS_AT = { x: 0, y: 20 } as const;
+/** Hall tile -> dungeon tile. */
+export const fromHalls = (x: number, y: number) => ({ x: x + HALLS_AT.x, y: y + HALLS_AT.y });
+
 /** Dungeon tile -> surface tile offset. */
-export const DUNGEON_TO_SURFACE = { dx: 12, dy: 6 } as const;
+export const DUNGEON_TO_SURFACE = { dx: 12 - HALLS_AT.x, dy: 6 - HALLS_AT.y } as const;
 
 export const dungeonToSurface = (x: number, y: number) => ({ x: x + DUNGEON_TO_SURFACE.dx, y: y + DUNGEON_TO_SURFACE.dy });
 
@@ -16,8 +25,8 @@ export const dungeonToSurface = (x: number, y: number) => ({ x: x + DUNGEON_TO_S
  * marked on the schematic. It was first called the surface gate, and the names
  * keep that; it is a stair (GATE_STAIR below).
  */
-export const GATE_CORRIDOR = { x: 34, y: 50, w: 4, h: 5 } as const;
-export const GATE_EXIT = { x: 36, y: 55 } as const;
+export const GATE_CORRIDOR = { ...fromHalls(34, 50), w: 4, h: 5 } as const;
+export const GATE_EXIT = fromHalls(36, 55);
 
 /**
  * The whole way up, in dungeon tiles: the corridor plus the exit row. This is
@@ -28,9 +37,9 @@ export const GATE_PASSAGE = { x: GATE_CORRIDOR.x, y: GATE_CORRIDOR.y, w: GATE_CO
 /** Its north end: a short flagged hall from the Vestibule to the foot of the stair, earth still trodden along it. */
 export const GATE_HALL = { x: GATE_PASSAGE.x, y: GATE_PASSAGE.y, w: GATE_PASSAGE.w, h: 2 } as const;
 /**
- * The stair itself: the rest of the passage. The halls are the first cellar
- * floor; this flight climbs south to the surface, from the hall's end to the
- * exit row, between two cheek walls that end in a newel post each.
+ * The stair itself: the rest of the passage. The base is one floor, all of it
+ * underground; this flight climbs south to the surface, from the hall's end to
+ * the exit row, between two cheek walls that end in a newel post each.
  */
 export const GATE_STAIR = { x: GATE_PASSAGE.x, y: GATE_HALL.y + GATE_HALL.h, w: GATE_PASSAGE.w, h: GATE_PASSAGE.h - GATE_HALL.h } as const;
 /**

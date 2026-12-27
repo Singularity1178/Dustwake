@@ -4,7 +4,7 @@
 // Westwake belongs to an empire that makes golems and sends them everywhere, and the empire's road runs past its
 // east wall: four lanes of cobbles with earth verges, a rune lamp every few dozen paces, off the top of the map to
 // the north and off the bottom to the south. The East Gate's own street meets it from the west in a short spur.
-// It is nowhere near the ruins. The carts have rolled past the wood over the sunken keep for as long as the wall has
+// It is nowhere near the ruins. The carts have rolled past the wood over the buried halls for as long as the wall has
 // stood, and none of them has ever gone in, which is why the rune is still only a rumour.
 //
 // The hunters' path is the other thing that happens here: it leaves the road's east verge, opposite the gate. It is

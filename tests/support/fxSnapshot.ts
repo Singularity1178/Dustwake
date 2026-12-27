@@ -52,11 +52,11 @@ const SHOTS: [string, string, number, number, boolean, number][] = [
   ["town_low_night", "town", 44, 46, true, 23],
   ["surface_noon", "surface", 48, 37, true, 11],
   ["surface_night", "surface", 48, 37, true, 1],
-  ["dungeon_greathall", "dungeon", 35, 37, false, 1],
-  ["dungeon_library", "dungeon", 10, 28, false, 1],
-  ["dungeon_start", "dungeon", 9, 38, false, 1],
-  ["dungeon_throne", "dungeon", 34, 9, false, 12],
-  ["dungeon_barracks", "dungeon", 59, 17, false, 1],
+  ["dungeon_greathall", "dungeon", 35, 57, false, 1],
+  ["dungeon_library", "dungeon", 10, 48, false, 1],
+  ["dungeon_start", "dungeon", 9, 58, false, 1],
+  ["dungeon_throne", "dungeon", 34, 29, false, 12],
+  ["dungeon_barracks", "dungeon", 59, 37, false, 1],
   ["tavern_night", "town_tavern", -1, -1, false, 22],
 ];
 

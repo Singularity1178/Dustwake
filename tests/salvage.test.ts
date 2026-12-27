@@ -13,7 +13,7 @@ import { serialize, deserialize, migrate } from "../src/game/world/save";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { orderRemove } from "../src/game/sim/commands";
 import { deconstructCheck, deconMessage, salvageOf, isDeconstructable } from "../src/game/sim/build";
-import { RECIPES, AUTHORED_SALVAGE, type Cost } from "../src/game/content/build";
+import { RECIPES, AUTHORED_SALVAGE, EXTRA_SALVAGE, type Cost } from "../src/game/content/build";
 import { isCritical } from "../src/game/content/items";
 import { PROPS } from "../src/game/content/props";
 import { newWorld, frame, events, useOn, propItem, dismantle, takeApart } from "./helpers";
@@ -25,7 +25,8 @@ const stand = (w: World, id: string) => { const p = currentArea(w).prop(id)!; co
 
 test("audit: every authored prop of a buildable kind, in the dungeon and on the surface, is deconstructable for its recipe's cost", () => {
   const w = newWorld();
-  const kinds = new Map(Object.entries(RECIPES).map(([id, r]) => [r.prop, id]));
+  // (the mana works' own parts are fixtures: what came with the place stays, tests/manaWorks.test.ts)
+  const kinds = new Map(Object.entries(RECIPES).filter(([, r]) => !r.fixture).map(([id, r]) => [r.prop, id]));
   const found = new Map<string, number>();
   for (const area of ["dungeon", "surface"]) {
     for (const p of getArea(w, area).props) {
@@ -38,8 +39,10 @@ test("audit: every authored prop of a buildable kind, in the dungeon and on the 
   }
   // what the dungeon actually places (so the audit isn't vacuous)
   for (const k of ["torch", "brazier", "banner", "table", "chair", "workbench", "forge", "anvil"]) assert.ok((found.get(k) ?? 0) > 0, `authored ${k} exists`);
-  // every recipe's prop kind is a row in the salvage table; nothing else is, and non-buildable kinds stay fixed
-  for (const r of Object.values(RECIPES)) assert.ok(r.prop in AUTHORED_SALVAGE, r.prop);
+  // every recipe's prop kind is a row in the salvage table, the looted stores' racks are the only others, and
+  // non-buildable kinds stay fixed
+  for (const r of Object.values(RECIPES)) assert.equal(r.prop in AUTHORED_SALVAGE, !r.fixture, r.prop);
+  for (const p of getArea(w, "dungeon").props) if (p.kind in RECIPES && RECIPES[p.kind].fixture || p.kind in EXTRA_SALVAGE) assert.equal(isDeconstructable(p), p.kind in EXTRA_SALVAGE, p.id);
   // (the smelter, kind `forge`, and the anvil became buildable with the entrance update, so they are in the table now)
   for (const k of ["chains", "bookshelf", "statue", "bed", "cradle", "runetable", "staffrack"]) assert.ok(PROPS[k] && !(k in AUTHORED_SALVAGE), k);
 });

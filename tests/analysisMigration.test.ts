@@ -134,7 +134,7 @@ function oldSave(knowledge: boolean) {
 
 test("v9 migrates body flags onto only the player, preserves gear and grants only frozen legacy analyses", () => {
   const raw = oldSave(true), original = JSON.stringify(raw), w = deserialize(raw), pl = player(w), guardian = actorById(w, "npc.guardian")!;
-  assert.equal(SAVE_VERSION, 53); assert.equal(serialize(w).version, 53); // v20: dynamic areas, compressed grids (tests/areaSpec.test.ts) // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 54); assert.equal(serialize(w).version, 54); // v20: dynamic areas, compressed grids (tests/areaSpec.test.ts) // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.equal(JSON.stringify(raw), original, "migrating never mutates the caller's JSON");
   assert.equal(pl.definition, "golem"); assert.equal(guardian.definition, "guardian");
   assert.deepEqual(pl.upgrades, ["golem.arm", "golem.slot.rune1"]); assert.deepEqual(guardian.upgrades, []);
@@ -209,7 +209,7 @@ test("v52 saves lose both books wherever they are and the building flags; whoeve
     d.looseAdded.push({ id: "drop0", item: "book_repair", x: 90, y: 90 }, { id: "drop1", item: "coin", x: 95, y: 90 });
     const chest = d.propsAdded.find((p: any) => p.id === "chest"); chest.inventory = [{ item: "book_build", n: 1 }, { item: "stone", n: 4 }];
     const m: any = migrate(s), text = JSON.stringify(m), dungeon = m.areas.dungeon;
-    assert.equal(m.version, 53);
+    assert.equal(m.version, 54);
     assert.ok(!/book_build|book_repair|know\.build|know\.repair/.test(text), "nothing of them is left");
     const pack = m.actors.find((a: any) => a.id === m.playerId).inventory;
     assert.equal(pack.length, me.inventory.length); assert.equal(pack[3], null); assert.deepEqual(pack[0], { item: "wood", n: 2 });

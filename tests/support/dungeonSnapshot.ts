@@ -76,7 +76,7 @@ function crop(src: RCanvas, x: number, y: number, w: number, h: number): RCanvas
 
 /** The whole dungeon in one frame, with nobody in it. */
 export function mapShot(mode: Mode, hour = 1): RCanvas {
-  const { g, w } = host(9, 38, hour), a = getArea(w, AREA);
+  const { g, w } = host(9, 58, hour), a = getArea(w, AREA);
   const W = a.w * TS, H = a.h * TS;
   (g as any).hideGolem = true;
   g.setZoom(Math.ceil(Math.max(W / 320, H / 180)));
@@ -105,15 +105,17 @@ export function region(map: RCanvas, x: number, y: number, w: number, h: number)
 
 /** The default sheet: the map in nine overlapping regions. */
 const REGIONS: [string, number, number, number, number][] = [
-  ["nw", 0, 0, 26, 20], ["n", 23, 0, 26, 20], ["ne", 46, 0, 26, 20],
-  ["w", 0, 18, 26, 20], ["c", 23, 18, 26, 20], ["e", 46, 18, 26, 20],
-  ["sw", 0, 36, 26, 20], ["s", 23, 36, 26, 20], ["se", 46, 36, 26, 20],
+  ["reserve", 2, 1, 32, 20], ["quarry", 28, 6, 18, 16], ["stores", 38, 1, 18, 20], ["garden", 54, 1, 18, 20],
+  ["nw", 0, 20, 26, 20], ["n", 23, 20, 26, 20], ["ne", 46, 20, 26, 20],
+  ["w", 0, 38, 26, 20], ["c", 23, 38, 26, 20], ["e", 46, 38, 26, 22],
+  ["sw", 0, 56, 26, 20], ["s", 23, 56, 26, 20], ["se", 46, 56, 26, 20],
 ];
 /** In-game close-ups: the places most worth seeing as the player meets them. */
 const VIEWS: [string, number, number, number][] = [
-  ["throne_night", 34, 9, 1], ["throne_day", 34, 9, 12], ["crack_east", 49, 10, 1], ["crack_west", 45, 10, 1],
-  ["greathall_n", 35, 25, 1], ["greathall_s", 35, 37, 1], ["barracks", 59, 17, 1], ["gaol", 57, 34, 1],
-  ["start", 9, 38, 1], ["library", 10, 28, 1], ["circle", 11, 12, 1], ["chapel", 23, 49, 1], ["vestibule", 35, 48, 1], ["kitchen", 60, 46, 1],
+  ["throne_night", 34, 29, 1], ["throne_day", 34, 29, 12], ["crack_east", 49, 30, 1], ["crack_west", 45, 30, 1],
+  ["greathall_n", 35, 45, 1], ["greathall_s", 35, 57, 1], ["barracks", 59, 37, 1], ["gaol", 57, 54, 1],
+  ["start", 9, 58, 1], ["library", 10, 48, 1], ["circle", 11, 32, 1], ["chapel", 23, 69, 1], ["vestibule", 35, 68, 1], ["kitchen", 60, 66, 1],
+  ["reserve", 17, 14, 1], ["stores", 48, 10, 1], ["garden", 61, 10, 1], ["quarry", 38, 15, 1], ["corridor_w", 22, 27, 1],
 ];
 
 export function run(dir = ".preview/dungeon", args: string[] = []): number {
