@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { newWorld } from "./helpers";
 import { currentArea, player, type World } from "../src/game/world/world";
 import { exploreFrom } from "../src/game/sim/explore";
-import { hiddenAt, fogArea } from "../src/game/view/discoveryFog";
+import { hiddenAt, fogArea, paintFog } from "../src/game/view/discoveryFog";
 import { deserialize, serialize } from "../src/game/world/save";
 import { TS, T } from "../src/game/content/tiles";
 
@@ -51,4 +51,16 @@ test("what was seen is saved, and only the halls are ever fogged", () => {
   assert.deepEqual(back.explored.get("dungeon"), w.explored.get("dungeon"));
   assert.equal(fogArea("dungeon"), true);
   assert.equal(fogArea("surface"), false);
+});
+
+test("the soft edge never thins the fog over unseen ground, and stays within a tile of it", () => {
+  const cells = 24, data = new Uint8ClampedArray(cells * cells * 4);
+  // three tiles square, the left column unseen
+  for (const t of [0, 1.7, 42]) {
+    paintFog(data, cells, cells, 0, 0, t, (tx) => tx < 1);
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < 8; x++) assert.deepEqual([...data.slice((y * cells + x) * 4, (y * cells + x) * 4 + 4)], [0, 0, 0, 255]);
+      for (let x = 16; x < cells; x++) assert.equal(data[(y * cells + x) * 4 + 3], 0);
+    }
+  }
 });

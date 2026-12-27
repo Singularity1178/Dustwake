@@ -16,7 +16,7 @@ Highlight priorities, colours and each category's hologram effect (`radiant`, `w
 Actor drawing was extracted into `view/actors.ts` to keep these hooks from growing the host. It picks a painter by the ActorDef's art key: `NPC_ART` (guardian-shaped poses), `BODY_ART` (`workerArt.ts`: bodies whose pose carries power, activity, walking and task motion; the worker golem), the golem, or the test-only human fixture. Every path draws both passes, here and when vision retraces actors each frame into its scratch canvas. The old scaled-golem variant and `ActorDef.art.scale` are gone. The golem and guardian goldens are unchanged.
 
 ## Discovery fog
-Settings > Game > **Dungeon discovery fog** (`discoveryFog`, off by default). In the halls only (`view/discoveryFog.ts: fogArea`), tiles the golem has never seen are solid black. Seen tiles are drawn as usual from then on, with whatever is happening on them.
+Settings > Game > **Dungeon discovery fog** (`discoveryFog`, off by default). In the halls only (`view/discoveryFog.ts: fogArea`), tiles the golem has never seen are solid black, and a ragged, drifting haze runs up to 16 px from them onto seen ground (`paintFog`). Seen tiles are drawn as usual from then on, with whatever is happening on them.
 
 A tile is seen when it is on screen and there is a clear line to it from the golem (`sim/explore.ts`). The screen is the limit, not the golem's light, so zooming out can show more. Walls, shut doors, cracked walls and fallen stone stop the line; pillars do not. A wall is seen along with the open tile it borders.
 
