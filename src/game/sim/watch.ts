@@ -12,14 +12,18 @@ import { CENSUS, WATCH } from "../content/folk";
 export interface WatchOrder { post?: string; route?: string }
 export interface Roster { gates: string[][]; beats: string[] }
 
-/** A company's members, in census order. */
-export const companyOf = (routine: string): string[] =>
-  CENSUS.filter((r) => r.archetype === "watch" && r.routine === routine).map((r) => r.id);
+/** A company's members, in census order. (Kept: every guard asks at every step, and the census is every place's people and never changes.) */
+export function companyOf(routine: string): readonly string[] {
+  let c = companies.get(routine);
+  if (!c) companies.set(routine, (c = CENSUS.filter((r) => r.archetype === "watch" && r.routine === routine).map((r) => r.id)));
+  return c;
+}
+const companies = new Map<string, readonly string[]>();
 
 const POSTS = WATCH.gates.flat().length;
 
 /** Who is where in the `turn`-th turn of a company's `watch`-th watch. */
-export function rosterAt(members: string[], watch: number, turn: number): Roster {
+export function rosterAt(members: readonly string[], watch: number, turn: number): Roster {
   const n = members.length, order = members.map((_, i) => members[(((i + watch * 3) % n) + n) % n]);
   let at = 0;
   const gates = WATCH.gates.map((posts) => posts.map(() => order[at++]));

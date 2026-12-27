@@ -41,3 +41,84 @@ function cacheOf(w: World): Cache {
 export const solidActors = (w: World): readonly Actor[] => cacheOf(w).solid;
 /** The actors in an area. Always re-check `actor.area` when it matters: someone may have left since the list was made. */
 export const actorsIn = (w: World, area: string): readonly Actor[] => cacheOf(w).byArea.get(area) ?? EMPTY;
+
+// ---------------------------------------------------------------- who is beside whom
+//
+//   actorsNear(w, id, x, y, r)   everyone in an area within r of a point, in `World.actors` order.
+//
+// Asked by everybody in a street of everybody in it, that is the square of the crowd. While the townsfolk are being
+// stepped (sim/folk.ts: tickFolk) the player's area is therefore kept as a grid of NEAR_CELL cells, and only the cells
+// round the point are looked in. `openNear` / `closeNear` bracket that time, and in it whoever moves is reported
+// (`movedFrom`; `nearLost` for anybody set down somewhere else). Outside it, and for any other area, the whole list is
+// walked: the answer is the same, only slower. docs/sim/lod.md.
+const NEAR_CELL = 48;
+/** Added to the distance looked in (never to the answer): somebody may be moved a hair by another's turn and not say so. */
+const NEAR_SLACK = 4;
+const near = {
+  w: null as World | null, area: "",
+  /** The lists the grid was made from; null: make it afresh when next asked. */
+  from: null as Cache | null, list: EMPTY,
+  /** By bucket, the first index into `list` (-1: none); by index, the next in its bucket, and its cell. */
+  mask: 0, head: new Int32Array(0), next: new Int32Array(0), cx: new Int32Array(0), cy: new Int32Array(0),
+};
+const cellOf = (v: number) => Math.floor(v / NEAR_CELL);
+const bucketOf = (cx: number, cy: number) => (Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663)) & near.mask;
+
+/** From here to `closeNear`, `actorsNear` is quick in `area`, and everybody who moves there has to be reported. */
+export function openNear(w: World, area: string) { near.w = w; near.area = area; near.from = null; }
+export function closeNear() { near.w = null; near.from = null; near.list = EMPTY; }
+/** Somebody was put down somewhere else by a way `movedFrom` will not hear of: the grid is made afresh. */
+export const nearLost = () => { near.from = null; };
+
+function link(i: number, a: Actor) {
+  const x = near.cx[i] = cellOf(a.x), y = near.cy[i] = cellOf(a.y), b = bucketOf(x, y);
+  near.next[i] = near.head[b]; near.head[b] = i;
+}
+
+function makeNear(c: Cache) {
+  const list = c.byArea.get(near.area) ?? EMPTY;
+  near.from = c; near.list = list;
+  let size = 64;
+  while (size < list.length * 2) size *= 2;
+  if (near.head.length < size) near.head = new Int32Array(size);
+  if (near.next.length < list.length) { near.next = new Int32Array(size); near.cx = new Int32Array(size); near.cy = new Int32Array(size); }
+  near.mask = near.head.length - 1;
+  near.head.fill(-1);
+  for (let i = 0; i < list.length; i++) link(i, list[i]);
+}
+
+/** `a` has moved, from (x, y) to where it now is. */
+export function movedFrom(w: World, a: Actor, x: number, y: number) {
+  if (near.w !== w || !near.from || a.area !== near.area) return;
+  const cx = cellOf(x), cy = cellOf(y);
+  if (cx === cellOf(a.x) && cy === cellOf(a.y)) return;
+  const b = bucketOf(cx, cy);
+  for (let i = near.head[b], was = -1; i >= 0; was = i, i = near.next[i]) {
+    if (near.list[i] !== a) continue;
+    if (was < 0) near.head[b] = near.next[i]; else near.next[was] = near.next[i];
+    link(i, a);
+    return;
+  }
+  near.from = null; // (not where it said it was)
+}
+
+/** Everyone in `area` no further than `r` from (x, y), in `World.actors` order; whoever is asking is among them. */
+export function actorsNear(w: World, area: string, x: number, y: number, r: number): readonly Actor[] {
+  if (near.w !== w || near.area !== area) return actorsIn(w, area).filter((a) => a.area === area && Math.hypot(a.x - x, a.y - y) <= r);
+  const c = cacheOf(w);
+  if (near.from !== c) makeNear(c);
+  const { list, head, next } = near, R = r + NEAR_SLACK;
+  const x0 = cellOf(x - R), x1 = cellOf(x + R), y0 = cellOf(y - R), y1 = cellOf(y + R);
+  let found: number[] | null = null;
+  for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
+    for (let i = head[bucketOf(cx, cy)]; i >= 0; i = next[i]) {
+      if (near.cx[i] !== cx || near.cy[i] !== cy) continue; // (another cell's, in the same bucket)
+      const a = list[i], dx = a.x - x, dy = a.y - y;
+      if (dx > r || dx < -r || dy > r || dy < -r) continue;
+      if (a.area === area && Math.hypot(dx, dy) <= r) (found ??= []).push(i);
+    }
+  }
+  if (!found) return EMPTY;
+  if (found.length > 1) found.sort((i, j) => i - j);
+  return found.map((i) => list[i]);
+}

@@ -19,5 +19,13 @@ With LOD on, areas other than the player's do not tick their own features (the r
 ## Policy
 `World.lod` is a host policy, never saved: `null` steps everything every tick, as before (the default for headless behaviour tests, which specify exact timings). The game enables it from settings ("Simulation LOD", on by default); the soak harness always does.
 
+## Who is beside whom
+Whatever a person asks about those round them (who to steer round, who to step aside for, who to talk to, is somebody standing where they are going) goes through `actorsNear(w, area, x, y, r)` (`world/presence.ts`), never a walk through `actorsIn`: everybody asking about everybody is the square of the crowd. While the townsfolk take their turns (`tickFolk`) the player's area is kept as a grid of 48 px cells and only the cells round the point are looked in. The answer comes in `World.actors` order, so it is what walking the list would give.
+
+- The grid is made between `openNear` and `closeNear` and nowhere else. Outside them, or for another area, the list is walked: the same answer, slower.
+- `tickFolk` reports each person's move after their turn (`movedFrom`). Code that sets somebody *else* down elsewhere in the same area during a turn must call `nearLost()` (`moveTo` does); a change of area is seen through `presenceChanged()`.
+
+What a person is doing by the hour (`planAt`) is likewise kept until the clock leaves that stretch of their routine. The plan returned is shared: read it, never write to it. `tests/presence.test.ts` holds both against the plain way.
+
 ## Budget
 `tests/soak.test.ts` runs a 300-actor town (60 s of game time, the player walking) and fails if the mean simulation time per tick exceeds 4 ms (a quarter of a 60 Hz frame) or p95 exceeds 12 ms. On the reference machine, a 45 s midday soak with the player walking among the townsfolk (about 80 actors active, 170 near, 55 far): 2.7 ms mean and 5.4 ms p95 per tick with LOD; with LOD off the same run takes 5.8 ms mean and 9.1 ms p95 and fails the budget (`node scripts/soak.mjs --residents 300 --seconds 45 --walk --no-lod`). LOD is what makes the 300-actor exit criterion hold. The first second (settling 300 people in where the hour says) costs about 0.5 s in total and is reported apart.

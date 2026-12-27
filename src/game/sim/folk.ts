@@ -73,7 +73,7 @@ import { lodDue, lodTier, stepIn, zoneAwake } from "./lod";
 import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/zones";
 import { isHome } from "../content/homes";
 import { UNSEEN, atHome, finds, homeMutter, homePlace, homeRoams, homeRoom, homeStepAt, homeStop, wake } from "./homes";
-import { actorsIn, presenceChanged } from "../world/presence";
+import { actorsIn, actorsNear, closeNear, movedFrom, nearLost, openNear, presenceChanged } from "../world/presence";
 
 // ---------------------------------------------------------------- types (saved on the actor)
 export interface FolkLook { skin: number; hair: number; style: number; beard: number; build: number; tall: number; cloth: number; trim: number; hat: number; acc: number; fem: number }
@@ -182,7 +182,13 @@ export const isFolk = (a: Actor) => a.kind === FOLK_KIND && !!a.person && !!a.li
 /** Out in the world: not indoors at home. Hidden people are not drawn, scanned or talked to. */
 export const folkPresent = (a: Actor) => !isFolk(a) || a.life!.state !== "indoors";
 export const archetypeOf = (a: Actor): ArchetypeDef => ARCHETYPES[a.person!.archetype];
-const traitsOf = (p: Person): TraitDef[] => p.traits.map((t) => TRAITS[t]).filter(Boolean);
+/** (Kept by the list of them, which is never changed in place.) */
+const traitRows = new WeakMap<string[], TraitDef[]>();
+function traitsOf(p: Person): readonly TraitDef[] {
+  let t = traitRows.get(p.traits);
+  if (!t) traitRows.set(p.traits, (t = p.traits.map((id) => TRAITS[id]).filter(Boolean)));
+  return t;
+}
 export const dial = (p: Person, k: "speed" | "linger" | "dawdle" | "chatty") => traitsOf(p).reduce((m, t) => m * (t[k] ?? 1), 1);
 const H = (w: World, s: string, salt = 0) => hash01(`${w.seed}:${s}`, salt);
 /** The next deterministic roll for a person (advances their counter). */
@@ -292,7 +298,15 @@ export function blocksOf(a: Actor): RoutineBlock[] {
 
 export interface Plan { key: string; act: Activity; at?: PlaceQuery; index: number; day: number; startDay: number; endDay: number; /** act "shop": the trip. */ trip?: Trip; /** The watch: the post to stand, or the round to walk (a beat, or a side of town for the lamps). */ post?: string; route?: string }
 
-/** What this person is doing at calendar time `dayValue` (world.day). Pure. */
+/**
+ * The stretch of the routine each person is in, kept until the clock leaves it: everybody is asked what they are doing
+ * every time they are stepped, and the answer changes a few times a day. It depends on nothing but who they are and the
+ * hour, so it is never out of date, only for another time (docs/sim/lod.md). `lo` to `hi`: the hours of `day` it covers.
+ */
+interface Stretch { seed: number; id: string; archetype: string; routine: string; traits: string[]; home: string; day0: number; shift: number; day: number; lo: number; hi: number; plan: Plan }
+const stretches = new WeakMap<Person, Stretch>();
+
+/** What this person is doing at calendar time `dayValue` (world.day). Pure; the plan is shared, and not to be written to. */
 export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
   const L = a.life!;
   if (L.duty && L.duty.until > dayValue) return { key: "duty", act: L.duty.act, index: -1, day: Math.floor(dayValue), startDay: dayValue, endDay: L.duty.until };
@@ -301,8 +315,12 @@ export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
     const d = Math.floor(dayValue), p = a.person!;
     return { key: "golem", act: p.post ? "post" : "patrol", index: 0, day: d, startDay: d, endDay: d + 1, post: p.post, route: p.route };
   }
-  const day0 = Math.floor(dayValue), shift = shiftOf(w, a, day0);
+  const p = a.person!, day0 = Math.floor(dayValue), kept = stretches.get(p);
+  const same = !!kept && kept.day0 === day0 && kept.seed === w.seed && kept.id === a.id && kept.archetype === p.archetype && kept.routine === p.routine && kept.traits === p.traits && kept.home === p.home;
+  const shift = same ? kept.shift : shiftOf(w, a, day0);
   const local = dayValue - shift / 24, day = Math.floor(local), hour = (local - day) * 24;
+  if (same && kept.day === day && hour >= kept.lo && hour < kept.hi) return onTheWatch(p) ? watchPlan(a, kept.plan, hour) : kept.plan;
+  const keep = (lo: number, hi: number, plan: Plan) => { stretches.set(p, { seed: w.seed, id: a.id, archetype: p.archetype, routine: p.routine, traits: p.traits, home: p.home, day0, shift, day, lo, hi, plan }); return plan; };
   const blocks = blocksOf(a);
   let i = blocks.findIndex((b) => hour >= b.from && hour < b.to);
   if (i < 0) i = blocks.length - 1;
@@ -312,11 +330,11 @@ export function planAt(w: World, a: Actor, dayValue = w.day): Plan {
   let from = b.from, to = b.to, part = "";
   for (const t of tripsOf(w, a, day, blocks)) {
     if (t.block !== i) continue;
-    if (hour >= t.from && hour < t.to) return { key: `${day}:${i}:s${t.n}`, act: "shop", index: i, day, startDay: abs(t.from), endDay: abs(t.to), trip: t };
+    if (hour >= t.from && hour < t.to) return keep(t.from, t.to, { key: `${day}:${i}:s${t.n}`, act: "shop", index: i, day, startDay: abs(t.from), endDay: abs(t.to), trip: t });
     if (t.to <= hour) { if (t.to >= from) { from = t.to; part = `+${t.n}`; } } else to = Math.min(to, t.from);
   }
-  const plain: Plan = { key: `${day}:${i}${part}`, act: b.act, at: b.at, index: i, day, startDay: abs(from), endDay: abs(to) };
-  return onTheWatch(a.person!) ? watchPlan(a, plain, hour) : plain;
+  const plain = keep(from, to, { key: `${day}:${i}${part}`, act: b.act, at: b.at, index: i, day, startDay: abs(from), endDay: abs(to) });
+  return onTheWatch(p) ? watchPlan(a, plain, hour) : plain;
 }
 
 /** A guard's block as the roster has it: a gate or a beat while on watch; the lamps for two of them after. */
@@ -866,7 +884,7 @@ const folkReactor: Reactor = {
   live: (w, a) => w.time - a.life!.seen <= STALE,
   rouse(w, a) {
     if (a.life!.fight || a.reaction || a.task || (a.job && a.job.status !== "done")) return;
-    if (adrift(w, a)) settle(w, a);
+    if (adrift(w, a)) { settle(w, a); nearLost(); }
     a.life!.seen = w.time;
   },
   // a guard of their own town, who is really about (not one left waiting where the golem last saw them)
@@ -928,49 +946,60 @@ export function tickFolk(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
   const here = pl.area;
-  for (const a of w.actors) {
-    if (!isFolk(a)) continue;
-    const L = a.life!;
-    // An assigned task or order is the ordinary work system's (stepWorld ticks it): it outranks the routine.
-    if (a.task || (a.job && a.job.status !== "done")) { a.reaction = null; L.post = null; L.relieving = null; L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; continue; }
-    if (L.fight) {
-      // aggroed: until they give it up (sim/pursuit.ts) or the golem falls. A door between them is no end to it
-      if (!golemDead(pl)) { tickFight(w, a, dt); L.seen = w.time; }
-      else calm(a);
-      continue;
+  // (who is beside whom is looked up in a grid while they take their turns: world/presence.ts)
+  openNear(w, here);
+  try {
+    for (const a of w.actors) {
+      if (!isFolk(a)) continue;
+      const { x, y } = a;
+      tickOne(w, a, pl, here, dt);
+      if (a.x !== x || a.y !== y) movedFrom(w, a, x, y);
     }
-    // a goblin with the golem on its mind: sim/goblins.ts has it
-    if (L.raid) { L.seen = w.time; continue; }
-    // reacting to the golem (sim/reactions.ts): the routine waits, wherever it has taken them
-    if (a.reaction) { tickReaction(w, a, dt); L.seen = w.time; continue; }
-    if (a.area === here) {
-      // LOD (sim/lod.ts): far from the player (a settlement nobody is near) a person is abstract. They are not stepped
-      // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
-      // there the first time they are stepped again.
-      const tier = w.lod ? lodTier(w, a, pl) : "active";
-      if (tier === "far" && !unplaced(w, a)) { w.lod!.counts.far++; continue; }
-      if (adrift(w, a)) settle(w, a);
-      L.seen = w.time;
-      if (a.area === here) {
-        if (!w.lod) tickPerson(w, a, dt);
-        else {
-          // in view every tick; near on the near beat, in pieces no coarser than maxStep
-          const due = lodDue(w, a, tier, dt, true);
-          if (due > 0) stepIn(w, due, (s) => { if (a.area === here) tickPerson(w, a, s); });
-        }
-      }
-    } else if (habitatAreas(a).includes(here) || here === homeRoom(a)) {
-      // indoors while the golem is out in the open: they come out into the street only if their town is awake
-      if (here === a.person!.origin && !zoneAwake(w, a.person!.zone)) continue;
-      // (behind their own doors half a town is looked in on on the near beat, not every tick)
-      if (w.lod && isHome(a.area) && lodDue(w, a, "near", dt, true) <= 0) continue;
-      const want = desiredArea(w, a);
-      if (want === here) comeIn(w, a);
-      else if (want !== a.area && here === a.person!.origin) stepOut(w, a);
-    }
-  }
+  } finally { closeNear(); }
   // a body that turned under a glance held from before takes the glance back: heads never turn round to the back
   for (const a of w.actors) if (isFolk(a) && a.life!.head) a.life!.head = naturalHead(a.facing, a.life!.head);
+}
+
+/** One person's turn: whatever has the first claim on them, and their routine if nothing has. */
+function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
+  const L = a.life!;
+  // An assigned task or order is the ordinary work system's (stepWorld ticks it): it outranks the routine.
+  if (a.task || (a.job && a.job.status !== "done")) { a.reaction = null; L.post = null; L.relieving = null; L.state = "busy"; L.pose = a.moving ? "walk" : "stand"; L.seen = w.time; return; }
+  if (L.fight) {
+    // aggroed: until they give it up (sim/pursuit.ts) or the golem falls. A door between them is no end to it
+    if (!golemDead(pl)) { tickFight(w, a, dt); L.seen = w.time; }
+    else calm(a);
+    return;
+  }
+  // a goblin with the golem on its mind: sim/goblins.ts has it
+  if (L.raid) { L.seen = w.time; return; }
+  // reacting to the golem (sim/reactions.ts): the routine waits, wherever it has taken them
+  if (a.reaction) { tickReaction(w, a, dt); L.seen = w.time; return; }
+  if (a.area === here) {
+    // LOD (sim/lod.ts): far from the player (a settlement nobody is near) a person is abstract. They are not stepped
+    // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
+    // there the first time they are stepped again.
+    const tier = w.lod ? lodTier(w, a, pl) : "active";
+    if (tier === "far" && !unplaced(w, a)) { w.lod!.counts.far++; return; }
+    if (adrift(w, a)) settle(w, a);
+    L.seen = w.time;
+    if (a.area === here) {
+      if (!w.lod) tickPerson(w, a, dt);
+      else {
+        // in view every tick; near on the near beat, in pieces no coarser than maxStep
+        const due = lodDue(w, a, tier, dt, true);
+        if (due > 0) stepIn(w, due, (s) => { if (a.area === here) tickPerson(w, a, s); });
+      }
+    }
+  } else if (habitatAreas(a).includes(here) || here === homeRoom(a)) {
+    // indoors while the golem is out in the open: they come out into the street only if their town is awake
+    if (here === a.person!.origin && !zoneAwake(w, a.person!.zone)) return;
+    // (behind their own doors half a town is looked in on on the near beat, not every tick)
+    if (w.lod && isHome(a.area) && lodDue(w, a, "near", dt, true) <= 0) return;
+    const want = desiredArea(w, a);
+    if (want === here) comeIn(w, a);
+    else if (want !== a.area && here === a.person!.origin) stepOut(w, a);
+  }
 }
 
 /**
@@ -1034,7 +1063,7 @@ export function setDown(w: World, a: Actor, area: string, x: number, y: number) 
 }
 function moveTo(w: World, a: Actor, area: string, x: number, y: number) {
   getArea(w, area);
-  if (a.area !== area) presenceChanged();
+  if (a.area !== area) presenceChanged(); else nearLost();
   a.area = area; a.x = x; a.y = y; a.vx = 0; a.vy = 0; a.moving = false;
   if (a.life) { a.life.on = null; if (a.life.home === UNSEEN) a.life.home = undefined; }
 }
@@ -1351,7 +1380,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   if (Math.hypot(g.x - a.x, g.y - a.y) < 1.5) { a.x = g.x; a.y = g.y; return "arrived"; }
   // somebody is standing where they are going: beside them is near enough (not for a gate, a door or a chase)
   if (L.act !== "post" && !L.fight && !a.reaction && L.spot && !L.on && Math.hypot(g.x - a.x, g.y - a.y) < 13) {
-    const b = actorsIn(w, a.area).find((o) => o !== a && o.area === a.area && !o.moving && Math.hypot(o.x - g.x, o.y - g.y) < 6 && bodied(o) && touching(a, o));
+    const b = actorsNear(w, a.area, g.x, g.y, 6).find((o) => o !== a && !o.moving && Math.hypot(o.x - g.x, o.y - g.y) < 6 && bodied(o) && touching(a, o));
     if (b && !isExclusiveAt(area, L.spot, zoneFor(a, area))) { L.goal = { x: a.x, y: a.y, facing: g.facing }; L.path = []; return "arrived"; }
   }
   const grid = navGrid(area, a);
@@ -1381,7 +1410,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
   // (what they could cover on paving: rougher ground spends more of it to the px)
   let budget = speed * dt;
   const start = { x: a.x, y: a.y };
-  const avoid = obstacles(w, a);
+  const avoid = obstacles(w, a, budget);
   while (L.path.length && budget > 0.01) {
     const p = L.path[0], dx = p.x - a.x, dy = p.y - a.y, d = Math.hypot(dx, dy);
     if (d < 0.001) { L.path.shift(); continue; }
@@ -1443,12 +1472,18 @@ function roundTheCounter(w: World, a: Actor, area: Area, g: { x: number; y: numb
 
 function resumeAfter(L: Life) { L.spot = L.spot; /* the pause keeps the goal; "do" ends -> idle -> same goal is chosen again */ L.visit--; }
 
-function obstacles(w: World, a: Actor) {
+/**
+ * What there is to steer round in the next `reach` px walked: another person, or (wider) the golem, a worker, an animal.
+ * Only what is within 23 px ahead and 13 to the side is ever steered round (walk), so no further than that is looked,
+ * from wherever the step may take them.
+ */
+function obstacles(w: World, a: Actor, reach: number) {
   const out: { x: number; y: number; r: number }[] = [];
-  for (const b of actorsIn(w, a.area)) {
-    if (b === a || b.area !== a.area) continue;
-    if (isFolk(b)) { if (b.life!.state !== "indoors" && Math.hypot(b.x - a.x, b.y - a.y) < 30) out.push({ x: b.x, y: b.y, r: 6 }); }
-    else if (Math.hypot(b.x - a.x, b.y - a.y) < 50) out.push({ x: b.x, y: b.y - 2, r: 13 });
+  for (const b of actorsNear(w, a.area, a.x, a.y, Math.min(50, 30 + reach * 2))) {
+    if (b === a) continue;
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (isFolk(b)) { if (b.life!.state !== "indoors" && d < 30) out.push({ x: b.x, y: b.y, r: 6 }); }
+    else if (d < 50) out.push({ x: b.x, y: b.y - 2, r: 13 });
   }
   return out;
 }
@@ -1457,13 +1492,13 @@ function obstacles(w: World, a: Actor) {
 function makeWay(w: World, a: Actor, area: Area, dt: number) {
   const L = a.life!;
   if (L.state === "walk" || L.state === "aside" || L.pose === "lie" || SEATED.has(L.pose)) return;
-  const free = navGrid(area, a).free;
-  for (const b of actorsIn(w, a.area)) {
-    if (b === a || b.area !== a.area || isFolk(b)) continue;
+  for (const b of actorsNear(w, a.area, a.x, a.y, 16)) {
+    if (b === a || isFolk(b)) continue;
     // (stopped short against them it is hardly moving, but it is plain enough where it means to go: sim/bodies.ts)
     const lean = b.id === w.playerId ? pressedBy(w, a) : null, bx = lean ? lean.dx * 40 : b.vx, by = lean ? lean.dy * 40 : b.vy;
     const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy), v = Math.hypot(bx, by);
     if (d > 16 || v < 6 || (dx * bx + dy * by) <= 0) continue;
+    const free = navGrid(area, a).free;
     const ux = bx / v, uy = by / v, side = dx * -uy + dy * ux >= 0 ? 1 : -1;
     for (const k of [side, -side]) {
       const tx = a.x + -uy * k * 16, ty = a.y + ux * k * 16;
@@ -1520,15 +1555,14 @@ function seekChat(w: World, a: Actor, plan: Plan) {
   const L = a.life!;
   const home = atHome(a);
   if (!(SOCIAL[plan.act] || home) || archetypeOf(a).construct || L.chatCool > 0 || L.chat || L.pose === "lie" || L.relieving || L.handover) return;
-  for (const b of actorsIn(w, a.area)) {
-    if (b === a || b.area !== a.area || !isFolk(b)) continue;
+  const reach = home ? 72 : L.state === "walk" ? 22 : 36; // (across a table, or the kitchen)
+  for (const b of actorsNear(w, a.area, a.x, a.y, reach)) {
+    if (b === a || !isFolk(b)) continue;
     const M = b.life!;
     if (b.reaction || M.fight || M.raid || archetypeOf(b).construct || a.person!.tribe !== b.person!.tribe) continue;
     if (M.chat || M.state === "indoors" || M.chatCool > 0 || M.attend > 0 || M.pose === "lie" || M.relieving || M.handover || !(SOCIAL[M.act] || atHome(b))) continue;
     if (M.state !== "do" && !(M.state === "walk" && (M.act === "wander" || M.act === "errand"))) continue;
     if (inLine(L) || inLine(M)) continue; // nobody holds up the queue at a counter
-    const d = Math.hypot(b.x - a.x, b.y - a.y);
-    if (d > (home ? 72 : L.state === "walk" ? 22 : 36)) continue; // (across a table, or the kitchen)
     const p = 0.35 * dial(a.person!, "chatty") * dial(b.person!, "chatty");
     if (roll(w, a) > p) { L.chatCool = 3 + roll(w, a) * 4; return; }
     // what they say: an exchange for where they are and who they are (content/talk.ts), never the one either had last;

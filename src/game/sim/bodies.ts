@@ -210,6 +210,9 @@ function nudge(w: World, a: Actor, dx: number, dy: number) {
   }
 }
 
+/** No two bodies touch from further apart than this, whatever they are. */
+const WIDE = 2 * Math.max(...Object.values(BUILDS).map((b) => b.rx)), TALL = 2 * Math.max(...Object.values(BUILDS).map((b) => b.ry));
+
 /** Keep bodies off each other (stepWorld calls this once everyone has moved): those near enough to the player to be seen. */
 export function tickBodies(w: World, dt: number) {
   const pl = player(w);
@@ -219,7 +222,11 @@ export function tickBodies(w: World, dt: number) {
   list.forEach((a, i) => { const k = key(a.x, a.y), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); });
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
-    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const j of cells.get(key(a.x + gx * S, a.y + gy * S)) ?? []) if (j > i) part(w, M, a, list[j], pl, dt);
+    for (let gx = -1; gx <= 1; gx++) for (let gy = -1; gy <= 1; gy++) for (const j of cells.get(key(a.x + gx * S, a.y + gy * S)) ?? []) {
+      if (j <= i) continue;
+      const b = list[j];
+      if (Math.abs(b.x - a.x) < WIDE && Math.abs(b.y - a.y) < TALL) part(w, M, a, b, pl, dt);
+    }
   }
   for (const [k, c] of M.jams) if (w.time - c.at > 0.5) M.jams.delete(k);
 }

@@ -28,7 +28,7 @@ export const GROUPS = {
     "workerAnim",
   ],
   // the tick, event audiences, the soak and the content linter
-  core: ["audience", "soak", "timestep"],
+  core: ["audience", "presence", "soak", "timestep"],
 };
 
 /** Files whose results depend on how busy the machine is, run one at a time after the rest: the soak has a per-tick time budget. */
