@@ -20,7 +20,7 @@ store (`ActorDef.energy`); a worker golem has none, and carves runes for nothing
 | Slime gel | `ItemDef.mana = { rate: 0.5, secs: 60 }`: +0.5 a second for 60 s per unit = 30 energy |
 | Rune of Swift / Glow | 25 / 40 energy (`CraftRecipe.energy`) |
 | Ruby Golem Core | 75 energy (the same field): every core recipe costs some |
-| Damaged mana charger | holds 200, gains 0.20 a second ([the charger](mana.md#the-charger)) |
+| Mana charger | holds 400, gains 0.40 a second; the damaged one in the artificery half of that until it is repaired ([the charger](mana.md#the-charger)) |
 
 ## Absorbing
 

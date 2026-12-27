@@ -13,6 +13,7 @@
 import { craftRecipesFor, CRAFT_RECIPES, CRAFT_DUR, STATION_REQUIRES, STATIONS, isStation, type CraftRecipe } from "../content/crafting";
 import { ITEMS, ITEM_NAMES, type ItemId } from "../content/items";
 import { propDef } from "../content/props";
+import { isBroken } from "../content/durability";
 import { emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import { meets } from "./requirements";
@@ -129,7 +130,7 @@ export function orderCraft(w: World, a: Actor, station: string, id: string, prop
   const p = propId ? w.areas.get(a.area)?.prop(propId) : undefined;
   const e = craftEntry(w, a, r, p);
   if (e.status !== "ok") { actorMessage(w, a, craftReason(e)); return false; }
-  if (propId && (!p || propDef(p.kind).station !== station || !atStation(a, p) || !lineOfSight(w.areas.get(a.area)!, a, p))) { actorMessage(w, a, craftGoneText(station)); return false; }
+  if (propId && (!p || isBroken(p) || propDef(p.kind).station !== station || !atStation(a, p) || !lineOfSight(w.areas.get(a.area)!, a, p))) { actorMessage(w, a, craftGoneText(station)); return false; }
   if (p) faceTo(a, p.x, p.y - 4);
   beginTask(a, { kind: "craft", dur: r.dur ?? CRAFT_DUR, effect: { op: "craft", recipe: r.id } }, { kind: "craft", x: p?.x ?? a.x, y: p?.y ?? a.y, propId: p?.id });
   return true;
@@ -146,7 +147,7 @@ export function applyCraft(w: World, a: Actor, area: Area, recipe: string, propI
   if (!r) return false;
   if (propId) {
     const p = area.prop(propId);
-    if (!p || propDef(p.kind).station !== r.station || !atStation(a, p) || !lineOfSight(area, a, p)) { actorMessage(w, a, craftGoneText(r.station)); return false; }
+    if (!p || isBroken(p) || propDef(p.kind).station !== r.station || !atStation(a, p) || !lineOfSight(area, a, p)) { actorMessage(w, a, craftGoneText(r.station)); return false; }
   }
   if (craftLocked(w, a, r.station)) { actorMessage(w, a, craftLockedText(r.station)); return false; }
   const p = propId ? area.prop(propId) : undefined;

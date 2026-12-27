@@ -12,6 +12,7 @@
 import { BLUEPRINT_KIND, isBlueprint, planOf, type Cost } from "../content/build";
 import type { ItemId } from "../content/items";
 import { PROPS, propReach } from "../content/props";
+import { isBroken } from "../content/durability";
 import type { Area, PropInst } from "../world/area";
 import { knownAt } from "../world/discovery";
 import type { PropRef, Supply } from "../world/jobs";
@@ -57,7 +58,7 @@ export function supplySpot(w: World, s: Supply): { x: number; y: number; range: 
   const area = w.areas.get(s.area);
   if (s.loose) { const l = area?.looseItem(s.loose); return l && !l.taken && l.item === s.item ? { x: l.x, y: l.y, range: LOOSE_REACH } : null; }
   const p = s.prop ? area?.prop(s.prop) : undefined;
-  return p?.inventory && countItem({ inventory: p.inventory }, s.item) > 0 ? { x: p.x, y: p.y, range: propReach(p.kind) + 2 } : null;
+  return p?.inventory && !isBroken(p) && countItem({ inventory: p.inventory }, s.item) > 0 ? { x: p.x, y: p.y, range: propReach(p.kind) + 2 } : null;
 }
 
 /** The nearest place `a` can get some of `item` (`n`: how much there is). Null: there is none to be had. */
@@ -66,6 +67,7 @@ export function findSupply(w: World, a: Actor, item: ItemId, skip: ReadonlySet<s
   for (const area of places(w, a)) {
     const found: { x: number; y: number; id: string; s: Supply }[] = [];
     for (const kind of STORES) for (const p of area.propsOfKind(kind)) {
+      if (isBroken(p)) continue;
       const n = countItem({ inventory: p.inventory ?? [] }, item);
       if (n > 0) found.push({ x: p.x, y: p.y, id: p.id, s: { area: area.id, prop: p.id, item, n } });
     }

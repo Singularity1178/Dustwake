@@ -2,6 +2,7 @@
 // joins by its neighbours and shows what runs along it, and the crystals of the reserve stand taller the deeper they are
 // in the clump. So a line or a crystal that is built finds its own shape, and none of it is saved. Presentation only.
 import { isManaLine, isReserveCrystal } from "../content/mana";
+import { isBroken } from "../content/durability";
 import { RECIPES } from "../content/build";
 import { TS } from "../content/tiles";
 import { propTile } from "../sim/build";
@@ -16,7 +17,7 @@ export function manaLook(area: Area, p: PropInst, t: number): number | null {
   if (isManaLine(p.kind)) {
     const l = manaNet(area).lines.get(p.id);
     if (!l) return 0;
-    if (p.kind === "conduit_broken") return l.ways | (l.flow << 4);
+    if (isBroken(p)) return l.ways | (l.flow << 4);
     if (!l.live) return l.ways;
     // (the art runs its beads north and west: the ways that run otherwise are turned about)
     const about = ((l.flow ^ 0b1001) & l.ways);

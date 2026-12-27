@@ -6,7 +6,7 @@ import type { ArrestAnswer } from "./justice";
 import type { FactId } from "./reputation";
 import type { GearSlot, ItemId } from "./items";
 
-export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "slam" | "craft" | "scan";
+export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "repair" | "slam" | "craft" | "scan";
 
 /** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golemSlam.ts) is pinned to it. */
 export const SLAM_HIT = 0.5;
@@ -75,6 +75,8 @@ export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
   dismantle: { fire: (d) => d * 0.85 },
   /** Putting one unit of material into a blueprint. A builder does one of these after another (sim/construct.ts). */
   construct: { fire: (d) => d * 0.6 },
+  /** One stroke of putting right what is damaged, one after another in the same way (sim/durability.ts). */
+  repair: { fire: (d) => d * 0.6 },
   /** Working at a bench: the product is made near the end. */
   craft: { fire: (d) => d * 0.85 },
   scan: { fire: (d) => d * 0.85 },
@@ -140,6 +142,8 @@ export type Effect =
   | { op: "regrow"; prop: string }
   /** Put one unit of what the blueprint target.propId still needs into it, from the actor's pack; the last one finishes it (sim/construct.ts). */
   | { op: "construct" }
+  /** One stroke of repair on the damaged buildable target.propId (sim/durability.ts). It costs nothing. */
+  | { op: "repair" }
   /** Take apart the prop at target.propId, refunding its recipe's full cost (re-validates). */
   | { op: "deconstruct" }
   /** Use the work station at target.propId: presentation opens its UI. */

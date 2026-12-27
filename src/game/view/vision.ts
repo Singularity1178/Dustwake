@@ -28,7 +28,7 @@ import { visionTargets, type AnalysisState, type VisionTarget } from "../sim/ana
 import { areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
 import { lightReaches, type Light } from "../light";
-import { propSprite } from "../art/props";
+import { propArt } from "../art/damage";
 import { looseIcon, propItemIcon } from "../art/items";
 import { crackedSprite, doorSprite } from "../art/tiles";
 import { T } from "../content/tiles";
@@ -98,7 +98,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
     const def = propDef(p.kind);
     if (def.rune) return { list: art.circle.lines.map((src) => ({ src, x: p.x - art.circle.r, y: p.y - art.circle.r })), dynamic: false };
     const alt = def.alt === "lit" ? !!p.lit : def.alt === "taken" ? p.taken : p.open;
-    const s = propSprite(p.kind, manaLook(area, p, 0) ?? propLook(p), alt);
+    const s = propArt(p, manaLook(area, p, 0) ?? propLook(p), alt);
     if (!s) return null;
     const list: Stamp[] = [{ src: s.a, x: Math.round(p.x - s.ax), y: Math.round(p.y - s.ay) }];
     if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {

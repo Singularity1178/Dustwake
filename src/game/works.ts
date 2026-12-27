@@ -14,6 +14,11 @@ import { HF, HW, HALL_WALL_OF } from "./content/halls";
 import type { AreaData, PropDef } from "./map";
 
 type At = readonly [number, number];
+/**
+ * A mana part, or a piece of one, at a tile, and what is left of it (0..1 of its hit points: content/durability.ts).
+ * Under 0.2 it is broken, and dead. The ones that were split but still go a little are at 0.4 and 0.35.
+ */
+type Worn = readonly [x: number, y: number, left: number];
 
 /** The rooms of the works, west to east, in the dungeon's tiles. */
 export const WORKS = {
@@ -68,27 +73,33 @@ const LINES: readonly (readonly At[])[] = [
 /**
  * Where a line has parted, with twenty years of nobody to see to it: under the fall on the ring, where a slab split or
  * something heavy came down on it, and here and there along the corridors, where the glowing caps have come up right
- * beside the break to get at what leaks. (Beside it, never on it: a piece with something growing on it could not be mended.)
+ * beside the break to get at what leaks. (Beside it, never on it, where it would be in the way of whoever repairs it.) All of these are broken.
  */
-const PARTED: readonly At[] = [
-  [20, 5], [21, 5], [22, 5], [22, 6], [23, 6], [23, 7], [17, 7], [11, 9], [12, 14],
-  [21, 36], [21, 41], [21, 49], [21, 50], [21, 57], [21, 63], [18, 60], [19, 45],
-  [50, 30], [50, 34], [62, 36], [56, 36], [57, 36], [66, 33],
-  [62, 9], [64, 9],
+const PARTED: readonly Worn[] = [
+  [20, 5, 0.05], [21, 5, 0.05], [22, 5, 0.05], [22, 6, 0.05], [23, 6, 0.05], [23, 7, 0.05], [17, 7, 0.1], [11, 9, 0.15], [12, 14, 0.1],
+  [21, 36, 0.15], [21, 41, 0.1], [21, 49, 0.15], [21, 50, 0.1], [21, 57, 0.15], [21, 63, 0.1], [18, 60, 0.15], [19, 45, 0.1],
+  [50, 30, 0.15], [50, 34, 0.1], [62, 36, 0.15], [56, 36, 0.1], [57, 36, 0.15], [66, 33, 0.1],
+  [62, 9, 0.15], [64, 9, 0.1],
 ];
 
-/** The artificery's collector was broken when the works were first laid out. A save knows it by the id it had then, and one in which it was mended has taken that away. */
-const WAS_BROKEN: Record<string, string> = { "collector@16,58": "w.collector_broken@16,58" };
+/**
+ * How battered a mana part is was once its kind, and a save knows each one that was damaged by the name it had then:
+ * `w.collector_cracked@59,25`. So the damaged ones keep those names, whatever state they are in now, and so does the
+ * artificery's collector, which was broken when the works were first laid out and is whole. (So a share moved across 0.2
+ * or 1 is a new name: put the old one in WAS.)
+ */
+const WAS: Record<string, string> = { "collector@16,58": "collector_broken" };
+const oldName = (kind: string, x: number, y: number, left: number) => `w.${WAS[`${kind}@${x},${y}`] ?? (left < 0.2 ? `${kind}_broken` : left < 1 ? `${kind}_cracked` : kind)}@${x},${y}`;
 
 /** Collectors stand where there is more mana about than usual: by things made with magic, and things that grow by it. */
-const COLLECTORS_AT: readonly [string, number, number][] = [
-  ["collector_cracked", 59, 25], // the treasury
-  ["collector_cracked", 19, 32], // the translocation room
-  ["collector_cracked", 58, 8], ["collector_broken", 66, 8], // the garden
-  ["collector", 16, 58], // the artificery: the one that still works as it should
-  ["collector_broken", 17, 43], // the library
-  ["collector_broken", 68, 30], // the armory
-  ["collector_broken", 19, 67], // the chapel
+const COLLECTORS_AT: readonly Worn[] = [
+  [59, 25, 0.4], // the treasury
+  [19, 32, 0.4], // the translocation room
+  [58, 8, 0.4], [66, 8, 0.05], // the garden, and the side of it that dried out
+  [16, 58, 1], // the artificery: the one that still works as it should
+  [17, 43, 0.1], // the library
+  [68, 30, 0.15], // the armory
+  [19, 67, 0.1], // the chapel
 ];
 
 /**
@@ -97,12 +108,12 @@ const COLLECTORS_AT: readonly [string, number, number][] = [
  * the north, and the middle one by three lanes in from the south, between the crystals of the front two rows. Mind the
  * lanes when moving one (tests/manaWorks.test.ts tries them all).
  */
-const CLUSTER: readonly [string, number, number][] = [
-  ["manacrystal_broken", 14.95, 8], ["manacrystal_cracked", 17, 7.9], ["manacrystal_broken", 18.9, 7.95],
-  ["manacrystal_cracked", 13.9, 8.9], ["manacrystal", 16.05, 8.9], ["manacrystal", 18, 8.85], ["manacrystal_cracked", 20, 8.9],
-  ["manacrystal_broken", 13, 10], ["manacrystal", 15, 9.95], ["manacrystal", 17.05, 10], ["manacrystal_cracked", 19, 9.95], ["manacrystal_broken", 20.95, 10],
-  ["manacrystal_cracked", 14.05, 11], ["manacrystal_cracked", 16, 10.95], ["manacrystal_broken", 17.95, 11], ["manacrystal_cracked", 20, 10.95],
-  ["manacrystal_cracked", 16.1, 12], ["manacrystal_broken", 18.05, 12],
+const CLUSTER: readonly Worn[] = [
+  [14.95, 8, 0.1], [17, 7.9, 0.35], [18.9, 7.95, 0.05],
+  [13.9, 8.9, 0.35], [16.05, 8.9, 1], [18, 8.85, 1], [20, 8.9, 0.35],
+  [13, 10, 0.15], [15, 9.95, 1], [17.05, 10, 1], [19, 9.95, 0.35], [20.95, 10, 0.05],
+  [14.05, 11, 0.35], [16, 10.95, 0.35], [17.95, 11, 0.15], [20, 10.95, 0.35],
+  [16.1, 12, 0.35], [18.05, 12, 0.1],
 ];
 
 export function addWorks(d: AreaData, seed: number): AreaData {
@@ -160,7 +171,7 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   const ids = new Set(props.map((p) => p.id));
   const px = (tx: number) => Math.round(tx * TS + 8), py = (ty: number) => Math.round(ty * TS + 16);
   const P = (kind: string, tx: number, ty: number, o: Partial<PropDef> = {}) => {
-    const id = o.id ?? WAS_BROKEN[`${kind}@${tx},${ty}`] ?? `w.${kind}@${tx},${ty}`;
+    const id = o.id ?? `w.${kind}@${tx},${ty}`;
     if (ids.has(id)) throw new Error(`two things in the works are called "${id}"`);
     ids.add(id);
     const p: PropDef = { kind, x: px(tx), y: py(ty), v: 0, ...o, id };
@@ -168,6 +179,8 @@ export function addWorks(d: AreaData, seed: number): AreaData {
     const L = propDef(kind).light;
     if (L && (L.when === "always" || p.lit)) lights.push({ x: p.x + L.dx, y: p.y + L.dy, rad: L.rad, col: L.col, int: L.int, flick: L.flick, owner: id });
   };
+  /** A mana part with so much of it left. */
+  const M = (kind: string, x: number, y: number, left: number, o: Partial<PropDef> = {}) => P(kind, x, y, { ...o, id: oldName(kind, x, y, left), ...(left < 1 ? { startHp: left } : {}) });
   const D = (kind: string, x: number, y: number, v = 0, w?: number, h?: number) => decals.push({ kind, x: Math.round(x), y: Math.round(y), v, w, h });
   const F = (kind: string, tx: number, ty: number, v = 0, w?: number, h?: number) => D(kind, tx * TS, ty * TS, v, w, h);
   const FF = (kind: string, at: readonly (readonly [number, number, number?])[]) => { for (const [x, y, v] of at) F(kind, x, y, v ?? 0); };
@@ -176,7 +189,7 @@ export function addWorks(d: AreaData, seed: number): AreaData {
 
   // ---- The mana lines, a flat piece to a tile
   {
-    const parted = new Set(PARTED.map(([x, y]) => y * W + x)), laid = new Set<number>();
+    const parted = new Map(PARTED.map(([x, y, left]) => [y * W + x, left])), laid = new Set<number>();
     for (const line of LINES) for (let k = 1; k < line.length; k++) {
       const [x0, y0] = line[k - 1], [x1, y1] = line[k], sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0);
       for (let x = x0, y = y0; ; x += sx, y += sy) {
@@ -184,18 +197,18 @@ export function addWorks(d: AreaData, seed: number): AreaData {
         if (!laid.has(i)) {
           laid.add(i);
           if (plan[i] !== T.FLOOR && plan[i] !== T.LOCKED) throw new Error(`a mana line runs into stone at ${x},${y}`);
-          P(parted.has(i) ? "conduit_broken" : "conduit", x, y, { y: y * TS + 14 }); // (where one that is built stands)
+          M("conduit", x, y, parted.get(i) ?? 1, { y: y * TS + 14 }); // (where one that is built stands)
         }
         if (x === x1 && y === y1) break;
       }
     }
   }
-  for (const [kind, x, y] of COLLECTORS_AT) P(kind, x, y);
-  for (const [kind, x, y] of CLUSTER) P(kind, x, y);
+  for (const [x, y, left] of COLLECTORS_AT) M("collector", x, y, left);
+  for (const [x, y, left] of CLUSTER) M("manacrystal", x, y, left);
 
   // ---- In the artificery, against its south wall: the bench golem cores were cut at, and the charger that filled them
-  // as they were cut. The charger stands at the end of a line, and took a blow when the vault shook: it holds what it can.
-  P("manacharger_cracked", 10, 65);
+  // as they were cut. The charger stands at the end of a line, and took a blow when the vault shook: it holds half of what it did.
+  M("manacharger", 10, 65, 0.5);
   P("corebench", 12.5, 65);
 
   // ---- Mana reserve. A ring of the line round one great clump of crystals, each a store of its own, on a cradle of cut
@@ -216,9 +229,9 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   P("managauge", 25, 13);
   P("crane", 8.5, 12);
   P("stonestack", 6, 9.5);
-  P("table", 7.5, 17, { v: 1 });
+  P("table", 7.5, 17, { v: 1, startHp: 0.65 });
   P("crate", 9.6, 17); P("crate", 5.9, 16, { v: 1 });
-  P("torch", 15, 2); P("torch", 24, 2); P("torch", 11, 2);
+  P("torch", 15, 2); P("torch", 24, 2, { startHp: 0.4 }); P("torch", 11, 2);
 
   // ---- The gallery: only the line, and the fall.
   F("h_grime", 33.0, 10.2, WORN, 50, 20); F("h_grime", 39.0, 10.2, WORN, 50, 20);
@@ -273,7 +286,7 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   P("quarrypit", 35.5, 17);
   F("h_ruts", 35.35, 12.0, 0, 21, 44); F("h_ruts", 36.1, 9.95, 0, 78, 15);
   P("stonestack", 33, 13); P("stonestack", 33, 14.1); P("cart", 38.3, 13.2); P("rockpile", 39, 18, { v: 1 }); P("rockpile", 33.4, 18, { v: 2 });
-  P("toolboard", 33, 11); P("torch", 34, 11); P("torch", 37, 11);
+  P("toolboard", 33, 11); P("torch", 34, 11); P("torch", 37, 11, { startHp: 0.5 });
   F("h_grime", 35.9, 14.6, DUST, 100, 56); F("h_grime", 33.6, 16.8, DUST, 40, 50); F("h_grime", 38.6, 16.6, DUST, 36, 50);
   FF("stones", [[33.6, 16.2, 1], [38.4, 15.0, 0], [38.0, 18.6, 2], [34.0, 12.8, 3]]);
   F("h_chain", 37.4, 14.6, 0); F("h_rubble", 33.0, 18.6, 0, 40, 34); F("h_beam", 36.4, 18.9, 0, 40, 6);

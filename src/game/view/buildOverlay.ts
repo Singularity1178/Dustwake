@@ -13,7 +13,7 @@ import { TS } from "../content/tiles";
 import { footprint, isRemovable, placement, propTile, recipeAnchor, salvageCheck, siteFor } from "../sim/build";
 import { builtShare } from "../sim/construct";
 import { blueprintSprite, recipeSprite } from "../art/blueprints";
-import { propSprite } from "../art/props";
+import { propArt } from "../art/damage";
 import { planLook } from "./manaLook";
 import type { PropInst } from "../world/area";
 import type { Game } from "../game";
@@ -28,7 +28,7 @@ const FACES = 6;
 /** World-space bounds of what is drawn for a prop (its tile, if it has no sprite). */
 export function spriteBounds(p: PropInst): { x: number; y: number; w: number; h: number } {
   const def = propDef(p.kind), plan = planOf(p);
-  const s = isBlueprint(p) ? plan && recipeSprite(plan) : propSprite(p.kind, p.v, def.alt === "lit" ? !!p.lit : def.alt === "taken" ? p.taken : p.open);
+  const s = isBlueprint(p) ? plan && recipeSprite(plan) : propArt(p, p.v, def.alt === "lit" ? !!p.lit : def.alt === "taken" ? p.taken : p.open);
   if (!s) { const t = propTile(p); return { x: t.tx * TS, y: t.ty * TS, w: TS, h: TS }; }
   return { x: Math.round(p.x - s.ax), y: Math.round(p.y - s.ay), w: s.w, h: s.h };
 }

@@ -11,6 +11,7 @@ import { HARVEST, harvestDefOf } from "../content/harvest";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { JOB_KINDS } from "../content/jobs";
 import { propDef } from "../content/props";
+import { isBroken } from "../content/durability";
 import { RECIPES, recipeForProp } from "../content/build";
 import { CRAFT_RECIPES, STATIONS, isStation } from "../content/crafting";
 import { RUNE_NODES } from "../content/runes";
@@ -113,9 +114,9 @@ function propOptions(w: World, a: Actor, want: (p: PropInst) => boolean): PropOp
 }
 
 /** Storage props the worker can deposit into. */
-export const storageOptions = (w: World, a: Actor) => propOptions(w, a, (p) => !!p.inventory && !!propDef(p.kind).storage);
+export const storageOptions = (w: World, a: Actor) => propOptions(w, a, (p) => !!p.inventory && !!propDef(p.kind).storage && !isBroken(p));
 /** Work stations the worker can craft at. */
-export const stationOptions = (w: World, a: Actor) => propOptions(w, a, (p) => !!propDef(p.kind).station);
+export const stationOptions = (w: World, a: Actor) => propOptions(w, a, (p) => !!propDef(p.kind).station && !isBroken(p));
 
 /** What the order screen calls a worker's own pack as the place to put what it gathers. */
 export const INVENTORY_LABEL = "INVENTORY";

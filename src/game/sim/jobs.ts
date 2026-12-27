@@ -7,6 +7,7 @@ import { ITEMS, type ItemId } from "../content/items";
 import { CRAFT_RECIPES, isStation, type StationId } from "../content/crafting";
 import { RUNE_NODES } from "../content/runes";
 import { propDef, propReach } from "../content/props";
+import { isBroken } from "../content/durability";
 import { actorById, areaOf, emit, getArea, type Actor, type World } from "../world/world";
 import type { Destination, Job, JobOrder, Json, PropRef } from "../world/jobs";
 import { RUNE_PASSAGE, channelProgress, reformFrom, type TaskSpec, type Target } from "../content/tasks";
@@ -259,7 +260,7 @@ function gatherDeposit(w: World, a: Actor, j: Job, dt: number) {
     const ref = storage ?? chestInZone(w, a, j, dropIn!, item);
     if (!ref) return;
     const area = getArea(w, ref.area), p = area.prop(ref.prop);
-    if (!p?.inventory) { block(w, a, "missingStorage"); return; }
+    if (!p?.inventory || isBroken(p)) { block(w, a, "missingStorage"); return; }
     if (!approach(w, a, { area: area.id, x: p.x, y: p.y, range: propReach(p.kind) + 2 }, dt)) return;
     const h = inventoryHandle(w, storageRef(area.id, p.id));
     if (!h || !roomIn(h.inventory, h.capacity, item)) { block(w, a, "storageFull"); return; }
@@ -306,7 +307,7 @@ function chestInZone(w: World, a: Actor, j: Job, id: number, item: ItemId): Prop
   const z = zoneWithId(w.zoning, id);
   if (!z) { block(w, a, "missingZone"); return null; }
   const area = getArea(w, z.area);
-  const chests = area.props.filter((p) => p.inventory && propDef(p.kind).storage && zoneHolds(z, area.id, p.x, p.y));
+  const chests = area.props.filter((p) => p.inventory && propDef(p.kind).storage && !isBroken(p) && zoneHolds(z, area.id, p.x, p.y));
   if (!chests.length) { block(w, a, "missingStorage"); return null; }
   const room = chests.filter((p) => { const h = inventoryHandle(w, storageRef(area.id, p.id)); return !!h && roomIn(h.inventory, h.capacity, item) > 0; });
   const held = j.target && room.find((p) => j.target!.area === area.id && p.id === j.target!.prop);
@@ -343,7 +344,7 @@ function craftAt(w: World, a: Actor, j: Job, dt: number) {
     j.target = { ...station };
   }
   const area = getArea(w, station!.area), p = area.prop(station!.prop);
-  if (!p || propDef(p.kind).station !== recipe.station) { block(w, a, "missingStation"); return; }
+  if (!p || isBroken(p) || propDef(p.kind).station !== recipe.station) { block(w, a, "missingStation"); return; }
   if (!approach(w, a, { area: area.id, x: p.x, y: p.y, range: propReach(p.kind) + 2 }, dt)) return;
   const entry = craftEntry(w, a, recipe, p);
   if (craftLocked(w, a, recipe.station) || entry.status !== "ok") { block(w, a, entry.status === "ok" ? "unknown" : entry.status); return; }

@@ -12,10 +12,12 @@ import { ITEMS, isGlyph, glyphItem } from "../content/items";
 import { lampsHeld, runeMarks } from "../sim/gear";
 import { propLook } from "../content/digging";
 import { propDef } from "../content/props";
+import { glow } from "../content/mana";
 import { isBlueprint, planOf } from "../content/build";
 import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
 import { propSprite } from "../art/props";
+import { propArt } from "../art/damage";
 import { eelRipple, hiveFlight, livelyLook } from "../art/propsVillage";
 import { manaLook } from "./manaLook";
 import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
@@ -281,7 +283,7 @@ export class WorldRenderer {
       const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
       const alt = def.alt === "lit" ? !!p.lit && lvl > 0.05 : def.alt === "taken" ? p.taken : p.open;
       // (a blueprint, as far as it is built, or a thing whose last piece is just going in: view/buildSites.ts)
-      const art = this.g.sites.art(p) ?? propSprite(p.kind, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? manaLook(area, p, this.g.envT) ?? propLook(p), alt);
+      const art = this.g.sites.art(p) ?? propArt(p, livelyLook(p.kind, p.v, p.x, p.y, this.g.envT) ?? manaLook(area, p, this.g.envT) ?? propLook(p), alt);
       if (!art) continue;
       if (lvl <= 0.01 && def.habit === "window") continue;
       // what stands on the ground throws a shadow (what lies flat on it, or hangs on a wall, does not)
@@ -294,7 +296,7 @@ export class WorldRenderer {
       if (casts) {
         // (rich contact shadows: how deep its pools are, how wide its base, and whether its own light stands on it)
         // (a blueprint stands on the footprint of what it is a plan of, and only what is built of it throws a shadow)
-        const lamp = !!def.light && lvl > 0.2 && (def.light.when === "always" || !!p.lit), kind = planOf(p)?.prop ?? p.kind, box = propDef(kind).box;
+        const lamp = !!def.light && glow(p) > 0 && lvl > 0.2 && (def.light.when === "always" || !!p.lit), kind = planOf(p)?.prop ?? p.kind, box = propDef(kind).box;
         cast(spriteMask(bare), p.x, p.y, box?.[1] ?? 4, { id: p.id, under: SOFT_FOLIAGE.has(kind) ? 0.32 : CANOPY_PROPS.has(kind) ? 0.62 : 0.54, bw: box?.[0], self: lamp && SELF_LIT.has(kind) });
       }
       if (!seen) continue;
@@ -313,7 +315,7 @@ export class WorldRenderer {
         f: () => {
           if (!lies) body();
           if (p.kind === "skep" && area.base.outdoor && daylight > 0.4) hiveFlight(sc, p.x - camX, p.y - camY, this.g.envT, p.x + p.y * 7);
-          if (p.lit && def.fire && lvl > 0.05 && !this.g.sites.rising(p)) this.drawFlame(p, def.fire.big, camX, camY);
+          if (p.lit && def.fire && lvl > 0.05 && glow(p) > 0 && !this.g.sites.rising(p)) this.drawFlame(p, def.fire.big, camX, camY);
           if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
             const ic = propItemIcon(p.item);
             const bob = isGlyph(p.item) ? Math.round(Math.sin(this.g.envT * 2) * 0.6) : 0;
@@ -705,7 +707,7 @@ export class WorldRenderer {
       if (a.kind === "smash") raise = a.t < 0.5 ? a.t / 0.5 : a.t < 0.62 ? lerp(1, -1, (a.t - 0.5) / 0.12) : lerp(-1, 0, clamp((a.t - 0.62) / 0.5, 0, 1));
       if (a.kind === "carve") reach = 0.4 + 0.6 * Math.abs(Math.sin(a.t * 14));
       if (a.kind === "craft") reach = 0.3 + 0.7 * Math.abs(Math.sin(a.t * 9));
-      if (a.kind === "construct") reach = Math.sin(Math.min(1, k) * Math.PI);
+      if (a.kind === "construct" || a.kind === "repair") reach = Math.sin(Math.min(1, k) * Math.PI);
       if (a.kind === "attach") reach = 0.3;
       if (a.kind === "punch") { const k2 = a.t / a.dur; raise = k2 < 0.35 ? k2 / 0.35 : k2 < 0.5 ? lerp(1, -1, (k2 - 0.35) / 0.15) : lerp(-1, 0, clamp((k2 - 0.5) / 0.4, 0, 1)); }
       if (a.kind === "channel") reach = 0.2;

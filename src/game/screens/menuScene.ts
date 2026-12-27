@@ -9,6 +9,7 @@
 // Everything in it is the game's own sprites, on the fixed 320x180 layer. The halls are lit by a light map multiplied
 // over them, and what glows is added after. Presentation only: it reads no World.
 import { propSprite } from "../art/props";
+import { damagedSprite } from "../art/damage";
 import { drawGolem, type Facing } from "../golem";
 import { drawWorker, workerPose } from "../workerArt";
 import { folkSprite, type Outfit } from "../folkArt";
@@ -30,10 +31,10 @@ type RGB = readonly [number, number, number];
 const GROUND = 86, ROOF = 100, SOLE = 150, FLOOR = 7, FOOT = SOLE - 1;
 /** West to east: the mana reserve, the circle it feeds, the forge, and the stair up to the gate court. [from, to] in x. */
 const HALLS = { reserve: [112, 158], circle: [164, 218], forge: [224, 268], stair: [274, 314] } as const;
-/** The reserve is a crowd of crystals, and this is what is left of it: [kind, variant, x, y], from the back. */
+/** The reserve is a crowd of crystals, and this is what is left of it: [how much of each, variant, x, y], from the back. */
 const CLUSTER = [
-  ["manacrystal_broken", 1, 125, 144], ["manacrystal_cracked", 2, 129, 144], ["manacrystal", 3, 136, 144], ["manacrystal_broken", 0, 144, 145],
-  ["manacrystal_broken", 3, 125, 147], ["manacrystal", 0, 131, 147], ["manacrystal_cracked", 0, 140, 147], ["manacrystal_broken", 2, 135, 149],
+  [0.1, 1, 125, 144], [0.35, 2, 129, 144], [1, 3, 136, 144], [0.1, 0, 144, 145],
+  [0.1, 3, 125, 147], [1, 0, 131, 147], [0.35, 0, 140, 147], [0.1, 2, 135, 149],
 ] as const;
 /** The lamps, in the order they catch as the halls wake: outward from the circle. The forge is lit with the third. */
 const LAMPS = [{ x: 169, y: 124 }, { x: 213, y: 124 }, { x: 263, y: 122 }, { x: 153, y: 124 }, { x: 279, y: 124 }] as const;
@@ -229,9 +230,9 @@ export class MenuScene {
     // both layers are drawn in screen coordinates
     L.save(); L.translate(0, -GROUND); E.save(); E.translate(0, -GROUND);
     const pens = [new Pen(L, false), new Pen(E, true)];
-    const put = (kind: string, x: number, y: number, a = 1, v = 0, glow = a) => {
+    const put = (kind: string, x: number, y: number, a = 1, v = 0, glow = a, left = 1) => {
       if (a <= 0) return;
-      const s = propSprite(kind, v, false);
+      const s = damagedSprite(kind, v, false, left);
       if (!s) return;
       L.globalAlpha = a; stamp(L, s, x, y); L.globalAlpha = 1;
       E.globalAlpha = glow; E.drawImage(s.e, x - s.ax, y - s.ay); E.globalAlpha = 1;
@@ -240,7 +241,7 @@ export class MenuScene {
     put("banner", CIRCLE.x - 11, 119); put("banner", CIRCLE.x + 11, 119);
     LAMPS.forEach((l) => put("torch", l.x, l.y + 8));
     // (dim while the golem lies there: it is the golem one should see first)
-    for (const [kind, v, x, y] of CLUSTER) put(kind, x, y, 1, v, lerp(0.35, 1, k));
+    for (const [left, v, x, y] of CLUSTER) put("manacrystal", x, y, 1, v, lerp(0.35, 1, k), left);
     // the stores, under the flight
     put("storage_chest", 299, 147); put("barrel", 308, 148);
     put("mushrooms", PARTED, 146);

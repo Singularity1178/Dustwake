@@ -26,6 +26,8 @@ import { ZoneUi } from "./zoneUi";
 import { BuildUi, kindName, propName } from "./buildUi";
 import { isBlueprint } from "../content/build";
 import { needText } from "../sim/construct";
+import { orderRepair } from "../sim/durability";
+import { hpLeft, hpPercent, isBroken, isDamaged, maxHpOf } from "../content/durability";
 import { condemned, isRemovable } from "../sim/build";
 import { orderRemove } from "../sim/commands";
 import type { PropInst } from "../world/area";
@@ -44,6 +46,9 @@ const ANIMAL_DOING: Record<AnimalState, string> = {
 };
 
 const SKELETON_DOING: Record<SkeletonState, string> = { rest: "standing", wander: "wandering", chase: "attacking", search: "searching", look: "looking about" };
+
+/** How battered a buildable is, after its name: " 64%", " 15% (broken)". Nothing for one that is whole. */
+const wearText = (p: PropInst) => (isDamaged(p) ? ` ${hpPercent(p)}%${isBroken(p) ? " (broken)" : ""}` : "");
 
 /** What a blueprint still needs, as a line of a tooltip: "Needs 4 planks, 2 stone". */
 const titledNeed = (p: PropInst) => sentence(needText(p));
@@ -165,7 +170,7 @@ export class HiHud {
     }
     // (a prop's box reaches at most a few tiles from its point: only those standing near the click are asked)
     for (const p of area.propsIn(wx - 128, wy - 32, wx + 128, wy + 256)) {
-      if (p.taken && !p.container) continue;
+      if (p.taken && !p.container && !maxHpOf(p.kind)) continue; // (`taken`, on a bench, is only what lay on it)
       const b = p.box ?? [p.x - 7, p.y - 14, p.x + 7, p.y];
       if (wx >= b[0] && wx <= b[2] && wy >= Math.min(b[1], p.y - 14) && wy <= b[3] && p.y > by) { best = { kind: "prop", p }; by = p.y; }
     }
@@ -185,7 +190,7 @@ export class HiHud {
     const g = this.g;
     if (p.kind === "loose") return titled(ITEM_NAMES[p.item] ?? p.item);
     if (p.kind === "prop" && isBlueprint(p.p)) return `${titled(propName(p.p))} (blueprint)`;
-    if (p.kind === "prop") return titled(p.p.name ?? kindName(p.p.kind));
+    if (p.kind === "prop") return `${titled(p.p.name ?? kindName(p.p.kind))}${wearText(p.p)}`;
     const a = p.a;
     if (a.id === g.world.playerId) return "You (the maintainer)";
     return titled(a.person ? folkLabel(a) : a.keeper ? keeperLabel(a) : actorName(a));
@@ -194,7 +199,7 @@ export class HiHud {
   private status(p: Pick): string {
     if (p.kind === "loose") return "";
     if (p.kind === "prop" && isBlueprint(p.p)) return titledNeed(p.p);
-    if (p.kind === "prop") return [condemned(p.p) ? "to be taken apart" : "", p.p.open ? "open" : "", p.p.lit ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
+    if (p.kind === "prop") return [condemned(p.p) ? "to be taken apart" : "", p.p.open ? "open" : "", p.p.lit && !isBroken(p.p) ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
     const a = p.a;
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
@@ -259,6 +264,7 @@ export class HiHud {
     if (hit) {
       if (hit.kind !== "loose") out.push({ label: "Inspect", run: () => this.showInspect(hit.kind === "actor" ? { kind: "actor", id: hit.a.id } : { kind: "prop", id: hit.p.id }) });
       if (this.isTarget(hit)) out.push({ label: "Use (E)", run: () => { g.mouseUse = true; } });
+      if (hit.kind === "prop" && isDamaged(hit.p)) out.push({ label: "Repair", run: () => { orderRepair(g.world, g.pl, hit.p.id); g.drainEvents(); } });
       if (hit.kind === "prop" && isRemovable(hit.p)) out.push({
         label: isBlueprint(hit.p) ? "Call off blueprint" : hit.p.decon ? "Don't take it apart" : "Take apart",
         run: () => { const r = orderRemove(g.world, g.pl, hit.p.id); if (r.did === "refused") { g.say(r.text); g.sfx.thud(); } g.drainEvents(); },
@@ -368,6 +374,7 @@ export class HiHud {
       if (!p) { this.inspect = null; return; }
       title = this.label({ kind: "prop", p });
       lines.push(`Kind: ${p.kind}`, `Id: ${p.id}`);
+      if (maxHpOf(p.kind)) lines.push(`HP: ${Math.ceil(hpLeft(p) - 1e-6)} / ${maxHpOf(p.kind)} (${hpPercent(p)}%${isBroken(p) ? ", broken" : ""})`);
       const st = this.status({ kind: "prop", p });
       if (st) lines.push(`State: ${st}`);
       if (p.item && !p.taken) lines.push(`Holds: ${titled(ITEM_NAMES[p.item])}`);

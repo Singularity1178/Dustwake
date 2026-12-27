@@ -7,6 +7,7 @@ import { KEEPER_REACH, isKeeper, keeperPresent } from "./shops";
 import { LOOT_REACH } from "../content/corpses";
 import { TS, TILE_INTERACT } from "../content/tiles";
 import { propDef, propReach } from "../content/props";
+import { isBroken } from "../content/durability";
 import { HARVEST } from "../content/harvest";
 import { runeAt } from "../content/runes";
 import { isGlyph } from "../content/items";
@@ -65,6 +66,8 @@ function deriveInteractables(area: Area): Interactable[] {
     // A dig site (the buried stair) is dug with E until it is through; open, it is only walked into (sim/portals.ts).
     const dig = DIG_SITES[p.kind];
     if (dig) { if (!p.open && digLayerAt(dig, p.dmg)) I.push({ kind: "dig", x: p.x, y: p.y + dig.dy, r: dig.reach, propId: p.id }); continue; }
+    // Broken, it is of no use to anybody until it is repaired (sim/durability.ts); what rests on it can still be had.
+    if (isBroken(p) && (def.storage || def.station || def.use) && !(p.item && !p.container && !p.taken)) { I.push({ kind: "broken", x: p.x, y: p.y + 2, r: propReach(p.kind) + 2, propId: p.id }); continue; }
     if (def.storage) { I.push({ kind: "storage", x: p.x, y: p.y + 2, r: propReach(p.kind) + 2, propId: p.id }); continue; }
     // A station is used once nothing rests on it: the dungeon workbench hands over its chisel first (the tutorial
     // needs that), then works as a bench. Built benches carry no item, so they are stations straight away.

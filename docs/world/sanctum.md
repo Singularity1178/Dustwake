@@ -15,7 +15,7 @@ These hold for anything added to the place, in the game or in its lore.
 3. **The quarry is not near the entrance, the kitchen, or where people lived.** What is on this map is only the way in. The quarry itself will be an area of its own that you go down into.
 4. **Players never manage water.** No cistern, no pumps, no thirst. The spring in the garden is there because a base needs one, and to be looked at.
 5. **Mana lines run in the open.** They lie on the floor, along corridors and through doors. None is ever built through stone.
-6. **Everything is twenty years old and shows it.** Passages are choked by falls that have to be mined, the stores were looted, the reserve is broken, the garden has run wild on one side and dried out on the other. New rooms get their own damage.
+6. **Everything is twenty years old and shows it.** Passages are choked by falls that have to be mined, the stores were looted, the reserve is broken, the garden has run wild on one side and dried out on the other. New rooms get their own damage: `startHp` on what can be built ([durability](../sim/durability.md)).
 7. **The mana reserve is a large cluster of crystals, never one big one.** People seldom went there: for maintenance, or to run a line to some new device.
 8. **What will be played with later is made of what the game already has.** Props, tiles, recipes and falls, so that building, mending, saving and labour golems work on it from the start.
 9. **The first rune jump never depends on a repair.** The Guardian's aether core powers it. The pick and the iron come from the surface, so a player who needed them to leave would be stuck.
@@ -79,8 +79,8 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 - **Planting.** The garden's beds are a floor style of their own (`HF.BED`), 64 tiles in four beds. A crop is a prop on one of those tiles; "may I plant here" is a check of the tile's style.
 - **Harvesting fungus.** The mushrooms are ordinary props (`mushrooms`, `bigcap`; dead ones are `fungushusk`). A row in `content/harvest.ts` would make one harvestable, and [regrowth](regrowth.md) is the pattern for having it come back.
 - **The quarry.** The room has its pit (`quarrypit`) and an exit marked QUARRY on the plan, and no portal. A quarry is an area with a portal back to this room ([adding an area](../howto/add-a-room.md)).
-- **The charger.** It is damaged, and can be used but not mended yet ([the charger](../sim/mana.md#the-charger)).
-- **The reserve.** Its parts can already be built and mended; the plans are hidden until something teaches them ([the mana works](../sim/mana.md)). The gauge (`managauge`) is where a screen for running it belongs.
+- **The charger.** It is damaged but works, and repaired it holds twice as much ([the charger](../sim/mana.md#the-charger)).
+- **The reserve.** Its parts can already be repaired, and new ones built; the plans are hidden until something teaches them ([the mana works](../sim/mana.md)). The gauge (`managauge`) is where a screen for running it belongs.
 
 ## Changing the map
 

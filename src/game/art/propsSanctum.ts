@@ -1,14 +1,17 @@
 // What stands in the works (content/props.ts: SANCTUM_PROPS): the parts of the mana reserve, the fittings of the stores and the garden,
 // and the head of the quarry. Merged into DUNGEON_PROP_ART by art/propsDungeon.ts. Presentation only.
 //
-// Mana is one colour everywhere, the violet of the rune circle. How much of it is in a thing is how much of the thing
-// glows: a whole crystal all through, a cracked one in what is left of its foot, a dead one not at all.
+// Mana is one colour everywhere, the violet of the rune circle. What has it in it glows all through; what is broken does
+// not at all.
+//
+// The `_broken` ones are no kinds of their own but what a collector, a reserve crystal and a mana line look like broken
+// (content/durability.ts: brokenArt). A damaged one is the whole one, worn down as anything is: art/damage.ts.
 import type { Pen, Rng } from "../util";
 import type { PropArt } from "./common";
 import { OUT, OK, ST, FE, RU, AU, MS, PA, cast, stoneChip, web, woodTop } from "./propsDungeonPal";
 
 interface Tone { o: string; c: string; d: string; m: string; l: string; h: string; g: string }
-/** Crystal with mana in it, with a little left, and with none. */
+/** Crystal with mana in it, and with none; and what leaks out of a parted line. */
 const FULL: Tone = { o: "#150f26", c: "#2a1f4c", d: "#45337c", m: "#6b4eb6", l: "#9474e4", h: "#bfa6ff", g: "#f0e8ff" };
 const FAINT: Tone = { o: "#14101f", c: "#241d37", d: "#3a3055", m: "#56487c", l: "#7565a2", h: "#9a8bc4", g: "#cfc4ec" };
 const DEAD: Tone = { o: "#131118", c: "#211e29", d: "#353141", m: "#4e495c", l: "#6c667c", h: "#918a9f", g: "#b9b2c5" };
@@ -50,14 +53,14 @@ function crystal(p: Pen, r: Rng, x: number, y: number, w: number, h: number, lea
 }
 
 /** The crystals of the reserve, by how deep in the clump they stand (0 at its edge, 1, 2 at its heart) and which way they lean: v = depth * 2 + lean. */
-const reserveCrystal = (T: Tone, state: "whole" | "cracked" | "broken"): PropArt => (v, _alt, M) => {
+const reserveCrystal = (T: Tone, broken: boolean): PropArt => (v, _alt, M) => {
   const depth = Math.min(2, v >> 1), flip = v & 1;
-  const h = [21, 33, 45][depth], w = [8, 10, 12][depth], H = state === "broken" ? 21 : h + 3;
+  const h = [21, 33, 45][depth], w = [8, 10, 12][depth], H = broken ? 21 : h + 3;
   return M(28, H, (p, r) => {
     p.flip = !!flip; if (flip) p.ox = 28;
     cast(p, 2, H - 2, 24, 2);
-    const y = H - 1, live = state === "whole" ? 0.94 : state === "cracked" ? 0.42 : 0;
-    if (state === "broken") {
+    const y = H - 1, live = 0.94;
+    if (broken) {
       // stumps, and what came off them
       crystal(p, r, 7, y - 2, 6, 16, -3, T, 0, 7);
       crystal(p, r, 15, y - 2, w, 26, 2, T, 0, 14 - depth * 2);
@@ -67,23 +70,17 @@ const reserveCrystal = (T: Tone, state: "whole" | "cracked" | "broken"): PropArt
       return;
     }
     // smaller ones shouldering up behind the big one, and before it
-    crystal(p, r, 6, y - 3, 6, Math.round(h * 0.62), -4, T, live, state === "cracked" ? 3 : 0);
+    crystal(p, r, 6, y - 3, 6, Math.round(h * 0.62), -4, T, live);
     crystal(p, r, 22, y - 3, 6, Math.round(h * 0.7), 4, T, live);
-    crystal(p, r, 14, y - 1, w, h, -1, T, live, state === "cracked" ? 6 : 0);
-    if (state === "cracked") {
-      // the split, from the break to the foot
-      let cx = 15;
-      for (let j = h - 8; j > 2; j--) { p.p(cx, y - 1 - j, T.o); if (j % 4 === 1) p.p(cx + 1, y - 1 - j, T.h); if (r() < 0.45) cx += r() < 0.5 ? -1 : 1; cx = Math.max(12, Math.min(17, cx)); }
-    }
+    crystal(p, r, 14, y - 1, w, h, -1, T, live);
     crystal(p, r, 9, y, 5, 11 + depth * 2, -2, T, live);
-    crystal(p, r, 19, y, 5, 9 + depth * 2, 2, T, live, state === "cracked" ? 2 : 0);
+    crystal(p, r, 19, y, 5, 9 + depth * 2, 2, T, live);
     crystal(p, r, 14, y + 1, 4, 7 + depth, 0, T, live);
-    if (state === "cracked") { p.r(2, y, 3, 1, T.l); p.r(24, y, 2, 1, T.m); }
   });
 };
 
 /** A collector: a crystal held in three iron claws on a black stone foot. */
-const collectorArt = (state: "whole" | "cracked" | "broken"): PropArt => (_v, _alt, M) =>
+const collectorArt = (broken: boolean): PropArt => (_v, _alt, M) =>
   M(18, 34, (p, r) => {
     cast(p, 2, 31, 14, 3);
     // the foot: two steps of black stone, eight-sided, with a socket for the line at the front
@@ -91,18 +88,13 @@ const collectorArt = (state: "whole" | "cracked" | "broken"): PropArt => (_v, _a
     p.r(3, 28, 12, 2, BK.m); p.r(3, 27, 12, 1, BK.h); p.r(4, 27, 5, 1, BK.g); p.r(3, 30, 12, 2, BK.d); p.r(3, 30, 2, 2, BK.l); p.r(13, 28, 2, 4, BK.x);
     p.r(4, 22, 10, 5, BK.o); p.r(5, 23, 8, 3, BK.m); p.r(5, 23, 8, 1, BK.h); p.r(5, 24, 2, 2, BK.l); p.r(11, 24, 2, 2, BK.x);
     p.r(7, 30, 4, 3, "#120e1b"); p.r(7, 30, 4, 1, AU.d);
-    if (state !== "broken") { p.gp(8, 31, state === "whole" ? FULL.h : FAINT.m); p.gp(9, 31, state === "whole" ? FULL.l : FAINT.d); }
+    if (!broken) { p.gp(8, 31, FULL.h); p.gp(9, 31, FULL.l); }
     // the stem, and the ring the claws are riveted to
     p.r(7, 17, 4, 6, FE.o); p.r(8, 17, 1, 6, FE.l); p.r(9, 17, 1, 6, FE.d);
-    p.r(4, 16, 10, 3, FE.o); p.r(5, 17, 8, 1, state === "broken" ? RU.w : FE.m); p.r(5, 17, 3, 1, FE.h); p.p(11, 17, RU.m);
+    p.r(4, 16, 10, 3, FE.o); p.r(5, 17, 8, 1, broken ? RU.w : FE.m); p.r(5, 17, 3, 1, FE.h); p.p(11, 17, RU.m);
     // the claw behind
     p.r(8, 4, 2, 3, FE.o); p.p(8, 5, FE.d);
-    if (state === "whole") crystal(p, r, 9, 17, 7, 16, 0, FULL, 1);
-    else if (state === "cracked") {
-      crystal(p, r, 9, 17, 7, 16, 0, FAINT, 0.55, 3);
-      for (const [x, y] of [[10, 6], [10, 7], [9, 8], [9, 9], [10, 10], [11, 11], [10, 12]]) p.p(x, y, FAINT.o);
-      p.p(11, 8, FAINT.h); p.p(10, 9, FAINT.h);
-    } else crystal(p, r, 9, 17, 7, 16, 0, DEAD, 0, 11);
+    if (broken) crystal(p, r, 9, 17, 7, 16, 0, DEAD, 0, 11); else crystal(p, r, 9, 17, 7, 16, 0, FULL, 1);
     // the claws at the sides: on a broken one the east claw has been wrenched outward
     const claw = (x: number, dir: 1 | -1, bent: boolean) => {
       const at: [number, number][] = bent ? [[0, 15], [1, 14], [2, 13], [3, 12], [3, 11], [4, 10]] : [[0, 15], [1, 14], [1, 13], [1, 12], [1, 11], [1, 10], [0, 9], [-1, 8]];
@@ -110,8 +102,8 @@ const collectorArt = (state: "whole" | "cracked" | "broken"): PropArt => (_v, _a
       for (const [i, y] of at) p.p(x + i * dir, y, dir < 0 ? FE.h : FE.m);
       const [i, y] = at[at.length - 1]; p.p(x + i * dir, y - 1, FE.g);
     };
-    claw(4, -1, false); claw(13, 1, state === "broken");
-    if (state === "broken") {
+    claw(4, -1, false); claw(13, 1, broken);
+    if (broken) {
       for (const [x, y, w] of [[1, 32, 3], [12, 32, 3], [15, 30, 2]] as const) { p.r(x, y, w, 1, DEAD.m); p.p(x, y - 1, DEAD.h); }
       web(p, [[5, 13, 0.3], [6, 14, 0.22], [12, 13, 0.24], [11, 14, 0.18]]);
     }
@@ -187,38 +179,29 @@ function rackFrame(p: Pen, sag: boolean) {
 }
 
 export const SANCTUM_PROP_ART: Record<string, PropArt> = {
-  collector: collectorArt("whole"), collector_cracked: collectorArt("cracked"), collector_broken: collectorArt("broken"),
-  manacrystal: reserveCrystal(FULL, "whole"), manacrystal_cracked: reserveCrystal(FAINT, "cracked"), manacrystal_broken: reserveCrystal(DEAD, "broken"),
+  collector: collectorArt(false), collector_broken: collectorArt(true),
+  manacrystal: reserveCrystal(FULL, false), manacrystal_broken: reserveCrystal(DEAD, true),
   conduit, conduit_broken,
 
-  // ---- the artificery's charger: a crystal held upright between two bronze horns on a stepped foot. It took a blow when the
-  // vault shook: the east horn is snapped, the crystal split near its head, and an iron strap holds the foot together.
-  manacharger_cracked: (_v, _alt, M) =>
+  // ---- the artificery's charger: a crystal held upright between two bronze horns on a stepped foot
+  manacharger: (_v, _alt, M) =>
     M(26, 42, (p, r) => {
       cast(p, 2, 39, 22, 3);
       // the foot, with the socket the line runs into at the back and a worn plate for a golem's hand at the front
       p.r(3, 33, 20, 8, BK.o); p.r(4, 34, 18, 2, BK.h); p.r(4, 34, 9, 1, BK.g); p.r(4, 36, 18, 4, BK.d); p.r(4, 36, 3, 4, BK.m); p.r(19, 36, 3, 4, BK.x);
       p.r(5, 28, 16, 6, BK.o); p.r(6, 29, 14, 4, BK.m); p.r(6, 29, 14, 1, BK.h); p.r(6, 30, 3, 3, BK.l); p.r(17, 30, 3, 3, BK.x);
       p.r(9, 35, 8, 5, AU.o); p.r(10, 36, 6, 3, AU.d); p.r(10, 36, 6, 1, AU.l); p.gp(12, 37, FULL.h); p.gp(13, 37, FULL.l); p.gp(12, 38, FULL.m); p.gp(13, 38, FULL.m);
-      // the strap, and the split it holds
-      p.line(18, 33, 20, 39, BK.o); p.r(16, 31, 6, 2, FE.o); p.r(17, 31, 4, 1, FE.l); p.p(20, 31, RU.l);
       // the ring the crystal is seated in
       p.r(6, 25, 14, 4, AU.o); p.r(7, 26, 12, 2, AU.m); p.r(7, 26, 5, 1, AU.g); p.r(12, 26, 5, 1, AU.l); p.r(16, 27, 3, 1, AU.d);
-      crystal(p, r, 13, 26, 9, 22, 0, FULL, 0.72, 3);
-      for (const [x, y] of [[14, 7], [14, 8], [13, 9], [13, 10], [14, 11], [15, 12], [14, 13], [14, 14]]) p.p(x, y, FULL.o);
-      p.p(15, 9, FULL.g); p.p(16, 12, FULL.h);
-      // the horns: the west one whole, curling in over the crystal; the east one a stump, its end on the floor
+      crystal(p, r, 13, 26, 9, 22, 0, FULL, 0.94);
+      // the horns, curling in over the crystal
       const horn = (at: readonly (readonly [number, number])[], dark: boolean) => {
         for (const [x, y] of at) p.r(x - 1, y, 4, 1, AU.o);
         for (const [x, y] of at) { p.p(x, y, dark ? AU.m : AU.h); p.p(x + 1, y, dark ? AU.d : AU.m); }
       };
-      horn([[5, 25], [4, 24], [3, 23], [3, 22], [2, 21], [2, 20], [2, 19], [2, 18], [2, 17], [2, 16], [2, 15], [3, 14], [3, 13], [4, 12], [5, 11], [6, 10]], false);
-      p.p(7, 9, AU.g); p.p(6, 9, AU.l);
-      horn([[19, 25], [20, 24], [21, 23], [21, 22], [22, 21], [22, 20]], true);
-      p.p(22, 19, AU.g); p.p(23, 18, AU.l);
-      p.r(20, 40, 5, 2, AU.o); p.r(20, 40, 4, 1, AU.l);
-      // what jumps the gap the broken horn left
-      p.gp(20, 16, FULL.g); p.gp(19, 14, FULL.h); p.gp(21, 17, FULL.l);
+      const west = [[5, 25], [4, 24], [3, 23], [3, 22], [2, 21], [2, 20], [2, 19], [2, 18], [2, 17], [2, 16], [2, 15], [3, 14], [3, 13], [4, 12], [5, 11], [6, 10]] as const;
+      horn(west, false); horn(west.map(([x, y]) => [24 - x, y] as const), true);
+      p.p(7, 9, AU.g); p.p(6, 9, AU.l); p.p(18, 9, AU.l); p.p(19, 9, AU.m);
     }),
 
   // ---- the core bench: a black stone table with a channel of mana let into it, and the cradle a core is cut in

@@ -32,6 +32,7 @@ import { TS } from "../content/tiles";
 import { hexToCol } from "../content/glyphs";
 import { ITEMS } from "../content/items";
 import { propDef } from "../content/props";
+import { glow } from "../content/mana";
 import { socketPositions } from "../content/ritual";
 import { GLYPHS } from "../content/glyphs";
 import { bakeRegion } from "../art/tiles";
@@ -313,16 +314,18 @@ export class AreaView {
     const a = this.area, out: LightWant[] = [];
     a.lights.forEach((l, i) => {
       // Where people keep the lights (`tended`), a prop's light carries its kind's habit: the host dims it by the hour.
-      let habit: LightHabit | undefined;
+      let habit: LightHabit | undefined, k = 1;
       if (l.owner) {
         const p = a.prop(l.owner);
         if (!p || (propDef(p.kind).light?.when === "lit" && !p.lit)) return;
+        k = glow(p);
+        if (!k) return;
         if (tendedAt(a, p.x, p.y)) habit = propDef(p.kind).habit;
       }
       out.push({
-        key: "area" + i,
+        key: "area" + i + dimmed(k),
         make: () => {
-          const L = makeLight(l.x, l.y, l.rad, l.col, l.int, l.flick, l.id);
+          const L = dim(makeLight(l.x, l.y, l.rad, l.col, l.int, l.flick, l.id), k);
           if (habit) { L.owner = l.owner; L.habit = habit; }
           const p = l.owner ? a.prop(l.owner) : undefined;
           if (p) { L.src = p.id; standOn(L, p.x, p.y); }
@@ -348,8 +351,8 @@ export class AreaView {
     // Props built during play emit their kind's light (torches), reconciled like everything else.
     for (const p of a.props) {
       if (!p.dyn) continue;
-      const L = propDef(p.kind).light;
-      if (L && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id, make: () => held(makeLight(p.x + L.dx, p.y + L.dy, L.rad, L.col, L.int, L.flick), p.id, p.x, p.y) });
+      const L = propDef(p.kind).light, k = glow(p);
+      if (L && k && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id + dimmed(k), make: () => held(dim(makeLight(p.x + L.dx, p.y + L.dy, L.rad, L.col, L.int, L.flick), k), p.id, p.x, p.y) });
     }
     return out;
   }
@@ -362,6 +365,12 @@ export class AreaView {
  */
 function standOn(L: Light, x: number, y: number) {
   if (y > L.y && y - L.y <= 32 && Math.abs(L.x - x) <= 12) L.gy = y;
+}
+/** The light of a thing that is damaged and gives less for it (content/mana.ts: glow): smaller, weaker, and unsteady. Its key says how much, so it is made anew as that changes. */
+const dimmed = (k: number) => (k < 1 ? `~${k.toFixed(3)}` : "");
+function dim(L: Light, k: number): Light {
+  if (k < 1) { L.rad *= 0.4 + 0.6 * k; L.int *= k; L.flick += (1 - k) * 0.15; }
+  return L;
 }
 /** `L`, held by the thing `id` standing at (x, y). */
 function held(L: Light, id: string, x: number, y: number): Light { L.src = id; standOn(L, x, y); return L; }

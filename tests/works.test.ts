@@ -9,6 +9,7 @@ import { WORKS, WORKS_FALLS } from "../src/game/works";
 import { AREAS } from "../src/game/world/areas";
 import { GATE_EXIT, HALLS_AT, fromHalls } from "../src/game/content/geography";
 import { HF } from "../src/game/content/halls";
+import { isDamaged } from "../src/game/content/durability";
 import { propDef } from "../src/game/content/props";
 import { T, TS } from "../src/game/content/tiles";
 import { asV53Layout, deserialize, migrate, serialize } from "../src/game/world/save";
@@ -96,8 +97,8 @@ test("twenty years on, each room of the works has its damage: crystals broken, s
   const w = newWorld(), a = getArea(w, "dungeon");
   const things = (r: (typeof ROOMS)[number]) => a.props.filter((p) => inside(r, Math.floor(p.x / TS), Math.floor((p.y - 1) / TS)));
   for (const r of ROOMS) assert.ok(WORKS_FALLS.some(([x, y]) => inside(r, x, y) || (r === WORKS.quarry && x >= 35 && x <= 36 && y === 11)), `${r.name}: part of the vault is down`);
-  const reserve = things(WORKS.reserve).filter((p) => p.kind.startsWith("manacrystal"));
-  assert.ok(reserve.length >= 15 && reserve.filter((p) => p.kind !== "manacrystal").length > reserve.length / 2);
+  const reserve = things(WORKS.reserve).filter((p) => p.kind === "manacrystal");
+  assert.ok(reserve.length >= 15 && reserve.filter(isDamaged).length > reserve.length / 2);
   assert.ok(things(WORKS.stores).filter((p) => p.kind === "storerack_fallen").length >= 3);
   // looted: nothing in any of them holds a thing or can be opened for one, and what lies about is scrap
   for (const r of ROOMS) for (const p of things(r)) assert.ok(!p.item && !p.container && !p.inventory?.some(Boolean) && !propDef(p.kind).storage, `${p.id} holds something`);
@@ -109,7 +110,7 @@ test("twenty years on, each room of the works has its damage: crystals broken, s
 test("what stands in the works has a name fit to be shown under the pointer, not the id of its kind", () => {
   const kinds = new Set(d.props.filter((p) => p.id.startsWith("w.")).map((p) => p.kind));
   for (const k of kinds) if (k.includes("_") || /^(mana|conduit|garden|fungus|quarry|bigcap)/.test(k)) assert.ok(propDef(k).title, `${k} has no title (content/props.ts)`);
-  assert.equal(kindName("manacrystal_broken"), "BROKEN RESERVE CRYSTAL");
+  assert.equal(kindName("manacrystal"), "RESERVE CRYSTAL");
   assert.equal(kindName("shelf_fallen"), "SHELF FALLEN", "the rest go by their kinds, as before");
 });
 

@@ -44,16 +44,16 @@ Cutting a [golem core](golem-cores.md) takes energy as well as a stone: the core
 
 ## After twenty years
 
-- Most collectors are dead. A few are only cracked, and still gather. The artificery's is the one that came through whole.
-- The charger is damaged, but it works. It holds less than it did, and it is full, since nobody has drawn on it for twenty years.
+- Most collectors are dead. A few are only damaged, and still gather. The artificery's is the one that came through whole.
+- The charger is damaged, but it works. It holds half of what it did, and it is full, since nobody has drawn on it for twenty years.
 - The artificery's line has parted in the workshop doorway, so what its collector gathers goes to the charger and nowhere else.
 - What they gather runs as far as the first break, or the first fall of stone across the line, and leaks away there. Nothing reaches the reserve.
-- Of the crystals in the reserve a few still shine, more are cracked and have bled most of what they held, and the rest are dead.
+- Of the crystals in the reserve a few still shine, more are damaged and have bled most of what they held, and the rest are dead.
 - So the lamps it fed went out, and the circle has no power. The Guardian's **aether core** drives it instead. That is what the first jump runs on, and no repair is needed for it.
 
 ## Where the game already uses the idea
 
 - A **golem's core** is a gem or crystal carved to hold mana. The stronger the stone, the stronger the body it drives ([golem cores](golem-cores.md)).
 - The maintainer's **energy** is mana its core has stored beyond what it needs to move ([energy](../sim/energy.md)).
-- **Slime gel** is full of mana, since a slime is a living thing that holds a lot of it. A golem can absorb it, and it is what a mended crystal is grown with.
+- **Slime gel** is full of mana, since a slime is a living thing that holds a lot of it. A golem can absorb it, and it is what a new crystal is grown with.
 - **Runes** are carved with a charge of mana from the one who carves them.

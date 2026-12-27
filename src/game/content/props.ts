@@ -16,7 +16,7 @@ export interface PropLightDef {
 }
 
 export interface PropKindDef {
-  /** What it is called, where its kind's own name would not do (`barrel` does, `conduit_broken` does not). */
+  /** What it is called, where its kind's own name would not do (`barrel` does, `conduit` does not). */
   title?: string;
   /** Generic inventory, separate from a one-shot story container. */
   storage?: { slots: number };
@@ -53,6 +53,9 @@ export interface PropKindDef {
   rune?: boolean;
   /** Interacting shows this text (ruins, landmarks). */
   examine?: string;
+  /** What it shows instead of a buildable that is damaged, or broken (content/durability.ts). Absent: `examine`. */
+  examineDamaged?: string;
+  examineBroken?: string;
   /** Lies flat on the ground: always drawn beneath actors. */
   flat?: boolean;
   /** Foliage that sways in the wind (presentation only): the sprite's upper part shifts by up to 1px. */
@@ -222,33 +225,27 @@ const HOME_PROPS: Record<string, PropKindDef> = {
 
 /**
  * What stands in the works (works.ts): the mana reserve and its lines, the garden, the stores and the head of the quarry. Art: art/propsSanctum.ts.
- * How sound a mana part is, is its kind, and mending one is building the whole one over it (content/mana.ts).
+ * A mana part is one kind however battered it is: how sound it is, is its hit points (content/durability.ts).
  */
 const SANCTUM_PROPS: Record<string, PropKindDef> = {
   // ---- collectors, and the crystals of the reserve
   collector: {
     box: [10, 6], light: { dx: 0, dy: -16, rad: 58, col: MANA_COL, int: 0.55, flick: 0.03, when: "always" },
     examine: "A COLLECTOR. ITS CRYSTAL DRAWS MANA OUT OF THE AIR, A LITTLE AT A TIME, AND SENDS IT DOWN THE LINE.",
+    examineDamaged: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SPLIT, BUT IT STILL GATHERS A LITTLE.",
+    examineBroken: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SHATTERED, AND NOTHING STIRS IN IT.",
   },
-  collector_cracked: {
-    title: "CRACKED COLLECTOR", box: [10, 6], light: { dx: 0, dy: -14, rad: 38, col: MANA_COL, int: 0.36, flick: 0.12, when: "always" },
-    examine: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SPLIT, BUT IT STILL GATHERS A LITTLE.",
-  },
-  collector_broken: { title: "BROKEN COLLECTOR", box: [10, 6], examine: "A COLLECTOR, MADE TO DRAW MANA OUT OF THE AIR. ITS CRYSTAL IS SHATTERED, AND NOTHING STIRS IN IT." },
   manacrystal: {
     title: "RESERVE CRYSTAL", box: [12, 7], light: { dx: 0, dy: -12, rad: 66, col: MANA_COL, int: 0.5, flick: 0.03, when: "always" },
     examine: "ONE CRYSTAL OF THE RESERVE. WHAT THE COLLECTORS GATHER IS KEPT IN IT. THE LIGHT INSIDE MOVES LIKE SOMETHING POURED.",
+    examineDamaged: "ONE CRYSTAL OF THE RESERVE, SPLIT DOWN ITS LENGTH. SOME OF WHAT IT HELD HAS BLED AWAY.",
+    examineBroken: "ONE CRYSTAL OF THE RESERVE, BROKEN OFF AT THE ROOT. IT IS AS DEAD AS GLASS.",
   },
-  manacrystal_cracked: {
-    title: "CRACKED RESERVE CRYSTAL", box: [12, 7], light: { dx: 0, dy: -9, rad: 40, col: MANA_COL, int: 0.3, flick: 0.1, when: "always" },
-    examine: "ONE CRYSTAL OF THE RESERVE, SPLIT DOWN ITS LENGTH. MOST OF WHAT IT HELD HAS BLED AWAY.",
-  },
-  manacrystal_broken: { title: "BROKEN RESERVE CRYSTAL", box: [12, 6], examine: "ONE CRYSTAL OF THE RESERVE, BROKEN OFF AT THE ROOT. IT IS AS DEAD AS GLASS." },
   // (no `examine`: E would pick up every tile of a line. What a line is, the things at its ends say.)
-  conduit: { title: "MANA LINE", flat: true }, conduit_broken: { title: "BROKEN MANA LINE", flat: true },
+  conduit: { title: "MANA LINE", flat: true },
   // the artificery's: the bench cores are cut at, and the charger that filled them
-  manacharger_cracked: {
-    title: "DAMAGED MANA CHARGER", box: [14, 8], use: "charger", light: { dx: 0, dy: -18, rad: 62, col: MANA_COL, int: 0.55, flick: 0.1, when: "always" },
+  manacharger: {
+    title: "MANA CHARGER", box: [14, 8], use: "charger", light: { dx: 0, dy: -18, rad: 62, col: MANA_COL, int: 0.55, flick: 0.1, when: "always" },
   },
   corebench: { title: "CORE BENCH", box: [28, 10], station: "cores", light: { dx: -4, dy: -14, rad: 34, col: MANA_COL, int: 0.35, flick: 0.04, when: "always" } },
   managauge: { title: "RESERVE GAUGE", box: [14, 7], examine: "A GAUGE FOR THE WHOLE RESERVE, AND A DESK TO SET NEW LINES FROM. THE GLASS IS CRACKED AND THE NEEDLE LIES AT REST." },

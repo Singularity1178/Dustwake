@@ -1,6 +1,7 @@
 // Generic inventory transactions. Prop handles are snapshots; only the commit
 // touches Area state. Source order for crafting is pack, then stable prop id.
 import { propDef } from "../content/props";
+import { isBroken } from "../content/durability";
 import { TS } from "../content/tiles";
 import type { ItemId } from "../content/items";
 import { actorById, type Actor, type Slot, type World } from "../world/world";
@@ -30,7 +31,7 @@ export function inventoryHandle(w: World, ref: InventoryRef): InventoryHandle | 
     return h;
   }
   const area = w.areas.get(ref.area), p = area?.prop(ref.id), cap = p && propDef(p.kind).storage?.slots;
-  if (!area || !p?.inventory || cap === undefined) return null;
+  if (!area || !p?.inventory || cap === undefined || isBroken(p)) return null; // (broken, it neither gives nor takes)
   const h: InventoryHandle = { ref, inventory: copySlots(p.inventory), capacity: cap, commit: () => area.setInventory(p.id, h.inventory) };
   return h;
 }

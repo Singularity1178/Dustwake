@@ -8,16 +8,17 @@
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { propDef } from "../content/props";
+import { damageAt } from "../content/durability";
 import { planOf, type Cost } from "../content/build";
 import { REGROWING, type Growth } from "../content/regrowth";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
 import { SOCKET_COUNT } from "../content/ritual";
 
-export interface PropInst extends PropDef {
+export interface PropInst extends Omit<PropDef, "startHp"> {
   open: boolean;
   taken: boolean;
-  /** Damage taken (harvest progress). Lives on the target so any actor's hits accumulate and it saves. */
+  /** Damage taken: a buildable's lost hit points (content/durability.ts), a tree's or a dig's progress. Lives on the target so any actor's hits accumulate and it saves. */
   dmg: number;
   /** Storage prop slots; never mutate these outside Area.setInventory. */
   inventory?: Slot[];
@@ -89,6 +90,8 @@ export class Area {
   layoutRevision = 0;
   interactionRevision = 0;
   storageRevision = 0;
+  /** Bumped whenever a buildable takes damage or is repaired (what a mana part is worth goes by it: sim/mana.ts). */
+  wearRevision = 0;
   /** Id counters for things created during play (saved, so ids are never reused). */
   looseSeq = 0;
   propSeq = 0;
@@ -167,7 +170,8 @@ export class Area {
     // (`openBox`: a footprint that only blocks once the prop is open; sim/collision.ts: propBlocks decides.
     // A blueprint claims the footprint of the thing it is a plan of.)
     const shape = propDef(planOf(p)?.prop ?? p.kind), bx = shape.box ?? shape.openBox ?? shape.shutBox;
-    const inst: PropInst = { ...p, open: !!p.open, taken: false, dmg: 0, box: bx ? [p.x - bx[0] / 2, p.y - bx[1], p.x + bx[0] / 2, p.y] : null };
+    const { startHp, ...def } = p;
+    const inst: PropInst = { ...def, open: !!p.open, taken: false, dmg: startHp === undefined ? 0 : damageAt(p.kind, startHp), box: bx ? [p.x - bx[0] / 2, p.y - bx[1], p.x + bx[0] / 2, p.y] : null };
     const storage = propDef(p.kind).storage;
     if (storage) {
       if ((p.inventory?.length ?? 0) > storage.slots) throw new Error("authored storage exceeds capacity");
@@ -322,7 +326,7 @@ export class Area {
     if (layout && p.taken) this.vacate(id);
     else if (layout && this.treeSlot(id)) { this.vacated.delete(id); this.endGrowth(id); }
     if (s.lit !== undefined) p.lit = s.lit;
-    if (s.dmg !== undefined) p.dmg = s.dmg;
+    if (s.dmg !== undefined) { p.dmg = s.dmg; this.wearRevision++; }
     if (s.item !== undefined) p.item = s.item ?? undefined;
     this.touch(layout ? "layout" : "interaction");
   }
@@ -365,6 +369,17 @@ export class Area {
     if (!p) return;
     p.dmg += n;
     this.touch("state");
+  }
+  /**
+   * The damage a buildable has on it now (sim/durability.ts: hurt, repaired). Whether it can be used, and the light it
+   * gives, turn on that.
+   */
+  setWear(id: string, dmg: number) {
+    const p = this.propIndex.get(id);
+    if (!p || p.dmg === dmg) return;
+    p.dmg = dmg;
+    this.wearRevision++;
+    this.touch("interaction");
   }
   /** Create a prop during play (building). Ids are `kind#b<n>`, never reused. */
   addProp(kind: string, x: number, y: number, o: Partial<PropDef> = {}, id?: string): PropInst {

@@ -13,8 +13,6 @@
 //              (`waitForRoom`): the builder, and any idle golem. The player's golem is never moved for a worker.
 //   finished   the last unit puts the real prop in its place, which remembers what went into it (its refund).
 //   called off what was put in comes back out onto the ground beside it. Nothing is ever lost.
-//   mending    a recipe may be built over a broken thing (`Recipe.mends`): the blueprint takes its place, and what is
-//              still good in it counts as in already. Called off, the broken thing is put back (`PropDef.over`).
 import { planOf, unitTime, costUnits, isBarePlan, isBlueprint, type Cost, type Recipe } from "../content/build";
 import { propDef, propReach } from "../content/props";
 import { ITEM_NAMES } from "../content/items";
@@ -112,24 +110,20 @@ function finish(w: World, a: Actor, area: Area, p: PropInst, r: Recipe) {
 export function cancelBlueprint(w: World, a: Actor, area: Area, propId: string): boolean {
   const p = area.prop(propId);
   if (!p || !isBlueprint(p)) return false;
-  const good = p.over ? planOf(p)?.mends?.[p.over] ?? [] : [];
   area.removeProp(p.id);
-  if (p.over) area.addProp(p.over, p.x, p.y);
   for (const c of p.placed ?? []) {
-    const n = c.n - (good.find((g) => g.item === c.item)?.n ?? 0);
-    if (n <= 0) continue; // (that much belongs to the broken thing)
     const spot = groundNear(w, area, workSpot(p));
-    spawnLoose(area, c.item, n, spot.x, spot.y, tossFrom(w, p, 4));
+    spawnLoose(area, c.item, c.n, spot.x, spot.y, tossFrom(w, p, 4));
   }
   emit(w, { t: "blueprintGone", actor: a.id, prop: p.id, x: p.x, y: p.y });
   return true;
 }
 
 /**
- * The free tile nearest a point (its own first): where what comes out of a blueprint lands. A nook that nobody could
+ * The free tile nearest a point (its own first): where what comes out of a blueprint lands, or was in a thing that is gone. A nook that nobody could
  * fetch it from (a gap among the crystals of the mana reserve) only if there is nothing else.
  */
-function groundNear(w: World, area: Area, at: { x: number; y: number }): { x: number; y: number } {
+export function groundNear(w: World, area: Area, at: { x: number; y: number }): { x: number; y: number } {
   const tx = Math.floor(at.x / TS), ty = Math.floor((at.y - 3) / TS), bodies = actorBoxes(w, area.id);
   let shut: { x: number; y: number } | null = null;
   for (let r = 0; r <= 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {

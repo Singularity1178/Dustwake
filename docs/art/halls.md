@@ -33,7 +33,7 @@ The four rooms of [the works](../world/sanctum.md) are drawn the same way, by th
 | Stores | `STORE`: big scraped flags | `LARDER`: plain big blocks, tally marks and hooks |
 | Fungus garden | `PATH`: wet flags, moss in every joint; `BED`: black compost in furrows | `GROTTO`: living rock, wet and rooted, over a footing of brick |
 
-What stands in them is in `art/propsSanctum.ts`. Mana is one colour everywhere, the violet of the rune circle, and how much of a thing glows is how much mana is in it: a whole crystal all through, a cracked one only in its foot, a dead one not at all.
+What stands in them is in `art/propsSanctum.ts`. Mana is one colour everywhere, the violet of the rune circle, and how much of a thing glows is how much mana is in it: a whole crystal all through, a broken one not at all. Damaged ones are drawn as all damage is ([durability](../sim/durability.md)).
 
 The halls' paving is set out from fixed points in the halls' own pixels. `AreaData.artAt` says where on the map those begin, so the paving did not change when the halls moved down it.
 

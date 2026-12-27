@@ -94,7 +94,6 @@ export function noRoomFor(w: World, a: Actor, p: PropInst, hit: NonNullable<Retu
 
 /** Does the storage prop `ref` still stand, with room for `item`? */
 export function hasRoom(w: World, ref: PropRef, item: ItemId): boolean {
-  if (!w.areas.get(ref.area)?.prop(ref.prop)?.inventory) return false;
   const h = inventoryHandle(w, storageRef(ref.area, ref.prop));
   return !!h && roomIn(h.inventory, h.capacity, item) > 0;
 }

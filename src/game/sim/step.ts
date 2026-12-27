@@ -24,6 +24,7 @@ import { toggleScan } from "./analysis";
 import { reactToEvents } from "./monologue";
 import { coreKey } from "./commands";
 import { isConstructing, stopConstructing } from "./construct";
+import { isRepairing, stopRepairing } from "./durability";
 import { portalAt, portalOpen, walkThrough } from "./portals";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
@@ -86,6 +87,8 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
   // walking up to it does not call it off). What is in stays in, and E goes on with it.
   if (isConstructing(pl) && (input.attack || slam || ((input.ix || input.iy) && (!pl.task || pl.task.held)))) stopConstructing(pl);
+  // Repairing in the same way, and at once: a stroke cut short is one not made.
+  if (isRepairing(pl) && (input.attack || slam || input.ix || input.iy)) stopRepairing(pl);
   tickTask(w, pl, dt);
   if (pl.job && pl.job.status !== "done" && (pl.job.status !== "paused" || pl.job.reason === "power")) {
     pl.sprinting = false;

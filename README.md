@@ -31,7 +31,8 @@
 | `E` on a workbench (the dungeon's, or a crafting bench you built) | Open the crafting screen (a grid of item icons, with the chosen one's name, description and needs beside it. `W`/`A`/`S`/`D` choose, `E` to the CRAFT button, `E` again to craft, `/` or `T` search by name, product, ingredient or tool, `G` show only what you can make, `Esc` close; the smelter and anvil use the same screen): planks from wood, cut stone from stone, the Foraging Basket from planks (6; worn on the back it widens the pack to 48 slots; it is not found lying about, it is only made here), and runes carved from cut stone (the rune chisel must be in your pack; it is not used up), and full tools: a tool head on a wooden haft, for a worker's hands. The golem works at the bench, then the plans come back. Only the smelter opens greyed out, until you have studied one |
 | `E` on the smelter | Open the smelting screen (same keys as the bench): iron ore and a wood fire into iron ingots. It opens greyed out until the golem knows how to smelt, which it learns by studying a smelter: `Z`, then `E` on it. That scan also gives the plan to build one |
 | `E` on the core bench (artificery) | Open the core bench: golem cores, and nothing else. Every core costs energy as well as a stone (the ruby one 75) |
-| `E` on the damaged mana charger (artificery) | Take energy from it into the golem's core, or deposit some: 10 at a time or all that will go. It holds 200, is full in a new game, and gains 0.20 a second from the workshop's collector |
+| `E` on the damaged mana charger (artificery) | Take energy from it into the golem's core, or deposit some: 10 at a time or all that will go. It holds 200, is full in a new game, and gains 0.20 a second from the workshop's collector; repaired, twice both |
+| Right-click a damaged thing, then **Repair** | The golem repairs it, for free, until it is whole. Anything that can be built can be damaged by punches and slams. Most things are **broken** under 20% and cannot be used until they are repaired to that again; slight things (chairs, tables, banners, barricades) are destroyed at 0. Hover shows `Workbench 15% (broken)`, **Inspect** the hit points |
 | `E` on the anvil | Open the smithing screen. Four tabs (`Q` / `R`, or `1`-`4`): **FORGE** tool heads from ingots (shovel, pick, axe); **REPAIR** a rusted head found in the ruins; **MODIFY**: temper a head, or a tool on its haft, so it works faster; **RUNES**: set a Rune of Swift or Glow into a tempered head (it then works while the head is on your arm), or pry it back out. The last three list what can be done to what you carry: a head on your arm has to come off first. Scanning the anvil (`Z`, `E`) gives the plan to build one |
 | `E` on the buried stair head (surface) | Dig. Earth needs a shovel head on an arm and comes out as dirt; under it lies fallen stone, which needs a pickaxe head and comes out as stone. Without the tool the golem only says what it would take |
 | Walk into the open stair | Once it is dug out: on the surface, push north into the stairwell from its south end to go down into the halls; in the halls, walk south out of the Vestibule along the short hall, up the stair and off its top to come out |
@@ -112,14 +113,14 @@ Rock and stair preview: `node scripts/rockPreview.mjs` renders a labelled sheet 
 
 The dungeon is one floor, planned as a base that needs nothing from outside. Four rooms across the north kept it going, and all of them have had twenty years without anyone to mend them:
 
-- **The mana reserve**: a large cluster of crystals that holds the base's mana and feeds things like the rune circle. Most of it is cracked or dead.
+- **The mana reserve**: a large cluster of crystals that holds the base's mana and feeds things like the rune circle. Most of it is damaged or broken.
 - **The quarry's head**: the way down to where the base cut its own stone. Only the entrance is there for now.
 - **The stores**: looted.
 - **The fungus garden**: food, and the spring the base drew its water from. Half of it is flooded, half has dried out.
 
 Falls of stone shut them off. A pick head breaks those up, so they are for when the golem comes home with iron from the surface.
 
-Mana is in everything, a little of it. **Collectors** (small crystals on stands, set up where there is most) draw it out of the air, and **lines** laid along the floors carry it to the reserve. All of these can be built and mended like anything else, but nothing in play teaches the plans yet: to try it, switch on `know.mana` under FLAGS in the debug menu (`Ctrl+0`).
+Mana is in everything, a little of it. **Collectors** (small crystals on stands, set up where there is most) draw it out of the air, and **lines** laid along the floors carry it to the reserve. All of these can be repaired like anything else. New ones can be built too, but nothing in play teaches the plans yet: to try it, switch on `know.mana` under FLAGS in the debug menu (`Ctrl+0`).
 
 More: [the sanctum](docs/world/sanctum.md) (the plan of the place and its rules), [mana](docs/world/mana.md) (the lore), [the mana works](docs/sim/mana.md) (how the parts work).
 

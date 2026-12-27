@@ -31,6 +31,7 @@ import { TutorialPromptUi } from "./screens/tutorialPrompt";
 import { Tutorial, tipParts, type TipPlace } from "./ui/tutorial";
 import { drawTip, layoutTip } from "./ui/tipBox";
 import { propDef } from "./content/props";
+import { glow } from "./content/mana";
 import { VISION_CATEGORIES } from "./content/vision";
 import { FLAGS } from "./content/flags";
 import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
@@ -1354,7 +1355,7 @@ export class Game {
     });
     // torch embers
     for (const p of area.propsIn(this.cam.x - 40, this.cam.y - 50, this.cam.x + VW + 40, this.cam.y + VH + 50)) {
-      if (!p.lit) continue;
+      if (!p.lit || !glow(p)) continue;
       const fire = propDef(p.kind).fire;
       if (!fire || this.tendedLevel(p, hour) <= 0.05) continue;
       if (Math.abs(p.x - this.cam.x - VW / 2) > VW / 2 + 40 || Math.abs(p.y - this.cam.y - VH / 2) > VH / 2 + 50) continue;

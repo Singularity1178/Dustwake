@@ -10,6 +10,7 @@ import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { ITEMS, glyphItem } from "../content/items";
 import { propDef, propReach } from "../content/props";
+import { isBroken, isDamaged } from "../content/durability";
 import { harvestDefOf } from "../content/harvest";
 import { VISION_OFF_OPS } from "../content/vision";
 import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from "../content/tasks";
@@ -20,6 +21,7 @@ import { answerArrest, rattled, serveTime, struckOut } from "./justice";
 import { tell } from "./renown";
 import { guildAct, readBoard } from "./guild";
 import { strikeSturdy, sturdyReach } from "./sturdy";
+import { applyRepair, buildablesHit, hurtBuildable, working } from "./durability";
 import { meets } from "./requirements";
 import { emit, setActorFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
@@ -158,7 +160,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       break;
     case "examine": {
       const p = target?.propId ? area.prop(target.propId) : undefined;
-      const text = p && propDef(p.kind).examine;
+      const text = p && examineText(p);
       if (text) emit(w, { t: "message", text });
       break;
     }
@@ -299,14 +301,14 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       return !!target?.propId && travel(w, a, area, target.propId, e.destination);
     case "analyze": return applyAnalysis(w, a, area, target);
     case "deposit": {
-      const p = target?.propId ? area.prop(target.propId) : undefined;
+      const p = target?.propId ? working(area.prop(target.propId)) : undefined;
       if (!p?.inventory || a.area !== area.id || Math.hypot(a.x - p.x, a.y - p.y) > propReach(p.kind) + 8) return false;
       const n = transferItems(w, packRef(a), storageRef(area.id, p.id), e.item, e.n);
       if (a.job && a.task?.jobId === a.job.id) a.job.completed += n;
       return n > 0;
     }
     case "withdraw": {
-      const p = target?.propId ? area.prop(target.propId) : undefined;
+      const p = target?.propId ? working(area.prop(target.propId)) : undefined;
       if (!p?.inventory || a.area !== area.id || Math.hypot(a.x - p.x, a.y - p.y) > propReach(p.kind) + 8) return false;
       return transferItems(w, storageRef(area.id, p.id), packRef(a), e.item, e.n) > 0;
     }
@@ -314,7 +316,7 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (target?.corpseId && corpseById(w, target.corpseId)) emit(w, { t: "openCorpse", actor: a.id, corpse: target.corpseId });
       break;
     case "useStorage":
-      if (target?.propId && area.prop(target.propId)?.inventory) emit(w, { t: "openStorage", actor: a.id, prop: target.propId });
+      if (target?.propId && working(area.prop(target.propId))?.inventory) emit(w, { t: "openStorage", actor: a.id, prop: target.propId });
       break;
     case "manageActor":
       if (target?.actorId) {
@@ -345,18 +347,20 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       break;
     case "construct":
       return applyConstruct(w, a, area, target);
+    case "repair":
+      return applyRepair(w, a, area, target);
     case "deconstruct":
       return applyDeconstruct(w, a, area, target?.propId);
     case "craft":
       return applyCraft(w, a, area, e.recipe, target?.propId);
     case "useStation": {
-      const p = target?.propId ? area.prop(target.propId) : undefined;
+      const p = target?.propId ? working(area.prop(target.propId)) : undefined;
       const station = p && propDef(p.kind).station;
       if (p && station) emit(w, { t: "openStation", actor: a.id, prop: p.id, station });
       break;
     }
     case "openCharger":
-      if (target?.propId && area.prop(target.propId)) emit(w, { t: "openCharger", actor: a.id, prop: target.propId });
+      if (target?.propId && working(area.prop(target.propId))) emit(w, { t: "openCharger", actor: a.id, prop: target.propId });
       break;
     case "think":
       return think(w, a, e.line, { target });
@@ -384,7 +388,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
 /**
  * A blow of the attack landing at `p`: everything within `radius` of the fist (not of the actor) takes it. Targets
  * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, skeletons, animals, people, and
- * every harvestable (tree, rock, log, stump) in reach, one blow of work each. Harvest reach is looked up before any
+ * every harvestable (tree, rock, log, stump) in reach, one blow of work each. A buildable takes damage (sim/durability.ts):
+ * a slam does it to all it reaches, a punch to the one nearest, and to none if it met a body first. Harvest reach is looked up before any
  * tree is felled, so the blow that fells one leaves its stump standing. `announce` emits the blow's own event.
  *
  * What people make of it: a slam shakes the ground, so everyone about takes it in whether it hits anything or not. A
@@ -408,7 +413,10 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed, raiders, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
-  const landed = hits.length > 0 || harvestables.length > 0 || saplings.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
+  // (a fist that meets somebody goes no further: a fight in a room is not the end of the furniture)
+  const met = slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0;
+  const things = met && !slamming(a) ? [] : buildablesHit(area, a, p, radius, slamming(a)).slice(0, slamming(a) ? Infinity : 1);
+  const landed = things.length > 0 || hits.length > 0 || harvestables.length > 0 || saplings.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
   announce(landed);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);
@@ -418,9 +426,12 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const g of saplings) clearGrowth(w, a, area, g);
   if (rubble) strikeRubble(w, a, area, rubble);
   for (const h of hits) applyEffect(w, a, h.rule!.then, h.t);
+  const theirs = things.find((t) => !t.dyn); // (what the golem put up itself is its own to break)
+  let wrecked = false;
+  for (const t of things) { const r = hurtBuildable(w, area, t, golemBlow(a).damage, a); if (r && r !== "held") wrecked = true; }
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
-  if (a.id === w.playerId && (landed || slamming(a))) witness(w, area, { strike: p, struck, harvested, property, livestock, killed, broke: !!rubble || hits.length > 0 });
+  if (a.id === w.playerId && (landed || slamming(a))) witness(w, area, { strike: p, struck, harvested, property: property ?? (theirs && { x: theirs.x, y: theirs.y }), livestock, killed, broke: wrecked || !!rubble || hits.length > 0 });
 }
 
 /**
@@ -479,6 +490,12 @@ function harvestSpot(w: World, a: Actor, area: Area, p: PropInst): { x: number; 
       if (cost < bd && lineOfSight(area, a, spot)) { best = spot; bd = cost; }
     }
   return best ?? dropSpot(area, a, bodies) ?? { x: a.x, y: a.y };
+}
+
+/** What there is to say about a thing: how it is made, or, damaged or broken, what is left of it. */
+export function examineText(p: PropInst): string | undefined {
+  const def = propDef(p.kind);
+  return (isBroken(p) ? def.examineBroken : isDamaged(p) ? def.examineDamaged : undefined) ?? def.examine;
 }
 
 /** Clear only the struck tile and scatter debris inside the breach. */

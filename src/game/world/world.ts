@@ -165,6 +165,10 @@ export type SimEvent =
   | { t: "materialPlaced"; actor: string; prop: string; recipe: string; item: ItemId; x: number; y: number; share: number }
   /** `actor` finished a blueprint: `prop` is the thing itself, `from` the blueprint whose place it took. */
   | { t: "built"; actor: string; prop: string; from: string; recipe: string; x: number; y: number }
+  /** A buildable took damage, whoever did it (sim/durability.ts). `broke`: it is broken from now on; `destroyed`: there is nothing left of it. */
+  | { t: "buildableHurt"; actor?: string; prop: string; kind: string; x: number; y: number; result: "held" | "broke" | "destroyed" }
+  /** One stroke of repair on a buildable. `works`: it was broken, and is not any more; `done`: it is whole. */
+  | { t: "buildableRepaired"; actor: string; prop: string; kind: string; x: number; y: number; works: boolean; done: boolean }
   /** A prop was taken apart (its refund went through giveItem). */
   | { t: "deconstructed"; actor: string; prop: string; kind: string; x: number; y: number }
   /** `actor` finished crafting `n` of `item` at a bench (recipe id from content/crafting.ts). */

@@ -51,8 +51,8 @@ export interface PropDef {
   refund?: { item: ItemId; n: number }[];
   /** A blueprint (content/build.ts: BLUEPRINT_KIND; `recipe` says of what): the materials put into it so far. Absent: none yet. */
   placed?: { item: ItemId; n: number }[];
-  /** A blueprint laid over a broken thing it is to mend (content/build.ts: Recipe.mends): the kind that stood there, put back if the plan is called off. */
-  over?: string;
+  /** The share of its hit points (0..1) a buildable has when the game begins (content/durability.ts). Absent: it is whole. Read once: from then on the damage is its own (`PropInst.dmg`). */
+  startHp?: number;
   /** Marked in the build menu to be taken apart, by whoever gets to it (sim/build.ts: condemned). */
   decon?: boolean;
   /** Optional authored storage contents. Runtime copies these into its own slots. */
@@ -434,12 +434,13 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("statue", 39.4, 3.0, { id: "statue@39,3", v: 1 });
   P("statue_fallen", 27.25, 8.2, { id: "statue_fallen@27.5,8" });
   // (the banners hang on the pilasters either side of the dais; the west one keeps its old id)
-  P("banner", 28, 1, { id: "banner@27,1", v: 0 });
-  P("banner", 31, 1, { v: 1 });
-  P("banner", 40, 1, { v: 1 });
-  P("banner", 43, 1, { v: 2 });
-  P("brazier", 33, 12);
-  P("brazier", 38, 12, { v: 1 });
+  // (all of them the whole banner, `v` 3, with so much of it left: how torn it hangs is its damage)
+  P("banner", 28, 1, { id: "banner@27,1", v: 3, startHp: 0.7 });
+  P("banner", 31, 1, { v: 3, startHp: 0.5 });
+  P("banner", 40, 1, { v: 3, startHp: 0.6 });
+  P("banner", 43, 1, { v: 3, startHp: 0.35 });
+  P("brazier", 33, 12, { startHp: 0.6 });
+  P("brazier", 38, 12, { v: 1, startHp: 0.85 });
   loose.push({ id: "crown", item: "crown", x: 33 * TS + 2, y: 6 * TS + 4 });
   // the sky through the broken roof: moonlight as authored, a sunbeam by day (`sky`)
   lights.push({ x: 31 * TS, y: 10 * TS, rad: 84, col: [0.55, 0.68, 1], int: 1.0, flick: 0.02, id: "moon", sky: true });
@@ -468,13 +469,13 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("statue", 41.875, 28, { id: "statue@42,28" });
   P("statue", 41.875, 32, { id: "statue@42,32" });
   P("brazier", 33, 23, { lit: true });
-  P("brazier", 38, 23);
-  P("brazier", 33, 39);
+  P("brazier", 38, 23, { startHp: 0.7 });
+  P("brazier", 33, 39, { startHp: 0.45 });
   P("brazier", 38, 39, { lit: true });
-  P("banner", 30.5, 19, { id: "banner@30,19", v: 1 });
-  P("banner", 32.5, 19, { v: 0 });
-  P("banner", 38.5, 19, { v: 1 });
-  P("banner", 40.5, 19, { id: "banner@41,19", v: 2 });
+  P("banner", 30.5, 19, { id: "banner@30,19", v: 3, startHp: 0.55 });
+  P("banner", 32.5, 19, { v: 3, startHp: 0.75 });
+  P("banner", 38.5, 19, { v: 3, startHp: 0.45 });
+  P("banner", 40.5, 19, { id: "banner@41,19", v: 3, startHp: 0.3 });
   P("statue_fallen", 36, 31);
 
   // Vestibule. The entrance from above: a rose in the paving round a fountain that ran dry, and everything the fall
@@ -512,7 +513,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("pew", 24.5, 52);
   P("statue", 19.5, 52, { v: 1 });
   P("statue", 27.375, 52);
-  P("banner", 24.5, 46, { id: "banner@23,46", v: 0 });
+  P("banner", 24.5, 46, { id: "banner@23,46", v: 3, startHp: 0.65 });
   P("candles", 20, 49);
   P("candles", 22.6, 48.1);
   P("candles", 26.4, 48.1, { v: 1 });
@@ -537,7 +538,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("cradle", 9, 37);
   P("forge", 5.5, 37);
   lights.push({ x: 5.5 * TS + 8, y: 37 * TS + 8, rad: 46, col: [1, 0.42, 0.18], int: 0.6, flick: 0.3 });
-  P("workbench", 13.5, 37, { item: "chisel", itemZ: 12 });
+  P("workbench", 13.5, 37, { item: "chisel", itemZ: 12, startHp: 0.75 });
   P("anvil", 6, 40);
   P("slab", 12.5, 43);
   P("parts", 15, 41);
@@ -576,8 +577,8 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   for (const x of [5, 6, 11, 12, 14]) P("shelfrow", x, 26, { v: (x + 1) % 3 });
   P("shelf_fallen", 8, 27);
   P("shelf_fallen", 15.25, 27.85, { id: "shelf_fallen@15.25,27.25" });
-  P("table", 11, 29, { v: 1 });
-  P("chair", 9.7, 29);
+  P("table", 11, 29, { v: 1, startHp: 0.7 });
+  P("chair", 9.7, 29, { startHp: 0.5 });
   P("chair_fallen", 12.5, 29.2);
   F("h_wax", 14.3, 29.4);
   P("candles", 13.8, 28.6, { id: "candles@13.7,28.6", v: 1 });
@@ -601,7 +602,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   F("rootfall", 4.1, 3, 0);
   F("h_web", 3, 3, 0, 30, 22);
   P("torch", 7, 2, { lit: true });
-  P("torch", 15, 2);
+  P("torch", 15, 2, { startHp: 0.7 });
   P("bookshelf", 17, 3, { v: 2 });
   P("bookshelf", 18, 3, { v: 0 });
   P("table", 17.25, 5.5, { v: 1 });
@@ -677,10 +678,10 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("footlocker", 60, 15, { container: true });
   P("footlocker", 57, 21, { container: true });
   P("footlocker", 63, 21, { container: true, item: "glyph2" });
-  P("table", 60.5, 18);
-  P("chair", 58.6, 18);
+  P("table", 60.5, 18, { startHp: 0.6 });
+  P("chair", 58.6, 18, { startHp: 0.7 });
   P("chair_fallen", 62.15, 18.2, { id: "chair_fallen@62.5,19" });
-  P("brazier", 67.25, 18);
+  P("brazier", 67.25, 18, { startHp: 0.75 });
   P("barrel", 68, 23);
   P("crate", 66.9, 23, { v: 1 });
   P("torch", 57, 12, { lit: true });
@@ -708,14 +709,14 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("skeleton", 66, 32, { container: true, item: "key" });
   P("skeleton", 64, 36, { v: 2 });
   P("mushrooms", 67, 39);
-  P("table", 56, 30);
-  P("chair", 57.6, 30.6);
+  P("table", 56, 30, { startHp: 0.45 });
+  P("chair", 57.6, 30.6, { startHp: 0.4 });
   P("chains", 55, 27);
   P("chains", 59, 27);
   P("torch", 57, 27, { lit: true });
   P("barrel", 53, 39);
   P("bucket", 60.2, 38.4, { id: "bucket@60,38" });
-  P("brazier", 58, 35);
+  P("brazier", 58, 35, { startHp: 0.5 });
 
   // Kitchen: the great hearth in the north wall, a cutting table and crock shelves beside it, the long table in the
   // middle of the floor and stores along the south. Sacks have burst and crockery is trodden into the tiles.
@@ -742,7 +743,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("sack", 66, 50);
   P("sack", 53, 50);
   P("pot", 56, 43);
-  P("table", 63, 43.5);
+  P("table", 63, 43.5, { startHp: 0.8 });
   P("bookshelf", 65, 43, { v: 3 });
   P("bookshelf", 66, 43, { v: 3 });
 
@@ -763,7 +764,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   for (const [x, y] of [[21, 15], [22, 33], [50, 9], [49, 27], [50, 42], [22, 44]]) P("mushrooms", x, y);
   P("torch", 26, 23, { lit: true });
   P("torch", 46, 23);
-  P("torch", 25, 35);
+  P("torch", 25, 35, { startHp: 0.6 });
 
   // ---- Procedural litter: grit by the falls, webs in the corners, splits and moss. One rng, in reading order.
   const G = (x: number, y: number) => (inb(x, y) ? grid[y * MW + x] : T.WALL);

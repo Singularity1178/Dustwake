@@ -9,6 +9,7 @@ import { fitsFont2 } from "../ui/font2";
 import { ITEMS } from "../content/items";
 import { PROPS } from "../content/props";
 import { RECIPES } from "../content/build";
+import { DURABILITY } from "../content/durability";
 import { CRAFT_RECIPES, STATIONS } from "../content/crafting";
 import { THOUGHTS } from "../content/monologue";
 import { DIALOGUE } from "../content/dialogue";
@@ -102,6 +103,15 @@ export const RULES: Rule[] = [
       for (const k of Object.keys(HARVEST)) if (!(k in PROPS)) out.push({ rule: "props", table: "HARVEST", row: k, problem: `harvests unknown prop kind "${k}"` });
       return out;
     },
+  },
+  {
+    // everything that can be built can be damaged, and only what breaks has a broken look of its own (docs/sim/durability.md)
+    id: "durability", run: () => [
+      ...rows(RECIPES).flatMap(([row, r]) => { const k = (r as { prop: string }).prop; return k in DURABILITY ? [] : [{ rule: "durability", table: "RECIPES", row, problem: `"${k}" has no hit points (content/durability.ts)` }]; }),
+      ...Object.entries(DURABILITY).flatMap(([row, d]) => [
+        ...(row in PROPS ? [] : ["is no prop kind"]), ...(d.hp > 0 ? [] : ["has no hit points"]), ...(d.brokenArt && d.end !== "breaks" ? ["has a broken look, but never breaks"] : []),
+      ].map((problem) => ({ rule: "durability", table: "DURABILITY", row, problem }))),
+    ],
   },
   {
     id: "stations", run: () => rows(CRAFT_RECIPES).flatMap(([row, r]) => {

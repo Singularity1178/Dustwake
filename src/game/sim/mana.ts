@@ -1,10 +1,11 @@
 // The mana works of an area, read off what stands in it (content/mana.ts): which way every piece of line runs, where
 // mana is in it, which collectors reach the reserve, how fast the reserve gains and how much it could hold.
 //
-// Nothing here is stored or saved. The parts are props, so breaking up a fall that lies on a line, mending a piece or
-// building a new collector changes the answer by itself: it is worked out afresh whenever the area's layout changes,
-// and not otherwise. What the reserve has gained is not kept yet; `rate` and `holds` are what will drive it. No DOM.
-import { CHARGERS, COLLECTORS, MANA_LINES, RESERVE_CRYSTALS } from "../content/mana";
+// Nothing here is stored or saved. The parts are props, so breaking up a fall that lies on a line, repairing a piece or
+// building a new collector changes the answer by itself: it is worked out afresh whenever the area's layout
+// or the state of a buildable in it changes, and not otherwise. What the reserve has gained is not kept yet; `rate` and `holds` are what will drive it. No DOM.
+import { CHARGERS, COLLECTORS, MANA_LINES, RESERVE_CRYSTALS, worth } from "../content/mana";
+import { isBroken } from "../content/durability";
 import { TS, T } from "../content/tiles";
 import type { Area, PropInst } from "../world/area";
 import { propTile } from "./build";
@@ -16,11 +17,11 @@ export interface ManaLine {
   prop: PropInst;
   /** The sides it joins something on: another piece, a collector, a crystal, the gauge. */
   ways: number;
-  /** Mana passes: the piece is whole, and no fall lies on it. */
+  /** Mana passes: the piece is not broken, and no fall lies on it. */
   sound: boolean;
   /** Mana is in it: whole line runs to it from a collector that still gathers. */
   live: boolean;
-  /** Of the collectors that feed it, one at least is whole; if not, what is in it is a trickle. */
+  /** Of the collectors that feed it, one at least gathers well (GATHERS_WELL); if not, what is in it is a trickle. */
   strong: boolean;
   /** Of `ways`, those mana leaves it by (a live piece); or those it comes in by, only to leak away (a parted one). */
   flow: number;
@@ -52,12 +53,15 @@ const CLUMP = 1.8 * TS;
 /** And those this near are right round one: how many there are says how deep in the clump it stands. */
 const CLOSE = 2.3 * TS;
 
+/** A collector fills its line with this share of the best rate there is, or better; with less, what is in the line is a trickle. */
+const GATHERS_WELL = 0.7;
+
 const cache = new WeakMap<Area, { rev: number; net: ManaNet }>();
 export function manaNet(area: Area): ManaNet {
-  const c = cache.get(area);
-  if (c && c.rev === area.layoutRevision) return c.net;
+  const c = cache.get(area), rev = area.layoutRevision + area.wearRevision; // (both only ever grow)
+  if (c && c.rev === rev) return c.net;
   const net = work(area);
-  cache.set(area, { rev: area.layoutRevision, net });
+  cache.set(area, { rev, net });
   return net;
 }
 
@@ -70,7 +74,7 @@ function work(area: Area): ManaNet {
   const byTile = new Map<number, ManaLine>(), lines = new Map<string, ManaLine>();
   for (const prop of pieces) {
     const { tx, ty } = propTile(prop);
-    const l: ManaLine = { prop, ways: 0, sound: MANA_LINES[prop.kind].whole && area.tile(tx, ty) !== T.RUBBLE, live: false, strong: false, flow: 0, toReserve: Infinity, toCharger: Infinity };
+    const l: ManaLine = { prop, ways: 0, sound: !isBroken(prop) && area.tile(tx, ty) !== T.RUBBLE, live: false, strong: false, flow: 0, toReserve: Infinity, toCharger: Infinity };
     byTile.set(ty * area.w + tx, l); lines.set(prop.id, l);
   }
   const collectorAt = new Set(gathering.map(at)), crystalAt = new Set(stones.map(at)), fixtureAt = new Set(FIXTURES.flatMap((k) => area.propsOfKind(k).map(at)));
@@ -99,7 +103,7 @@ function work(area: Area): ManaNet {
     reached.push(...touching);
     const middle = clump.reduce((n, s) => n + s.x, 0) / clump.length;
     for (const s of clump) {
-      const c: ManaCrystal = { prop: s, holds: RESERVE_CRYSTALS[s.kind].holds, joined: touching.size > 0, side: s.x < middle ? -1 : 1,
+      const c: ManaCrystal = { prop: s, holds: RESERVE_CRYSTALS[s.kind].holds * worth(s), joined: touching.size > 0, side: s.x < middle ? -1 : 1,
         near: clump.reduce((n, o) => n + (o !== s && Math.hypot(o.x - s.x, o.y - s.y) <= CLOSE ? 1 : 0), 0) };
       crystals.set(s.id, c);
       if (c.joined) holds += c.holds;
@@ -122,7 +126,7 @@ function work(area: Area): ManaNet {
   const taps = (p: PropInst) => [at(p), ...WAYS.map((w) => next(at(p), w))].filter((i) => byTile.get(i)?.sound);
   let rate = 0;
   const collectors = gathering.map((prop): ManaCollector => {
-    const joined = taps(prop).some((i) => byTile.get(i)!.toReserve < Infinity), r = COLLECTORS[prop.kind].rate;
+    const joined = taps(prop).some((i) => byTile.get(i)!.toReserve < Infinity), r = COLLECTORS[prop.kind].rate * worth(prop);
     if (joined) rate += r;
     return { prop, rate: r, joined };
   });
@@ -130,7 +134,7 @@ function work(area: Area): ManaNet {
   spread(collectors.filter((c) => c.rate > 0).flatMap((c) => taps(c.prop)), (l, n) => { if (l.live) return false; l.live = true; from.set(l, n); return true; });
 
   const best = Math.max(...Object.values(COLLECTORS).map((c) => c.rate));
-  spread(collectors.filter((c) => c.rate >= best).flatMap((c) => taps(c.prop)), (l) => { if (l.strong) return false; l.strong = true; return true; });
+  spread(collectors.filter((c) => c.rate >= best * GATHERS_WELL).flatMap((c) => taps(c.prop)), (l) => { if (l.strong) return false; l.strong = true; return true; });
 
   // ---- the branches that only lead to a charger: from it, back along the line to where that parts from the rest
   const chargerAt = new Set(Object.keys(CHARGERS).flatMap((k) => area.propsOfKind(k).map(at)));

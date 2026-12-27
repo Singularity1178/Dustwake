@@ -34,10 +34,18 @@ import { tendedAt, zoneById } from "../world/zones";
 import { sayTime } from "../sim/folk";
 import { type DayPhase } from "../content/daycycle";
 import type { Game } from "../game";
+import { propDef } from "../content/props";
+import { kindName } from "./buildUi";
 import { hitFrom } from "./hitFx";
 
 /** How near the golem must be to read townsfolk's own talk as words (px), and how many such lines show at once besides a talk already going. */
 const FOLK_EARSHOT = 170, FOLK_MAX_LINES = 3;
+
+/** What a buildable sounds like struck, and what flies off it (view only). Anything not listed is wood. */
+const MADE_OF: Record<string, "stone" | "crystal" | "cloth"> = {
+  brazier: "stone", forge: "stone", anvil: "stone", torch: "stone", conduit: "stone", banner: "cloth", collector: "crystal", manacrystal: "crystal", manacharger: "crystal",
+};
+const CHIPS = { wood: ["#5b3d24", "#7a5634", "#96703f"], stone: ["#8a8392", "#6a6372", "#4b4552"], crystal: ["#9474e4", "#6b4eb6", "#bfa6ff", "#4c4760"], cloth: ["#8a2430", "#6a1a26", "#c9a45a"] } as const;
 
 export class EventReactions {
   /** One chime per analyzed prop, however many plans it held. */
@@ -68,7 +76,7 @@ export class EventReactions {
       const a = actorById(this.g.world, e.actor);
       if (a) for (let i = 0; i < 2; i++)
         this.g.spawn({ x: a.x + (Math.random() - 0.5) * 8, y: a.y, z: 1, vx: (Math.random() - 0.5) * 12, vz: 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
-    } else if (e.t === "animalHit" || e.t === "animalCall" || e.t === "materialPlaced" || e.t === "built" || e.t === "deconstructed") {
+    } else if (e.t === "animalHit" || e.t === "animalCall" || e.t === "materialPlaced" || e.t === "built" || e.t === "deconstructed" || e.t === "buildableHurt" || e.t === "buildableRepaired") {
       this.onEvent(e); // heard and seen the same whoever it is: no shake, nothing on screen
     } else if (e.t === "harvestHit") {
       if (e.kind === "tree" || e.kind === "towntree" || e.kind === "log" || e.kind === "stump") this.g.sfx.thud(); else this.g.sfx.clink();
@@ -88,6 +96,23 @@ export class EventReactions {
         for (let i = 0; i < 6; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 2, z: 20 + Math.random() * 10, vx: (Math.random() - 0.5) * 10, life: 1.5, kind: "debris", col: "#6a6372", g: 80 });
       }
     }
+  }
+
+  /** A buildable was hit (sim/durability.ts): the sound of what it is made of, and bits of it flying; many more, and a crash, as it breaks or falls to pieces. */
+  private wrecked(e: Extract<SimEvent, { t: "buildableHurt" }>) {
+    const g = this.g, near = g.volAt(e.x, e.y), of = MADE_OF[e.kind] ?? "wood", over = e.result !== "held", mine = e.actor === g.world.playerId;
+    if (near > 0.08) {
+      if (of === "crystal") { g.sfx.tone(1240, 0.1, "triangle", 0.05 * near, 900); g.sfx.noise(0.07, 0.1 * near, "bandpass", 4200, 5); }
+      else if (of === "stone") { g.sfx.noise(0.08, 0.14 * near, "bandpass", 1800, 3); g.sfx.tone(180, 0.09, "square", 0.04 * near, 110); }
+      else if (of === "cloth") g.sfx.noise(0.14, 0.09 * near, "lowpass", 1500, 1.5);
+      else { g.sfx.noise(0.08, 0.16 * near, "lowpass", 900, 2); g.sfx.tone(150, 0.09, "triangle", 0.08 * near, 90); }
+      if (over && of !== "cloth") g.sfx.smash();
+    }
+    if (mine) g.shake(over ? 0.3 : 0.1, over ? 2 : 1);
+    const cols = CHIPS[of], high = propDef(e.kind).wallMounted ? 10 : 3;
+    for (let i = 0; i < (over ? 22 : 7); i++)
+      g.spawn({ x: e.x + (Math.random() - 0.5) * 14, y: e.y, z: high + Math.random() * 10, vx: (Math.random() - 0.5) * 54, vy: (Math.random() - 0.5) * 20, vz: 10 + Math.random() * 28, life: 0.6 + Math.random() * 0.6, kind: "debris", col: cols[(Math.random() * cols.length) | 0], g: 130 });
+    if (e.result === "broke" && mine) g.say(`THE ${kindName(e.kind)} IS BROKEN. RIGHT-CLICK IT TO REPAIR IT`);
   }
 
   /** Sound, particles and UI reactions to the player's (and world) simulation events. */
@@ -211,6 +236,17 @@ export class EventReactions {
         // quieter with distance; a howl carries further than the rest
         this.animalCall(e.call, Math.hypot(e.x - this.g.pl.x, e.y - this.g.pl.y));
         break;
+      case "buildableHurt": this.wrecked(e); break;
+      case "buildableRepaired": {
+        // a knock for each stroke, and a brighter one when it can be used again or is whole
+        const near = this.g.volAt(e.x, e.y);
+        if (near > 0.08) {
+          this.g.sfx.noise(0.05, 0.1 * near, "bandpass", 1500, 3); this.g.sfx.tone(240, 0.06, "square", 0.025 * near, 170);
+          if (e.works || e.done) { this.g.sfx.tone(520, 0.18, "triangle", 0.05 * near); this.g.sfx.tone(780, 0.24, "triangle", 0.035 * near, undefined, 0.07); }
+        }
+        for (let i = 0; i < (e.works || e.done ? 12 : 3); i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 1, z: 2 + Math.random() * 14, vx: (Math.random() - 0.5) * 26, vz: 8 + Math.random() * 16, life: 0.45, kind: "spark", col: "#ffd890", emit: true, g: 60 });
+        break;
+      }
       case "deconstructed":
         this.g.sfx.clink(); this.g.sfx.noise(0.2, 0.1, "bandpass", 900, 2);
         for (let i = 0; i < 12; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: e.kind === "torch" || e.kind === "banner" ? 10 : 4, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 20, life: 0.7, kind: "debris", col: Math.random() < 0.5 ? "#7a5634" : "#6a6372", g: 120 });

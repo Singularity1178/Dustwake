@@ -3,6 +3,7 @@
 // saveable and testable headless.
 import { ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
+import { isBroken } from "../content/durability";
 import { BLUEPRINT_KIND, isBlueprint, placeRule, RECIPES } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
 import { actorDef } from "../content/actors";
@@ -12,7 +13,7 @@ import { CORE_TEXT, coreActionFor, coreCheck } from "./power";
 import { countItem } from "./inventory";
 import { findTargetIn } from "./interact";
 import { applyEffect, beginTask } from "./tasks";
-import { placement, recipeAnchor, mendable, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
+import { placement, recipeAnchor, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
 import { cancelBlueprint } from "./construct";
 import { dropSpot } from "./inventory";
 import { actorBoxes } from "./collision";
@@ -81,10 +82,7 @@ export type PlaceOutcome = { ok: true; prop: PropInst } | { ok: false; reason: B
 export function orderBlueprint(w: World, a: Actor, recipe: string, tx: number, ty: number): PlaceOutcome {
   const area = areaOf(w, a), ok = placement(w, a, area, recipe, tx, ty);
   if (!ok.ok) return ok;
-  // (over a broken thing it mends, the blueprint takes its place, just where it stood, with what is still good in it)
-  const r = RECIPES[recipe], old = mendable(area, r, tx, ty), at = old ?? recipeAnchor(recipe, tx, ty, area);
-  if (old) area.removeProp(old.id);
-  const prop = area.addProp(BLUEPRINT_KIND[placeRule(r)], at.x, at.y, { recipe, ...(old ? { over: old.kind, placed: r.mends![old.kind].map((c) => ({ ...c })) } : {}) });
+  const at = recipeAnchor(recipe, tx, ty, area), prop = area.addProp(BLUEPRINT_KIND[placeRule(RECIPES[recipe])], at.x, at.y, { recipe });
   emit(w, { t: "blueprintPlaced", actor: a.id, prop: prop.id, recipe, x: prop.x, y: prop.y });
   return { ok: true, prop };
 }
@@ -156,6 +154,7 @@ export interface StoreOutcome { result: StoreResult; moved: number; text: string
 export const STORE_TEXT = {
   empty: "NOTHING THERE TO MOVE",
   gone: "THE STORAGE IS GONE",
+  broken: "IT IS BROKEN. REPAIR IT FIRST",
   far: "STEP UP TO THE STORAGE",
   chestFull: "THE STORAGE IS FULL",
   packFull: "YOUR PACK IS FULL",
@@ -171,6 +170,7 @@ export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store"
   const out = (result: StoreResult, moved: number, text: string): StoreOutcome => { actorMessage(w, a, text); return { result, moved, text }; };
   const area = areaOf(w, a), p = area.prop(propId);
   if (!p?.inventory || !propDef(p.kind).storage) return out("gone", 0, STORE_TEXT.gone);
+  if (isBroken(p)) return out("gone", 0, STORE_TEXT.broken);
   if (Math.hypot(a.x - p.x, a.y - p.y) > propReach(p.kind) + 8) return out("far", 0, STORE_TEXT.far);
   const chest = storageRef(area.id, p.id), pack = packRef(a);
   const from = dir === "store" ? pack : chest, to = dir === "store" ? chest : pack;

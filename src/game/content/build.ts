@@ -29,8 +29,8 @@
 // recipe builds (AUTHORED_SALVAGE is derived from this table), unless its row
 // is a `fixture`. Other authored kinds opt in with a data row in EXTRA_SALVAGE.
 //
-// Mending: a row with `mends` can also be built over a broken thing. The
-// blueprint takes its place and starts with what is still good in it.
+// Hit points: whatever a row builds can be damaged, and needs a row of its own
+// in DURABILITY (content/durability.ts). Putting it right again is free.
 //
 // Materials: rough builds stay cheap and raw (wood, stone); better ones use
 // crafted materials (planks, cut stone: content/crafting.ts), replacing the raw
@@ -96,12 +96,6 @@ export interface Recipe {
   unknown?: "locked" | "hidden";
   /** Placement rule. Default "floor". */
   place?: PlaceRule;
-  /**
-   * Broken things it may also be built over, by prop kind, and what of its cost is still good in each and need not be
-   * brought (sim/build.ts: mendable). Never iron: a mend that is called off, or a mended thing taken apart later, must
-   * not have made metal out of a ruin.
-   */
-  mends?: Record<string, Cost[]>;
   /** The ones that came with the place are part of it and are not taken apart. What is built still is. */
   fixture?: boolean;
   /** Laid in a row by dragging, as walls are: a blueprint on every tile the pointer is taken over. Default: one a click. */
@@ -179,7 +173,7 @@ export const RECIPES: Record<string, Recipe> = {
     desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
     cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], analysis: "wall_banner",
   },
-  // ---- the mana works (content/mana.ts, docs/sim/mana.md). Ready to be built and to be mended, and left out of the menu
+  // ---- the mana works (content/mana.ts, docs/sim/mana.md). Ready to be built, and left out of the menu
   // until the golem knows how mana is led (FLAGS.knowMana): nothing teaches it yet. They have no plan to scan, so golem
   // vision passes over them. Costs are a first guess.
   collector: {
@@ -187,21 +181,18 @@ export const RECIPES: Record<string, Recipe> = {
     desc: ["DRAWS MANA OUT OF THE AIR INTO", "THE LINE BESIDE IT, A LITTLE", "AT A TIME, ALL BY ITSELF."],
     cost: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 3 }, { item: "iron_ingot", n: 1 }],
     requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
-    mends: { collector_cracked: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 1 }], collector_broken: [{ item: "cut_stone", n: 2 }] },
   },
   manacrystal: {
     name: "RESERVE CRYSTAL", category: "craft", order: 11, prop: "manacrystal", v: 2, dur: 3.0, fixture: true,
     desc: ["KEEPS WHAT THE COLLECTORS", "GATHER. GROWS TALLER AMONG", "OTHERS OF ITS KIND."],
     cost: [{ item: "cut_stone", n: 1 }, { item: "slime_gel", n: 5 }],
     requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
-    mends: { manacrystal_cracked: [{ item: "cut_stone", n: 1 }, { item: "slime_gel", n: 2 }], manacrystal_broken: [{ item: "cut_stone", n: 1 }] },
   },
   conduit: {
     name: "MANA LINE", category: "craft", order: 12, prop: "conduit", v: 10, dur: 0.8, row: true, fixture: true,
     desc: ["LEADS MANA FROM TILE TO TILE.", "LIES FLAT, AND IS WALKED OVER.", "NEVER THROUGH STONE."],
     cost: [{ item: "cut_stone", n: 1 }, { item: "iron_ingot", n: 1 }],
     requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
-    mends: { conduit_broken: [{ item: "cut_stone", n: 1 }] },
   },
 };
 

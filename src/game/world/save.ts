@@ -25,6 +25,7 @@ import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
 import { isGrowthKind, growthId, type GrowthStage } from "../content/regrowth";
 import { propDef } from "../content/props";
+import { damageAt } from "../content/durability";
 import { RECIPES, isBarePlan } from "../content/build";
 import { RUNE_T } from "../surface";
 import type { DecalDef, LooseItem, PropDef } from "../map";
@@ -243,8 +244,13 @@ import { rleEncode, rleDecode } from "./rle";
  *      collector is whole now, under the id it had broken: one mended before stays the player's own.
  * v56: the discovery fog's memory (world/explored.ts). `explored` records the tiles the golem has seen. An older save
  *      starts with none, and fills in from where the golem stands.
+ * v57: hit points (content/durability.ts). A prop's `dmg` is saved when it differs from what it had when the game began
+ *      (`PropDef.startHp`), so one repaired to whole saves 0. A mana part that is cracked or broken is no kind of its own
+ *      any more but a damaged one: MIGRATIONS[56] (toHitPoints) turns those standing as built props into that. (The
+ *      builder's own kept their ids.) A thing is no longer mended by a blueprint laid over it: one that was is the
+ *      damaged thing again, with what had been brought for it on the ground.
  */
-export const SAVE_VERSION = 56;
+export const SAVE_VERSION = 57;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] };
 
@@ -274,7 +280,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 56;
+  version: 57;
   seed: number;
   rng: number;
   time: number;
@@ -625,6 +631,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   54: (s) => toCoreBench(s),
   // v56: what the golem has seen (nothing is known of it for a save from before)
   55: (s) => ({ ...s, version: 56, explored: {} }),
+  // Hit points: cracked and broken mana parts are damaged ones, and nothing is mended by a blueprint.
+  56: (s) => toHitPoints(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -887,6 +895,38 @@ function toCoreBench(s: any): any {
   const under = V55_SET.filter(([, x0, y0, x1, y1]) => built.some((p) => p.x > x0 - 8 && p.x < x1 + 8 && p.y > y0 - 4 && p.y < y1 + 12)).map(([id]) => id);
   const areas = under.length ? { ...s.areas, dungeon: { ...d, propsRemoved: [...(d.propsRemoved ?? []), ...under] } } : s.areas;
   return { ...s, version: 55, actors, areas };
+}
+
+/** v57, frozen: the kinds that said how sound a mana part was, what each is now, and the damage it has. */
+const V57_KINDS: Record<string, { kind: string; dmg: number }> = {
+  collector_cracked: { kind: "collector", dmg: 36 }, collector_broken: { kind: "collector", dmg: 54 },
+  manacrystal_cracked: { kind: "manacrystal", dmg: 52 }, manacrystal_broken: { kind: "manacrystal", dmg: 72 },
+  conduit_broken: { kind: "conduit", dmg: 36 }, manacharger_cracked: { kind: "manacharger", dmg: 75 },
+};
+/** v57, frozen: what a blueprint laid over one of them had been given to begin with, out of the thing itself. */
+const V57_GOOD: Record<string, Record<string, number>> = {
+  collector_cracked: { cut_stone: 2, slime_gel: 1 }, collector_broken: { cut_stone: 2 },
+  manacrystal_cracked: { cut_stone: 1, slime_gel: 2 }, manacrystal_broken: { cut_stone: 1 }, conduit_broken: { cut_stone: 1 },
+};
+
+function toHitPoints(s: any): any {
+  const area = (d: any) => {
+    const loose: any[] = [];
+    let seq = d.looseSeq ?? 0;
+    const propsAdded = (d.propsAdded ?? []).map((p: any) => {
+      const { over, ...rest } = p, was = V57_KINDS[over ?? p.kind];
+      if (!was) return rest;
+      if (!over) return { ...rest, ...was };
+      for (const c of p.placed ?? []) {
+        const n = c.n - (V57_GOOD[over]?.[c.item] ?? 0);
+        if (n > 0) loose.push({ id: `drop${seq++}`, item: c.item, x: p.x, y: p.y + 6, ...(n > 1 ? { n } : {}) });
+      }
+      // (`refund`: taken apart, it gives what is in it, not what a whole one costs)
+      return { id: p.id, x: p.x, y: p.y, v: 0, ...was, refund: Object.entries(V57_GOOD[over] ?? {}).map(([item, n]) => ({ item, n })) };
+    });
+    return { ...d, propsAdded, ...(loose.length ? { looseAdded: [...(d.looseAdded ?? []), ...loose], looseSeq: seq } : {}) };
+  };
+  return { ...s, version: 57, areas: Object.fromEntries(Object.entries(s.areas).map(([id, d]) => [id, area(d)])) };
 }
 
 /** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
@@ -1297,13 +1337,13 @@ export function migrate(raw: unknown, migrations = MIGRATIONS, target = SAVE_VER
   return s;
 }
 
-const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string }) => {
+const propState = (p: { kind: string; open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string; startHp?: number }) => {
   const d: PropState = {};
   if (p.open !== !!b?.open) d.open = p.open;
   if (p.taken) d.taken = true;
   if (!!p.lit !== !!b?.lit) d.lit = !!p.lit;
   if (p.item !== b?.item) d.item = p.item ?? null;
-  if (p.dmg) d.dmg = p.dmg;
+  if (p.dmg !== (b?.startHp === undefined ? 0 : damageAt(p.kind, b.startHp))) d.dmg = p.dmg;
   if (p.name !== b?.name && p.name) d.name = p.name;
   if (p.decon) d.decon = true;
   if (p.charge) d.charge = p.charge;
