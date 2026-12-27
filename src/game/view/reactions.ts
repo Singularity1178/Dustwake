@@ -216,8 +216,11 @@ export class EventReactions {
         for (let i = 0; i < 12; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: e.kind === "torch" || e.kind === "banner" ? 10 : 4, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 20, life: 0.7, kind: "debris", col: Math.random() < 0.5 ? "#7a5634" : "#6a6372", g: 120 });
         break;
       case "openStation":
-        // E on a station: the bench, the smelter or the anvil, each the same screen under its own name (content/crafting.ts).
+        // E on a station: the bench, the smelter, the anvil or the core bench, each the same screen under its own name (content/crafting.ts).
         if (e.actor === this.g.world.playerId && this.g.screens.is("play") && isStation(e.station)) this.g.craftUi.open(e.station, e.prop);
+        break;
+      case "openCharger":
+        if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.chargerUi.open(e.prop);
         break;
       case "dug": {
         // A dig stroke: earth thuds and flies brown, stone rings and flies grey. A layer giving out, and the

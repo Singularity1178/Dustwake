@@ -6,8 +6,8 @@
 // `craft` effect re-validates when it fires, consumes the inputs and gives the
 // output (overflow lands on the ground, as for any pickup; nothing is deleted).
 // `tools` are items that must be carried but are never used up (the rune
-// chisel). `energy` is what carving a rune draws from the golem's core
-// (content/energy.ts); the plan shows it. Ratios, durations and energy live
+// chisel). `energy` is what carving a rune or a core draws from the golem's
+// own core (content/energy.ts); the plan shows it. Ratios, durations and energy live
 // only in these rows, so tuning is editing a number here.
 //
 // Knowledge: a station can be used by anyone. The bench and the anvil need
@@ -27,8 +27,8 @@ import {
   headId, rustedHeadId, fineHeadId, runedHeadId, fullToolId, fineToolId, runeItemId,
 } from "./tools";
 
-/** The station UIs (PropKindDef.station): the crafting bench, the smelter, the anvil. */
-export type StationId = "crafting" | "smelting" | "smithing";
+/** The station UIs (PropKindDef.station): the crafting bench, the smelter, the anvil, the core bench. */
+export type StationId = "crafting" | "smelting" | "smithing" | "cores";
 
 /** A tab of a station's screen: the rows whose `tab` is its id. */
 export interface StationTab { id: string; name: string; /** The action button's word. */ verb: string; /** Shown when the tab has nothing to list (up to 3 lines of 22). */ empty: string[] }
@@ -61,6 +61,11 @@ export const STATIONS: Record<StationId, StationDef> = {
       { id: "modify", name: "MODIFY", verb: "TEMPER", empty: ["NOTHING TO MODIFY.", "CARRY A TOOL OR A HEAD.", "TAKE IT OFF YOUR ARM."] },
       { id: "runes", name: "RUNES", verb: "SET", empty: ["NO HEAD TO SET A RUNE", "IN. IT MUST BE FINE", "(TEMPERED) IRON."] },
     ],
+  },
+  // Golem cores, and nothing else. A core has to be filled as it is cut, so every row here takes `energy`
+  // (tests/crafting.test.ts); the charger beside it in the artificery is where that comes from (sim/charger.ts).
+  cores: {
+    name: "CORE BENCH", prop: "corebench", verb: "CARVE", accent: "#b99cff",
   },
 };
 export const STATION_IDS = Object.keys(STATIONS) as StationId[];
@@ -140,9 +145,9 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
   },
   {
     // The crown holds the game's one High-Grade Ruby, so exactly one ruby core can ever be carved.
-    id: "ruby_core", name: "RUBY GOLEM CORE", station: "crafting", dur: 2.4,
-    desc: ["CARVE THE HIGH-GRADE RUBY", "INTO A GOLEM CORE. NEEDS THE", "RUNE CHISEL IN YOUR PACK."],
-    inputs: [{ item: "large_ruby", n: 1 }], tools: ["chisel"], output: { item: "ruby_core", n: 1 },
+    id: "ruby_core", name: "RUBY GOLEM CORE", station: "cores", dur: 3.2,
+    desc: ["CARVE THE HIGH-GRADE RUBY AND", "FILL IT WITH ENERGY AS IT IS", "CUT. NEEDS THE RUNE CHISEL."],
+    inputs: [{ item: "large_ruby", n: 1 }], tools: ["chisel"], energy: 75, output: { item: "ruby_core", n: 1 },
   },
   // ---- inverse rows: names stay distinct (and within the list's 20 characters) so each reads on its own.
   {

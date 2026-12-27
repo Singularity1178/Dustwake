@@ -4,7 +4,7 @@
 // Nothing here is stored or saved. The parts are props, so breaking up a fall that lies on a line, mending a piece or
 // building a new collector changes the answer by itself: it is worked out afresh whenever the area's layout changes,
 // and not otherwise. What the reserve has gained is not kept yet; `rate` and `holds` are what will drive it. No DOM.
-import { COLLECTORS, MANA_LINES, RESERVE_CRYSTALS } from "../content/mana";
+import { CHARGERS, COLLECTORS, MANA_LINES, RESERVE_CRYSTALS } from "../content/mana";
 import { TS, T } from "../content/tiles";
 import type { Area, PropInst } from "../world/area";
 import { propTile } from "./build";
@@ -26,6 +26,8 @@ export interface ManaLine {
   flow: number;
   /** Pieces of whole line between it and the reserve; Infinity if it does not reach. */
   toReserve: number;
+  /** On a branch that only leads to a charger: pieces between it and the charger. Infinity on any other piece. */
+  toCharger: number;
 }
 export interface ManaCollector { prop: PropInst; rate: number; /** Whole line runs from it to the reserve. */ joined: boolean }
 export interface ManaCrystal { prop: PropInst; holds: number; /** How many others stand close round it, and which side of its clump it is on (-1 west, 1 east). */ near: number; side: -1 | 1; joined: boolean }
@@ -41,8 +43,8 @@ export interface ManaNet {
 }
 
 const NOTHING: ManaNet = { lines: new Map(), collectors: [], crystals: new Map(), rate: 0, holds: 0 };
-/** Things that are no part of the flow, but that a line runs up to. */
-const FIXTURES = ["managauge"];
+/** Things that are no part of the flow to the reserve, but that a line runs up to. */
+const FIXTURES = ["managauge", ...Object.keys(CHARGERS)];
 /** Is it something a line joins on to? */
 export const joinsLine = (kind: string) => kind in MANA_LINES || kind in COLLECTORS || kind in RESERVE_CRYSTALS || FIXTURES.includes(kind);
 /** Crystals this near (px) stand in one clump. */
@@ -68,7 +70,7 @@ function work(area: Area): ManaNet {
   const byTile = new Map<number, ManaLine>(), lines = new Map<string, ManaLine>();
   for (const prop of pieces) {
     const { tx, ty } = propTile(prop);
-    const l: ManaLine = { prop, ways: 0, sound: MANA_LINES[prop.kind].whole && area.tile(tx, ty) !== T.RUBBLE, live: false, strong: false, flow: 0, toReserve: Infinity };
+    const l: ManaLine = { prop, ways: 0, sound: MANA_LINES[prop.kind].whole && area.tile(tx, ty) !== T.RUBBLE, live: false, strong: false, flow: 0, toReserve: Infinity, toCharger: Infinity };
     byTile.set(ty * area.w + tx, l); lines.set(prop.id, l);
   }
   const collectorAt = new Set(gathering.map(at)), crystalAt = new Set(stones.map(at)), fixtureAt = new Set(FIXTURES.flatMap((k) => area.propsOfKind(k).map(at)));
@@ -130,12 +132,28 @@ function work(area: Area): ManaNet {
   const best = Math.max(...Object.values(COLLECTORS).map((c) => c.rate));
   spread(collectors.filter((c) => c.rate >= best).flatMap((c) => taps(c.prop)), (l) => { if (l.strong) return false; l.strong = true; return true; });
 
-  // ---- which way it runs: down to the reserve, or, where the line is cut off from it, on away from the collector
+  // ---- the branches that only lead to a charger: from it, back along the line to where that parts from the rest
+  const chargerAt = new Set(Object.keys(CHARGERS).flatMap((k) => area.propsOfKind(k).map(at)));
+  for (const c of chargerAt) for (const w of WAYS) {
+    let i = next(c, w), l = byTile.get(i);
+    for (let n = 0; l?.sound && l.toCharger === Infinity; n++) {
+      const ways = WAYS.filter((v) => l!.ways & v.bit).map((v) => next(i, v));
+      if (ways.length > 2 || ways.some((j) => collectorAt.has(j) || crystalAt.has(j))) break;
+      l.toCharger = n;
+      const on = ways.find((j) => byTile.has(j) && byTile.get(j)!.toCharger === Infinity);
+      if (on === undefined) break;
+      i = on; l = byTile.get(i);
+    }
+  }
+
+  // ---- which way it runs: to a charger, along its own branch; else down to the reserve, or, where the line is cut off from it, on away from the collector
   const level = (l: ManaLine) => (l.toReserve < Infinity ? l.toReserve : 1e6 - (from.get(l) ?? 0));
   for (const [i, l] of byTile) for (const w of WAYS) {
     if (!(l.ways & w.bit)) continue;
     const j = next(i, w), o = byTile.get(j);
     if (!l.sound) { if (o?.live) l.flow |= w.bit; }
+    else if (l.live && l.toCharger < Infinity) { if (o ? o.toCharger < l.toCharger : chargerAt.has(j)) l.flow |= w.bit; }
+    else if (l.live && o && o.toCharger < Infinity) l.flow |= w.bit;
     else if (l.live && (o ? !o.live || level(o) < level(l) : !collectorAt.has(j))) l.flow |= w.bit;
   }
   return { lines, collectors, crystals, rate, holds };

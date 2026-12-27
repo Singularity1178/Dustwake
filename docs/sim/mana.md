@@ -1,8 +1,8 @@
 # The mana works
 
-> Index: [docs/index.md](../index.md). Code: `content/mana.ts` (numbers), `sim/mana.ts` (the network), `view/manaLook.ts` (which sprite), `art/propsSanctum.ts` (the sprites), `content/build.ts` (the recipes), `works.ts` (where they stand). Tests: `tests/manaWorks.test.ts`. The lore: [mana](../world/mana.md).
+> Index: [docs/index.md](../index.md). Code: `content/mana.ts` (numbers), `sim/mana.ts` (the network), `view/manaLook.ts` (which sprite), `art/propsSanctum.ts` (the sprites), `content/build.ts` (the recipes), `works.ts` (where they stand), `sim/charger.ts` and `screens/charger.ts` (the charger). Tests: `tests/manaWorks.test.ts`, `tests/charger.test.ts`. The lore: [mana](../world/mana.md).
 
-Collectors gather mana, lines carry it, and the crystals of the reserve hold it. All of them are in the dungeon now, broken, and all of them can be built and mended. **Nothing in play teaches the plans yet, and what the reserve gains is not kept or spent yet.** Both are left for when the reserve becomes something to manage.
+Collectors gather mana, lines carry it, and the crystals of the reserve hold it. All of them are in the dungeon now, nearly all broken, and all of them can be built and mended. One collector still works, and feeds the [charger](#the-charger) in the artificery. **Nothing in play teaches the plans yet, and what the reserve gains is not kept or spent yet.** Both are left for when the reserve becomes something to manage.
 
 ## Trying it
 
@@ -35,6 +35,30 @@ As the game starts the reserve gains nothing and could hold 680 of a possible 1,
 - **Where a collector stands does not change its rate yet.** The rates are flat.
 
 What it looks like follows from the same answer (`manaLook`): a piece of line takes the shape its neighbours give it, shows light running towards the reserve, and is faint while only cracked collectors feed it. Crystals stand taller the deeper they are in the clump. The plan of a line is drawn the way the line will run (`planLook`): joined to whatever is beside it, plans for more of it included.
+
+## The charger
+
+A **mana charger** (`content/mana.ts: CHARGERS`) is a store of energy. The golem fills its own [core](energy.md) from it, or puts energy by in it. The one in the artificery took a blow when the vault shook, and this is what it does in that state:
+
+| Kind | Holds | Gains by itself | In a new game |
+|---|---|---|---|
+| `manacharger_cracked` | 200 | 0.20 a second | full |
+
+These rules hold for it:
+
+1. **The artificery's own collector powers it, not the reserve.** The collector at 16,58 works, and whole line runs from it to the charger.
+2. **The line from there to the reserve stays broken.** It has parted at 18,60, in the doorway, so nothing gathered in the artificery gets past the workshop until that is mended.
+3. **It stands beside the core bench because cores need energy** ([golem cores](../world/golem-cores.md)).
+
+`E` opens its screen: both stores, and buttons to take or deposit 10, or as much as will go. Nothing is lost either way, and what does not fit stays where it was.
+
+What is in it is worked out when asked (`chargerState`) from what was last in it, when that was, and the rate. So it goes on filling while the golem is elsewhere, and costs nothing to run. The save keeps `charge` on the prop only once it has been used and is not full again.
+
+**The rate is the charger's own number.** It is not worked out from the collector, which is worth 0.05 a second to the reserve, and it does not stop if the line is cut. If the two should agree later, read the collector's rate off `manaNet` in `chargerState`.
+
+A mended charger would be a new kind with a row in `CHARGERS`, and a recipe that `mends` this one. There is none yet.
+
+On the floor, light on the charger's branch runs towards the charger (`ManaLine.toCharger`), and on every other piece towards the reserve.
 
 ## Mending is building
 

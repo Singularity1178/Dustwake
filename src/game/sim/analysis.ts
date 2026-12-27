@@ -139,7 +139,7 @@ export function visionTargets(w: World, area: Area, sight?: {
     const d = propDef(p.kind);
     const category = classifyHighlight({
       item: !p.taken && !p.open ? p.item : undefined, rune: d.rune, buildable: buildRows(p.kind).length > 0,
-      interactable: !!(d.station || d.storage || d.examine || (!p.taken && p.item) || (p.container && !p.open) || (DIG_SITES[p.kind] && !p.open)),
+      interactable: !!(d.station || d.storage || d.use || d.examine || (!p.taken && p.item) || (p.container && !p.open) || (DIG_SITES[p.kind] && !p.open)),
     });
     if (category) out.push({ id: p.id, kind: `prop:${p.kind}`, x: p.x, y: p.y, height: p.itemZ ?? 14, category, analysis: analysisState(w, p), source: "prop" });
   }

@@ -246,6 +246,11 @@ const SANCTUM_PROPS: Record<string, PropKindDef> = {
   manacrystal_broken: { title: "BROKEN RESERVE CRYSTAL", box: [12, 6], examine: "ONE CRYSTAL OF THE RESERVE, BROKEN OFF AT THE ROOT. IT IS AS DEAD AS GLASS." },
   // (no `examine`: E would pick up every tile of a line. What a line is, the things at its ends say.)
   conduit: { title: "MANA LINE", flat: true }, conduit_broken: { title: "BROKEN MANA LINE", flat: true },
+  // the artificery's: the bench cores are cut at, and the charger that filled them
+  manacharger_cracked: {
+    title: "DAMAGED MANA CHARGER", box: [14, 8], use: "charger", light: { dx: 0, dy: -18, rad: 62, col: MANA_COL, int: 0.55, flick: 0.1, when: "always" },
+  },
+  corebench: { title: "CORE BENCH", box: [28, 10], station: "cores", light: { dx: -4, dy: -14, rad: 34, col: MANA_COL, int: 0.35, flick: 0.04, when: "always" } },
   managauge: { title: "RESERVE GAUGE", box: [14, 7], examine: "A GAUGE FOR THE WHOLE RESERVE, AND A DESK TO SET NEW LINES FROM. THE GLASS IS CRACKED AND THE NEEDLE LIES AT REST." },
   // ---- the stores
   storerack: { title: "STORE RACK", box: [30, 7] }, storerack_fallen: { title: "FALLEN STORE RACK", box: [32, 10] },

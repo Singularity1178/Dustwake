@@ -23,6 +23,8 @@ export interface PropInst extends PropDef {
   inventory?: Slot[];
   /** Created during play (built), not by the area builder. */
   dyn?: boolean;
+  /** A mana charger that has been used: the energy in it at world time `at` (sim/charger.ts). Absent: full. */
+  charge?: { mana: number; at: number };
   /** Collision box [x0, y0, x1, y1] in px, or null. Derived from the prop kind. */
   box: [number, number, number, number] | null;
 }
@@ -342,6 +344,13 @@ export class Area {
     p.placed = placed.map((c) => ({ ...c }));
     if (begun) this.bumpBox(p);
     this.touch(begun ? "layout" : "state");
+  }
+  /** What is in a mana charger (sim/charger.ts), as of a world time. Null: full. */
+  setCharge(id: string, charge: { mana: number; at: number } | null) {
+    const p = this.propIndex.get(id);
+    if (!p) return;
+    if (charge) p.charge = { ...charge }; else delete p.charge;
+    this.touch("state");
   }
   /** Mark a prop to be taken apart, or take the mark off. */
   setDecon(id: string, on: boolean) {

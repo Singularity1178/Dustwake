@@ -17,6 +17,8 @@ import { catalogEntries, queryCatalog, sortEntries, matchesSearch, entryReason }
 import { CRAFT_RECIPES, STATION_REQUIRES, rawValue } from "../src/game/content/crafting";
 import { RECIPES, costTotal } from "../src/game/content/build";
 import { ITEMS, ITEM_NAMES } from "../src/game/content/items";
+import { ENERGY } from "../src/game/content/energy";
+import { POWER_CORES } from "../src/game/content/power";
 import { FLAGS } from "../src/game/content/flags";
 import { FONT_GLYPHS } from "../src/game/font";
 import { CraftingUi } from "../src/game/screens/crafting";
@@ -46,7 +48,12 @@ test("crafting data: planks and cut stone from raw materials, two runes carved f
   // (plus the ruby chain and the inverse rows promoted from the foundation fixture: tests/rollout.test.ts)
   // (and the hafted tools; the smelter's and the anvil's rows are tests/smithing.test.ts)
   assert.deepEqual(Object.keys(by).filter((id) => by[id].station === "crafting").sort(),
-    ["axe", "axe_fine", "basket", "cut_stone", "pickaxe", "pickaxe_fine", "planks", "ruby_core", "rune_glow", "rune_swift", "shovel", "shovel_fine", "unmake_crown", "unmake_rune_glow", "unmake_rune_swift"]);
+    ["axe", "axe_fine", "basket", "cut_stone", "pickaxe", "pickaxe_fine", "planks", "rune_glow", "rune_swift", "shovel", "shovel_fine", "unmake_crown", "unmake_rune_glow", "unmake_rune_swift"]);
+  // golem cores are made at a bench of their own, which makes nothing else, and every one takes energy to fill it
+  for (const r of CRAFT_RECIPES) assert.equal(r.station === "cores", r.output.item in POWER_CORES, r.id);
+  const cores = CRAFT_RECIPES.filter((r) => r.station === "cores");
+  assert.deepEqual(cores.map((r) => r.id), ["ruby_core"]);
+  for (const r of cores) assert.ok(r.energy! > 0 && r.energy! <= ENERGY.max, `${r.id}: more than nothing, and no more than a golem can hold`);
   assert.deepEqual(by.planks.inputs.map((c) => c.item), ["wood"]); assert.equal(by.planks.output.item, "planks");
   assert.deepEqual(by.cut_stone.inputs.map((c) => c.item), ["stone"]); assert.equal(by.cut_stone.output.item, "cut_stone");
   // the foraging basket is made of planks alone, with no tool
@@ -295,7 +302,7 @@ test("v8 -> v9: pending build work for a rebalanced recipe is dropped (nothing w
   assert.equal(m.actors[0].task, null);
   assert.deepEqual(m.actors[0].queue.map((t: any) => t.effect.recipe), ["torch_post", "craftbench"]);
   // (v43 drops the rest: building became putting materials into a blueprint, sim/construct.ts)
-  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 54); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal((migrate(s) as any).version, SAVE_VERSION); assert.equal(SAVE_VERSION, 55); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   // the migrated save loads, and nothing the golem carries changed
   const w2 = deserialize(s);
   assert.deepEqual(player(w2).inventory, player(w).inventory);

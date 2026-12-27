@@ -221,9 +221,15 @@ test("inverse recipes preserve raw values and relic discovery; core carving carr
   addItems(w, pl, "crown", 1); assert.equal(relicCount(w, pl), 1);
   assert.ok(applyCraft(w, pl, area, "unmake_crown", bench.id));
   assert.equal(countItem(pl, "crown"), 0); assert.equal(countItem(pl, "large_ruby"), 1); assert.equal(relicCount(w, pl), 1);
-  assert.equal(applyCraft(w, pl, area, "ruby_core", bench.id), false);
   addItems(w, pl, "chisel", 1);
-  assert.ok(applyCraft(w, pl, area, "ruby_core", bench.id));
+  pl.energy = { mana: 100, feed: null, burn: null };
+  assert.equal(applyCraft(w, pl, area, "ruby_core", bench.id), false, "not at a crafting bench");
+  const cores = area.addProp("corebench", bench.x, bench.y);
+  removeItems(pl, "chisel", 1);
+  assert.equal(applyCraft(w, pl, area, "ruby_core", cores.id), false, "nor without the chisel");
+  addItems(w, pl, "chisel", 1);
+  assert.ok(applyCraft(w, pl, area, "ruby_core", cores.id));
+  assert.equal(pl.energy.mana, 25);
   assert.equal(countItem(pl, "ruby_core"), 1); assert.equal(countItem(pl, "chisel"), 1);
   addItems(w, pl, "rune_glow", 1); assert.ok(applyCraft(w, pl, area, "unmake_rune_glow", bench.id));
   assert.equal(countItem(pl, "stone"), 1);

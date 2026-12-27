@@ -355,6 +355,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (p && station) emit(w, { t: "openStation", actor: a.id, prop: p.id, station });
       break;
     }
+    case "openCharger":
+      if (target?.propId && area.prop(target.propId)) emit(w, { t: "openCharger", actor: a.id, prop: target.propId });
+      break;
     case "think":
       return think(w, a, e.line, { target });
     case "folkTalk":

@@ -29,6 +29,9 @@ Every overlay screen fades the world behind it, so the one being used is plainly
 ## The guild's board
 `E` on the board in the guild hall opens `screens/board.ts` (screen id `board`): a cork board that fills the screen, a paper to every job, hung over one another. A paper shows its title, what is wanted and the pay; picking one brings it up in the middle with the rest, and ACCEPT and BACK. It is drawn on the fixed 320 x 180 layer (`g.fctx`), so its hot spots are `fixed` and it is the same at every UI size. See [the guild](../sim/guild.md#the-board).
 
+## The mana charger
+`E` on a [mana charger](../sim/mana.md#the-charger) opens `screens/charger.ts` (screen id `charger`): the golem's core and the charger as two meters with their rates, and four buttons, take on the top row and deposit on the bottom, 10 or as much as will go. A button that would do nothing is grey, and says why when pressed.
+
 ## The golem menu
 `Tab` / `I` opens one menu for everything about the golem (screen id `inv`, `screens/pack.ts`; the tab bar is `ui/hubTabs.ts`). `R` (pad RB) steps through the tabs; the mouse clicks them. The tab last open is the one it opens on.
 

@@ -4,7 +4,7 @@
 
 The dungeon is the Sanctum of Veyrhold. It was planned and built as a base that could go on without help from outside: it gathers its own mana, cuts its own stone, keeps its own stores, and grows its own food where its own water rises. It is one floor under a wood, and that is all of it.
 
-It has been left to itself for twenty years. Everything that kept it going is still there, and none of it works as it should.
+It has been left to itself for twenty years. Everything that kept it going is still there, and hardly any of it works as it should.
 
 ## Rules
 
@@ -79,6 +79,7 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 - **Planting.** The garden's beds are a floor style of their own (`HF.BED`), 64 tiles in four beds. A crop is a prop on one of those tiles; "may I plant here" is a check of the tile's style.
 - **Harvesting fungus.** The mushrooms are ordinary props (`mushrooms`, `bigcap`; dead ones are `fungushusk`). A row in `content/harvest.ts` would make one harvestable, and [regrowth](regrowth.md) is the pattern for having it come back.
 - **The quarry.** The room has its pit (`quarrypit`) and an exit marked QUARRY on the plan, and no portal. A quarry is an area with a portal back to this room ([adding an area](../howto/add-a-room.md)).
+- **The charger.** It is damaged, and can be used but not mended yet ([the charger](../sim/mana.md#the-charger)).
 - **The reserve.** Its parts can already be built and mended; the plans are hidden until something teaches them ([the mana works](../sim/mana.md)). The gauge (`managauge`) is where a screen for running it belongs.
 
 ## Changing the map

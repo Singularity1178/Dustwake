@@ -170,6 +170,8 @@ export type SimEvent =
   | { t: "crafted"; actor: string; recipe: string; item: ItemId; n: number }
   /** `actor` used a work station; presentation opens the station's UI (player only). */
   | { t: "openStation"; actor: string; prop: string; station: string }
+  /** `actor` stepped up to a mana charger (sim/charger.ts); presentation opens its screen (player only). */
+  | { t: "openCharger"; actor: string; prop: string }
   | { t: "learned"; flag: string }
   | { t: "areaEntered"; actor: string; area: string }
   /**

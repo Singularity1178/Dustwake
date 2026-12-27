@@ -191,6 +191,59 @@ export const SANCTUM_PROP_ART: Record<string, PropArt> = {
   manacrystal: reserveCrystal(FULL, "whole"), manacrystal_cracked: reserveCrystal(FAINT, "cracked"), manacrystal_broken: reserveCrystal(DEAD, "broken"),
   conduit, conduit_broken,
 
+  // ---- the artificery's charger: a crystal held upright between two bronze horns on a stepped foot. It took a blow when the
+  // vault shook: the east horn is snapped, the crystal split near its head, and an iron strap holds the foot together.
+  manacharger_cracked: (_v, _alt, M) =>
+    M(26, 42, (p, r) => {
+      cast(p, 2, 39, 22, 3);
+      // the foot, with the socket the line runs into at the back and a worn plate for a golem's hand at the front
+      p.r(3, 33, 20, 8, BK.o); p.r(4, 34, 18, 2, BK.h); p.r(4, 34, 9, 1, BK.g); p.r(4, 36, 18, 4, BK.d); p.r(4, 36, 3, 4, BK.m); p.r(19, 36, 3, 4, BK.x);
+      p.r(5, 28, 16, 6, BK.o); p.r(6, 29, 14, 4, BK.m); p.r(6, 29, 14, 1, BK.h); p.r(6, 30, 3, 3, BK.l); p.r(17, 30, 3, 3, BK.x);
+      p.r(9, 35, 8, 5, AU.o); p.r(10, 36, 6, 3, AU.d); p.r(10, 36, 6, 1, AU.l); p.gp(12, 37, FULL.h); p.gp(13, 37, FULL.l); p.gp(12, 38, FULL.m); p.gp(13, 38, FULL.m);
+      // the strap, and the split it holds
+      p.line(18, 33, 20, 39, BK.o); p.r(16, 31, 6, 2, FE.o); p.r(17, 31, 4, 1, FE.l); p.p(20, 31, RU.l);
+      // the ring the crystal is seated in
+      p.r(6, 25, 14, 4, AU.o); p.r(7, 26, 12, 2, AU.m); p.r(7, 26, 5, 1, AU.g); p.r(12, 26, 5, 1, AU.l); p.r(16, 27, 3, 1, AU.d);
+      crystal(p, r, 13, 26, 9, 22, 0, FULL, 0.72, 3);
+      for (const [x, y] of [[14, 7], [14, 8], [13, 9], [13, 10], [14, 11], [15, 12], [14, 13], [14, 14]]) p.p(x, y, FULL.o);
+      p.p(15, 9, FULL.g); p.p(16, 12, FULL.h);
+      // the horns: the west one whole, curling in over the crystal; the east one a stump, its end on the floor
+      const horn = (at: readonly (readonly [number, number])[], dark: boolean) => {
+        for (const [x, y] of at) p.r(x - 1, y, 4, 1, AU.o);
+        for (const [x, y] of at) { p.p(x, y, dark ? AU.m : AU.h); p.p(x + 1, y, dark ? AU.d : AU.m); }
+      };
+      horn([[5, 25], [4, 24], [3, 23], [3, 22], [2, 21], [2, 20], [2, 19], [2, 18], [2, 17], [2, 16], [2, 15], [3, 14], [3, 13], [4, 12], [5, 11], [6, 10]], false);
+      p.p(7, 9, AU.g); p.p(6, 9, AU.l);
+      horn([[19, 25], [20, 24], [21, 23], [21, 22], [22, 21], [22, 20]], true);
+      p.p(22, 19, AU.g); p.p(23, 18, AU.l);
+      p.r(20, 40, 5, 2, AU.o); p.r(20, 40, 4, 1, AU.l);
+      // what jumps the gap the broken horn left
+      p.gp(20, 16, FULL.g); p.gp(19, 14, FULL.h); p.gp(21, 17, FULL.l);
+    }),
+
+  // ---- the core bench: a black stone table with a channel of mana let into it, and the cradle a core is cut in
+  corebench: (_v, _alt, M) =>
+    M(32, 34, (p) => {
+      cast(p, 1, 31, 30, 3);
+      for (const x of [2, 24]) { p.r(x, 25, 6, 8, BK.o); p.r(x + 1, 26, 4, 6, BK.d); p.r(x + 1, 26, 1, 6, BK.l); p.r(x + 4, 26, 1, 6, BK.x); }
+      p.r(8, 27, 16, 3, BK.o); p.r(8, 28, 16, 1, BK.d);
+      p.r(0, 14, 32, 13, BK.o); p.r(1, 15, 30, 8, BK.m); p.r(1, 15, 30, 1, BK.g); p.r(1, 16, 5, 7, BK.l); p.r(25, 16, 6, 7, BK.d);
+      p.r(1, 23, 30, 3, BK.x); p.r(1, 23, 14, 1, BK.l);
+      // the channel, from the table's edge to the cradle
+      p.r(12, 20, 5, 6, BK.o); p.r(13, 20, 1, 6, AU.m); p.r(16, 20, 1, 6, AU.d); for (let y = 20; y < 26; y++) { p.gp(14, y, y % 3 ? FULL.l : FULL.g); p.gp(15, y, FULL.m); }
+      // the cradle: an iron ring on four claws, with a blank dome half cut in it
+      p.r(8, 12, 14, 8, FE.o); p.r(9, 13, 12, 6, FE.d); p.r(9, 13, 12, 1, FE.h); p.r(9, 13, 1, 6, FE.l); p.r(10, 18, 10, 1, FE.m);
+      p.r(11, 9, 8, 9, FULL.o); p.r(12, 8, 6, 1, FULL.o); p.r(12, 10, 6, 7, FULL.d); p.r(12, 10, 3, 4, FULL.m); p.r(12, 9, 5, 1, FULL.l); p.p(12, 10, FULL.h);
+      p.gp(14, 12, FULL.g); p.gp(15, 12, FULL.h); p.gp(14, 13, FULL.h); p.gp(15, 13, FULL.l); p.gp(14, 14, FULL.l); p.p(17, 11, FULL.h); p.p(16, 15, FULL.l);
+      for (const x of [8, 20]) { p.r(x, 10, 2, 4, FE.o); p.p(x, 10, FE.g); p.p(x, 11, FE.l); }
+      // the lens on its arm, swung over the work
+      p.r(27, 4, 2, 12, FE.o); p.r(27, 4, 1, 12, FE.l); p.r(20, 3, 9, 2, FE.o); p.r(20, 3, 8, 1, FE.h);
+      p.r(16, 2, 6, 5, AU.o); p.r(17, 2, 4, 1, AU.h); p.r(17, 3, 4, 3, "#5a7f92"); p.r(17, 3, 2, 1, "#c4e8ef"); p.r(17, 6, 4, 1, AU.d);
+      // two empty collars and a tray of chips
+      for (const x of [2, 5]) { p.r(x, 17, 4, 4, FE.o); p.r(x + 1, 17, 2, 1, FE.g); p.p(x, 18, FE.l); p.p(x + 3, 18, FE.m); p.r(x + 1, 18, 2, 2, BK.c); }
+      p.r(23, 18, 7, 4, OK.o); p.r(24, 19, 5, 2, OK.m); p.p(24, 19, FAINT.h); p.p(26, 20, FAINT.l); p.p(27, 19, "#c43a4a"); p.p(28, 20, FAINT.g);
+    }),
+
   managauge: (_v, _alt, M) =>
     M(22, 36, (p) => {
       cast(p, 1, 33, 20, 3);

@@ -62,7 +62,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Money: the coins, what they buy, purses (v49)](sim/money.md)
 - [The adventurers' guild and quests: the board, the clerk, adding a job (v50)](sim/guild.md)
 - [The golem's energy: absorbing, mending, runes (v35)](sim/energy.md)
-- [The mana works: collectors, lines and crystals, building and mending them (v54)](sim/mana.md)
+- [The mana works: collectors, lines and crystals, building and mending them (v54), the charger (v55)](sim/mana.md)
 - [Slimes](sim/slimes.md)
 - [Goblins: a people of their own, hostile for now (v51)](sim/goblins.md)
 - [Skeletons (v41)](sim/skeletons.md)

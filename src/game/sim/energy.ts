@@ -121,6 +121,12 @@ export function spendEnergy(a: Actor, n: number): boolean {
   return true;
 }
 
+/** Put energy straight into the store, or (negative) take it out (sim/charger.ts), within what it holds. */
+export function stockEnergy(a: Actor, n: number) {
+  const e = state(a);
+  e.mana = Math.min(ENERGY.max, Math.max(0, e.mana + n));
+}
+
 export type FeedResult = "ok" | "empty" | "notMagic" | "noCore" | "occupied" | "full";
 
 /**

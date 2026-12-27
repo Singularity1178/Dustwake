@@ -38,9 +38,15 @@ A line carries mana from a collector to the reserve, and from the reserve to wha
 
 A line that parts leaks. Glowing mushrooms come up beside the break to feed on it, which is how a maintainer finds one in the dark.
 
+## The charger in the artificery
+
+Cutting a [golem core](golem-cores.md) takes energy as well as a stone: the core has to be filled as it is cut. So a mana charger was set beside the bench where cores were made, a crystal between two horns that a golem can draw from or give to. The workshop's own collector feeds it, so the work never waited on the reserve.
+
 ## After twenty years
 
-- Most collectors are dead. A few are only cracked, and still gather.
+- Most collectors are dead. A few are only cracked, and still gather. The artificery's is the one that came through whole.
+- The charger is damaged, but it works. It holds less than it did, and it is full, since nobody has drawn on it for twenty years.
+- The artificery's line has parted in the workshop doorway, so what its collector gathers goes to the charger and nowhere else.
 - What they gather runs as far as the first break, or the first fall of stone across the line, and leaks away there. Nothing reaches the reserve.
 - Of the crystals in the reserve a few still shine, more are cracked and have bled most of what they held, and the rest are dead.
 - So the lamps it fed went out, and the circle has no power. The Guardian's **aether core** drives it instead. That is what the first jump runs on, and no repair is needed for it.

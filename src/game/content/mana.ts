@@ -33,6 +33,16 @@ export const MANA_LINES: Record<string, { whole: boolean }> = {
   conduit_broken: { whole: false },
 };
 
+/**
+ * Mana chargers: a golem stands at one to fill its core out of it, or to put energy by in it (sim/charger.ts). `holds`:
+ * the energy it can keep. `rate`: what it draws in a second from the line it stands on, by itself. The only one there is
+ * was damaged with the rest of the place; a sound one would be a kind of its own, with bigger numbers.
+ */
+export const CHARGERS: Record<string, { holds: number; rate: number }> = {
+  manacharger_cracked: { holds: 200, rate: 0.2 },
+};
+
+export const isCharger = (kind: string) => kind in CHARGERS;
 export const isCollector = (kind: string) => kind in COLLECTORS;
 export const isReserveCrystal = (kind: string) => kind in RESERVE_CRYSTALS;
 export const isManaLine = (kind: string) => kind in MANA_LINES;

@@ -54,6 +54,8 @@ const LINES: readonly (readonly At[])[] = [
   // the west line: from the chapel up the corridor, past the workshop, the library and the circle, and in from the south
   [[20, 67], [21, 67], [21, 15]],
   [[16, 59], [16, 60], [21, 60]],
+  // (and off it, across the workshop floor, the one that feeds the charger: whole, though the way to the reserve is not)
+  [[15, 60], [10, 60], [10, 64]],
   [[17, 44], [17, 45], [21, 45]],
   [[19, 31], [19, 29]], [[21, 29], [17, 29]],
   // the east line: from the barracks door up the corridor, through the stores and along the gallery
@@ -75,12 +77,15 @@ const PARTED: readonly At[] = [
   [62, 9], [64, 9],
 ];
 
+/** The artificery's collector was broken when the works were first laid out. A save knows it by the id it had then, and one in which it was mended has taken that away. */
+const WAS_BROKEN: Record<string, string> = { "collector@16,58": "w.collector_broken@16,58" };
+
 /** Collectors stand where there is more mana about than usual: by things made with magic, and things that grow by it. */
 const COLLECTORS_AT: readonly [string, number, number][] = [
   ["collector_cracked", 59, 25], // the treasury
   ["collector_cracked", 19, 32], // the translocation room
   ["collector_cracked", 58, 8], ["collector_broken", 66, 8], // the garden
-  ["collector_broken", 16, 58], // the artificery
+  ["collector", 16, 58], // the artificery: the one that still works as it should
   ["collector_broken", 17, 43], // the library
   ["collector_broken", 68, 30], // the armory
   ["collector_broken", 19, 67], // the chapel
@@ -155,7 +160,7 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   const ids = new Set(props.map((p) => p.id));
   const px = (tx: number) => Math.round(tx * TS + 8), py = (ty: number) => Math.round(ty * TS + 16);
   const P = (kind: string, tx: number, ty: number, o: Partial<PropDef> = {}) => {
-    const id = o.id ?? `w.${kind}@${tx},${ty}`;
+    const id = o.id ?? WAS_BROKEN[`${kind}@${tx},${ty}`] ?? `w.${kind}@${tx},${ty}`;
     if (ids.has(id)) throw new Error(`two things in the works are called "${id}"`);
     ids.add(id);
     const p: PropDef = { kind, x: px(tx), y: py(ty), v: 0, ...o, id };
@@ -187,6 +192,11 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   }
   for (const [kind, x, y] of COLLECTORS_AT) P(kind, x, y);
   for (const [kind, x, y] of CLUSTER) P(kind, x, y);
+
+  // ---- In the artificery, against its south wall: the bench golem cores were cut at, and the charger that filled them
+  // as they were cut. The charger stands at the end of a line, and took a blow when the vault shook: it holds what it can.
+  P("manacharger_cracked", 10, 65);
+  P("corebench", 12.5, 65);
 
   // ---- Mana reserve. A ring of the line round one great clump of crystals, each a store of its own, on a cradle of cut
   // stone. Nobody came here but to mend something, or to lead a new line out: a hoist to set crystals with, blocks to

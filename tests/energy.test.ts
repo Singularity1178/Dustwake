@@ -233,7 +233,7 @@ test("a rune is carved with energy from the core: the plan says how much, the go
   const swiftR = CRAFT_RECIPES.find((r) => r.id === "rune_swift")!, glowR = CRAFT_RECIPES.find((r) => r.id === "rune_glow")!;
   assert.equal(swiftR.energy, 25); assert.equal(glowR.energy, 40);
   for (const r of CRAFT_RECIPES) assert.ok(r.energy === undefined || (Number.isFinite(r.energy) && r.energy > 0), r.id);
-  assert.deepEqual(CRAFT_RECIPES.filter((r) => r.energy).map((r) => r.id), ["rune_swift", "rune_glow"], "carving runes, and nothing else, takes energy");
+  assert.deepEqual(CRAFT_RECIPES.filter((r) => r.energy).map((r) => r.id), ["rune_swift", "rune_glow", "ruby_core"], "carving runes and cores, and nothing else, takes energy");
   addItems(w, pl, "cut_stone", 2);
   assert.equal(swift(w, pl).status, "energy");
   assert.deepEqual(swift(w, pl).energy, { need: 25, have: manaOf(pl) });
@@ -277,7 +277,7 @@ test("a body with no energy store carves runes for nothing: the worker's orders 
 });
 
 test("saves: the store, what waits in the slot and the unit being absorbed all survive; a v34 save loads with none", () => {
-  assert.equal(SAVE_VERSION, 54);
+  assert.equal(SAVE_VERSION, 55);
   const { w, pl } = fresh();
   giveEnergy(pl, 12.5);
   addItems(w, pl, "slime_gel", 4);
@@ -292,7 +292,7 @@ test("saves: the store, what waits in the slot and the unit being absorbed all s
   // an older save has no energy: an empty store
   const old = JSON.parse(JSON.stringify(serialize(newWorld())));
   old.version = 34; for (const a of old.actors) delete a.energy;
-  assert.equal((migrate(old) as { version: number }).version, 54);
+  assert.equal((migrate(old) as { version: number }).version, 55);
   const w3 = deserialize(old);
   assert.equal(manaOf(player(w3)), 0); assert.equal(player(w3).energy, undefined);
 });

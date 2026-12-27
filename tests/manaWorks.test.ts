@@ -95,11 +95,11 @@ test("the parts are ordinary props: each with a row, a sprite, and a recipe for 
 });
 
 // ------------------------------------------------------------------ the network
-test("as the game starts nothing reaches the reserve: its lines have parted, and falls lie across them", () => {
+test("as the game starts nothing reaches the reserve: its lines have parted, and falls lie across them; one collector is sound, and only feeds the charger beside it", () => {
   const a = currentArea(newWorld()), net = manaNet(a);
   assert.equal(net.collectors.length, 8);
   assert.ok(net.collectors.some((c) => c.rate > 0) && net.collectors.some((c) => c.rate === 0), "some still gather a little, some nothing");
-  assert.ok(net.collectors.every((c) => c.rate < COLLECTORS.collector.rate), "none is sound");
+  assert.deepEqual(net.collectors.filter((c) => c.rate >= COLLECTORS.collector.rate).map((c) => c.prop.id), ["w.collector_broken@16,58"], "the artificery's alone is sound (tests/charger.test.ts)");
   assert.ok(net.collectors.every((c) => !c.joined));
   assert.equal(net.rate, 0);
   // the crystals: one clump of many, in all three states, with a little room left among them
@@ -145,11 +145,11 @@ test("with everything cleared and mended, all eight collectors reach the reserve
   assert.ok(near(net.rate, 8 * COLLECTORS.collector.rate));
   assert.equal(net.holds, net.crystals.size * RESERVE_CRYSTALS.manacrystal.holds);
   for (const l of net.lines.values()) assert.ok(l.sound && l.live && l.strong && l.toReserve < Infinity, `${l.prop.id} carries mana to the reserve`);
-  // it runs downhill: from any piece, the way the mana leaves by leads nearer to the reserve
+  // it runs downhill: from any piece, the way the mana leaves by leads nearer to the reserve (or, on the charger's branch, to that)
   for (const l of net.lines.values()) for (const way of WAYS) {
     if (!(l.flow & way.bit)) continue;
     const t = propTile(l.prop), next = [...net.lines.values()].find((o) => { const u = propTile(o.prop); return u.tx === t.tx + way.dx && u.ty === t.ty + way.dy; });
-    if (next) assert.ok(next.toReserve < l.toReserve, `${l.prop.id} runs back on itself`);
+    if (next) assert.ok(next.toCharger < Infinity ? next.toCharger < l.toCharger : next.toReserve < l.toReserve, `${l.prop.id} runs back on itself`);
   }
 });
 
@@ -290,11 +290,11 @@ test("the plan of a line is drawn the way the line will run: joined to what is b
 test("a mend half done is saved as it stands, and called off after loading it still puts the broken part back", () => {
   const { w, a } = knowing();
   clear(a);
-  const old = a.prop("w.collector_broken@16,58")!, at = [old.x, old.y], bp = planOver(w, old);
+  const old = a.prop("w.collector_broken@17,43")!, at = [old.x, old.y], bp = planOver(w, old);
   a.setPlaced(bp.id, [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 1 }]);
   const w2 = roundTrip(w), b = currentArea(w2), bp2 = b.props.find((p) => isBlueprint(p))!;
   assert.deepEqual([bp2.over, bp2.placed, bp2.recipe], ["collector_broken", [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 1 }], "collector"]);
-  assert.equal(b.prop("w.collector_broken@16,58"), undefined);
+  assert.equal(b.prop("w.collector_broken@17,43"), undefined);
   orderRemove(w2, player(w2), bp2.id);
   assert.deepEqual(b.props.filter((p) => p.kind === "collector_broken" && p.x === at[0] && p.y === at[1]).length, 1);
   assert.deepEqual(b.loose.filter((l) => l.dyn).map((l) => [l.item, l.n ?? 1]), [["slime_gel", 1]]);
@@ -346,7 +346,7 @@ test("lines are laid in a row by dragging, never on stone, and a new crystal joi
 test("a line finds its own shape, and shows what runs in it; a crystal stands taller the deeper it is in the clump", () => {
   const a = currentArea(newWorld());
   clear(a);
-  const dark = a.prop("w.conduit@17,60") ?? a.props.find((p) => p.kind === "conduit")!;
+  const dark = a.prop("w.conduit@17,44")!;
   const look = (p: PropInst, t = 0) => manaLook(a, p, t)!;
   assert.ok(!(look(dark) & 16), "nothing in it while the collector it comes from is dead");
   for (const p of broken(a)) mendAtOnce(a, p);
@@ -364,7 +364,7 @@ test("a line finds its own shape, and shows what runs in it; a crystal stands ta
 
 // Everything the works brought, drawn as it is (a trace of the drawing calls: tests/support/fakeCanvas.ts). Change a sprite
 // on purpose, look at it, and set the new hash.
-const GOLDEN = "de0a7a46";
+const GOLDEN = "3c7e5cc9";
 test("the works' sprites are pixel-identical", () => {
   const kinds = Object.keys(SANCTUM_PROP_ART);
   for (const k of kinds) assert.ok(propDef(k), k);

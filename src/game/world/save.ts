@@ -28,7 +28,7 @@ import { RECIPES, isBarePlan } from "../content/build";
 import { RUNE_T } from "../surface";
 import type { DecalDef, LooseItem, PropDef } from "../map";
 import type { ItemId } from "../content/items";
-import { Area, type RitualState } from "./area";
+import { Area, type PropInst, type RitualState } from "./area";
 import { AREAS } from "./areas";
 import { buildStrip } from "../overworld";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
@@ -236,10 +236,14 @@ import { rleEncode, rleDecode } from "./rle";
  *      index. Six collectors stand in the old rooms now: a body where one does is set down beside it, and one that
  *      would stand in something the player built is left out. (Prop ids are the halls' own and did not change.) A
  *      blueprint laid over a broken thing to mend it remembers what stood there (`over`).
+ * v55: the artificery's core bench and mana charger (sim/charger.ts). A prop may save `charge`: what is in a charger that
+ *      has been used, and the world time that was true at; without it, it is full. MIGRATIONS[54] (toCoreBench) sets a
+ *      body down beside either, and leaves out one that would stand in something the player built. The artificery's
+ *      collector is whole now, under the id it had broken: one mended before stays the player's own.
  */
-export const SAVE_VERSION = 54;
+export const SAVE_VERSION = 55;
 
-type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean };
+type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] };
 
 export interface AreaSave {
   tiles: [number, number][];
@@ -267,7 +271,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 54;
+  version: 55;
   seed: number;
   rng: number;
   time: number;
@@ -612,6 +616,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   52: (s) => toNoBooks(s),
   // v54: the halls lie further down the dungeon's map, south of the works (see toWorks below)
   53: (s) => toWorks(s),
+  // v55: two more things stand in the artificery
+  54: (s) => toCoreBench(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -861,6 +867,19 @@ function toWorks(old: any): any {
   const under = V54_COLLECTORS.filter(([, x0, y0, x1, y1]) => built.some((p) => p.x > x0 - 8 && p.x < x1 + 8 && p.y > y0 - 4 && p.y < y1 + 12)).map(([id]) => id);
   const areas = under.length ? { ...s.areas, dungeon: { ...d, propsRemoved: [...(d.propsRemoved ?? []), ...under] } } : s.areas;
   return { ...s, actors, areas };
+}
+
+/** v55, frozen: the charger and the core bench, by prop id, with the footprint (px) of each; and the artificery's floor. */
+const V55_SET: readonly [string, number, number, number, number][] = [["w.manacharger_cracked@10,65", 161, 1048, 175, 1056], ["w.corebench@12.5,65", 194, 1046, 222, 1056]];
+const V55_ROOMS: Record<string, Rect[]> = { dungeon: [[64, 896, 272, 1056]] };
+
+function toCoreBench(s: any): any {
+  const d = s.areas?.dungeon;
+  const actors = s.actors.map((a: any) => setDown(a, { dungeon: V55_SET.map(([, ...box]) => box as Rect) }, V55_ROOMS));
+  const built: { x: number; y: number }[] = d?.propsAdded ?? [];
+  const under = V55_SET.filter(([, x0, y0, x1, y1]) => built.some((p) => p.x > x0 - 8 && p.x < x1 + 8 && p.y > y0 - 4 && p.y < y1 + 12)).map(([id]) => id);
+  const areas = under.length ? { ...s.areas, dungeon: { ...d, propsRemoved: [...(d.propsRemoved ?? []), ...under] } } : s.areas;
+  return { ...s, version: 55, actors, areas };
 }
 
 /** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
@@ -1271,7 +1290,7 @@ export function migrate(raw: unknown, migrations = MIGRATIONS, target = SAVE_VER
   return s;
 }
 
-const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string }) => {
+const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string }) => {
   const d: PropState = {};
   if (p.open !== !!b?.open) d.open = p.open;
   if (p.taken) d.taken = true;
@@ -1280,6 +1299,7 @@ const propState = (p: { open: boolean; taken: boolean; lit?: boolean; item?: Ite
   if (p.dmg) d.dmg = p.dmg;
   if (p.name !== b?.name && p.name) d.name = p.name;
   if (p.decon) d.decon = true;
+  if (p.charge) d.charge = p.charge;
   if (p.inventory?.some((s, i) => s?.item !== b?.inventory?.[i]?.item || s?.n !== b?.inventory?.[i]?.n)) {
     d.inventory = p.inventory.some(Boolean) ? p.inventory : [];
   }
@@ -1340,6 +1360,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     a.setPropState(pid, st);
     if (st.inventory) a.setInventory(pid, st.inventory);
     if (st.decon) a.setDecon(pid, true);
+    if (st.charge) a.setCharge(pid, st.charge);
   }
   for (const pid of d.propsRemoved ?? []) a.removeProp(pid);
   for (const p of d.propsAdded) {

@@ -389,6 +389,7 @@ const harvestHits = (ev: ReturnType<typeof events>) => ev.filter((e) => e.t === 
 
 test("standing trees, rocks and logs are not interactables: E finds nothing and the golem's vision skips them", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
+  area.removeProp("w.manacharger_cracked@10,65"); // (it stands where the row of them ends, and E does use that)
   const props = HARVESTABLES.map((k, i) => area.addProp(k, pl.x + 14, pl.y + i * 24));
   const ids = new Set(props.map((p) => p.id));
   assert.ok(!interactables(area).some((i) => (i.propId && ids.has(i.propId)) || i.kind === "harvest"));

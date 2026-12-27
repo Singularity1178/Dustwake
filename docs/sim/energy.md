@@ -6,7 +6,7 @@ Code: `content/energy.ts` (numbers), `sim/energy.ts` (the rules), `sim/crafting.
 `screens/pack.ts` (the CORE tab), `view/healthBar.ts` (the HUD strip).
 
 In the lore a golem's core holds enough mana to keep the body going for ever, and can store more. That stored mana is
-**energy**. It is not needed to live or move; it **mends** the golem and **carves runes**. Only the maintainer has a
+**energy**. It is not needed to live or move; it **mends** the golem and **carves runes and cores**. Only the maintainer has a
 store (`ActorDef.energy`); a worker golem has none, and carves runes for nothing as before.
 
 ## Numbers (all in `content/energy.ts` and the item rows)
@@ -19,6 +19,8 @@ store (`ActorDef.energy`); a worker golem has none, and carves runes for nothing
 | Mending | 1 energy per point of health (`ENERGY.healCost`), spent at 1 energy a second (`ENERGY.healRate`): 1 health a second |
 | Slime gel | `ItemDef.mana = { rate: 0.5, secs: 60 }`: +0.5 a second for 60 s per unit = 30 energy |
 | Rune of Swift / Glow | 25 / 40 energy (`CraftRecipe.energy`) |
+| Ruby Golem Core | 75 energy (the same field): every core recipe costs some |
+| Damaged mana charger | holds 200, gains 0.20 a second ([the charger](mana.md#the-charger)) |
 
 ## Absorbing
 
@@ -31,6 +33,10 @@ absorbing runs in play.
 
 Adding a magical item: give its `ItemDef` a `mana` and the `"magic"` tag. A stronger item is a higher `rate`, a longer
 `secs`, or both.
+
+## The charger
+
+The artificery's mana charger is a second store the golem can draw on or fill (`E`; [the mana works](mana.md#the-charger)). `stockEnergy` is the one way energy moves in or out of a core that is neither absorbed nor spent.
 
 ## Mending
 
@@ -64,7 +70,7 @@ frame to frame, so the sim raises no events for it.
 The bare trickle (0.02 a second) starts no stream. `VITALS` holds the thresholds, and
 Settings > Display > Graphics > Particles thins the streams.
 
-## Runes
+## Runes and cores
 
 A recipe with `energy` shows it in the plan ("25 Energy, have 12") and is refused with NOT ENOUGH ENERGY until the
 golem has it. It is taken when the work fires, with the materials, and checked again then.

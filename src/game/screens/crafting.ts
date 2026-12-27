@@ -5,7 +5,8 @@
 // station's own sprite in the header, its accent, the word on its action
 // button, what it says while the craft is unknown, and its tabs.
 //
-//   crafting bench   one list: planks, cut stone, runes, the ruby core, hafted tools
+//   crafting bench   one list: planks, cut stone, runes, hafted tools
+//   core bench       one list: golem cores, each of which takes energy (CARVE)
 //   smelter          one list: ore and a wood fire into ingots (SMELT)
 //   anvil            four tabs (Q / R, or 1-4): FORGE tool heads, REPAIR rusted
 //                    ones, MODIFY (temper) a head or a tool, set or unset RUNES

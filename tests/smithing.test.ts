@@ -88,10 +88,10 @@ test("tool rows: three types; a head plain, rusted, fine and with either rune se
 });
 
 test("station rows: the smelter turns ore into ingots; the anvil forges, repairs, tempers and sets runes; the bench hafts; all within the screen's limits", () => {
-  assert.deepEqual([...STATION_IDS], ["crafting", "smelting", "smithing"]);
+  assert.deepEqual([...STATION_IDS], ["crafting", "smelting", "smithing", "cores"]);
   assert.equal(STATION_REQUIRES.crafting, undefined); assert.equal(STATION_REQUIRES.smithing, undefined);
   assert.deepEqual(STATION_REQUIRES.smelting, { flags: [FLAGS.knowSmelt] }, "smelting has its own knowledge, read off a smelter");
-  assert.equal(PROPS.forge.station, "smelting"); assert.equal(PROPS.anvil.station, "smithing"); assert.equal(PROPS.workbench.station, "crafting");
+  assert.equal(PROPS.forge.station, "smelting"); assert.equal(PROPS.anvil.station, "smithing"); assert.equal(PROPS.workbench.station, "crafting"); assert.equal(PROPS.corebench.station, "cores");
   assert.deepEqual(craftRecipesFor("smelting").map((r) => r.id), ["iron_ingot", "iron_ingot_charge"]);
   for (const r of craftRecipesFor("smelting")) { assert.ok(r.inputs.some((c) => c.item === "iron_ore") && r.inputs.some((c) => c.item === "wood")); assert.equal(r.output.item, "iron_ingot"); }
   assert.equal(rawValue("iron_ingot"), 1.5, "valued by the single-ingot row, not the full charge");

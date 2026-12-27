@@ -33,6 +33,7 @@ import { orderCoreSwap } from "../src/game/sim/commands";
 import { canBuild, siteFor } from "../src/game/sim/build";
 import { entryFor, entryReason } from "../src/game/sim/catalog";
 import { orderCraft } from "../src/game/sim/crafting";
+import { useCharger } from "../src/game/sim/charger";
 import { scanTargets, npcInteractables, interactables } from "../src/game/sim/interact";
 import { visionTargets, planLock, recipeKnown } from "../src/game/sim/analysis";
 import { powered } from "../src/game/sim/actorStats";
@@ -423,7 +424,15 @@ test("a fresh game reaches it all with no debug tools: scans, a storage chest, t
   assert.ok(orderCraft(w, pl, "crafting", "unmake_crown", bench.id)); finish(w);
   assert.equal(countItem(pl, "large_ruby"), 1); assert.equal(ITEMS.large_ruby.name, "HIGH-GRADE RUBY");
   assert.equal(relicCount(w, pl), 1, "the relics display doesn't drop: credit is discovery");
-  assert.ok(orderCraft(w, pl, "crafting", "ruby_core", bench.id)); finish(w);
+  // the core is cut at the core bench, and filled as it is cut: the golem has no energy yet, and the charger beside it is full
+  assert.equal(orderCraft(w, pl, "crafting", "ruby_core", bench.id), false, "not at the crafting bench");
+  const cores = area.prop("w.corebench@12.5,65")!, charger = area.prop("w.manacharger_cracked@10,65")!;
+  Object.assign(pl, { x: cores.x, y: cores.y - 14, facing: "down" });
+  assert.equal(orderCraft(w, pl, "cores", "ruby_core", cores.id), false, "no energy");
+  Object.assign(pl, { x: charger.x, y: charger.y - 12 });
+  assert.equal(useCharger(w, pl, charger.id, "take"), "ok");
+  Object.assign(pl, { x: cores.x, y: cores.y - 14 });
+  assert.ok(orderCraft(w, pl, "cores", "ruby_core", cores.id)); finish(w);
   assert.deepEqual([countItem(pl, "ruby_core"), countItem(pl, "large_ruby"), countItem(pl, "chisel")], [1, 0, 1]);
   assert.deepEqual([...w.flags].filter((f) => f.startsWith("analysis.")).sort(), flagsBefore, "the chain read no plan");
   // the golem: E (the dormant thought), C in (on, faint, still dormant), out, in, then to the guardian and back
@@ -458,11 +467,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 54);
+  assert.equal(SAVE_VERSION, 55);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 54);
+    assert.equal((migrate(raw) as { version: number }).version, 55);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");
