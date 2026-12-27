@@ -14,3 +14,10 @@ Highlight priorities, colours and each category's hologram effect (`radiant`, `w
 - **Analysis state.** `pending` targets are fully animated and carry a pulsing diamond. `done` targets drop to a single still, dim outline (no fill, no motion) with a check mark. When a target flips from pending to done, the `lock` cue fires on the same frame the effect does: a flash, an outline echo, motes and a chime. A scan in progress draws a beam reading the target top to bottom up to the task's fire point, with a dotted data stream back to the eye.
 
 Actor drawing was extracted into `view/actors.ts` to keep these hooks from growing the host. It picks a painter by the ActorDef's art key: `NPC_ART` (guardian-shaped poses), `BODY_ART` (`workerArt.ts`: bodies whose pose carries power, activity, walking and task motion; the worker golem), the golem, or the test-only human fixture. Every path draws both passes, here and when vision retraces actors each frame into its scratch canvas. The old scaled-golem variant and `ActorDef.art.scale` are gone. The golem and guardian goldens are unchanged.
+
+## Discovery fog
+Settings > Game > **Dungeon discovery fog** (`discoveryFog`, off by default). In the halls only (`view/discoveryFog.ts: fogArea`), tiles the golem has never seen are solid black. Seen tiles are drawn as usual from then on, with whatever is happening on them.
+
+A tile is seen when it is on screen and there is a clear line to it from the golem (`sim/explore.ts`). The screen is the limit, not the golem's light, so zooming out can show more. Walls, shut doors, cracked walls and fallen stone stop the line; pillars do not. A wall is seen along with the open tile it borders.
+
+The record (`world/explored.ts`, saved since v56) is kept whether or not the fog is on. The pointer and speech bubbles ignore what the fog hides. This is separate from `world/discovery.ts`, which says which places an order may name.

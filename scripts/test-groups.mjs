@@ -3,7 +3,7 @@
 export const GROUPS = {
   // saves, areas, travel, the town and the wild
   world: [
-    "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "dungeonAudit", "entrance",
+    "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "discoveryFog", "dungeonAudit", "entrance",
     "drops", "entranceHost", "foundation", "foundationEdges", "kingdom", "overworld", "regrowth", "rollout", "routes", "rubble", "runeHost",
     "runeTransit", "runes", "saveStore", "surface", "terrain", "town", "townHost", "townWall", "wild", "works", "zoning",
   ],

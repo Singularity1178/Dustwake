@@ -173,6 +173,11 @@ export class HiHud {
       const at = restSpot(l); // (where it is drawn, so the pointer finds what it sees)
       if (!l.taken && Math.abs(wx - at.x) <= 5 && wy >= at.y - 6 && wy <= at.y + 4 && at.y > by) { best = { kind: "loose", id: l.id, item: l.item, x: at.x, y: at.y }; by = at.y; }
     }
+    // (nothing under the discovery fog can be pointed at: its name would give it away)
+    if (best) {
+      const at = best.kind === "actor" ? best.a : best.kind === "prop" ? best.p : best;
+      if (g.fogged(at.x, at.y - 3)) return null;
+    }
     return best;
   }
 
@@ -225,7 +230,7 @@ export class HiHud {
       const d = this.drag;
       if (d.moved) {
         const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !animalGone(a) && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
+        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && !g.fogged(a.x, a.y - 3) && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !animalGone(a) && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
         this.zones.select(null);
       } else if (hit && this.isTarget(hit)) g.mouseUse = true;
       else {

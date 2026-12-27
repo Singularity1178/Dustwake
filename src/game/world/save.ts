@@ -10,6 +10,7 @@
 // migration from the previous version.
 import { hash01 } from "../content/daycycle";
 import { discoveredFromJson, discoveredToJson } from "./discovery";
+import { exploredFromJson, exploredToJson } from "./explored";
 import { zoningFromJson, zoningToJson, type ZoningSave } from "./playerZones";
 import { workListsFromJson, workListsToJson, type WorkListsSave } from "./workLists";
 import { schedulesFromJson, schedulesToJson, type SchedulesSave } from "./schedules";
@@ -240,8 +241,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      has been used, and the world time that was true at; without it, it is full. MIGRATIONS[54] (toCoreBench) sets a
  *      body down beside either, and leaves out one that would stand in something the player built. The artificery's
  *      collector is whole now, under the id it had broken: one mended before stays the player's own.
+ * v56: the discovery fog's memory (world/explored.ts). `explored` records the tiles the golem has seen. An older save
+ *      starts with none, and fills in from where the golem stands.
  */
-export const SAVE_VERSION = 55;
+export const SAVE_VERSION = 56;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] };
 
@@ -271,7 +274,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 55;
+  version: 56;
   seed: number;
   rng: number;
   time: number;
@@ -288,6 +291,8 @@ export interface SaveData {
   specs: AreaSpec[];
   /** v22: where the golem has been (world/discovery.ts): area id -> the zones of it entered. Keys and lists sorted. */
   discovered: Record<string, string[]>;
+  /** v56: the tiles the golem has seen (world/explored.ts), per area, run-length coded. */
+  explored: ReturnType<typeof exploredToJson>;
   /** v25: the player's zones (world/playerZones.ts). */
   zoning: ZoningSave;
   /** v26: the work priority lists (world/workLists.ts). */
@@ -618,6 +623,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   53: (s) => toWorks(s),
   // v55: two more things stand in the artificery
   54: (s) => toCoreBench(s),
+  // v56: what the golem has seen (nothing is known of it for a save from before)
+  55: (s) => ({ ...s, version: 56, explored: {} }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1232,7 +1239,7 @@ export function serialize(w: World): SaveData {
   return clone({
     version: SAVE_VERSION, seed: w.seed, rng: w.rng.state, time: w.time, playTime: w.playTime, day: w.day,
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, corpses: w.corpses, scheduled: w.scheduled, monologue: w.monologue, areas,
-    specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), zoning: zoningToJson(w.zoning),
+    specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), explored: exploredToJson(w.explored), zoning: zoningToJson(w.zoning),
     work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, word: w.word, custody: w.custody, arrest: w.arrest,
     quests: w.quests, guild: w.guild,
   } as SaveData);
@@ -1246,7 +1253,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     seed: s.seed, rng, time: s.time, playTime: s.playTime, day: s.day, flags: new Set(s.flags),
     areas: new Map(), actors: clone(s.actors), corpses: clone(s.corpses ?? []), playerId: s.playerId, scheduled: clone(s.scheduled),
     monologue: { said: [...(s.monologue?.said ?? [])], ready: { ...(s.monologue?.ready ?? {}) } }, events: [],
-    specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), zoning: zoningFromJson(s.zoning),
+    specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), explored: exploredFromJson(s.explored), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
     renown: clone(s.renown ?? {}), word: clone(s.word), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
     quests: clone(s.quests), guild: clone(s.guild),
