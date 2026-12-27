@@ -587,7 +587,7 @@ export class WorldRenderer {
     this.backend = gpu ? "gpu" : "cpu";
     if (this.bare) return;
     // the discovery fog, over the lit world and under the player's own marks and the vision overlay
-    if (this.g.settings.bool("discoveryFog")) drawDiscoveryFog(this.g.wctx, this.g.world, area, camX, camY, W, H, this.g.t);
+    if (this.g.settings.bool("discoveryFog")) drawDiscoveryFog(this.g.wctx, this.g.world, area, camX, camY, W, H, this.g.t, this.g.pl.x, this.g.pl.y);
     // the picked zone's outline and a zone drag's preview, over the lit frame; and what the build menu's tools show there
     drawZoneMarks(this.g, this.g.wctx, camX, camY);
     drawBuildMarks(this.g, this.g.wctx, camX, camY);

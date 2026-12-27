@@ -92,7 +92,7 @@ import { BuildSites } from "./view/buildSites";
 import { EventReactions } from "./view/reactions";
 import { Interpolator } from "./view/interp";
 import { exploreFrom } from "./sim/explore";
-import { fogArea, hiddenAt } from "./view/discoveryFog";
+import { fogArea, hiddenAt, SIGHT_PAST } from "./view/discoveryFog";
 import { InterludeView } from "./view/interlude";
 import { excused, hoursLeft } from "./sim/justice";
 import { TimeFx } from "./view/timeFx";
@@ -1541,14 +1541,14 @@ export class Game {
   }
 
   /**
-   * Note what is on screen that the golem has a line to (sim/explore.ts), before it is drawn. Kept whether or not the
+   * Note what is on screen, or just off it, that the golem has a line to (sim/explore.ts), before it is drawn. Kept whether or not the
    * discovery fog is on, so turning it on later does not black out where the golem has already been.
    */
   private explore() {
     const area = this.area, pl = this.pl;
     if (!fogArea(area.id)) return;
     const x = Math.round(this.cam.x), y = Math.round(this.cam.y);
-    exploreFrom(this.world, area, pl.x, pl.y - 3, x, y, x + this.vw, y + this.vh);
+    exploreFrom(this.world, area, pl.x, pl.y - 3, x - SIGHT_PAST, y - SIGHT_PAST, x + this.vw + SIGHT_PAST, y + this.vh + SIGHT_PAST);
   }
   /** Is the discovery fog hiding the px point of the golem's area? */
   fogged(x: number, y: number) { return this.settings.bool("discoveryFog") && hiddenAt(this.world, this.area, x, y); }
