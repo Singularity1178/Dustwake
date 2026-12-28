@@ -18,10 +18,10 @@ const LEGACY_PROPS = [
   "torch", "banner", "chains", "bookshelf", "shelfrow", "shelf_fallen", "table", "lectern", "chair", "chair_fallen",
   "bed", "footlocker", "weaponrack", "limbrack", "armorstand", "barrel", "crate", "sack", "statue", "statue_fallen",
   "throne", "maptable", "altar", "pew", "workbench", "forge", "anvil", "cradle", "slab", "parts", "hearth",
-  "longtable", "bench", "chest", "pot", "brazier", "fountain", "pedestal", "mushrooms", "skeleton", "candles",
+  "longtable", "bench", "chest", "pot", "brazier", "fountain", "mushrooms", "skeleton", "candles",
   "ladder", "bucket",
 ];
-const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph1", "glyph2", "glyph3", "schematic", "crown", "goblet", "coin"];
+const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "crown", "goblet", "coin"];
 
 // bake: updated deliberately for the collapsed SURFACE GATE (map.ts): the
 // corridor's floor style became spilled earth, two rubble tiles at the corridor
@@ -83,7 +83,9 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "glyph0", "glyph
 // were changed on purpose (the heads of the two long corridors, now open under their falls; the wall behind the quarry;
 // grit under the three falls that give now; two drains and the barracks' banner, set on their tiles). props and items:
 // unmoved.
-const GOLDEN = { props: "7f40f9e8", items: "207d5142", bake: "e6198f6" };
+// The glyphs left the game: `pedestal` and the four glyph stones went from the two lists. props was "7f40f9e8", items was
+// "207d5142"; compared sprite by sprite with the tree as it was, no other one moved. bake: unmoved.
+const GOLDEN = { props: "b13ea1f0", items: "69d77662", bake: "e6198f6" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

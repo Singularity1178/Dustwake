@@ -62,7 +62,8 @@ const LINES: readonly (readonly At[])[] = [
   // (and off it, across the workshop floor, the one that feeds the charger: whole, though the way to the reserve is not)
   [[15, 60], [10, 60], [10, 64]],
   [[17, 44], [17, 45], [21, 45]],
-  [[19, 31], [19, 29]], [[21, 29], [17, 29]],
+  // (to the circle: the collector in its room, and the line in, up to the edge of its carvings)
+  [[19, 31], [19, 29]], [[21, 29], [15, 29]],
   // the east line: from the barracks door up the corridor, through the stores and along the gallery
   [[50, 37], [50, 9], [23, 9]],
   [[67, 30], [66, 30], [66, 36], [53, 36], [53, 37], [50, 37]],
@@ -74,9 +75,14 @@ const LINES: readonly (readonly At[])[] = [
  * Where a line has parted, with twenty years of nobody to see to it: under the fall on the ring, where a slab split or
  * something heavy came down on it, and here and there along the corridors, where the glowing caps have come up right
  * beside the break to get at what leaks. (Beside it, never on it, where it would be in the way of whoever repairs it.) All of these are broken.
+ *
+ * The reserve is cut off from all of it: each of the four lines in to its crystals has parted, outside of where it comes
+ * up to them. So what is left in them cannot run the circle, or anything else, until one of the four is repaired
+ * (docs/sim/mana.md; tests/manaWorks.test.ts). Keep it so when moving one.
  */
 const PARTED: readonly Worn[] = [
-  [20, 5, 0.05], [21, 5, 0.05], [22, 5, 0.05], [22, 6, 0.05], [23, 6, 0.05], [23, 7, 0.05], [17, 7, 0.1], [11, 9, 0.15], [12, 14, 0.1],
+  [20, 5, 0.05], [21, 5, 0.05], [22, 5, 0.05], [22, 6, 0.05], [23, 6, 0.05], [23, 7, 0.05], [11, 9, 0.15], [12, 14, 0.1],
+  [17, 7, 0.1], [17, 14, 0.1], [22, 10, 0.1], [12, 10, 0.15],
   [21, 36, 0.15], [21, 41, 0.1], [21, 49, 0.15], [21, 50, 0.1], [21, 57, 0.15], [21, 63, 0.1], [18, 60, 0.15], [19, 45, 0.1],
   [50, 30, 0.15], [50, 34, 0.1], [62, 36, 0.15], [56, 36, 0.1], [57, 36, 0.15], [66, 33, 0.1],
   [62, 9, 0.15], [64, 9, 0.1],
@@ -88,7 +94,11 @@ const PARTED: readonly Worn[] = [
  * artificery's collector, which was broken when the works were first laid out and is whole. (So a share moved across 0.2
  * or 1 is a new name: put the old one in WAS.)
  */
-const WAS: Record<string, string> = { "collector@16,58": "collector_broken" };
+const WAS: Record<string, string> = {
+  "collector@16,58": "collector_broken",
+  // (the lines in to the reserve's crystals, whole until the day they were what cut it off)
+  "conduit@17,14": "conduit", "conduit@22,10": "conduit", "conduit@12,10": "conduit",
+};
 const oldName = (kind: string, x: number, y: number, left: number) => `w.${WAS[`${kind}@${x},${y}`] ?? (left < 0.2 ? `${kind}_broken` : left < 1 ? `${kind}_cracked` : kind)}@${x},${y}`;
 
 /** Collectors stand where there is more mana about than usual: by things made with magic, and things that grow by it. */
@@ -102,6 +112,8 @@ const COLLECTORS_AT: readonly Worn[] = [
   [19, 67, 0.1], // the chapel
 ];
 
+/** What is still in a crystal of the reserve (of 250): a whole one has kept a good part of it, one that split has bled nearly all, a broken one is empty. */
+const LEFT_IN = { whole: 150, split: 18 } as const;
 /**
  * The crystals of the reserve on their cradle, back to front. They stand close, but every one can be walked up to, by the
  * player's golem and by a labour golem that keeps to the tiles, whatever state the rest are in: the back two rows from
@@ -204,11 +216,12 @@ export function addWorks(d: AreaData, seed: number): AreaData {
     }
   }
   for (const [x, y, left] of COLLECTORS_AT) M("collector", x, y, left);
-  for (const [x, y, left] of CLUSTER) M("manacrystal", x, y, left);
+  for (const [x, y, left] of CLUSTER) M("manacrystal", x, y, left, left === 1 ? { mana: LEFT_IN.whole } : left < 0.2 ? {} : { mana: LEFT_IN.split });
 
   // ---- In the artificery, against its south wall: the bench golem cores were cut at, and the charger that filled them
-  // as they were cut. The charger stands at the end of a line, and took a blow when the vault shook: it holds half of what it did.
-  M("manacharger", 10, 65, 0.5);
+  // as they were cut. The charger stands at the end of a line, and took a blow when the vault shook: it holds half of
+  // what it did, and is full.
+  M("manacharger", 10, 65, 0.5, { mana: 200 });
   P("corebench", 12.5, 65);
 
   // ---- Mana reserve. A ring of the line round one great clump of crystals, each a store of its own, on a cradle of cut

@@ -1,18 +1,11 @@
-// Item icons: the ITEM_ART registry (item id -> 16x16 draw function), the
-// cached icon lookup, and glyph patterns (also drawn on lit pedestals).
-// Presentation only.
-import { isGlyph, type ItemId } from "../content/items";
-import { GLYPHS } from "../content/glyphs";
+// Item icons: the ITEM_ART registry (item id -> 16x16 draw function) and the
+// cached icon lookup. Presentation only.
+import type { ItemId } from "../content/items";
 import { POWER_CORES } from "../content/power";
 import { makeSprite, makeCanvas, Sprite, Pen } from "../util";
 import { IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
 import { cached } from "./common";
-
-export function glyphPattern(p: Pen, gi: number, x: number, y: number, color: string, glow: boolean) {
-  const pat = GLYPHS[gi].pat;
-  for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) if (pat[j][i] === "#") glow ? p.g(x + i, y + j, 1, 1, color) : p.p(x + i, y + j, color);
-}
 
 /** Draws one 16x16 item icon. */
 export type ItemArt = (p: Pen) => void;
@@ -63,36 +56,6 @@ const LINE = "#101217", WOOD_LINE = "#1a110b", ROCK_LINE = "#141016";
  */
 const RB = { o: "#2a0610", d: "#5c0d1f", m: "#8e1530", l: "#c0233f", h: "#e5566b", s: "#ffb0ba" };
 const RUBY: Pal = { D: RB.d, M: RB.m, L: RB.l, H: RB.h, S: RB.s };
-
-// ---------------------------------------------------------------- glyphs
-// A round stone seal, bevelled and lit from the top left, with the glyph cut into a dark well and burning in it.
-
-const SEAL = [
-  "................",
-  "....4444433.....",
-  "...433333332....",
-  "..43111111132...",
-  ".4311111111132..",
-  ".4311111111132..",
-  ".4311111111132..",
-  ".4311111111132..",
-  ".4311111111132..",
-  ".3311111111132..",
-  ".3311111111132..",
-  ".3211111111122..",
-  "..32111111121...",
-  "...322222221....",
-  "....2221111.....",
-  "................",
-];
-
-const glyphIcon = (gi: number): ItemArt => (p) => {
-  const g = GLYPHS[gi];
-  stamp(p, SEAL, { ...ROCK, "1": "#221e28" }, ROCK_LINE);
-  // the cut's shadow one pixel down, then the lit glyph over it
-  glyphPattern(p, gi, 4, 5, g.dark, false);
-  glyphPattern(p, gi, 4, 4, g.color, true);
-};
 
 // ---------------------------------------------------------------- tools
 // One head shape and one hafted shape per tool type. Grades change the metal and the fittings: plain iron is all
@@ -791,7 +754,6 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
   coin: (p) => {
     p.o(5, 7, 7, 7, GD.m, "#3a2a08"); p.r(6, 8, 2, 2, GD.l); p.r(8, 10, 2, 2, GD.d);
   },
-  glyph0: glyphIcon(0), glyph1: glyphIcon(1), glyph2: glyphIcon(2), glyph3: glyphIcon(3),
   // A woodpile seen end on: three round logs, bark round each sawn face and its growth rings.
   wood: (p) => {
     for (const [x, y] of [[1, 8], [8, 8], [4, 2]] as [number, number][])
@@ -938,15 +900,4 @@ export function shrinkSprite(s: Sprite, w: number, h: number = w): Sprite {
 /** An item as it lies on the ground. */
 export function looseIcon(id: ItemId): Sprite {
   return cached("loose" + id, () => shrinkSprite(itemIcon(id), LOOSE_SIZE));
-}
-
-/** An item shown standing on a prop or pedestal in the world: a glyph seal is drawn at the dropped size, anything else as its icon. */
-export const propItemIcon = (id: ItemId): Sprite => (isGlyph(id) ? looseIcon(id) : itemIcon(id));
-
-/**
- * Only the lit glyph of a seal at the dropped size (use its `e` layer, anchored as `propItemIcon` is), for the glyph
- * burning on a pedestal while the ritual is active.
- */
-export function glyphGlow(gi: number): Sprite {
-  return cached("glyphglow" + gi, () => shrinkSprite(makeSprite(16, 16, 8, 15, 3, (p) => glyphPattern(p, gi, 4, 4, GLYPHS[gi].color, true)), LOOSE_SIZE));
 }

@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { hasFlag, player, currentArea, makeActor, enterArea, getArea, type World } from "../src/game/world/world";
 import { AREAS } from "../src/game/world/areas";
 import { serialize, deserialize, migrate, SAVE_VERSION, MIGRATIONS } from "../src/game/world/save";
-import { hasItem } from "../src/game/sim/inventory";
+import { addItems, hasItem } from "../src/game/sim/inventory";
 import { enqueueTask, schedule } from "../src/game/sim/tasks";
 import { stepWorld } from "../src/game/sim/step";
 import { interactables } from "../src/game/sim/interact";
 import { T } from "../src/game/content/tiles";
 import { FLAGS } from "../src/game/content/flags";
 import type { AreaData } from "../src/game/map";
-import { events, find, frame, frames, newWorld, propItem, useOn, ironPunchAt } from "./helpers";
+import { events, find, frame, frames, newWorld, propItem, standAt, useOn, ironPunchAt } from "./helpers";
 
 test("tile changes publish padded dirty rects and invalidate derived data", () => {
   const w = newWorld();
@@ -35,13 +35,12 @@ function midGame(): World {
   const w = newWorld(4242);
   useOn(w, propItem(w, "limbrack@65.5,3"));
   ironPunchAt(w, find(w, (i) => i.kind === "cracked"));
-  useOn(w, propItem(w, "skeleton@66,32"));
-  useOn(w, find(w, (i) => i.kind === "door"));
-  useOn(w, propItem(w, "lectern@5,29"));
-  // open a container and stop before the delayed grant fires, mid-task
-  const hearth = propItem(w, "hearth@60.5,43");
   const pl = player(w);
-  pl.x = hearth.x; pl.y = hearth.y + 9; pl.facing = "up";
+  addItems(w, pl, "key", 1);
+  useOn(w, find(w, (i) => i.kind === "door"));
+  useOn(w, propItem(w, "workbench@13.5,37"));
+  // search the bones and stop before the delayed grant fires, mid-task
+  standAt(w, propItem(w, "skeleton@66,32"));
   frame(w, { ix: 0, iy: 0, use: true });
   while (!w.scheduled.length) frame(w);
   events(w);
@@ -64,7 +63,7 @@ test("save/load round-trips world changes, pending schedule and in-progress work
   // ...and both continue identically (determinism)
   frames(w, 120); frames(w2, 120);
   assert.deepEqual(serialize(w2), serialize(w));
-  assert.ok(hasItem(player(w2), "glyph0"), "scheduled grant fired after load");
+  assert.ok(hasItem(player(w2), "key"), "scheduled grant fired after load");
 });
 
 test("same seed + same inputs => identical worlds", () => {

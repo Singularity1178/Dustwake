@@ -4,7 +4,7 @@ import { rgb, type Pen } from "../util";
 import type { PropArt } from "./common";
 import { stairRGB } from "./stairs";
 import { paintStairFall } from "./fall";
-import { OUT, OK, ST, RS, SS, AS, FE, RU, CR, AU, MS, BO, PA, cast, stoneChip, web } from "./propsDungeonPal";
+import { OUT, OK, ST, RS, SS, FE, RU, CR, AU, MS, BO, PA, cast, stoneChip, web } from "./propsDungeonPal";
 
 /** Moulded knightly statue pedestal shared across intact and headless variants. */
 function statuePedestal(p: Pen) {
@@ -380,7 +380,7 @@ export const STONE_PROP_ART: Record<string, PropArt> = {
       p.p(15, 13, CR.h);
       // melted wax drips down the stone slab edges
       p.r(3, 7, 1, 3, PA.h); p.p(4, 8, PA.l); p.r(25, 7, 1, 2, PA.h); p.p(28, 8, PA.l);
-      // beeswax pillar candles (3 still miraculously lit, 1 stubbed out) framing glyph3
+      // beeswax pillar candles (3 still miraculously lit, 1 stubbed out) framing the bare middle of the slab
       const litCandles: [number, number, number][] = [[3, 1, 6], [6, 2, 5], [24, 1, 6]];
       for (const [cx, cy, ch] of litCandles) {
         p.r(cx, cy + 1, 2, ch, PA.m);
@@ -469,36 +469,6 @@ export const STONE_PROP_ART: Record<string, PropArt> = {
       p.r(15, 1, 6, 4, ST.o); p.r(16, 2, 2, 2, ST.h); p.r(18, 3, 2, 1, ST.d);
       p.p(16, 1, ST.g); p.p(17, 1, ST.h); p.p(19, 1, "rgba(0,0,0,0)"); p.p(20, 1, "rgba(0,0,0,0)");
       p.p(17, 2, ST.c); // dry spout bore
-    }),
-
-  pedestal: (_v, _alt, M) =>
-    // Ornate carved dark blue-violet slate (AS) matching the Translocation Circle's rings.
-    // Preserves topY = p.y - 15 so slotted glyphs sit snugly inside the top obsidian cradle.
-    M(14, 18, (p) => {
-      cast(p, 0, 16, 14, 2);
-      // stepped chamfered octagonal base
-      p.r(0, 13, 14, 4, AS.o);
-      p.r(1, 14, 12, 1, AS.h); p.r(9, 14, 4, 1, AS.m);
-      p.r(1, 15, 12, 1, AS.d); p.r(1, 15, 3, 1, AS.l); p.r(10, 15, 3, 1, AS.x);
-      // fluted shaft with inlaid vertical amethyst glyph channel
-      p.r(2, 6, 10, 8, AS.o);
-      p.r(3, 6, 2, 7, AS.h); p.p(3, 6, AS.g);
-      p.r(5, 6, 1, 7, AS.x);
-      p.r(6, 6, 2, 7, AS.m);
-      p.r(8, 6, 1, 7, AS.x);
-      p.r(9, 6, 2, 7, AS.d); p.r(10, 6, 1, 7, AS.c);
-      // faint arcane slate inlay line down center face
-      p.p(6, 8, AS.rl); p.p(7, 9, AS.r); p.p(6, 10, AS.r); p.p(7, 11, AS.rl);
-      // flared moulded cap & recessed glyph cradle
-      p.r(0, 1, 14, 6, AS.o);
-      p.r(1, 2, 12, 3, AS.l); p.r(1, 2, 12, 1, AS.g); p.r(10, 2, 3, 3, AS.d);
-      p.r(1, 5, 12, 1, AS.d); p.r(1, 5, 3, 1, AS.l); p.r(2, 6, 10, 1, AS.c);
-      // carved silver-violet corner notches
-      p.p(1, 2, AS.rl); p.p(12, 2, AS.r);
-      // recessed dark socket well
-      p.r(3, 2, 8, 3, "#0d0b14");
-      p.r(4, 3, 6, 1, "#1c172b");
-      p.p(6, 3, AS.r); p.p(7, 3, AS.r);
     }),
 
   brazier: (v, alt, M) =>

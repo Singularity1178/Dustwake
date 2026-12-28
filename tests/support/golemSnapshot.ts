@@ -72,7 +72,7 @@ export function runPack(dir = "snapshots", scale = 3) {
       read: () => {}, boostEye: () => {}, animate: () => {},
     };
     const p = new PackUi(host as unknown as UiHost);
-    p.open("view");
+    p.open();
     if (typeof cursor === "number") p.cursor = cursor; else p.slot = cursor;
     if (name === "pack-rune-selected") p.cursor = player(w).inventory.findIndex((s) => s?.item === "rune_glow");
     p.screen.render();

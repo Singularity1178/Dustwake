@@ -10,9 +10,8 @@ import { propDef, propReach } from "../content/props";
 import { isBroken } from "../content/durability";
 import { HARVEST } from "../content/harvest";
 import { runeAt } from "../content/runes";
-import { isGlyph } from "../content/items";
 import { RULES, type Rule } from "../content/interactions";
-import { RITUAL_SPOTS, socketPositions } from "../content/ritual";
+import { RITUAL_SPOTS } from "../content/ritual";
 import type { Target } from "../content/tasks";
 import { emit, hasFlag, type Actor, type World } from "../world/world";
 import { FLAGS } from "../content/flags";
@@ -50,7 +49,6 @@ export function interactables(area: Area): Interactable[] {
 function deriveInteractables(area: Area): Interactable[] {
   const I: Interactable[] = [];
   for (const p of area.props) {
-    if (p.kind === "pedestal") continue;
     const def = propDef(p.kind);
     if (def.rune) {
       // The dungeon circle only becomes a usable rune once its core is seated (before that its centre is the "center" spot).
@@ -90,7 +88,6 @@ function deriveInteractables(area: Area): Interactable[] {
   const r = area.ritual;
   if (r) {
     const c = area.ritualPos;
-    socketPositions(c).forEach((s, i) => I.push({ kind: "socket", x: s.x, y: s.y + RITUAL_SPOTS.socket.dy, r: RITUAL_SPOTS.socket.r, socket: i }));
     if (!r.core) I.push({ kind: "center", x: c.x, y: c.y, r: RITUAL_SPOTS.center.r });
     if (!r.carved) I.push({ kind: "gap", x: c.x + RITUAL_SPOTS.gap.dx, y: c.y + RITUAL_SPOTS.gap.dy, r: RITUAL_SPOTS.gap.r });
   }
@@ -189,9 +186,6 @@ export { meets };
 
 const pick = (w: World, a: Actor, rules: Rule[]) => rules.find((r) => meets(w, a, r.when));
 
-/** UI the interaction needs before work can start (the presentation layer opens it). */
-export type InteractUi = { ui: "selectGlyph"; socket: number };
-
 /** E on a blueprint: put in all the golem has of what it needs, a unit after another (walking off, or striking, leaves the rest: sim/step.ts). With none of it, it is told what is wanted. */
 function build(a: Actor, area: Area, it: Interactable) {
   const p = area.prop(it.propId!)!, r = planOf(p)!, target: Target = { kind: it.kind, x: p.x, y: p.y, propId: p.id };
@@ -201,31 +195,25 @@ function build(a: Actor, area: Area, it: Interactable) {
   for (let i = 1; i < n; i++) enqueueTask(a, unit, target);
 }
 
-/** Start the work implied by interacting with `it`. Returns a UI request if a choice is needed first. */
-export function interact(w: World, a: Actor, area: Area, it: Interactable): InteractUi | null {
-  if (a.task || a.area !== area.id) return null;
+/** Start the work implied by interacting with `it`. */
+export function interact(w: World, a: Actor, area: Area, it: Interactable) {
+  if (a.task || a.area !== area.id) return;
   faceTo(a, it.x, it.y - 4);
   const scan = scanSpec(a, it.propId ? area.prop(it.propId) : undefined);
-  if (scan) { beginTask(a, scan, it); return null; }
+  if (scan) { beginTask(a, scan, it); return; }
   let rules = RULES[it.kind];
-  if (it.kind === "socket") {
-    const filled = (area.ritual?.sockets[it.socket!] ?? -1) >= 0;
-    if (!filled && a.inventory.some((s) => s && isGlyph(s.item))) return { ui: "selectGlyph", socket: it.socket! };
-    rules = filled ? RULES.socketFilled : RULES.socketEmpty;
-  }
-  if (it.kind === "blueprint") { build(a, area, it); return null; }
+  if (it.kind === "blueprint") { build(a, area, it); return; }
   if (it.kind === "dig") { const key = digRules(area, it.propId); rules = key ? RULES[key] : []; }
   let first = false;
   if (it.kind === "rune") {
     // A rune carries only while it is lit and something answers it (sim/runes.ts); otherwise E gets its refusal.
     const node = runeAt(area.id, it.propId!), state = node ? runeState(w, node) : "dormant";
-    if (state !== "linked") rules = state === "severed" ? RULES.runeSevered : RULES.runeDormant;
+    if (state !== "linked") rules = state === "severed" ? RULES.runeSevered : area.ritual ? RULES.runeStarved : RULES.runeDormant;
     else first = !hasFlag(w, FLAGS.tutorialDone);
   }
   const rule = rules && pick(w, a, rules);
-  if (!rule) return null;
+  if (!rule) return;
   const { r: _r, itemZ: _z, hasItem: _h, ...target } = it;
   beginTask(a, rule.task, target);
   if (rule.task.kind === "channel") emit(w, { t: "teleport", actor: a.id, first, x: it.x, y: it.y });
-  return null;
 }

@@ -1,8 +1,7 @@
 // The aether core and the halls' circle: it floats over the socket until the first jump, goes into it as that
-// opens, and stays, so the middle is clear to arrive on; the pedestals stand clear of the carvings.
+// opens, and stays, so the middle is clear to arrive on; nothing in the room stands on the carvings.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { socketPositions } from "../src/game/content/ritual";
 import { CORE_SLOT } from "../src/game/content/tasks";
 import { RUNE_NODES } from "../src/game/content/runes";
 import { RULES } from "../src/game/content/interactions";
@@ -55,15 +54,9 @@ test("the core never floats again, and the middle it left is free to stand on", 
   assert.ok(rest.y < 0 && gone.y > rest.y + 15 && gone.wide < 0.5, "down through the hole");
 });
 
-test("the pedestals stand clear of the halls' carvings", () => {
+test("nothing stands on the halls' carvings, and the middle can be walked up to from every side", () => {
   const d = getArea(newWorld(), "dungeon"), c = d.ritualPos, reach = Math.max(...circlePixels().map((p) => Math.hypot(p.x, p.y)));
   assert.ok(reach <= CR);
-  for (const s of socketPositions(c)) {
-    // a pedestal with a glyph stone set on it is at most 16 px wide and rises 26 px from its foot
-    for (const p of circlePixels()) {
-      const x = c.x + p.x, y = c.y + p.y;
-      assert.ok(!(Math.abs(x - s.x) <= 8 && y <= s.y + 1 && y >= s.y - 26), `a pedestal covers the carving at ${p.x},${p.y}`);
-    }
-    assert.ok(boxFree(d, s.x, s.y + 12) || boxFree(d, s.x, s.y - 14), "and can still be walked up to");
-  }
+  for (const p of d.props) if (p.box) assert.ok(Math.hypot(Math.max(p.box[0] - c.x, 0, c.x - p.box[2]), Math.max(p.box[1] - c.y, 0, c.y - p.box[3])) > reach, `${p.id} is clear of it`);
+  for (let i = 0; i < 16; i++) assert.ok(boxFree(d, c.x + Math.cos((i * Math.PI) / 8) * reach, c.y + Math.sin((i * Math.PI) / 8) * reach), `its edge, ${i} sixteenths round`);
 });

@@ -393,7 +393,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   assert.ok(li >= 0);
   const view = new AreaView(a); view.flush();
   assert.ok(view.lights.has("area" + li));
-  const interBefore = interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.socket ?? i.tx}`);
+  const interBefore = interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.tx}`);
   pl.x = 7 * TS + 8; pl.y = 24 * TS + 12; pl.facing = "up";
   assert.deepEqual(salvageOf(torch), RECIPES.wall_torch.cost);
   assert.equal(deconTargetAt(a, 7, 22)?.id, id);
@@ -404,7 +404,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   assert.ok(!view.lights.has("area" + li), "the owned light goes with its prop");
   // no tutorial logic hangs off torches: everything else interactable is unchanged
   // (buildable furniture is a scan-only target, not part of this list)
-  assert.deepEqual(interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.socket ?? i.tx}`), interBefore);
+  assert.deepEqual(interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.tx}`), interBefore);
   const s = serialize(w);
   assert.deepEqual(s.areas.dungeon.propsRemoved, [id]);
   const w2 = roundTrip(w), a2 = currentArea(w2);

@@ -295,7 +295,7 @@ export const PROPS: Record<string, PropKindDef> = {
   staircheek: { flat: true, box: [STAIR_CHEEK.wall.w, GATE_STAIR.h * 16 - STAIR_CHEEK_TOP] },
   stairlight: { flat: true, alt: "lit", light: { dx: 0, dy: 0, rad: 120, col: [0.55, 0.68, 1], int: 0.9, flick: 0.02, when: "lit" } },
   slab: { box: [36, 10] }, hearth: { box: [36, 10] }, longtable: { box: [50, 10] }, bench: { box: [44, 4] },
-  chest: { box: [16, 8] }, pot: { box: [10, 6] }, fountain: { box: [32, 14] }, pedestal: { box: [10, 5] },
+  chest: { box: [16, 8] }, pot: { box: [10, 6] }, fountain: { box: [32, 14] },
   storage_chest: { box: [14, 8], storage: { slots: 32 }, art: "chest" },
   sack: { box: [10, 5] }, parts: { box: [16, 5] },
   brazier: {

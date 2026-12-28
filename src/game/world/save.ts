@@ -30,7 +30,7 @@ import { RECIPES, isBarePlan } from "../content/build";
 import { RUNE_T } from "../surface";
 import type { DecalDef, LooseItem, PropDef } from "../map";
 import type { ItemId } from "../content/items";
-import { Area, type PropInst, type RitualState } from "./area";
+import { Area, type RitualState } from "./area";
 import { AREAS } from "./areas";
 import { buildStrip } from "../overworld";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
@@ -249,10 +249,14 @@ import { rleEncode, rleDecode } from "./rle";
  *      any more but a damaged one: MIGRATIONS[56] (toHitPoints) turns those standing as built props into that. (The
  *      builder's own kept their ids.) A thing is no longer mended by a blueprint laid over it: one that was is the
  *      damaged thing again, with what had been brought for it on the ground.
+ * v58: the circle runs on mana (sim/ritual.ts), and the four rune glyphs it took are gone. A prop saves `mana` when what
+ *      is in it is not what it had when the game began (`PropDef.mana`); `charge` went. MIGRATIONS[57] (toManaWorks)
+ *      takes the glyphs out of wherever a save has them, counts up what is in a charger that had been used, and gives a
+ *      circle that was lit the mana to stay so: the two collectors nearest to it, and the line from them, are repaired.
  */
-export const SAVE_VERSION = 57;
+export const SAVE_VERSION = 58;
 
-type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] };
+type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
 export interface AreaSave {
   tiles: [number, number][];
@@ -280,7 +284,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 57;
+  version: 58;
   seed: number;
   rng: number;
   time: number;
@@ -633,6 +637,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   55: (s) => ({ ...s, version: 56, explored: {} }),
   // Hit points: cracked and broken mana parts are damaged ones, and nothing is mended by a blueprint.
   56: (s) => toHitPoints(s),
+  // The circle is lit by mana, not by glyphs, and what keeps mana says how much.
+  57: (s) => toManaWorks(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -927,6 +933,60 @@ function toHitPoints(s: any): any {
     return { ...d, propsAdded, ...(loose.length ? { looseAdded: [...(d.looseAdded ?? []), ...loose], looseSeq: seq } : {}) };
   };
   return { ...s, version: 57, areas: Object.fromEntries(Object.entries(s.areas).map(([id, d]) => [id, area(d)])) };
+}
+
+/** v58, frozen: the glyphs, and what was about them (the work on the circle's pedestals); the things in the halls they lay on or in. */
+const V58_GONE: readonly string[] = ["glyph0", "glyph1", "glyph2", "glyph3", "takeGlyph", "checkRune"];
+const V58_LAY_ON: readonly string[] = ["altar@26,48", "lectern@5,29", "footlocker@63,21", "hearth@60.5,43"];
+/** v58, frozen: a charger's hit points, what a whole one held, and what it gained a second. */
+const V58_CHARGER = { hp: 150, holds: 400, rate: 0.4, startDmg: 75 };
+/**
+ * v58, frozen: the collectors in the circle's room and the library, and the line from them to the circle, by prop id.
+ * `worn` were damaged from the first; the rest of the line was whole, so it says something only if it was hurt since.
+ */
+const V58_FEED = {
+  worn: ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.conduit_broken@21,36", "w.conduit_broken@21,41", "w.conduit_broken@19,45"],
+  whole: ["17,44", "19,30", "19,31", ...Array.from({ length: 17 }, (_, i) => `21,${29 + i}`), ...[17, 18, 19, 20].flatMap((x) => [`${x},29`, `${x},45`])].map((at) => `w.conduit@${at}`),
+};
+
+function toManaWorks(s: any): any {
+  const gone = (o: any) => V58_GONE.includes(o?.item);
+  const about = (v: any): boolean => (typeof v === "string" ? V58_GONE.includes(v) : !!v && typeof v === "object" && Object.values(v).some(about));
+  const holder = (o: any) => (Array.isArray(o.inventory) ? { ...o, inventory: o.inventory.map((x: any) => (gone(x) ? null : x)) } : o);
+  const prop = ({ charge, ...p }: any, charger: boolean, startDmg: number) => {
+    if (gone(p)) delete p.item;
+    if (!charger || p.mana !== undefined) return holder(p);
+    // (it was full unless it said otherwise; under a fifth of its hit points it is broken, and holds nothing)
+    const left = 1 - (p.dmg ?? startDmg) / V58_CHARGER.hp, k = left < 0.2 ? 0 : left, holds = V58_CHARGER.holds * k;
+    return holder({ ...p, mana: charge ? Math.min(holds, charge.mana + V58_CHARGER.rate * k * Math.max(0, s.time - charge.at)) : holds });
+  };
+  return {
+    ...s, version: 58,
+    scheduled: (s.scheduled ?? []).filter((e: any) => !about(e)),
+    actors: (s.actors ?? []).map((a: any) => ({
+      ...holder(a), task: about(a.task) ? null : a.task, queue: (a.queue ?? []).filter((t: any) => !about(t)), ...(about(a.job) ? { job: null } : {}),
+    })),
+    corpses: (s.corpses ?? []).map(holder),
+    areas: Object.fromEntries(Object.entries<any>(s.areas ?? {}).map(([id, d]) => {
+      const props: Record<string, any> = {};
+      for (const [pid, p] of Object.entries<any>(d.props ?? {})) {
+        if (/^ped[0-3]$/.test(pid)) continue;
+        const q = prop(p, pid.startsWith("w.manacharger"), V58_CHARGER.startDmg);
+        if (id === "dungeon" && V58_LAY_ON.includes(pid)) { delete q.taken; if (pid.startsWith("hearth")) delete q.open; if (q.item === null) delete q.item; }
+        if (Object.keys(q).length) props[pid] = q;
+      }
+      const r = d.ritual;
+      if (id === "dungeon" && r?.active) {
+        for (const pid of V58_FEED.worn) props[pid] = { ...props[pid], dmg: 0 };
+        for (const pid of V58_FEED.whole) if (props[pid]?.dmg) props[pid] = { ...props[pid], dmg: 0 };
+      }
+      return [id, {
+        ...d, props, looseAdded: (d.looseAdded ?? []).filter((l: any) => !gone(l)),
+        propsAdded: (d.propsAdded ?? []).map((p: any) => prop(p, p.kind === "manacharger", 0)),
+        ritual: r ? { core: r.core, ...(r.seated ? { seated: true } : {}), carved: r.carved, active: r.active, actT: r.actT } : null,
+      }];
+    })),
+  };
 }
 
 /** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
@@ -1337,7 +1397,7 @@ export function migrate(raw: unknown, migrations = MIGRATIONS, target = SAVE_VER
   return s;
 }
 
-const propState = (p: { kind: string; open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean; charge?: PropInst["charge"] }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string; startHp?: number }) => {
+const propState = (p: { kind: string; open: boolean; taken: boolean; lit?: boolean; item?: ItemId; dmg: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number }, b?: { lit?: boolean; item?: ItemId; open?: boolean; inventory?: Slot[]; name?: string; startHp?: number; mana?: number }) => {
   const d: PropState = {};
   if (p.open !== !!b?.open) d.open = p.open;
   if (p.taken) d.taken = true;
@@ -1346,7 +1406,7 @@ const propState = (p: { kind: string; open: boolean; taken: boolean; lit?: boole
   if (p.dmg !== (b?.startHp === undefined ? 0 : damageAt(p.kind, b.startHp))) d.dmg = p.dmg;
   if (p.name !== b?.name && p.name) d.name = p.name;
   if (p.decon) d.decon = true;
-  if (p.charge) d.charge = p.charge;
+  if ((p.mana ?? 0) !== (b?.mana ?? 0)) d.mana = p.mana ?? 0;
   if (p.inventory?.some((s, i) => s?.item !== b?.inventory?.[i]?.item || s?.n !== b?.inventory?.[i]?.n)) {
     d.inventory = p.inventory.some(Boolean) ? p.inventory : [];
   }
@@ -1407,11 +1467,11 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     a.setPropState(pid, st);
     if (st.inventory) a.setInventory(pid, st.inventory);
     if (st.decon) a.setDecon(pid, true);
-    if (st.charge) a.setCharge(pid, st.charge);
+    if (st.mana !== undefined) a.setMana(pid, st.mana);
   }
   for (const pid of d.propsRemoved ?? []) a.removeProp(pid);
   for (const p of d.propsAdded) {
-    const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`, `decon` and a blueprint's `placed`
+    const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`, `decon`, `mana` and a blueprint's `placed`
     a.addProp(kind, x, y, { ...rest, lit, item: item ?? undefined }, pid);
     a.setPropState(pid, { open, taken, dmg });
     if (inventory) a.setInventory(pid, inventory);

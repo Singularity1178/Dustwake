@@ -11,7 +11,7 @@
 // No DOM here: the host draws `Tutorial.tip` (ui/tipBox.ts).
 import { isHostile } from "../sim/tribes";
 import { FLAGS } from "../content/flags";
-import { ITEMS, isGlyph, type ItemId } from "../content/items";
+import { ITEMS, type ItemId } from "../content/items";
 import { SPRINT } from "../content/sprint";
 import type { Interactable } from "../sim/interact";
 import { hasItem } from "../sim/inventory";
@@ -89,8 +89,6 @@ const foeNear = (c: Ctx) => actorsIn(c.world, c.pl.area).some((a) => (a.slime ||
 /** The first thing carried that a core can absorb. Read from the item's row, so new drops need nothing here. */
 const magic = (c: Ctx): ItemId | null => c.pl.inventory.find((s) => s && ITEMS[s.item].mana)?.item ?? null;
 const absorbing = (c: Ctx) => !!feedOf(c.pl) || !!burnOf(c.pl);
-const glyphsHeld = (c: Ctx) => c.pl.inventory.filter((s) => s && isGlyph(s.item)).length;
-const glyphsFound = (c: Ctx) => glyphsHeld(c) + (ritual(c)?.sockets.filter((s) => s >= 0).length ?? 0);
 const hasArm = (c: Ctx) => hasFlag(c.world, FLAGS.golemArm);
 const readPlan = (c: Ctx) => hasFlag(c.world, FLAGS.knowSchematic);
 
@@ -133,11 +131,6 @@ export const TIPS: readonly Tip[] = [
     when: (c) => !!c.target, done: (c) => c.did.has("used"),
   },
   // ---------------------------------------------------------------- what is right in front of the golem
-  {
-    id: "wrongRune", where: "play", max: 12,
-    text: "The marked runes are on the wrong pedestals. Press {interact} to take one back.",
-    when: (c) => atCircle(c) && !!ritual(c)?.wrong.some(Boolean),
-  },
   {
     id: "talk", where: "play", max: 8,
     text: "Press {interact} to talk.",
@@ -190,16 +183,6 @@ export const TIPS: readonly Tip[] = [
     when: (c) => hasItem(c.pl, "key"), done: (c) => c.did.has("unlocked"),
   },
   {
-    id: "allGlyphs", where: "play", max: 10,
-    text: "You have all four runes. Take them to the circle in the north-west of the dungeon.",
-    when: (c) => glyphsFound(c) === 4 && !atCircle(c), done: (c) => glyphsFound(c) === 4 && glyphsHeld(c) < 4,
-  },
-  {
-    id: "glyph", where: "play", max: 8,
-    text: "You found a rune. There are four, and together they mend the circle that leads out.",
-    when: (c) => glyphsHeld(c) > 0, done: (c) => glyphsFound(c) === 4,
-  },
-  {
     id: "energy", where: "play", max: 10,
     text: "The blue bar is your energy. It slowly refills, mends your damage and lets you sprint.",
     when: (c) => absorbing(c) || golemHp(c.pl) < GOLEM_MAX_HP || manaOf(c.pl) >= 2,
@@ -221,13 +204,8 @@ export const TIPS: readonly Tip[] = [
     when: (c) => atCircle(c) && !ritual(c)!.core && hasItem(c.pl, "core"), done: (c) => !!ritual(c)?.core,
   },
   {
-    id: "place", where: "play", max: 14,
-    text: (c) => `Press {interact} at a pedestal to place a rune.${hasItem(c.pl, "schematic") ? " The schematic ({schematic}) shows which goes where." : ""}`,
-    when: (c) => atCircle(c) && glyphsHeld(c) > 0 && !ritual(c)!.active, done: (c) => !!ritual(c)?.sockets.some((s) => s >= 0),
-  },
-  {
     id: "circle", where: "play", max: 12,
-    text: "This circle is the way out. It needs four runes, a power core and its gap carved.",
+    text: "This circle is the way out, but it is dark. Press {interact} in the middle of it to see what it is short of.",
     when: (c) => atCircle(c) && !ritual(c)!.active,
   },
   {

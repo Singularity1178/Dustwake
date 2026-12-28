@@ -12,7 +12,6 @@ import { capacity, addItems, giveItem, countItem, hasItem, reconcileCapacity } f
 import { dropFromSlot, wearFromSlot } from "../src/game/sim/commands";
 import { placement } from "../src/game/sim/build";
 import { travel, arrivalSpot } from "../src/game/sim/runes";
-import { checkRune } from "../src/game/sim/ritual";
 import { schedule, enqueueTask, applyEffect } from "../src/game/sim/tasks";
 import { stepWorld } from "../src/game/sim/step";
 import { boxFree } from "../src/game/sim/collision";
@@ -28,16 +27,14 @@ import { bakeRegion } from "../src/game/art/tiles";
 import { computeVis, makeLight } from "../src/game/light";
 import { makeCanvas } from "../src/game/util";
 import { ITEMS, ITEM_IDS, type ItemId } from "../src/game/content/items";
-import { events, find, frame, frames, newWorld, useOn, onGround, build } from "./helpers";
+import { events, find, frame, frames, newWorld, useOn, onGround, build, feedCircle, lightCircle } from "./helpers";
 
 const total = (w: World, id: ItemId) => countItem(player(w), id) + [...w.areas.values()].reduce((s, a) => s + a.loose.filter((l) => !l.taken && l.item === id).reduce((k, l) => k + (l.n ?? 1), 0), 0);
 
 /** Finish the tutorial puzzle and take the first jump; ends standing on the surface. */
 function toSurface(w: World) {
-  const pl = player(w), dg = currentArea(w), r = dg.ritual!;
-  r.core = true; r.carved = true; r.sockets = r.solution.slice();
-  checkRune(w, dg);
-  r.actT = 5;
+  const pl = player(w), dg = currentArea(w);
+  lightCircle(w);
   const c = dg.ritualPos;
   pl.x = c.x; pl.y = c.y + 2;
   let g = 0;
@@ -65,7 +62,7 @@ test("stacking: materials stack to their max, tools take a slot each", () => {
 test("full pack: extra items land on the ground, nothing is lost", () => {
   const w = newWorld(), pl = player(w);
   currentArea(w).takeLoose("coin"); // the treasury's own coin is not part of this test
-  for (const id of ["chisel", "key", "core", "glyph0", "glyph1", "glyph2", "glyph3", "crown"] as ItemId[]) addItems(w, pl, id, 1);
+  for (const id of ["chisel", "key", "core", "schematic", "large_ruby", "ruby_core", "rune_swift", "crown"] as ItemId[]) addItems(w, pl, id, 1);
   events(w);
   giveItem(w, pl, "coin", 1);
   const ev = events(w);
@@ -129,18 +126,16 @@ test("every item can be dropped, the tutorial's included, and picked up again", 
   }
 });
 
-test("dropped items can't satisfy ritual sockets or the centre", () => {
+test("dropped items can't stand in for the circle's core", () => {
   const w = newWorld(), pl = player(w), a = currentArea(w), r = a.ritual!;
   addItems(w, pl, "coin", 1); addItems(w, pl, "crown", 1);
-  const sock = find(w, (i) => i.kind === "socket" && i.socket === 0);
-  pl.x = sock.x; pl.y = sock.y + 9; pl.facing = "up";
-  dropFromSlot(w, pl, 0);
+  feedCircle(w);
+  a.updateRitual({ carved: true });
   const c = a.ritualPos; pl.x = c.x; pl.y = c.y + 12;
-  dropFromSlot(w, pl, 1);
+  dropFromSlot(w, pl, 0); dropFromSlot(w, pl, 1);
   frames(w, 30);
-  assert.deepEqual(r.sockets, [-1, -1, -1, -1]);
   assert.equal(r.core, false);
-  assert.ok(!events(w).some((e) => e.t === "runeActivated" || e.t === "runeFizzled" || e.t === "glyphPlaced"));
+  assert.ok(!events(w).some((e) => e.t === "runeActivated"));
 });
 
 test("a basket in the pack is stored like any item; worn, it grants the 48-slot tier", () => {
@@ -180,7 +175,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 57); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 58); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");

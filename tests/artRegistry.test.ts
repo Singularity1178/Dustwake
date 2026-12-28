@@ -19,11 +19,10 @@ import { VILLAGE_ART } from "../src/game/art/propsVillage";
 import { GOBLIN_PROP_ART } from "../src/game/art/propsGoblin";
 import { HOME_ART } from "../src/game/art/homeFittings";
 import { SANCTUM_PROP_ART } from "../src/game/art/propsSanctum";
-import { ITEM_ART, itemIcon, glyphPattern } from "../src/game/art/items";
+import { ITEM_ART, itemIcon } from "../src/game/art/items";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite, bakeRegion } from "../src/game/art/tiles";
-import { GLYPHS } from "../src/game/content/glyphs";
 import { buildSurface } from "../src/game/surface";
-import { makeCanvas, Pen } from "../src/game/util";
+import { makeCanvas } from "../src/game/util";
 import type { ItemId } from "../src/game/content/items";
 
 // items: the two books left the game, and this list (no other icon moved). Before that, updated deliberately for the crown's retexture (its main stone is the High-Grade Ruby now); with the old
@@ -79,7 +78,10 @@ import type { ItemId } from "../src/game/content/items";
 // none resized; of the kinds in this list only `torch_post` is among them. items, tiles, glyphs and surface: unmoved.
 // Trees come back (docs/world/regrowth.md): props (was "c4fddf1"): one kind added, `youngtree`; with it taken out of the
 // registry the list hashes as before, so no other sprite moved (`sprout` draws the sapling's own art).
-const GOLDEN = { props: "5c0ac650", items: "f9ec975d", tiles: "e9c5204c", glyphs: "25b715f1", surface: "78d887b0" };
+// The glyphs left the game: `pedestal` and the four glyph stones went from the lists, and the glyph patterns' own golden
+// with them. props was "5c0ac650", items was "f9ec975d"; compared sprite by sprite with the tree as it was (trace hash per
+// kind), the 248 other props and 61 other icons are the same. tiles and surface: unmoved.
+const GOLDEN = { props: "9a7c1d7a", items: "3055628b", tiles: "e9c5204c", surface: "78d887b0" };
 
 test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
@@ -96,7 +98,7 @@ test("village goods, waymarks and fittings have registered sprites", () => {
 
 // The icons that existed before crafted materials, runes and slot silhouettes, in their original registry order.
 // Items added since have their own golden below (tests/gearArt.test.ts); this one must never move.
-const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "crown", "goblet", "coin", "glyph0", "glyph1", "glyph2", "glyph3", "wood", "stone", "basket"];
+const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "crown", "goblet", "coin", "wood", "stone", "basket"];
 
 test("every ITEM_ART icon is pixel-identical", () => {
   resetTrace();
@@ -111,16 +113,6 @@ test("tile sprites (rubble, cracked wall, pillars, door, bars) are pixel-identic
   for (let v = 3; v < 6; v++) rubbleSprite(v, true);
   pillarSprite(false); pillarSprite(true); doorSprite(); barsSprite();
   assert.equal(traceHash(), GOLDEN.tiles);
-});
-
-test("glyph patterns (lit and unlit) are pixel-identical", () => {
-  resetTrace();
-  const c = makeCanvas(16, 16);
-  for (const glow of [false, true]) {
-    const p = new Pen(c.ctx, glow);
-    GLYPHS.forEach((g, i) => glyphPattern(p, i, 1, 1, g.color, glow));
-  }
-  assert.equal(traceHash(), GOLDEN.glyphs);
 });
 
 test("surface background bake is pixel-identical", () => {

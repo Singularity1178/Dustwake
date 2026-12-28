@@ -3,8 +3,7 @@ import { makeCanvas, hash2 } from "./util";
 export const CR = 64; // half size of circle canvas
 export const GAP_A0 = (15 * Math.PI) / 180;
 export const GAP_A1 = (75 * Math.PI) / 180;
-import { SOCKET_R } from "./content/ritual";
-export { SOCKET_R };
+import { DIAMOND_R } from "./content/ritual";
 
 export interface CircleArt {
   base: HTMLCanvasElement; // carved grooves (non-gap) + dais
@@ -44,7 +43,6 @@ export function circlePixelSet(): Map<number, boolean> {
   for (let k = 0; k < 24; k++) {
     const a = (k / 24) * Math.PI * 2 + Math.PI / 24;
     const cx = Math.round(CR + Math.cos(a) * 49.5), cy = Math.round(CR + Math.sin(a) * 49.5);
-    if (k % 6 === 5 || k % 6 === 0) { /* leave room for sockets */ }
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (hash2(k, (j + 1) * 3 + i + 1, 77) < 0.55) add(cx + i, cy + j);
     add(cx, cy - 2); 
   }
@@ -53,8 +51,8 @@ export function circlePixelSet(): Map<number, boolean> {
     const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
     line(CR + Math.cos(a) * 17, CR + Math.sin(a) * 17, CR + Math.cos(a) * 44, CR + Math.sin(a) * 44);
   }
-  // diamond between sockets
-  const pts = [[0, -SOCKET_R], [SOCKET_R, 0], [0, SOCKET_R], [-SOCKET_R, 0]];
+  // the diamond, open at its points
+  const pts = [[0, -DIAMOND_R], [DIAMOND_R, 0], [0, DIAMOND_R], [-DIAMOND_R, 0]];
   for (let i = 0; i < 4; i++) {
     const a = pts[i], b = pts[(i + 1) % 4];
     const sh = 0.16;

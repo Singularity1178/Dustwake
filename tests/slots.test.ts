@@ -210,7 +210,7 @@ test("pack screen: spatial navigation between the paper doll and the pack, wear 
   setFlag(w, FLAGS.golemArm);
   give(w, "rune_swift"); give(w, "coin");
   const { ui, tap, said } = packHost(w);
-  ui.open("view");
+  ui.open();
   assert.equal(ui.slot, null);
   tap("a"); assert.equal(ui.slot, "core", "left from the pack's first row lands on the doll's right-hand edge, level with it");
   ui.slot = null; ui.cursor = packLayout(ui.cap).cols; tap("a"); assert.equal(ui.slot, "core");
@@ -250,7 +250,7 @@ test("pack screen: renders every slot state (empty, filled, locked, selected) an
   const { w, pl } = fresh();
   const { ui } = packHost(w);
   const draw = () => { resetTrace(); ui.screen.render(); return traceHash(); };
-  ui.open("view");
+  ui.open();
   draw(); // (the first draw builds the icons' sprites)
   const bare = draw();
   assert.equal(bare, draw(), "deterministic");

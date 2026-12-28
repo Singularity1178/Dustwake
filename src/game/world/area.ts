@@ -13,7 +13,6 @@ import { planOf, type Cost } from "../content/build";
 import { REGROWING, type Growth } from "../content/regrowth";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
-import { SOCKET_COUNT } from "../content/ritual";
 
 export interface PropInst extends Omit<PropDef, "startHp"> {
   open: boolean;
@@ -24,8 +23,6 @@ export interface PropInst extends Omit<PropDef, "startHp"> {
   inventory?: Slot[];
   /** Created during play (built), not by the area builder. */
   dyn?: boolean;
-  /** A mana charger that has been used: the energy in it at world time `at` (sim/charger.ts). Absent: full. */
-  charge?: { mana: number; at: number };
   /** Collision box [x0, y0, x1, y1] in px, or null. Derived from the prop kind. */
   box: [number, number, number, number] | null;
 }
@@ -33,17 +30,15 @@ export interface LooseInst extends LooseItem { taken: boolean; dyn?: boolean; to
 /** Where a fresh drop was thrown from (z: height above the ground there) and when (world time): view/toss.ts. Never saved. */
 export interface Toss { x: number; y: number; z: number; at: number; /** It landed on a stack already lying there. */ merged?: boolean }
 
-/** Tutorial puzzle state of the translocation circle. */
+/** How far the translocation circle has been put right (sim/ritual.ts). */
 export interface RitualState {
-  solution: number[];
-  sockets: number[];
   core: boolean;
   /** The core has gone into the socket in the middle (the first jump's opening); it stays there. Absent until then. */
   seated?: boolean;
   carved: boolean;
+  /** It works: core in, gap carved, and as much mana as it draws. Goes out when the mana does. */
   active: boolean;
   actT: number;
-  wrong: boolean[];
 }
 
 export interface TileRect { x0: number; y0: number; x1: number; y1: number }
@@ -277,12 +272,7 @@ export class Area {
   /** Translocation circle centre (only areas with a ritual). */
   get ritualPos() { return this.base.ritual!; }
 
-  initRitual(solution: number[]) {
-    this.setRitual({
-      solution, sockets: new Array(SOCKET_COUNT).fill(-1), core: false, carved: false,
-      active: false, actT: 0, wrong: new Array(SOCKET_COUNT).fill(false),
-    });
-  }
+  initRitual() { this.setRitual({ core: false, carved: false, active: false, actT: 0 }); }
 
   tile(tx: number, ty: number): number {
     if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return T.WALL;
@@ -349,11 +339,11 @@ export class Area {
     if (begun) this.bumpBox(p);
     this.touch(begun ? "layout" : "state");
   }
-  /** What is in a mana charger (sim/charger.ts), as of a world time. Null: full. */
-  setCharge(id: string, charge: { mana: number; at: number } | null) {
+  /** What is in a thing that keeps mana (content/mana.ts: holds). It comes and goes as the works run (sim/mana.ts). */
+  setMana(id: string, mana: number) {
     const p = this.propIndex.get(id);
-    if (!p) return;
-    if (charge) p.charge = { ...charge }; else delete p.charge;
+    if (!p || (p.mana ?? 0) === mana) return;
+    if (mana) p.mana = mana; else delete p.mana;
     this.touch("state");
   }
   /** Mark a prop to be taken apart, or take the mark off. */
@@ -463,15 +453,12 @@ export class Area {
   }
 
   setRitual(state: RitualState | null) {
-    this.ritual = state ? { ...state, solution: [...state.solution], sockets: [...state.sockets], wrong: [...state.wrong] } : null;
+    this.ritual = state ? { ...state } : null;
     this.touch();
   }
   updateRitual(state: Partial<RitualState>) {
     if (!this.ritual) return;
     Object.assign(this.ritual, state);
-    if (state.solution) this.ritual.solution = [...state.solution];
-    if (state.sockets) this.ritual.sockets = [...state.sockets];
-    if (state.wrong) this.ritual.wrong = [...state.wrong];
     this.touch();
   }
   advanceRitual(dt: number) {

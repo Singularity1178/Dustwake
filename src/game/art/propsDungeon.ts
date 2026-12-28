@@ -1,5 +1,5 @@
 // Dungeon prop sprites: furniture, fittings, light sources, the ritual
-// pedestal, workshop, armory and treasury props. Registered into PROP_ART by
+// workshop, armory and treasury props. Registered into PROP_ART by
 // art/props.ts. Presentation only — sprite anchors and footprints preserved.
 import type { PropArt } from "./common";
 import { MARKET_ART } from "./market";

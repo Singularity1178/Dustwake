@@ -143,7 +143,7 @@ test("the transfer screen through the keys: row on the management screen, cursor
 });
 
 test("transfer: every key item can be given to a worker and taken back", () => {
-  for (const id of ["chisel", "key", "core", "schematic", "glyph0", "glyph1", "glyph2", "glyph3"] as const) {
+  for (const id of ["chisel", "key", "core", "schematic"] as const) {
     const { w, pl, worker: wk } = fixture();
     pl.inventory[7] = { item: id, n: 1 };
     assert.equal(transferWithActor(w, pl, wk.id, "give", 7, 1).moved, 1, id);

@@ -4,8 +4,7 @@ import { FLAGS, NPC_AWAKE, npcFlag } from "../content/flags";
 import { RECIPES } from "../content/build";
 import { analysisFlag } from "../content/vision";
 import { ACTORS, actorDef } from "../content/actors";
-import { ITEMS, ITEM_IDS, glyphItem, type ItemId } from "../content/items";
-import { GLYPHS } from "../content/glyphs";
+import { ITEMS, ITEM_IDS, type ItemId } from "../content/items";
 import { RUNE_NODES } from "../content/runes";
 import { AREA_NAMES } from "../content/geography";
 import { HOMES, type Home } from "../content/homes";
@@ -149,16 +148,11 @@ export function fillMaterials(w: World, a: Actor, to = 40) {
   }
 }
 
-/** The story kit (Ctrl+2): every rune glyph, the aether core, the chisel and the schematic, skipping what is held or placed. Returns how many were given. */
+/** The story kit (Ctrl+2): the aether core, the chisel and the schematic, skipping what is held or placed. Returns how many were given. */
 export function grantStoryKit(w: World, a: Actor): number {
   const r = areaOf(w, a).ritual;
   let given = 0;
   const give = (id: ItemId) => { addItems(w, a, id, 1); given++; };
-  for (let g = 0; g < GLYPHS.length; g++) {
-    const id = glyphItem(g);
-    if (countItem(a, id) > 0 || r?.sockets.includes(g)) continue;
-    give(id);
-  }
   if (countItem(a, "core") === 0 && !r?.core) give("core");
   for (const id of ["chisel", "schematic"] as ItemId[]) if (countItem(a, id) === 0) give(id);
   return given;

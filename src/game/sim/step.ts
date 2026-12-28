@@ -11,7 +11,7 @@ import { reconcileCapacity } from "./inventory";
 import { reconcileGear } from "./gear";
 import { boxFree as boxFreeAt, actorBoxes } from "./collision";
 import { RULES } from "../content/interactions";
-import { findTarget, findScanTarget, interact, npcInteractables, type Interactable, type InteractUi } from "./interact";
+import { findTarget, findScanTarget, interact, npcInteractables, type Interactable } from "./interact";
 import { actorDef } from "../content/actors";
 import { holdPunch, requestPunch, tickPunch, type Aim } from "./punch";
 import { canSlam, requestSlam } from "./slam";
@@ -35,6 +35,8 @@ import { skeletonsFollow, tickSkeletons } from "./skeletons";
 import { tickWildlife } from "./wildlife";
 import { sawItLeave, tickAwareness } from "./awareness";
 import { barred, tickHomes, tryDoor } from "./homes";
+import { stepMana } from "./mana";
+import { checkRune } from "./ritual";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
@@ -71,16 +73,16 @@ export interface PlayerInput {
   /** Walk through walls and props (debug/testing; the area's edge still holds). */
   noclip?: boolean;
 }
-export interface PlayerStepResult { target: Interactable | null; ui: InteractUi | null }
+export interface PlayerStepResult { target: Interactable | null }
 
 /** Advance the player-controlled actor: work, locomotion, interaction, teleport. */
 export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStepResult {
   const pl = player(w);
   const area = areaOf(w, pl);
   // a fallen golem does nothing (the host shows its fall and asks for a save)
-  if (golemDead(pl)) { pl.sprinting = false; return { target: null, ui: null }; }
+  if (golemDead(pl)) { pl.sprinting = false; return { target: null }; }
   // the picture is going dark on it (sim/interlude.ts): nothing it does now counts
-  if (interluding(w)) { pl.sprinting = false; pl.moving = false; pl.vx = 0; pl.vy = 0; return { target: null, ui: null }; }
+  if (interluding(w)) { pl.sprinting = false; pl.moving = false; pl.vx = 0; pl.vy = 0; return { target: null }; }
   const slam = !!input.slam && canSlam(pl);
   if (input.toggleScan) toggleScan(pl);
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || slam || input.core)) cancelJob(w, pl);
@@ -94,7 +96,7 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
     pl.sprinting = false;
     tickJob(w, pl, dt);
     reactToEvents(w);
-    return { target: null, ui: null };
+    return { target: null };
   }
   // The slam comes before this tick's step: moving or not, the golem stops where it is to do it.
   if (slam) requestSlam(pl);
@@ -116,17 +118,16 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
       sawItLeave(w, area, way, from); // whoever was looking knows which way it went
       skeletonsFollow(w, area, way, from);
       reactToEvents(w);
-      return { target: null, ui: null };
+      return { target: null };
     }
   }
   const scan = pl.task || pl.mode !== "scan" ? null : findScanTarget(area, pl);
   const target = pl.task ? null : scan ?? findTarget(area, pl, npcInteractables(w, area, pl));
-  let ui: InteractUi | null = null;
-  if (!pl.task && target && input.use) ui = interact(w, pl, area, target);
+  if (!pl.task && target && input.use) interact(w, pl, area, target);
   // C: the core seam, its own key so talking (E) can never slot or remove one by accident.
-  if (!pl.task && !ui && input.core) coreKey(w, pl, area);
+  if (!pl.task && input.core) coreKey(w, pl, area);
   // The attack is separate from interacting: available whenever the golem could act, target or not.
-  if (!pl.task && !ui) {
+  if (!pl.task) {
     if (input.attack) requestPunch(w, pl, input.aim);
     else if (input.hold) holdPunch(w, pl, input.hold);
   }
@@ -146,7 +147,7 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
     }
   }
   reactToEvents(w);
-  return { target, ui };
+  return { target };
 }
 
 /** Active-play time stat (shown on the chapter card that closes the first crossing). */
@@ -158,12 +159,19 @@ export function addPlayTime(w: World, dt: number) { w.playTime += dt; }
 // always was. With LOD on, actors are stepped by tier (active / near / far), areas other than the player's do not tick
 // their own features, and coming back into one runs CATCH_UP for the time it went unticked. Non-player actors tick
 // wherever they are; scheduled effects carry the area they were scheduled in.
-/** What an area catches up on when the player comes back into it under LOD: its ritual's charge, its people's hour. */
+/** What an area catches up on when the player comes back into it under LOD: its mana works and its rune, its people's hour. */
 export const CATCH_UP: CatchUp[] = [
-  (_w, area, elapsed) => area.advanceRitual(elapsed),
+  (w, area, elapsed) => runWorks(w, area, elapsed),
   (w, area) => folkCatchUp(w, area),
   (w, area) => haulerCatchUp(w, area),
 ];
+
+/** The mana goes round (sim/mana.ts), the circle that lives on it lights or goes out, and one that is lit charges. */
+function runWorks(w: World, area: Area, dt: number) {
+  stepMana(area, dt);
+  checkRune(w, area);
+  area.advanceRitual(dt);
+}
 
 export function stepWorld(w: World, dt: number) {
   w.time += dt;
@@ -187,7 +195,7 @@ export function stepWorld(w: World, dt: number) {
   }
   for (const area of w.areas.values()) {
     if (lod && pl && area.id !== pl.area) continue; // far areas wait; coming back catches them up (CATCH_UP)
-    area.advanceRitual(dt);
+    runWorks(w, area, dt);
     area.lastTicked = w.time;
   }
   // townsfolk live by their routines (sim/folk.ts): stepped in the player's area (by LOD tier), set down by the hour elsewhere

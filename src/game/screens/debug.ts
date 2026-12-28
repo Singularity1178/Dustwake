@@ -87,7 +87,7 @@ export const ITEM_FILTERS: readonly { name: string; has: (id: ItemId) => boolean
   { name: "GEAR", has: (id) => tagged(id, "part", "rune") },
   { name: "WORN BY PEOPLE", has: (id) => tagged(id, "clothing", "weapon") },
   { name: "CORES", has: (id) => tagged(id, "power") },
-  { name: "STORY", has: (id) => tagged(id, "glyph", "key", "relic", "document") },
+  { name: "STORY", has: (id) => tagged(id, "key", "relic", "document") },
 ];
 const tagged = (id: ItemId, ...tags: string[]) => ITEMS[id].tags.some((t) => tags.includes(t));
 /** A folder with fewer than this many places is not worth opening: they are listed where it would be. */
@@ -210,7 +210,7 @@ export class DebugUi {
         { key: "slots", label: "ALL GEAR SLOTS", ...onOff(allSlotsUnlocked(w, pl)), desc: "UNLOCK THE LEFT ARM AND THE OTHER RUNE SLOTS. TURNING OFF SENDS WORN GEAR BACK TO THE PACK." },
         { key: "gearkit", label: "GEAR KIT", desc: "BUILD AND MASONRY KNOWLEDGE, THE BASKET WORN, MATERIALS TO 40, THE CHISEL, BOTH RUNES, ALL SLOTS (CTRL+6). AGAIN LOCKS THE SLOTS." },
         { key: "buildkit", label: "BUILD KIT", desc: "BUILD AND MASONRY KNOWLEDGE, EVERY PLAN, THE BASKET WORN, AND 40 EACH OF WOOD, STONE, PLANKS AND CUT STONE (CTRL+4)." },
-        { key: "storykit", label: "STORY KIT", desc: "EVERY RUNE GLYPH, THE AETHER CORE, THE CHISEL AND THE SCHEMATIC, SKIPPING WHAT IS HELD OR PLACED (CTRL+2)." },
+        { key: "storykit", label: "STORY KIT", desc: "THE AETHER CORE, THE CHISEL AND THE SCHEMATIC, SKIPPING WHAT IS HELD OR PLACED (CTRL+2). THE CIRCLE STILL WANTS MANA." },
         { key: "plans", label: "LEARN ALL PLANS", desc: "READ EVERY ANALYSIS GATED PLAN, SO EVERYTHING SHOWS IN THE BUILD MENU." },
         { key: "mats", label: "FILL MATERIALS", desc: "TOP UP EVERY MATERIAL (WOOD, STONE, PLANKS, CUT STONE, RUBY) TO 40. WHAT DOES NOT FIT LANDS ON THE GROUND." },
         { key: "basket", label: "WEAR BASKET", value: wears(pl, "basket") ? "WORN" : undefined, vcol: ON, desc: "STRAP A BASKET TO THE BACK (ONE FROM THE PACK, ELSE A NEW ONE). THE PACK GROWS." },

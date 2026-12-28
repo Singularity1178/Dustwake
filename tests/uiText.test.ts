@@ -149,13 +149,13 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
     each(name, sh, pn);
     after?.(sh);
   };
-  open("pack", (sh) => new PackUi(sh.host).open("view"), (sh) => { for (const k of ["d", "s", "a", "a", "a", "w"]) { sh.press(k); each("pack moved", sh); } });
+  open("pack", (sh) => new PackUi(sh.host).open(), (sh) => { for (const k of ["d", "s", "a", "a", "a", "w"]) { sh.press(k); each("pack moved", sh); } });
   let core: PackUi;
-  open("pack core", (sh) => { core = new PackUi(sh.host); core.open("view"); sh.press("r"); },
+  open("pack core", (sh) => { core = new PackUi(sh.host); core.open(); sh.press("r"); },
     (sh) => { core.cursor = player(w).inventory.findIndex((x) => x?.item === "slime_gel"); for (const k of ["e", "a", "d"]) { sh.press(k); each("pack core fed", sh); } });
-  open("quests none", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); });
+  open("quests none", (sh) => { new PackUi(sh.host).open(); sh.press("r"); sh.press("r"); });
   JOBS.forEach((q, i) => takeQuest(w, pl, `t.${i}`, q.id)); w.quests[0].done = 1; w.quests[4].done = 2;
-  open("quests", (sh) => { new PackUi(sh.host).open("view"); sh.press("r"); sh.press("r"); },
+  open("quests", (sh) => { new PackUi(sh.host).open(); sh.press("r"); sh.press("r"); },
     (sh) => { for (const k of ["s", "s", "e", "f", "s", "f", "d", "s", "d", "d", "d"]) { sh.press(k); each("quests moved", sh); } });
   open("board", (sh) => { const area = pl.area; pl.area = "town_guild"; w.quests = []; stockBoard(w); pl.area = area; new BoardUi(sh.host).open(); },
     undefined, WHOLE); // (a paper brought up lies over the others: tests/guild.test.ts)
@@ -163,7 +163,7 @@ function screens(w: World, scale: UiScale, each: (name: string, sh: ReturnType<t
   const dead = w.actors.find((a) => a.person?.archetype === "watch") ?? worker(w);
   const body = leaveBody(w, { ...dead, area: pl.area, x: pl.x, y: pl.y, inventory: [{ item: "planks", n: 8 }] });
   open("loot", (sh) => { pl.coins = 12_345_678; new LootUi(sh.host).open(body.id); }, (sh) => { for (const k of ["s", "d", "d", "e", "g", "a", "r"]) { sh.press(k); each("loot moved", sh); } });
-  open("pack with money", (sh) => new PackUi(sh.host).open("view"));
+  open("pack with money", (sh) => new PackUi(sh.host).open());
   open("manage", (sh) => { beside(w, worker(w)); new ManageUi(sh.host).open(worker(w).id); },
     (sh) => {
       for (const k of ["e", "s", "s", "e", "escape", "escape"]) { sh.press(k); each("manage rows", sh); } // GATHER and a list in it
@@ -302,7 +302,7 @@ test("the HUD through the real host: notices, the item toast and the clock are i
     assert.ok(clock.y1 <= UI_SCALES[scale].uh - 14, `${scale}: the clock is clear of the speed bar`);
     save(`${scale}-hud`);
     // an overlay over the play screen: its panel hides the HUD's text, its own text is drawn after
-    g.packUi.open("view");
+    g.packUi.open();
     const p = captureText(() => g.render());
     has(p, "Inventory"); has(p, "Quests"); has(p, "Pack 0/16");
     save(`${scale}-hud-pack`);

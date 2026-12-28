@@ -108,8 +108,8 @@ export type Effect =
   | { op: "withstand"; text?: string }
   | { op: "placeCore"; consume: ItemId }
   | { op: "carveGap" }
-  | { op: "takeGlyph" }
-  | { op: "checkRune" }
+  /** E on the halls' circle while it is dark: the golem finds out what it is short of (the `runeTried` event). */
+  | { op: "tryRune"; cue: Cue }
   /** Drop n units from an inventory slot onto the ground in front of the actor. */
   | { op: "drop"; slot: number; n: number }
   /** Put on the gear in inventory slot `slot` (the basket onto the back, a rune into a rune slot, or into `into` if given); what was worn there swaps into the pack. */
@@ -189,7 +189,6 @@ export interface Target {
   looseId?: string;
   tx?: number;
   ty?: number;
-  socket?: number;
   /** Target actor (NPCs). */
   actorId?: string;
   /** NpcDef id of the target actor (content/npcs.ts). */

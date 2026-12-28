@@ -1,8 +1,7 @@
 // Interaction rules (data). For each interactable kind, the first rule whose
 // requirement is met decides which task the golem performs. Kinds with
-// bespoke branching (sockets, which can open the glyph picker; runes, whose
-// rule set depends on that rune's own flag) pick a rule list in
-// sim/interact.ts; everything else is described here.
+// bespoke branching (runes, whose rule set depends on that rune's own flag)
+// pick a rule list in sim/interact.ts; everything else is described here.
 import type { ItemId } from "./items";
 import { CORE_SLOT, type Effect, type TaskSpec } from "./tasks";
 import type { ToolType } from "./tools";
@@ -41,25 +40,28 @@ export const RULES: Record<string, Rule[]> = {
   ],
   center: [
     { when: { items: ["core"] }, task: { kind: "reach", dur: 0.6, effect: { op: "placeCore", consume: "core" } } },
-    { task: { kind: "reach", dur: 0.4, effect: { op: "cue", cue: "scrape" } } },
+    { task: { kind: "reach", dur: 0.4, effect: { op: "tryRune", cue: "scrape" } } },
   ],
   gap: [
     { when: { items: ["chisel"], flags: [FLAGS.knowSchematic] }, task: { kind: "carve", dur: 3.2, effect: { op: "carveGap" } } },
     { task: { kind: "reach", dur: 0.5, effect: { op: "cue", cue: "scrapeDust" } } },
   ],
-  socketFilled: [{ task: { kind: "reach", dur: 0.45, effect: { op: "takeGlyph" } } }],
-  socketEmpty: [{ task: { kind: "reach", dur: 0.4, effect: { op: "cue", cue: "scrape" } } }],
   // ---- rune network
   /** An active rune: channel, then travel. The first jump (end of tutorial) is the long cinematic one, and opens with the core going into its socket. */
   rune: [
     { when: { flags: [FLAGS.tutorialDone] }, task: { kind: "channel", dur: 2.2, effect: { op: "travel" } } },
     { task: { kind: "channel", dur: CORE_SLOT.lead + 4.6, lead: CORE_SLOT.lead, effect: { op: "travel" } } },
   ],
-  // A rune that will not carry (sim/runes.ts: runeState). Either way nothing is channelled: the golem reaches, the
-  // rune refuses (`runeDud`: the host plays its sputter, view/runeFx.ts) and the golem is told why.
+  // A rune that will not carry (sim/runes.ts: runeState). Nothing is channelled: the golem reaches, and the rune refuses
+  // (`runeDud`: the host plays its sputter, view/runeFx.ts) and the golem is told why.
   /** Dark: its own flag is unset. */
   runeDormant: [{ task: { kind: "reach", dur: 0.5, effect: { op: "message", text: "THE RUNE IS DARK AND SILENT", cue: "runeDud" } } }],
-  /** Lit, but nothing answers it: the rune it is linked to is dark (the surface rune while the circle below is broken). */
+  /**
+   * The halls' own circle, dark with its core in: it is short of mana, or its gap is not carved. Only heard (`dud`): it
+   * throws no sparks and never flares, for anything rising off it says that it has its mana (view/circleGlow.ts).
+   */
+  runeStarved: [{ task: { kind: "reach", dur: 0.5, effect: { op: "tryRune", cue: "dud" } } }],
+  /** Lit, but nothing answers it: the rune it is linked to is dark (the surface rune while the circle below is out of mana). */
   runeSevered: [{ task: { kind: "reach", dur: 0.9, effect: { op: "message", text: "THE RUNE GUTTERS OUT. NOTHING ANSWERS ON THE OTHER SIDE", cue: "runeDud" } } }],
   // ---- surface
   // Trees, rocks and logs have no row: they aren't interactables. The golem harvests them with the attack (SLAM_RULES' note below).

@@ -16,6 +16,8 @@ The mana reserve of the sanctum is a large cluster of crystals that store mana. 
 
 People did not go there often. They went for maintenance, or to set up some new device and run a line to it.
 
+The lines from it are all broken now, so what is still in the crystals cannot get out to anything.
+
 ## Collectors
 
 All over the base stand small devices, each with a crystal on it. A collector draws mana out of the air around it, passively, a little at a time, and sends it down a line to the reserve. They stand where there is most to gather:
@@ -30,11 +32,11 @@ All over the base stand small devices, each with a crystal on it. A collector dr
 | Armory | Runed arms and armour |
 | Chapel | Generations of small blessings |
 
-One collector is slow. The base lived on having many of them and never stopping.
+One collector is slow. The base lived on having many of them and never stopping. The circle alone takes two at full strength, for as long as it is lit.
 
 ## Mana lines
 
-A line carries mana from a collector to the reserve, and from the reserve to whatever uses it. It is a metal channel laid on the floor. Lines run in the open, along corridors and through doors, and **never through stone**: they had to be got at.
+A line carries mana from a collector to whatever uses it, and what nobody uses on to the reserve. When more is wanted than the collectors gather, the reserve gives it back down the same lines. It is a metal channel laid on the floor. Lines run in the open, along corridors and through doors, and **never through stone**: they had to be got at.
 
 A line that parts leaks. Glowing mushrooms come up beside the break to feed on it, which is how a maintainer finds one in the dark.
 
@@ -47,9 +49,10 @@ Cutting a [golem core](golem-cores.md) takes energy as well as a stone: the core
 - Most collectors are dead. A few are only damaged, and still gather. The artificery's is the one that came through whole.
 - The charger is damaged, but it works. It holds half of what it did, and it is full, since nobody has drawn on it for twenty years.
 - The artificery's line has parted in the workshop doorway, so what its collector gathers goes to the charger and nowhere else.
-- What they gather runs as far as the first break, or the first fall of stone across the line, and leaks away there. Nothing reaches the reserve.
+- What they gather runs as far as the first break, or the first fall of stone across the line, and leaks away there. Nothing reaches the reserve, and nothing leaves it.
 - Of the crystals in the reserve a few still shine, more are damaged and have bled most of what they held, and the rest are dead.
-- So the lamps it fed went out, and the circle has no power. The Guardian's **aether core** drives it instead. That is what the first jump runs on, and no repair is needed for it.
+- So the lamps went out, and the circle has only a trickle: one damaged collector still reaches it, and its lines glow faintly with that.
+- The circle's own core is gone too. The Guardian's **aether core** takes its place. The core steers the circle and the mana drives it, so it needs both. The golem has to repair collectors and lines on the circle's side of the base before it can leave.
 
 ## Where the game already uses the idea
 

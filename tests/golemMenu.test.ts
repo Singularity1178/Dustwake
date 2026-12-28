@@ -21,7 +21,7 @@ import { Game } from "../src/game/game";
 const open = () => {
   const w = newWorld(); frame(w);
   const sh = screenHost(w), ui = new PackUi(sh.host);
-  ui.open("view");
+  ui.open();
   return { w, pl: player(w), sh, ui };
 };
 

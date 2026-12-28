@@ -87,7 +87,7 @@ export class ChargerUi {
   }
 
   private render() {
-    const g = this.g, ctx = g.ctx, p = this.prop, s = chargerState(g.world, p);
+    const g = this.g, ctx = g.ctx, p = this.prop, s = chargerState(g.area, p);
     this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
@@ -95,7 +95,7 @@ export class ChargerUi {
     label(ctx, propDef(p.kind).title ?? "MANA CHARGER", PX + 8, PY + 8, "#b99cff", "left", { case: "title", bold: true });
     ctx.fillStyle = "#4a3a78"; ctx.fillRect(PX + 8, PY + 17, PW - 16, 1);
     this.meter(LX, "YOUR CORE", manaOf(g.pl), ENERGY.max, manaOf(g.pl) >= ENERGY.max ? "Full" : rateText(energyNet(g.pl)));
-    this.meter(RX, "CHARGER", s.mana, s.holds, s.rate ? rateText(s.rate) : "Full");
+    this.meter(RX, "CHARGER", s.mana, s.holds, s.rate ? rateText(s.rate) : s.mana >= s.holds ? "Full" : "No mana");
     CHARGE_BUTTONS.forEach((b, i) => {
       const x = i & 1 ? RX : LX, y = BY + (i >> 1) * (BH + 3), on = i === this.cursor;
       const can = b.way === "take" ? s.mana > 1e-6 && manaOf(g.pl) < ENERGY.max : manaOf(g.pl) > 1e-6 && s.mana < s.holds;

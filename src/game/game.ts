@@ -42,7 +42,8 @@ import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, followLight, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
 import { buildCircle, CircleArt, CR } from "./circle";
-import { coreSeated } from "./sim/ritual";
+import { coreSeated, runePower } from "./sim/ritual";
+import { CIRCLE_SWELL, circleLight, circleMotes } from "./view/circleGlow";
 import { SURGE_DUR } from "./view/coreSocket";
 import { SurfaceRuneArt } from "./surfaceRune";
 import { RUNE_NODES } from "./content/runes";
@@ -53,7 +54,7 @@ import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learn
 import { uiMetrics, HI_W, HI_H } from "./ui/scale";
 import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
-import type { PropInst } from "./world/area";
+import type { Area, PropInst } from "./world/area";
 import { stepPlayer, stepWorld, addPlayTime } from "./sim/step";
 import { interactables, npcInteractables, type Interactable } from "./sim/interact";
 import { AreaView } from "./view/areaView";
@@ -212,7 +213,9 @@ export class Game {
   eyeBoost = 0;
   /** Cracked debris that took a slam and held shudders for a moment (presentation only). */
   shudder: { tx: number; ty: number; t: number } | null = null;
-  fizzT = 0;
+  /** How much of its mana the circle in view is shown to be getting: it swells to what it gets (sim/ritual.ts: runePower). `circleOf`: whose it is. */
+  circlePower = 0;
+  private circleOf: Area | null = null;
   look: GolemLook = { eye: 0, core: 0, dormant: 1, sparkT: 2, sputter: 0, z: 0 };
   glight!: Light;
   keys = new Set<string>();
@@ -426,7 +429,7 @@ export class Game {
     this.chargerUi.reset();
     this.particles = [];
     this.toast = null;
-    this.fizzT = 0;
+    this.circleOf = null;
     this.coreSurge = 0;
     this.shudder = null;
     this.uiTimers = [];
@@ -582,11 +585,11 @@ export class Game {
       if (this.hasArm) { clearFlag(w, FLAGS.golemArm); say("DEBUG: IRON ARM OFF"); }
       else { setFlag(w, FLAGS.golemArm); say("DEBUG: IRON ARM ON"); }
     } else if (n === 2) {
-      // Give every rune glyph, the aether core, the rune chisel and the schematic
-      // (skipping any already held or already placed).
+      // Give the aether core, the rune chisel and the schematic (skipping any
+      // already held or already placed).
       const given = grantStoryKit(w, pl);
       this.sfx.tone(520, 0.1, "triangle", 0.05);
-      say(given ? "DEBUG: RUNES + CORE + TOOLS GRANTED" : "DEBUG: ALREADY HAVE ALL RUNES + CORE + TOOLS");
+      say(given ? "DEBUG: CORE + TOOLS GRANTED" : "DEBUG: ALREADY HAVE CORE + TOOLS");
     } else if (n === 3) {
       this.debugSpeed = !this.debugSpeed;
       say(this.debugSpeed ? "DEBUG: SUPER SPEED ON" : "DEBUG: SUPER SPEED OFF");
@@ -870,7 +873,7 @@ export class Game {
       if (this.debugClock > 1) advanceDay(w, ((this.debugClock - 1) * TICK * 24) / DAY_SECONDS);
       this.drainEvents();
       ran++;
-      if (this.screens.top !== base || res?.ui) { this.clock.reset(); break; }
+      if (this.screens.top !== base) { this.clock.reset(); break; }
       if (i < n - 1 && perfNow() - t0 > SIM_BUDGET_MS) { this.perf.dropped += n - 1 - i; this.clock.reset(); break; }
     }
     const p = this.perf;
@@ -906,7 +909,7 @@ export class Game {
     this.stepAutosave(dt);
     // overlays
     if (!pl.task) {
-      if (this.act("pack")) { this.packUi.open("view"); return this.worldFrame(dt, this.speed); }
+      if (this.act("pack")) { this.packUi.open(); return this.worldFrame(dt, this.speed); }
       if (this.act("schematic") && hasItem(pl, "schematic")) { this.schemUi.open(); return this.worldFrame(dt, this.speed); }
       // After crafting at a bench, the bench's plans come back once the work is done.
       if (this.craftUi.pending) { this.craftUi.resume(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
@@ -959,7 +962,7 @@ export class Game {
     lk.eye = lk.sputter > 0 && !hasFlag(w, FLAGS.golemEye) ? 0.3 : 1;
     lk.dormant = 0;
     this.eyeBoost = Math.max(0, this.eyeBoost - dt);
-    if (res) { this.target = res.target; if (res.ui) this.packUi.open("select", res.ui.socket); }
+    if (res) this.target = res.target;
     // rumble events
     // the buried halls groan; a lived-in room under a sound roof does not
     if (!this.area.base.outdoor && !this.area.base.interior) this.rumbleT -= dt;
@@ -1184,7 +1187,7 @@ export class Game {
 
   // ---------------------------------------------------------------- the tutorial (ui/tutorial.ts)
   private stepTutorial(dt: number) {
-    const pack = this.packUi, inPack = this.screens.is("inv") && pack.mode === "view" && pack.tab !== "quests";
+    const pack = this.packUi, inPack = this.screens.is("inv") && pack.tab !== "quests";
     // (in play, once the HUD has slid in after a cutscene)
     const place: TipPlace | null = inPack ? (pack.tab as TipPlace) : this.screens.is("play") && this.hudIn >= 1 ? "play" : null;
     if (this.tutorial.update(dt, { world: this.world, place, target: this.target, sprintToggles: this.settings.str("sprintMode") === "toggle" }))
@@ -1271,24 +1274,23 @@ export class Game {
     // rune
     const r = area.ritual;
     const cl = this.view.byId("circle");
-    if (r?.active) {
-      this.sfx.setHum(Math.min(1, r.actT / 2));
+    if (r) {
+      // (it swells to what mana it gets, and comes into view as bright as it is)
+      const power = runePower(area), step = CIRCLE_SWELL * edt;
+      this.circlePower = this.circleOf !== area ? power : this.circlePower + clamp(power - this.circlePower, -step, step);
+      this.circleOf = area;
+      const look = circleLight(this.circlePower, r, et);
+      if (r.active) this.sfx.setHum(Math.min(1, r.actT / 2));
       if (cl) {
-        const target = 270;
-        if (cl.rad < target) { cl.rad = Math.min(target, cl.rad + edt * 65); this.view.resized(); computeVis(cl, area); }
-        cl.int = 0.75 + Math.min(1, r.actT / 3) * 0.7;
-        cl.cur = cl.int * (0.85 + 0.15 * Math.sin(et * 3));
+        if (cl.rad !== look.rad) { cl.rad = cl.rad < look.rad ? Math.min(look.rad, cl.rad + edt * 65) : Math.max(look.rad, cl.rad - edt * 90); this.view.resized(); computeVis(cl, area); }
+        cl.int = cl.int < look.int ? Math.min(look.int, cl.int + edt * 0.8) : Math.max(look.int, cl.int - edt * 0.8);
+        cl.cur = cl.int * look.beat;
       }
-      const c = area.ritualPos;
-      for (let n = this.rolls(30); n > 0; n--) {
-        const p = this.circle.pixels[(Math.random() * this.circle.pixels.length) | 0];
+      const c = area.ritualPos, pixels = r.carved ? this.circle.pixels : this.circle.pixels.filter((p) => !p.gap);
+      for (let n = this.rolls(circleMotes(this.circlePower, r)); n > 0; n--) {
+        const p = pixels[(Math.random() * pixels.length) | 0];
         this.spawn({ x: c.x + p.x, y: c.y + p.y, z: 0, vz: 8 + Math.random() * 12, life: 1.5, kind: "rune", col: Math.random() < 0.6 ? "#a070ff" : "#70d0ff", emit: true, g: -2 });
       }
-    } else if (cl) {
-      const restRad = 165, restInt = 0.52;
-      if (cl.rad > restRad) { cl.rad = Math.max(restRad, cl.rad - edt * 90); this.view.resized(); computeVis(cl, area); }
-      if (cl.int > restInt) cl.int = Math.max(restInt, cl.int - edt * 0.8);
-      cl.cur = cl.int * (0.8 + 0.2 * Math.sin(et * 1.3)) + (this.fizzT > 0 ? Math.random() * 0.6 : 0);
     }
     // the aether core's light: over the socket while it floats, down in it once it is home, flaring as it lands
     const core = this.view.byId("core");
@@ -1300,7 +1302,6 @@ export class Game {
       if (cl) cl.cur *= 1 + 0.5 * surge;
     }
     this.coreSurge = Math.max(0, this.coreSurge - edt);
-    this.fizzT = Math.max(0, this.fizzT - edt);
     // a rune that refused: its sputter runs its course, spitting sparks off the carvings while it gutters
     if (this.runeDud) {
       const d = this.runeDud;

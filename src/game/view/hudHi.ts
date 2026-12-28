@@ -31,6 +31,7 @@ import { hpLeft, hpPercent, isBroken, isDamaged, maxHpOf } from "../content/dura
 import { condemned, isRemovable } from "../sim/build";
 import { orderRemove } from "../sim/commands";
 import type { PropInst } from "../world/area";
+import { manaLines } from "./manaText";
 
 type Pick = { kind: "actor"; a: Actor } | { kind: "prop"; p: PropInst } | { kind: "loose"; id: string; item: ItemId; x: number; y: number };
 
@@ -281,7 +282,7 @@ export class HiHud {
     if (last) out.push({ label: `Place ${titled(propName({ kind: "", recipe: last }))}`, run: () => { if (this.rail.current !== "build") this.rail.open("build"); this.build.pick(last); } });
     // the screens the keys open (not while the golem is busy, as with the keys)
     if (!g.pl.task) {
-      out.push({ label: "Pack", run: () => g.packUi.open("view") });
+      out.push({ label: "Pack", run: () => g.packUi.open() });
       if (hasItem(g.pl, "schematic")) out.push({ label: "Schematic", run: () => g.schemUi.open() });
     }
     out.push({ label: g.speed === 0 ? "Resume" : "Pause", run: () => g.togglePause() });
@@ -375,6 +376,7 @@ export class HiHud {
       title = this.label({ kind: "prop", p });
       lines.push(`Kind: ${p.kind}`, `Id: ${p.id}`);
       if (maxHpOf(p.kind)) lines.push(`HP: ${Math.ceil(hpLeft(p) - 1e-6)} / ${maxHpOf(p.kind)} (${hpPercent(p)}%${isBroken(p) ? ", broken" : ""})`);
+      lines.push(...manaLines(g.area, p.id));
       const st = this.status({ kind: "prop", p });
       if (st) lines.push(`State: ${st}`);
       if (p.item && !p.taken) lines.push(`Holds: ${titled(ITEM_NAMES[p.item])}`);

@@ -385,7 +385,7 @@ export class Lighting {
   /**
    * Fill the bloom buffer from the emissive pixels. Returns false when nothing glows (the compose skips it).
    * Every pixel of each 4x4 cell is summed and the cell grid is anchored to world coordinates (`camX & 3`, `camY & 3`),
-   * so 1-px emissive strokes (rune grooves, glyph patterns on pedestals) never flicker or step as the camera moves.
+   * so 1-px emissive strokes (rune grooves, mana in a line) never flicker or step as the camera moves.
    */
   bloomFrom(emit: Uint8ClampedArray, wide = false, camX = 0, camY = 0): boolean {
     const { W, H } = this, F = 4;

@@ -81,7 +81,7 @@ for (const scale of ["large", "normal", "compact"] as const) {
     const pl = player(w);
     addItems(w, pl, "basket", 1);
     addItems(w, pl, "wood", 3);
-    g.packUi.open("view"); step(g);
+    g.packUi.open(); step(g);
     const basket = pl.inventory.findIndex((s) => s?.item === "basket"), wood = pl.inventory.findIndex((s) => s?.item === "wood");
     click(g, g.packUi, `pack:${wood}`);
     assert.equal(g.packUi.cursor, wood);

@@ -18,8 +18,9 @@ These hold for anything added to the place, in the game or in its lore.
 6. **Everything is twenty years old and shows it.** Passages are choked by falls that have to be mined, the stores were looted, the reserve is broken, the garden has run wild on one side and dried out on the other. New rooms get their own damage: `startHp` on what can be built ([durability](../sim/durability.md)).
 7. **The mana reserve is a large cluster of crystals, never one big one.** People seldom went there: for maintenance, or to run a line to some new device.
 8. **What will be played with later is made of what the game already has.** Props, tiles, recipes and falls, so that building, mending, saving and labour golems work on it from the start.
-9. **The first rune jump never depends on a repair.** The Guardian's aether core powers it. The pick and the iron come from the surface, so a player who needed them to leave would be stuck.
-10. **Iron comes only from the surface.** The quarry gives stone. There is always a reason to go up.
+9. **The first rune jump needs repairs, and only ones that can be made without leaving.** The circle runs on mana, so the golem has to repair collectors and lines to go up. The pick and the iron come from the surface, so nothing the first jump needs may lie behind a fall, or cost anything.
+10. **The reserve starts cut off from the lines.** Otherwise what is left in it could run the circle for a while, with nothing repaired.
+11. **Iron comes only from the surface.** The quarry gives stone. There is always a reason to go up.
 
 ## The plan
 
@@ -39,7 +40,7 @@ The works lie in one row across the north. The rooms people lived and worked in 
 
 | Room | What it is for | Why it is there | What twenty years did |
 |---|---|---|---|
-| **13 Mana reserve** | Keeps the base's mana, in one clump of crystals on a cradle, with a ring of line round it, a gauge and a desk to set new lines from | At the head of the corridor to the translocation circle, which draws the most. The stores, the garden and the quarry are all reached by the other corridor, so few people had cause to come through it | The vault fell on the north-east side. Of 18 crystals 4 are whole. The ring has parted |
+| **13 Mana reserve** | Keeps the base's mana, in one clump of crystals on a cradle, with a ring of line round it, a gauge and a desk to set new lines from | At the head of the corridor to the translocation circle, which draws the most. The stores, the garden and the quarry are all reached by the other corridor, so few people had cause to come through it | The vault fell on the north-east side. Of 18 crystals 4 are whole. The ring has parted, and so has every line out of the room |
 | **14 Quarry head** | The way down to the quarry: a pit with a hoist, cut blocks waiting, a cart | Off the gallery between the reserve and the stores | The gallery's fall blocks its door. The rope has rotted, and the ladder ends in the dark |
 | **15 Stores** | Stone, timber, food and gear | Between the quarry and the garden, on the corridor to the kitchen, and dry | Looted to the shelves, and some of those are down |
 | **16 Fungus garden** | Food, and the base's fresh water | Beside the stores. Mushrooms want damp and dark, and the spring gives both | West beds flooded and run wild; east beds dried out, partly under a fall |
@@ -80,7 +81,7 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 - **Harvesting fungus.** The mushrooms are ordinary props (`mushrooms`, `bigcap`; dead ones are `fungushusk`). A row in `content/harvest.ts` would make one harvestable, and [regrowth](regrowth.md) is the pattern for having it come back.
 - **The quarry.** The room has its pit (`quarrypit`) and an exit marked QUARRY on the plan, and no portal. A quarry is an area with a portal back to this room ([adding an area](../howto/add-a-room.md)).
 - **The charger.** It is damaged but works, and repaired it holds twice as much ([the charger](../sim/mana.md#the-charger)).
-- **The reserve.** Its parts can already be repaired, and new ones built; the plans are hidden until something teaches them ([the mana works](../sim/mana.md)). The gauge (`managauge`) is where a screen for running it belongs.
+- **The reserve.** It works: joined up again, it stores what is left over and gives it back ([the mana works](../sim/mana.md#the-reserve)). The plans for new parts are hidden until something teaches them. The gauge (`managauge`) is where a screen for running it belongs.
 
 ## Changing the map
 

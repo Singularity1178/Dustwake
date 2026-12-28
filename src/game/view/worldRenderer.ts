@@ -8,21 +8,19 @@ import { shopOfArea, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
 import { TS, T } from "../content/tiles";
 import { inGateFall } from "../content/geography";
-import { ITEMS, isGlyph, glyphItem } from "../content/items";
+import { ITEMS } from "../content/items";
 import { lampsHeld, runeMarks } from "../sim/gear";
 import { propLook } from "../content/digging";
 import { propDef } from "../content/props";
 import { glow } from "../content/mana";
 import { isBlueprint, planOf } from "../content/build";
-import { GLYPHS } from "../content/glyphs";
 import { FLAGS } from "../content/flags";
-import { propSprite } from "../art/props";
 import { propArt } from "../art/damage";
 import { eelRipple, hiveFlight, livelyLook } from "../art/propsVillage";
 import { manaLook } from "./manaLook";
 import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
-import { itemIcon, looseIcon, propItemIcon, glyphGlow, glyphPattern } from "../art/items";
+import { itemIcon, looseIcon } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
 import { drawGolem, GolemPose } from "../golem";
 import { punchExt } from "../golem";
@@ -37,6 +35,7 @@ import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
 import { coreSeated, slotWalking } from "../sim/ritual";
+import { circleLines } from "./circleGlow";
 import { corePose, drawLooseCore, drawSeatedCore, SURGE_DUR } from "./coreSocket";
 import { hasFlag, type Actor } from "../world/world";
 import { actorsWho } from "../world/presence";
@@ -196,20 +195,21 @@ export class WorldRenderer {
       if (ccx > -140 && ccx < W + 10 && ccy > -140 && ccy < H + 10) {
         sc.drawImage(this.g.circle.base, ccx, ccy);
         sc.drawImage(r.carved ? this.g.circle.gapCarved : this.g.circle.chalk, ccx, ccy);
-        let lvl = r.active ? 0.55 + 0.35 * Math.sin(this.g.envT * 3) + Math.min(0.3, r.actT * 0.1) : 0.16 + 0.06 * Math.sin(this.g.envT * 1.3);
-        if (this.g.fizzT > 0) lvl = Math.random() * 0.8;
+        // how it glows: with the mana it gets, and steadily, until that is enough (view/circleGlow.ts)
+        const look = circleLines(this.g.circlePower, r, this.g.envT);
+        let lvl = look.level;
         // a body going through it: the circle fills with it
         const held = this.g.bodies.rune(c.x, c.y);
         lvl += held.charge * 0.25;
         ec.globalAlpha = clamp(lvl, 0, 1);
         ec.drawImage(this.g.circle.glow, ccx, ccy);
         if (r.carved) ec.drawImage(this.g.circle.glowGap, ccx, ccy);
-        if (!r.carved && schemRead) { ec.globalAlpha = 0.45 + 0.3 * Math.sin(this.g.envT * 4); ec.drawImage(this.g.circle.ghost, ccx, ccy); }
-        if (r.active) {
+        if (!r.carved && schemRead) { ec.globalAlpha = 0.5; ec.drawImage(this.g.circle.ghost, ccx, ccy); }
+        if (look.over > 0) {
           ec.globalCompositeOperation = "lighter";
-          ec.globalAlpha = 0.35 + 0.25 * Math.sin(this.g.envT * 5);
+          ec.globalAlpha = look.over;
           ec.drawImage(this.g.circle.glow, ccx, ccy);
-          ec.drawImage(this.g.circle.glowGap, ccx, ccy);
+          if (r.carved) ec.drawImage(this.g.circle.glowGap, ccx, ccy);
           ec.globalCompositeOperation = "source-over";
         }
         if (held.charge > 0) {
@@ -271,12 +271,6 @@ export class WorldRenderer {
     // what is near the camera, not every prop of the land)
     for (const p of area.propsIn(cx0, cy0, cx1, cy1)) {
       const seen = drawn(p.x, p.y);
-      if (p.kind === "pedestal") {
-        const i = Number(p.id.slice(3));
-        if (seen) list.push({ y: p.y, f: () => this.drawPedestal(p, i, spr, camX, camY) });
-        cast(spriteMask(propSprite("pedestal", 0, false)!), p.x, p.y, 5, { id: p.id });
-        continue;
-      }
       const def = propDef(p.kind);
       // Where people keep the lights, a lamp is as lit as the hour says (content/daycycle.ts): a doused torch shows
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
@@ -316,11 +310,7 @@ export class WorldRenderer {
           if (!lies) body();
           if (p.kind === "skep" && area.base.outdoor && daylight > 0.4) hiveFlight(sc, p.x - camX, p.y - camY, this.g.envT, p.x + p.y * 7);
           if (p.lit && def.fire && lvl > 0.05 && glow(p) > 0 && !this.g.sites.rising(p)) this.drawFlame(p, def.fire.big, camX, camY);
-          if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) {
-            const ic = propItemIcon(p.item);
-            const bob = isGlyph(p.item) ? Math.round(Math.sin(this.g.envT * 2) * 0.6) : 0;
-            spr(ic, p.x + (def.itemDx ?? 0), p.y - (p.itemZ ?? 8) + bob);
-          }
+          if (p.item && !p.container && !p.taken && ITEMS[p.item].showOnProp !== false) spr(itemIcon(p.item), p.x + (def.itemDx ?? 0), p.y - (p.itemZ ?? 8));
         },
       });
     }
@@ -663,36 +653,6 @@ export class WorldRenderer {
         if (j === hgt - 1) ec.fillStyle = cols[0];
         ec.fillRect(bx - Math.floor(w / 2) + i, by - j + (big ? 2 : 0), 1, 1);
       }
-    }
-  }
-
-  drawPedestal(p: PropInst, i: number, spr: (s: Sprite, x: number, y: number) => void, camX: number, camY: number) {
-    const s = propSprite("pedestal", 0, false)!;
-    spr(s, p.x, p.y);
-    const area = this.g.area, r = area.ritual!;
-    const g = r.sockets[i];
-    const ec = this.g.emit.ctx;
-    const topY = p.y - 15;
-    if (g >= 0) {
-      spr(propItemIcon(glyphItem(g)), p.x, topY + 4);
-      if (r.active) {
-        // (the lit glyph over the seal, at the seal's size)
-        const gl = glyphGlow(g);
-        ec.drawImage(gl.e, Math.round(p.x - gl.ax - camX), Math.round(topY + 4 - gl.ay - camY));
-      }
-      if (r.wrong[i] && this.g.fizzT > 0 && Math.sin(this.g.envT * 30) > 0) {
-        ec.fillStyle = "#ff2040";
-        ec.globalAlpha = 0.6;
-        ec.fillRect(Math.round(p.x - camX) - 6, Math.round(topY - camY) - 7, 12, 12);
-        ec.globalAlpha = 1;
-      }
-    }
-    if (hasFlag(this.g.world, FLAGS.knowSchematic) && g !== r.solution[i] && !r.active) {
-      const pen = new Pen(ec, true);
-      ec.globalAlpha = 0.35 + 0.2 * Math.sin(this.g.envT * 3 + i);
-      const bob = Math.round(Math.sin(this.g.envT * 2 + i) * 1.5);
-      glyphPattern(pen, r.solution[i], Math.round(p.x - camX) - 3, Math.round(topY - camY) - 16 + bob - (g >= 0 ? 4 : 0), GLYPHS[r.solution[i]].color, true);
-      ec.globalAlpha = 1;
     }
   }
 

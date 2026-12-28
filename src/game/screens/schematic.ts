@@ -22,7 +22,7 @@ export class SchematicUi {
   /** New session: draw the plan of this world's dungeon. */
   reset(world: World) {
     const dg = getArea(world, "dungeon");
-    this.canvas = dg.ritual ? buildSchematic(dg.base, dg.ritual.solution) : null;
+    this.canvas = dg.ritual ? buildSchematic(dg.base) : null;
   }
 
   open() {

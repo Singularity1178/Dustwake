@@ -14,7 +14,7 @@ Since v21 the surface is one large area ([the overworld](../world/overworld.md))
 The beat is `floor((time + hash(id) * period) / period)` changing: a pure function of world time and the actor's id. There is no per-actor LOD state, so LOD is deterministic, survives a save and load exactly, and gives the same world at 1x and 8x.
 
 ## Areas and catch-up
-With LOD on, areas other than the player's do not tick their own features (the ritual's charge). `Area.lastTicked` records when one last did (saved in v20 as `lastTicked` when it differs from the save's time). When the player comes into an area, `focusTick` runs the `CATCH_UP` hooks (`sim/step.ts`) with `world.time - area.lastTicked`: the ritual advances by the time away, and `folkCatchUp` settles the area's people (the townsfolk's `settle`, generalised into a hook). Add a hook for any new area feature that runs on time.
+With LOD on, areas other than the player's do not tick their own features (the mana works, the ritual's charge). `Area.lastTicked` records when one last did (saved in v20 as `lastTicked` when it differs from the save's time). When the player comes into an area, `focusTick` runs the `CATCH_UP` hooks (`sim/step.ts`) with `world.time - area.lastTicked`: the mana works run for the time away and the ritual advances by it, and `folkCatchUp` settles the area's people (the townsfolk's `settle`, generalised into a hook). Add a hook for any new area feature that runs on time.
 
 ## Policy
 `World.lod` is a host policy, never saved: `null` steps everything every tick, as before (the default for headless behaviour tests, which specify exact timings). The game enables it from settings ("Simulation LOD", on by default); the soak harness always does.

@@ -6,7 +6,7 @@
 ```
 src/game/
   core/        pure helpers (seeded RNG, hashing)                    no DOM
-  content/     data: tiles, items, props, glyphs, flags, tasks,       no DOM
+  content/     data: tiles, items, props, mana, flags, tasks,         no DOM
                interaction rules, actors, power, jobs, vision, ritual geometry, NPCs, dialogue,
                monologue lines, cutscene scripts, the day/night cycle (daycycle.ts),
                tools (tools.ts), dig sites (digging.ts), stations (crafting.ts), entrances (geography.ts), townsfolk (folk.ts),

@@ -14,7 +14,6 @@ import { AREAS } from "../src/game/world/areas";
 import { HOMES } from "../src/game/content/homes";
 import { actorById, currentArea, enterArea, getArea, hasFlag, makeActor, player, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
-import { checkRune, placeGlyph } from "../src/game/sim/ritual";
 import { runeRoute, runeState, travel } from "../src/game/sim/runes";
 import { firstHops, meansOf } from "../src/game/sim/routes";
 import { inPortal, portalOpen, portalStand, portalsOf } from "../src/game/sim/portals";
@@ -25,18 +24,16 @@ import { BLOCK_TEXT, INVENTORY_LABEL, blockText, canReach, gatherRefusal, gather
 import { stepWorld } from "../src/game/sim/step";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { foundationDemo, registerFoundations } from "../src/game/sim/debugFoundations";
-import { events, find, frame, frames, newWorld, useOn } from "./helpers";
+import { events, feedCircle, find, frame, frames, lightCircle, newWorld, starveCircle, useOn } from "./helpers";
 
 registerFoundations();
 const DT = 0.05, WORKER = "npc.worker.artificery", GATE = "buriedgate@48,61", STAIR = ENTRANCES.surface_stair;
 const S = RUNE_NODES.surface, D = RUNE_NODES.dungeon;
 
-/** A world past the first crossing: the circle solved and lit, the surface rune restored, the golem on the surface. */
+/** A world past the first crossing: the circle fed and lit, the surface rune restored, the golem on the surface. */
 function crossed() {
-  const w = newWorld(), pl = player(w), dg = currentArea(w), r = dg.ritual!;
-  r.core = true; r.carved = true; r.sockets = r.solution.slice();
-  checkRune(w, dg);
-  r.actT = 5;
+  const w = newWorld(), pl = player(w), dg = currentArea(w);
+  lightCircle(w);
   const c = dg.ritualPos;
   pl.x = c.x; pl.y = c.y + 2;
   for (let i = 0; i < 1000 && pl.area !== "surface"; i++) frame(w);
@@ -44,11 +41,12 @@ function crossed() {
   events(w);
   return { w, pl };
 }
-/** Down in the halls, take the glyph out of a socket, as the player does: the circle goes dark (sim/ritual.ts: deactivate). */
+/** Down in the halls, with a collector that feeds the circle broken: it goes dark (sim/ritual.ts: checkRune). */
 function breakCircle(w: World) {
   const pl = player(w), c = getArea(w, "dungeon").ritualPos;
   enterArea(w, pl, "dungeon", c.x, c.y + 70);
-  useOn(w, find(w, (i) => i.kind === "socket" && i.socket === 0));
+  starveCircle(w);
+  frames(w, 30);
 }
 /** The halls' own worker golem, cored, with a Rune of Swift on it so the long walks stay short. */
 function withWorker(w: World) {
@@ -105,9 +103,9 @@ test("a broken circle below severs the surface rune: it stays lit but carries no
   assert.deepEqual(ev.filter((e) => e.t === "cue"), [{ t: "cue", cue: "runeDud", x: rp.x, y: rp.y, actor: pl.id }]);
   assert.ok(ev.some((e) => e.t === "message" && e.text === "THE RUNE GUTTERS OUT. NOTHING ANSWERS ON THE OTHER SIDE"));
   assert.ok(pl.area === "surface" && !hasFlag(w, D.flag) && !dg.ritual!.active, "still here, and the circle below still dark");
-  // the glyph back in its socket: the circle lights, and the surface rune carries again
+  // the collector repaired: the circle lights, and the surface rune carries again
   enterArea(w, pl, "dungeon", dg.ritualPos.x, dg.ritualPos.y + 70);
-  placeGlyph(w, pl, dg, 0, dg.ritual!.solution[0]);
+  feedCircle(w);
   frames(w, 60);
   assert.ok(dg.ritual!.active && hasFlag(w, D.flag)); assert.equal(runeState(w, S), "linked");
   enterArea(w, pl, "surface", rp.x, rp.y + 4);
@@ -120,7 +118,7 @@ test("a broken circle below severs the surface rune: it stays lit but carries no
 });
 
 test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, and an order stopped for want of a route keeps its reason", () => {
-  assert.equal(SAVE_VERSION, 57);
+  assert.equal(SAVE_VERSION, 58);
   const { w } = crossed();
   breakCircle(w);
   const wk = withWorker(w);
@@ -135,7 +133,7 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   const pre = preOverworld(now); // (as a save from before the overworld held it: tests/support/preOverworld.ts)
   const v16 = { ...pre, version: 16, flags: [...pre.flags, "rune.dungeon.active"], actors: pre.actors.map((a: { id: string; job: object }) => (a.id === WORKER ? { ...a, job: { ...a.job, reason: "noRuneRoute" } } : a)) };
   const up = migrate(v16) as typeof now;
-  assert.equal(up.version, 57);
+  assert.equal(up.version, 58);
   assert.ok(!up.flags.includes("rune.dungeon.active") && up.flags.includes("rune.surface.active"));
   assert.deepEqual(up, now, "and nothing else moved");
   const w2 = deserialize(v16);

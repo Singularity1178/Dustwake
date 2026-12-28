@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installFakeCanvas } from "./support/fakeCanvas";
 installFakeCanvas();
-import { CHARGERS, COLLECTORS } from "../src/game/content/mana";
+import { MANA } from "../src/game/content/mana";
 import { hpShare, isBroken } from "../src/game/content/durability";
 import { hurtBuildable, orderRepair } from "../src/game/sim/durability";
 import { ENERGY } from "../src/game/content/energy";
@@ -13,7 +13,7 @@ import { propReach } from "../src/game/content/props";
 import { TS } from "../src/game/content/tiles";
 import { chargerState, useCharger } from "../src/game/sim/charger";
 import { manaOf } from "../src/game/sim/energy";
-import { manaNet } from "../src/game/sim/mana";
+import { manaReading, manaWorks, stepMana } from "../src/game/sim/mana";
 import { isDeconstructable, propTile } from "../src/game/sim/build";
 import { orderCraft } from "../src/game/sim/crafting";
 import { addItems, countItem } from "../src/game/sim/inventory";
@@ -26,7 +26,6 @@ import { events, finishWork, frame, frames, giveEnergy, newWorld } from "./helpe
 import { captureText, screenHost } from "./support/screenHost";
 
 const CHARGER = "w.manacharger_cracked@10,65", BENCH = "w.corebench@12.5,65", COLLECTOR = "w.collector_broken@16,58";
-const DEF = CHARGERS.manacharger;
 const near = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const json = <V>(v: V): V => JSON.parse(JSON.stringify(v));
 const reload = (w: World) => deserialize(json(serialize(w)));
@@ -39,16 +38,16 @@ function atCharger(mana = 0) {
   Object.assign(pl, { x: p.x, y: p.y - 12, vx: 0, vy: 0, facing: "down" });
   giveEnergy(pl, mana);
   events(w);
-  return { w, pl, a, p, held: () => chargerState(w, a.prop(CHARGER))!.mana };
+  return { w, pl, a, p, held: () => chargerState(a, a.prop(CHARGER))!.mana };
 }
 
 test("in a new game the damaged charger is full: half of what a whole one does, 200 energy, and nothing about it to save", () => {
-  const { w, p } = atCharger();
-  assert.deepEqual(DEF, { holds: 400, rate: 0.4 });
+  const { w, a, p } = atCharger();
+  assert.deepEqual(MANA.manacharger, { draws: 0.4, holds: 400 });
   assert.equal(hpShare(p), 0.5);
-  assert.deepEqual(chargerState(w, p), { mana: 200, holds: 200, rate: 0 });
-  assert.equal(p.charge, undefined);
-  assert.equal(chargerState(w, currentArea(w).prop(BENCH)), null, "a bench is no charger");
+  assert.deepEqual(chargerState(a, p), { mana: 200, holds: 200, rate: 0 });
+  assert.equal(serialize(w).areas.dungeon.props[CHARGER], undefined);
+  assert.equal(chargerState(a, a.prop(BENCH)), null, "a bench is no charger");
   assert.ok(!isDeconstructable(p) && !isDeconstructable(currentArea(w).prop(BENCH)!), "neither can be taken apart");
 });
 
@@ -86,45 +85,61 @@ test("it is refused from across the room, to a body with no store of its own, an
   assert.equal(useCharger(w, pl, CHARGER, "take"), "gone");
 });
 
-test("it gains 0.2 a second until it is full, whether or not anybody is there, and a save keeps what is in it", () => {
-  const { w, pl, held } = atCharger();
+test("it draws 0.2 a second off its line until it is full, whether or not anybody is there, and a save keeps what is in it", () => {
+  const { w, pl, a, held } = atCharger();
   useCharger(w, pl, CHARGER, "take");
-  assert.deepEqual([held(), chargerState(w, currentArea(w).prop(CHARGER))!.rate], [100, 0.2]);
+  const s = chargerState(a, a.prop(CHARGER))!;
+  assert.equal(s.mana, 100); near(s.rate, 0.2);
   const t = w.time;
   frames(w, 600);
   near(held(), 100 + 0.2 * (w.time - t));
   assert.ok(w.time - t > 9.9);
-  const w2 = reload(w), again = () => chargerState(w2, currentArea(w2).prop(CHARGER))!;
+  const w2 = reload(w), b = currentArea(w2), again = () => chargerState(b, b.prop(CHARGER))!;
   near(again().mana, held());
   assert.deepEqual(serialize(w2).areas, serialize(w).areas);
-  w2.time += 100;
+  stepMana(b, 100);
   near(again().mana, held() + 20);
-  w2.time += 10000;
+  stepMana(b, 10000);
   assert.deepEqual(again(), { mana: 200, holds: 200, rate: 0 });
 });
 
-test("the artificery's collector works and its line runs whole to the charger; the way from there to the reserve is still broken", () => {
-  const a = currentArea(newWorld()), net = manaNet(a);
-  const c = net.collectors.find((x) => x.prop.id === COLLECTOR)!;
-  assert.equal(c.prop.kind, "collector");
-  assert.deepEqual([c.rate, c.joined], [COLLECTORS.collector.rate, false]);
-  assert.equal(net.rate, 0, "nothing of it reaches the reserve");
+test("the artificery's collector is on the line to the charger, and makes more than it can draw; the way from there to the rest is broken", () => {
+  const a = currentArea(newWorld()), works = manaWorks(a), c = works.parts.get(COLLECTOR)!, ch = works.parts.get(CHARGER)!;
+  assert.equal(c.makes, 0.5);
+  assert.deepEqual([c.net!.makers, c.net!.users, c.net!.stores], [[c], [ch], []], "the two of them, and nothing else");
+  assert.ok(c.makes >= MANA.manacharger.draws!, "one collector keeps up with a whole charger");
   assert.ok(isBroken(a.prop("w.conduit_broken@18,60")!));
   // follow the light from the tee under the collector: it ends at the charger
-  const at = (x: number, y: number) => [...net.lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === x && t.ty === y; })!;
+  const at = (x: number, y: number) => [...manaWorks(a).lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === x && t.ty === y; })!;
   let x = 16, y = 60;
   for (let i = 0; i < 20 && !(x === 10 && y === 65); i++) {
     const l = at(x, y);
-    assert.ok(l?.live && l.strong && l.toReserve === Infinity, `${x},${y}`);
+    assert.ok(l?.live && l.net === c.net && l.net!.strong, `${x},${y}`);
     if (x > 10) { assert.ok(l.flow & 8, `${x},${y} runs west`); x--; } else { assert.equal(l.flow, 4, `${x},${y} runs south`); y++; }
   }
   assert.deepEqual([x, y], [10, 65]);
   assert.ok(!at(19, 60).live, "nothing past the break");
-  // with the break mended the collector reaches the corridor's line, and the charger is fed as before
+  // with the break mended it is all one line with the corridor's
   a.setWear("w.conduit_broken@18,60", 0);
-  const now = manaNet(a);
-  assert.ok([...now.lines.values()].filter((l) => l.toCharger < Infinity).every((l) => l.live && l.flow));
-  assert.equal([...now.lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === 19 && t.ty === 60; })!.live, true);
+  assert.ok(at(19, 60).live && at(19, 60).net === manaWorks(a).parts.get(CHARGER)!.net);
+});
+
+test("it runs on what its line gives it: cut off it gains nothing and keeps what it has; damaged, the collector gives less", () => {
+  const { w, pl, a, held } = atCharger();
+  useCharger(w, pl, CHARGER, "take");
+  a.setWear(COLLECTOR, 60 * 0.7); // (30% of it left: 0.15 a second, for a charger that wants 0.2)
+  near(chargerState(a, a.prop(CHARGER))!.rate, 0.15);
+  a.setWear(COLLECTOR, 0);
+  const piece = [...manaWorks(a).lines.values()].find((l) => propTile(l.prop).tx === 10 && propTile(l.prop).ty === 62)!.prop, max = 40;
+  a.setWear(piece.id, max);
+  assert.ok(isBroken(piece));
+  assert.equal(chargerState(a, a.prop(CHARGER))!.rate, 0);
+  frames(w, 120);
+  assert.equal(held(), 100);
+  assert.equal(manaReading(a, CHARGER)!.net!.made, 0, "the bit of line it still has leads nowhere");
+  a.setWear(piece.id, 0);
+  frames(w, 60);
+  assert.ok(held() > 100.19);
 });
 
 test("both can be walked up to from where the game starts, and E uses each", () => {
@@ -181,19 +196,20 @@ test("repaired, the charger holds and draws twice as much, with no energy given 
   const { w, pl, a, p, held } = atCharger();
   assert.ok(orderRepair(w, pl, CHARGER));
   finishWork(w);
-  const now = chargerState(w, p)!;
+  const now = chargerState(a, p)!;
   assert.equal(now.holds, 400);
   assert.ok(now.mana >= 200 && now.mana < 202, `${now.mana}: only what it drew meanwhile`);
   near(now.rate, 0.4);
   hurtBuildable(w, a, p, 75);
-  assert.equal(chargerState(w, p)!.holds, 200); near(held(), 200);
+  assert.equal(chargerState(a, p)!.holds, 200); near(held(), 200);
   hurtBuildable(w, a, p, 60);
   assert.ok(isBroken(p));
   assert.equal(held(), 0);
   giveEnergy(pl, 50);
   assert.notEqual(useCharger(w, pl, CHARGER, "give"), "ok");
   assert.equal(manaOf(pl), 50);
-  assert.equal(chargerState(reload(w), p)!.mana, 0, "and a save makes no difference");
+  const b = currentArea(reload(w));
+  assert.equal(chargerState(b, b.prop(CHARGER))!.mana, 0, "and a save makes no difference");
 });
 
 // ------------------------------------------------------------------ saves
@@ -207,7 +223,7 @@ test("save v54: the charger is there and full; a golem standing where it or the 
     const up = deserialize(migrate(v54(w))), me = player(up);
     assert.ok(me.x + 5 <= box[0] || me.x - 5 >= box[2] || me.y <= box[1] || me.y - 5 >= box[3], `${me.x},${me.y} is clear of ${id}`);
     assert.ok(me.x > 64 && me.x < 272 && me.y > 896 && me.y <= 1056, "in the workshop still");
-    assert.equal(chargerState(up, currentArea(up).prop(CHARGER))!.mana, 200);
+    assert.equal(chargerState(currentArea(up), currentArea(up).prop(CHARGER))!.mana, 200);
   }
   const w = newWorld(), pl = player(w), at = [pl.x, pl.y];
   const me = player(deserialize(migrate(v54(w))));
@@ -227,4 +243,13 @@ test("save v54: what the player built there stays and the new thing is left out;
   assert.ok(b.prop(mine.id)); assert.equal(b.prop(BENCH), undefined);
   assert.ok(b.prop(CHARGER), "the charger is in nobody's way");
   assert.ok(b.prop(own.id)); assert.equal(b.prop(COLLECTOR), undefined, "there is one collector there, not two");
+});
+
+test("save v57: a charger that had been used has in it what it had gained by then; one that had not is full for what is left of it", () => {
+  const s = (over: object) => { const w = newWorld(); w.time = 100; const o = json(serialize(w)) as any; o.version = 57; o.areas.dungeon.props[CHARGER] = over; const up = deserialize(migrate(o)), a = currentArea(up); return chargerState(a, a.prop(CHARGER))!; };
+  near(s({ charge: { mana: 50, at: 60 } }).mana, 50 + 0.2 * 40);
+  near(s({ charge: { mana: 190, at: 0 } }).mana, 200);
+  near(s({ dmg: 0 }).mana, 400);
+  near(s({ dmg: 0, charge: { mana: 10, at: 90 } }).mana, 14);
+  assert.equal(s({ dmg: 140 }).mana, 0, "broken");
 });

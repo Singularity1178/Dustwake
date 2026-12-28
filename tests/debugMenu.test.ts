@@ -75,7 +75,7 @@ test("deleteItem, clearPack and fillMaterials", () => {
 test("kits: the story kit gives each piece once, the build kit teaches every plan and wears the basket, slots toggle", () => {
   const w = newWorld(), pl = player(w);
   const first = grantStoryKit(w, pl);
-  assert.ok(first >= 7, "four glyphs, core, chisel, schematic");
+  assert.ok(first >= 3, "core, chisel, schematic");
   assert.equal(grantStoryKit(w, pl), 0, "nothing given twice");
   grantBuildKit(w, pl);
   assert.ok(hasFlag(w, FLAGS.knowMasonry) && Object.values(RECIPES).every((r) => recipeKnown(w, pl, r)));

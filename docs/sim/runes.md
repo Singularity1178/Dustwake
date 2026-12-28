@@ -2,7 +2,13 @@
 
 > Index: [docs/index.md](../index.md).
 
-**What powers the circle.** It was fed by the [mana reserve](../world/mana.md), which is broken. The Guardian's aether core drives it instead. The first jump must never depend on mending anything ([the sanctum's rules](../world/sanctum.md#rules)).
+**What the halls' circle needs.** Three things, in any order (`sim/ritual.ts: checkRune`, every tick):
+
+1. the Guardian's **aether core** in its middle;
+2. the **gap** in its carvings cut, with the rune chisel;
+3. all the **mana** it draws, for as long as it is lit. That comes from the collectors, once enough of them and of the lines between are repaired ([the mana works](mana.md#the-circle)).
+
+It goes out when its mana falls short, and lights again by itself when it is back. How it glows on the way there is in [the glow](mana.md#the-glow), and what the golem thinks at it in [what the golem thinks](mana.md#what-the-golem-thinks). (Until v58 it took four rune glyphs, set on pedestals round it. They are gone from the game.)
 
 ## Rune network
 (The teleportation runes. Not the equippable runes of the gear slots above.)

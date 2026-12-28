@@ -18,7 +18,6 @@ import { learnPlans, recipeKnown } from "./analysis";
 import { actorMessage } from "./messages";
 import { witness } from "./reactions";
 import { capable } from "../content/actors";
-import { socketPositions } from "../content/ritual";
 import { powered } from "./actorStats";
 import { ROOM_HANG } from "../content/town";
 
@@ -110,7 +109,7 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
   if (area.ritual) {
     const c = area.ritualPos;
     const mx = tx * TS + 8, my = ty * TS + 8;
-    if (Math.hypot(c.x - mx, c.y - my) < 64 || socketPositions(c).some((s) => Math.hypot(s.x - mx, s.y - my) < 20)) return { ok: false, reason: "occupied" };
+    if (Math.hypot(c.x - mx, c.y - my) < 64) return { ok: false, reason: "occupied" };
   }
   if (rootedIn(w, area, fp)) return { ok: false, reason: "occupied" };
   return { ok: true };
@@ -207,7 +206,7 @@ export const isRemovable = (p: PropInst) => isBlueprint(p) || isDeconstructable(
  */
 export function deconTargetAt(area: Area, tx: number, ty: number): PropInst | null {
   const x = tx * TS, y = ty * TS, m = Math.max(1, area.propMargin);
-  const cands = area.propsIn(x - m, y - m, x + TS + m, y + TS + m).filter((p) => !propDef(p.kind).rune && p.kind !== "pedestal");
+  const cands = area.propsIn(x - m, y - m, x + TS + m, y + TS + m).filter((p) => !propDef(p.kind).rune);
   const anchored = cands.filter((p) => { const t = propTile(p); return t.tx === tx && t.ty === ty; });
   const pick = anchored.find(isRemovable) ?? anchored[0];
   if (pick) return pick;

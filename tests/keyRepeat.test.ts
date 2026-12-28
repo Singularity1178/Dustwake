@@ -341,7 +341,7 @@ test("pack, storage and transfer: a repeat moves the cursor like a press", () =>
   const w = newWorld(), pl = player(w);
   addItems(w, pl, "wood", 12);
   const sh = screenHost(w), ui = new PackUi(sh.host);
-  ui.open("view");
+  ui.open();
   rep(sh, 3, "d"); assert.equal(ui.cursor, 3);
   rep(sh, 1, "s"); assert.equal(ui.cursor, 3, "8 slots are one row");
   rep(sh, 2, "arrowleft"); assert.equal(ui.cursor, 1);

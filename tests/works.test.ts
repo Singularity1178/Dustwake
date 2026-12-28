@@ -18,12 +18,13 @@ import { siteFor } from "../src/game/sim/build";
 import { isDeepFall } from "../src/game/sim/rubble";
 import { spawnLoose } from "../src/game/sim/inventory";
 import { leaveBody } from "../src/game/sim/corpses";
-import { manaNet } from "../src/game/sim/mana";
+import { manaWorks } from "../src/game/sim/mana";
 import { paintZone, tileBox } from "../src/game/sim/zoning";
 import { kindName } from "../src/game/view/buildUi";
 import { events, frame, newWorld } from "./helpers";
 
 const d = buildDungeon();
+const collectors = (a: Parameters<typeof manaWorks>[0]) => [...manaWorks(a).parts.values()].filter((p) => p.prop.kind === "collector").length;
 const ROOMS = Object.values(WORKS);
 const inside = (r: { x: number; y: number; w: number; h: number }, x: number, y: number) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 /** Every tile of fallen stone that a pick can clear. */
@@ -162,7 +163,7 @@ test("save v53: the halls and all that was done in them move twenty rows down th
   assert.equal(b.tile(fall.x, fall.y), T.FLOOR);
   assert.equal(b.prop(built.id)?.y, 52 * TS + 14);
   // with the works there to be found, as in a new game
-  assert.equal(manaNet(b).collectors.length, 8);
+  assert.equal(collectors(b), 8);
   assert.equal(b.tile(21, 20), a.tile(21, 20));
 });
 
@@ -188,5 +189,5 @@ test("save v53: what the player built stays where it is, and a collector that wo
   const b = getArea(deserialize(migrate(s)), "dungeon");
   assert.deepEqual([b.prop(mine.id)?.x, b.prop(mine.id)?.y], [x, y]);
   assert.equal(b.prop(at.id), undefined);
-  assert.equal(manaNet(b).collectors.length, 7, "the other seven are there");
+  assert.equal(collectors(b), 7, "the other seven are there");
 });

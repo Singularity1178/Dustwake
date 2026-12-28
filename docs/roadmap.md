@@ -14,7 +14,7 @@
 
 ## Next up
 - **The quarry.** The room at its head is there, with the pit and an exit marked on the plan, and nothing below it ([the sanctum](world/sanctum.md#set-up-for-later)).
-- **Running the mana reserve.** Its parts can be built and mended, and the rate it gains is worked out. Still to do: something that teaches the plans, a store that fills and is saved, things that spend from it, upgrades, and a screen at the gauge ([what to add next](sim/mana.md#what-to-add-next)).
+- **More on the mana works.** Making, storing and using mana all work, and the circle and the charger run on it. Still to do: something that teaches the plans, more things that use mana, switches, and a screen in place of reading it off **Inspect** ([what to add next](sim/mana.md#what-to-add-next)).
 - **Planting and harvesting fungus** in the garden's beds ([the sanctum](world/sanctum.md#set-up-for-later)).
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.
 - **Faster ways to travel**: wagons between the stops, more runes, quick golems. The roads' lines are kept as data for whatever follows them (`kingdomLand().roads`).

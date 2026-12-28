@@ -14,7 +14,7 @@ const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { RECIPES, AUTHORED_SALVAGE, scanHint } from "../src/game/content/build";
 import { CRAFT_RECIPES, STATION_REQUIRES } from "../src/game/content/crafting";
-import { ITEMS, isCritical } from "../src/game/content/items";
+import { ITEMS } from "../src/game/content/items";
 import { RULES, SLAM_RULES } from "../src/game/content/interactions";
 import { DIALOGUE } from "../src/game/content/dialogue";
 import { THOUGHTS } from "../src/game/content/monologue";
@@ -39,13 +39,12 @@ import { visionTargets, planLock, recipeKnown } from "../src/game/sim/analysis";
 import { powered } from "../src/game/sim/actorStats";
 import { relicCount } from "../src/game/sim/discovery";
 import { talkTo, playSegment, scriptOf, npcActor } from "../src/game/sim/dialogue";
-import { placeGlyph } from "../src/game/sim/ritual";
 import { propBlocks, actorBoxes, actorBox } from "../src/game/sim/collision";
 import { reachable, nearReached, type Box } from "../src/game/sim/reach";
 import { actorActive } from "../src/game/view/actors";
 import { workerState, BODY_ART } from "../src/game/workerArt";
 import { Game } from "../src/game/game";
-import { answerTutorial, pickNewGame, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, takeApart } from "./helpers";
+import { CIRCLE_FEED, answerTutorial, pickNewGame, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, repairAt, takeApart } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
 const GATED = ["anvil", "barricade", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "torch_post", "wall_banner", "wall_torch"];
@@ -187,8 +186,7 @@ test("the tutorial's critical path needs no building, crafting or analysis, and 
     ...Object.values(DIALOGUE).flatMap((d) => d.segments.flatMap((s) => [s.when, ...s.pages.map((p) => p.when)]))];
   for (const q of reqs) assert.ok(!(q?.flags ?? []).some((f) => f.startsWith("analysis.")), JSON.stringify(q));
   const made = new Set([...CRAFT_RECIPES.map((r) => r.output.item)]);
-  for (const id of Object.keys(ITEMS) as (keyof typeof ITEMS)[]) if (isCritical(id) && ITEMS[id].tags.includes("glyph")) assert.ok(!made.has(id));
-  for (const id of ["chisel", "key", "core", "schematic", "glyph0", "glyph1", "glyph2", "glyph3", "arm"] as const) assert.ok(!made.has(id), `${id} is never made at a bench`);
+  for (const id of ["chisel", "key", "core", "schematic", "arm"] as const) assert.ok(!made.has(id), `${id} is never made at a bench`);
 
   const w = newWorld(77), pl = player(w), area = currentArea(w), r = area.ritual!;
   const seen: SimEvent[] = [];
@@ -198,11 +196,14 @@ test("the tutorial's critical path needs no building, crafting or analysis, and 
   step(() => useOn(w, propItem(w, "skeleton@66,32")));
   step(() => useOn(w, find(w, (i) => i.kind === "door")));
   step(() => talkThrough(w, guardianIt(w)));
-  for (const id of ["workbench@13.5,37", "maptable@39.5,5", "hearth@60.5,43", "lectern@5,29", "footlocker@63,21", "altar@26,48"]) step(() => useOn(w, propItem(w, id)));
+  for (const id of ["workbench@13.5,37", "maptable@39.5,5"]) step(() => useOn(w, propItem(w, id)));
   setFlag(w, FLAGS.knowSchematic); // the schematic screen sets this on opening
   step(() => useOn(w, find(w, (i) => i.kind === "gap")));
   step(() => useOn(w, find(w, (i) => i.kind === "center")));
-  r.solution.forEach((g, s) => step(() => { placeGlyph(w, pl, area, s, g); while (pl.task) frame(w); }));
+  assert.ok(!r.active, "it has no mana yet");
+  // (what is damaged between the collectors and the circle: free to repair, by right-click, with nothing learned)
+  for (const id of CIRCLE_FEED) step(() => repairAt(w, id));
+  step(() => frame(w));
   assert.ok(r.active);
   pl.x = area.ritualPos.x; pl.y = area.ritualPos.y + 2;
   step(() => frames(w, 220));
@@ -467,11 +468,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 57);
+  assert.equal(SAVE_VERSION, 58);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 57);
+    assert.equal((migrate(raw) as { version: number }).version, 58);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");

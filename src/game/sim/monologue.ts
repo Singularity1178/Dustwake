@@ -15,6 +15,7 @@ import { actorDef } from "../content/actors";
 import { actorById, emit, player, type Actor, type SimEvent, type World } from "../world/world";
 import { meets } from "./requirements";
 import { coreCheck } from "./power";
+import { runePowered } from "./ritual";
 
 /** What a condition can look at: the thinker, and the event or effect target that prompted the thought (if any). */
 export interface ThoughtContext { w: World; a: Actor; event?: SimEvent; target?: Target }
@@ -32,6 +33,9 @@ export function thoughtSubject(c: ThoughtContext): Actor | undefined {
   return typeof id === "string" ? actorById(c.w, id) : undefined;
 }
 
+/** The area the thinker is in, if it has a translocation circle. */
+const circleOf = (c: ThoughtContext) => { const a = c.w.areas.get(c.a.area); return a?.ritual ? a : undefined; };
+
 /**
  * Named conditions for `ThoughtLine.if`. Adding one is a row here. The two
  * power rows drive the dormant-golem line (E on a worker with no core) and the
@@ -40,6 +44,11 @@ export function thoughtSubject(c: ThoughtContext): Actor | undefined {
 export const THOUGHT_CONDITIONS: Record<string, ThoughtCondition> = {
   /** The thinker stands under the open sky. */
   underSky: (c) => !!c.w.areas.get(c.a.area)?.base.outdoor,
+  /** The circle where the thinker is has its core, or not; has all the mana it draws, or not (sim/ritual.ts). */
+  runeHasCore: (c) => !!circleOf(c)?.ritual!.core,
+  runeNoCore: (c) => !!circleOf(c) && !circleOf(c)!.ritual!.core,
+  runeHasMana: (c) => !!circleOf(c) && runePowered(circleOf(c)!),
+  runeNoMana: (c) => !!circleOf(c) && !runePowered(circleOf(c)!),
   /** The thinker is in somebody's house (content/homes.ts). */
   inHouse: (c) => isHome(c.a.area),
   /** Whoever has just spoken is telling the golem to get out of their house. */

@@ -1,36 +1,30 @@
-// Translocation-circle puzzle rules (tutorial).
-import { ITEMS, glyphItem, type ItemId } from "../content/items";
-import { socketPositions } from "../content/ritual";
+// The translocation circle in the halls. Three things make it work, in any order: the aether core in its middle, the gap
+// in its carvings cut, and mana. It is a user on the mana works like any other (content/mana.ts: runesite), and it works
+// while it gets ALL it draws, and only while it does. Short of that it glows with what it gets (`runePower`), core or no
+// core. No DOM.
 import { RUNE_NODES } from "../content/runes";
 import { FLAGS } from "../content/flags";
 import { CORE_SLOT, type Task } from "../content/tasks";
 import { clearFlag, emit, hasFlag, setFlag, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
-import { beginTask, faceTo } from "./tasks";
-import { removeItems } from "./inventory";
+import { faceTo } from "./tasks";
+import { manaShare } from "./mana";
 
+/** How much of the mana it draws the circle of an area is getting, 0..1. */
+export const runePower = (area: Area) => (area.ritual ? manaShare(area, RUNE_NODES.dungeon.prop) : 0);
+/** (Two halves come to a whole, however the sum was made.) */
+export const runePowered = (area: Area) => runePower(area) > 1 - 1e-6;
+
+/** Light the circle, or let it go out, as what it needs is there or not. Every tick (sim/step.ts), and after an area is caught up with. */
 export function checkRune(w: World, area: Area) {
   const r = area.ritual;
   if (!r) return;
-  if (r.sockets.some((s) => s < 0) || !r.core || !r.carved) return;
-  const ok = r.sockets.every((s, i) => s === r.solution[i]);
-  if (ok) {
-    area.updateRitual({ active: true, actT: 0, wrong: r.wrong.map(() => false) });
-    // The circle is this area's node in the rune network: lighting it activates the node.
-    setFlag(w, RUNE_NODES.dungeon.flag);
-    emit(w, { t: "runeActivated" });
-  } else {
-    area.updateRitual({ wrong: r.sockets.map((s, i) => s !== r.solution[i]) });
-    emit(w, { t: "runeFizzled" });
-  }
-}
-
-export function deactivate(w: World, area: Area) {
-  const r = area.ritual;
-  if (!r) return;
-  area.updateRitual({ active: false, actT: 0 });
-  clearFlag(w, RUNE_NODES.dungeon.flag);
-  emit(w, { t: "runeDeactivated" });
+  const on = r.core && r.carved && runePowered(area);
+  if (on === r.active) return;
+  area.updateRitual({ active: on, actT: 0 });
+  // The circle is this area's node in the rune network: the node is lit while the circle is.
+  if (on) setFlag(w, RUNE_NODES.dungeon.flag); else clearFlag(w, RUNE_NODES.dungeon.flag);
+  emit(w, { t: on ? "runeActivated" : "runeDeactivated" });
 }
 
 /**
@@ -81,20 +75,4 @@ export function stepCoreSlot(w: World, a: Actor, area: Area, task: Task, dt: num
     area.updateRitual({ seated: true });
     emit(w, { t: "coreSeated", x: c.x, y: c.y });
   }
-}
-
-/** Command from the glyph picker: seat a glyph immediately, then a short reach checks the circle. */
-export function placeGlyph(w: World, actor: Actor, area: Area, socket: number, glyph: number) {
-  const r = area.ritual;
-  if (!r) return;
-  const id: ItemId = glyphItem(glyph);
-  if (ITEMS[id].glyph === undefined) return;
-  if (!removeItems(actor, id, 1)) return;
-  const sockets = [...r.sockets], wrong = [...r.wrong];
-  sockets[socket] = glyph; wrong[socket] = false;
-  area.updateRitual({ sockets, wrong });
-  emit(w, { t: "glyphPlaced", socket });
-  const s = socketPositions(area.ritualPos)[socket];
-  faceTo(actor, s.x, s.y);
-  beginTask(actor, { kind: "reach", dur: 0.45, effect: { op: "checkRune" } });
 }

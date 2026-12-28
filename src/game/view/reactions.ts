@@ -392,7 +392,7 @@ export class EventReactions {
       case "cue":
         if (e.cue === "clank") { this.g.sfx.clank(); this.g.shake(0.1, 1); }
         else if (e.cue === "scrape") this.g.sfx.scrape();
-        else if (e.cue === "dud") { this.g.sfx.fizzle(); this.g.fizzT = 0.5; }
+        else if (e.cue === "dud") this.g.sfx.fizzle();
         else if (e.cue === "runeDud") this.runeRefused(e.x, e.y);
         else if (e.cue === "scrapeDust") {
           this.g.sfx.scrape();
@@ -540,19 +540,7 @@ export class EventReactions {
         break;
       }
       case "carved": this.g.sfx.tone(392, 1.2, "sine", 0.07); break;
-      case "glyphPlaced": this.g.sfx.place(); break;
       case "runeActivated": this.g.sfx.activate(); this.g.shake(1.5, 1.5); break;
-      case "runeFizzled": {
-        this.g.fizzT = 1.2;
-        this.g.sfx.fizzle();
-        this.g.shake(0.4, 2);
-        const c = this.g.area.ritualPos;
-        for (let i = 0; i < 40; i++) {
-          const a = Math.random() * Math.PI * 2, rr = 44 + Math.random() * 13;
-          this.g.spawn({ x: c.x + Math.cos(a) * rr, y: c.y + Math.sin(a) * rr, z: 1, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 40, vz: 30 + Math.random() * 30, life: 0.5, kind: "spark", col: Math.random() < 0.5 ? "#ff6a8a" : "#a070ff", emit: true, g: 120 });
-        }
-        break;
-      }
       case "runeDeactivated": this.g.sfx.setHum(0); break;
       case "teleport":
         this.g.tele = { x: e.x, y: e.y, dur: pl.task?.dur ?? 4.6, first: e.first, travelled: false };
@@ -667,12 +655,11 @@ export class EventReactions {
 
   /**
    * E on a rune that will not carry (dark, or lit with nothing answering it): the fizzle, a jolt, sparks thrown off
-   * its ring, and the rune's own sputter (view/runeFx.ts), which updateWorldFx runs. The halls' circle flickers on
-   * `fizzT`, as it always did for a dud; a rune that is a prop (the surface's) reads `runeDud` in surfaceRuneState.
+   * its ring, and the rune's own sputter (view/runeFx.ts), which updateWorldFx runs and surfaceRuneState reads. (Never
+   * the halls' circle: dark, it only ever shows what mana it has, and the golem says what it is short of.)
    */
   runeRefused(x: number, y: number) {
     this.g.sfx.fizzle();
-    this.g.fizzT = 0.5;
     this.g.runeDud = { x, y, t: 0 };
     this.g.shake(0.25, 1.2);
     for (let i = 0; i < 18; i++) {

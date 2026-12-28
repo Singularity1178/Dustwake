@@ -10,7 +10,6 @@ import { TS, T, FS } from "./content/tiles";
 import type { ItemId } from "./content/items";
 import type { Slot } from "./content/inventory";
 import { propDef } from "./content/props";
-import { socketPositions } from "./content/ritual";
 import { HF, HW, HALL_WALL_OF } from "./content/halls";
 import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, HALLS_AT, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
 import { addWorks } from "./works";
@@ -53,6 +52,8 @@ export interface PropDef {
   placed?: { item: ItemId; n: number }[];
   /** The share of its hit points (0..1) a buildable has when the game begins (content/durability.ts). Absent: it is whole. Read once: from then on the damage is its own (`PropInst.dmg`). */
   startHp?: number;
+  /** The mana in a thing that keeps some (content/mana.ts: holds). Absent: none. */
+  mana?: number;
   /** Marked in the build menu to be taken apart, by whoever gets to it (sim/build.ts: condemned). */
   decon?: boolean;
   /** Optional authored storage contents. Runtime copies these into its own slots. */
@@ -507,7 +508,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   F("h_grime", 20.0, 53.2, DAMP, 34, 18);
   F("rootfall", 20.2, 47, 0);
   FF("crack", [[26.4, 52.2, 1], [20.6, 48.2]]);
-  P("altar", 24.5, 48, { id: "altar@26,48", item: "glyph3", itemZ: 13 });
+  P("altar", 24.5, 48, { id: "altar@26,48" });
   lights.push({ x: 24.5 * TS + 8, y: 48 * TS + 8, rad: 58, col: [1, 0.7, 0.4], int: 0.6, flick: 0.15 });
   P("pew", 24.5, 50);
   P("pew", 24.5, 52);
@@ -582,7 +583,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("chair_fallen", 12.5, 29.2);
   F("h_wax", 14.3, 29.4);
   P("candles", 13.8, 28.6, { id: "candles@13.7,28.6", v: 1 });
-  P("lectern", 5, 29, { item: "glyph1", itemZ: 12 });
+  P("lectern", 5, 29);
   P("mushrooms", 3, 30);
   P("mushrooms", 3, 24);
 
@@ -677,7 +678,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   P("footlocker", 54, 15, { container: true });
   P("footlocker", 60, 15, { container: true });
   P("footlocker", 57, 21, { container: true });
-  P("footlocker", 63, 21, { container: true, item: "glyph2" });
+  P("footlocker", 63, 21, { container: true });
   P("table", 60.5, 18, { startHp: 0.6 });
   P("chair", 58.6, 18, { startHp: 0.7 });
   P("chair_fallen", 62.15, 18.2, { id: "chair_fallen@62.5,19" });
@@ -731,7 +732,7 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
   F("h_rubble", 64.2, 46.8, 1, 46, 30);
   F("bones", 66.2, 45.4, 2);
   FF("crack", [[56.4, 49.0, 1], [66.8, 47.6]]);
-  P("hearth", 60.5, 43, { container: true, item: "glyph0" });
+  P("hearth", 60.5, 43);
   lights.push({ x: 60.5 * TS + 8, y: 43 * TS + 10, rad: 52, col: [1, 0.48, 0.22], int: 0.5, flick: 0.25 });
   P("longtable", 59.5, 47, { item: "goblet", itemZ: 9 });
   P("bench", 59.5, 45.65, { id: "bench@59.5,45" });
@@ -792,12 +793,6 @@ export function buildHalls(seed = DUNGEON_SEED): AreaData {
     if (x === 46 || x === 48) d.x += (x - 47) * TS;
   }
 
-  // ---- Ritual pedestals (one per socket; appended last so draw order is unchanged) ----
-  socketPositions(ritual).forEach((s, i) => {
-    const id = "ped" + i;
-    ids.add(id);
-    props.push({ id, kind: "pedestal", x: s.x, y: s.y + 4, v: 0 });
-  });
   // The circle as a node of the rune network (content/runes.ts). No sprite, no collision.
   props.push({ id: "rune.dungeon", kind: "runesite", x: ritual.x, y: ritual.y, v: 0 });
 

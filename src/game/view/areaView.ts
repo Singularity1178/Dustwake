@@ -29,12 +29,8 @@
 // accumulated each frame is what reaches the view (`lightsNear`), in registry
 // order, not a walk of every light the area holds.
 import { TS } from "../content/tiles";
-import { hexToCol } from "../content/glyphs";
-import { ITEMS } from "../content/items";
 import { propDef } from "../content/props";
 import { glow } from "../content/mana";
-import { socketPositions } from "../content/ritual";
-import { GLYPHS } from "../content/glyphs";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
 import { computeVis, makeLight, lightOpts, type Light } from "../light";
@@ -334,19 +330,11 @@ export class AreaView {
         },
       });
     });
-    for (const p of a.props) {
-      const g = p.item && !p.container && !p.taken ? ITEMS[p.item].glow : undefined;
-      if (g) out.push({ key: "item:" + p.id, make: () => held(makeLight(p.x, p.y - 8, g.rad, hexToCol(g.color), g.int, g.flick), p.id, p.x, p.y) });
-    }
     const r = a.ritual;
     if (r) {
       const c = a.ritualPos;
       // (over the socket; the host brings it down into it with the core: game.ts, updateWorldFx)
       if (r.core) out.push({ key: "core", make: () => makeLight(c.x, c.y - 6, 128, [0.4, 0.85, 1], 0.95, 0.08, "core") });
-      const sp = socketPositions(c);
-      r.sockets.forEach((g, i) => {
-        if (g >= 0) out.push({ key: `socket${i}:${g}`, make: () => held(makeLight(sp[i].x, sp[i].y - 4, 88, hexToCol(GLYPHS[g].color), 0.75, 0.05), `ped${i}`, sp[i].x, sp[i].y) });
-      });
     }
     // Props built during play emit their kind's light (torches), reconciled like everything else.
     for (const p of a.props) {

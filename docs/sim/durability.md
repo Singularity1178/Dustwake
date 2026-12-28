@@ -35,6 +35,8 @@ The golem's first arm does 8 a blow, its iron arm 12, a slam 24.
 
 A prop keeps the damage done to it (`PropInst.dmg`), not the hit points it has left, so changing a number here reaches everything that already stands, in old saves too.
 
+Damage also makes a [mana part](mana.md#the-parts) worth less: a collector makes less, and a crystal or a charger has room for less. What no longer fits in it is lost.
+
 ## How damage looks
 
 There are two ways to draw it, and a rule for which.

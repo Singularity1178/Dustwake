@@ -24,7 +24,7 @@ export const runeAnswers = (w: World, d: RuneHop) => runeActive(w, d.node) || d.
 /**
  * What a rune is to someone who would use it. `dormant`: dark (its own flag is unset). `severed`: lit, but nothing
  * answers it: every rune it is linked to is dark and it cannot wake them (the surface rune while the circle below
- * has a glyph out of it). `linked`: lit, with somewhere to go. Derived from the nodes' flags, never stored, so the
+ * is out of mana). `linked`: lit, with somewhere to go. Derived from the nodes' flags, never stored, so the
  * two ends of a link cannot get out of step.
  */
 export type RuneState = "dormant" | "severed" | "linked";

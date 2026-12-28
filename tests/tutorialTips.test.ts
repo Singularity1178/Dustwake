@@ -178,28 +178,22 @@ test("the crack, the iron arm, the locked door and the key", () => {
   assert.ok(past(d, "key") && d.t.tip?.id !== "key");
 });
 
-test("the runes and the circle, one part at a time, to the way out", () => {
-  const s = session(), area = currentArea(s.w), c = area.ritualPos, r = () => area.ritual!;
+test("the circle, one part at a time, to the way out: what it is short of is for the golem to find out, and no tip says it", () => {
+  const s = session(), area = currentArea(s.w), c = area.ritualPos;
   s.skip("move", "interact", "pack");
-  addItems(s.w, s.pl, "glyph0", 1);
-  assert.equal(s.see(1), "glyph");
-  for (const g of ["glyph1", "glyph2", "glyph3"] as const) addItems(s.w, s.pl, g, 1);
-  assert.equal(s.see(4), "allGlyphs");
   s.at(c.x, c.y + 60);
+  assert.equal(s.see(1), "circle");
   addItems(s.w, s.pl, "chisel", 1); addItems(s.w, s.pl, "schematic", 1); addItems(s.w, s.pl, "core", 1);
   setFlag(s.w, FLAGS.knowSchematic);
   assert.equal(s.see(4), "carve");
   area.updateRitual({ carved: true });
   assert.equal(s.see(4), "power");
   area.updateRitual({ core: true }); removeItems(s.pl, "core", 1);
-  assert.equal(s.see(4), "place");
-  assert.match(s.t.tip!.text, /schematic/);
-  for (const g of ["glyph0", "glyph1", "glyph2", "glyph3"] as const) removeItems(s.pl, g, 1);
-  area.updateRitual({ sockets: [1, 0, 2, 3], wrong: [true, true, false, false] });
-  assert.equal(s.see(4), "wrongRune");
-  area.updateRitual({ sockets: [...r().solution], wrong: [false, false, false, false], active: true });
+  assert.notEqual(s.see(4), "power");
+  area.updateRitual({ active: true });
   assert.equal(s.see(4), "leave");
   assert.equal(s.see(120), "leave", "for as long as it takes");
+  for (const t of TIPS) if (typeof t.text === "string") assert.doesNotMatch(t.text, /mana\b|collector/i, t.id);
 });
 
 test("a mechanic the player already uses is never explained; one that is ignored is let go", () => {

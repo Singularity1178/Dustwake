@@ -4,10 +4,9 @@
 import { type AreaData, T, TS } from "./map";
 import { drawText, textWidth } from "./font";
 import { makeCanvas, hash2 } from "./util";
-import { GLYPHS } from "./content/glyphs";
 import { HF } from "./content/halls";
 import { HALLS_AT } from "./content/geography";
-import { isCollector, isManaLine, isReserveCrystal } from "./content/mana";
+import { isManaLine, isStore, manaRole } from "./content/mana";
 
 const BG = "#173465";
 const INK = "#e4ecff";
@@ -81,7 +80,7 @@ function manaLines(ctx: CanvasRenderingContext2D, m: AreaData) {
   }
 }
 
-export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasElement {
+export function buildSchematic(m: AreaData): HTMLCanvasElement {
   const MW = m.w, MH = m.h;
   const { c, ctx } = makeCanvas(320, 180);
   ctx.fillStyle = BG;
@@ -149,9 +148,9 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
   ctx.fillStyle = INK2;
   for (let i = 0; i < m.style.length; i++) if (P[i] === T.FLOOR && m.style[i] === HF.BED) ctx.fillRect(PLAN_X + (i % MW) * PLAN_S, PLAN_Y + Math.floor(i / MW) * PLAN_S, 2, 1);
   const spot = (p: { x: number; y: number }): [number, number] => [PLAN_X + Math.floor(p.x / TS) * PLAN_S, PLAN_Y + Math.floor((p.y - 1) / TS) * PLAN_S];
-  for (const p of m.props) if (isReserveCrystal(p.kind)) { const [x, y] = spot(p); ctx.fillStyle = MANA; ctx.fillRect(x, y, 1, 2); ctx.fillStyle = INK2; ctx.fillRect(x + 1, y + 1, 1, 1); }
+  for (const p of m.props) if (isStore(p.kind)) { const [x, y] = spot(p); ctx.fillStyle = MANA; ctx.fillRect(x, y, 1, 2); ctx.fillStyle = INK2; ctx.fillRect(x + 1, y + 1, 1, 1); }
   manaLines(ctx, m);
-  for (const p of m.props) if (isCollector(p.kind)) { const [x, y] = spot(p); ctx.fillStyle = BG; ctx.fillRect(x - 1, y - 1, 4, 4); box(ctx, x - 1, y - 1, 4, 4, MANA); }
+  for (const p of m.props) if (manaRole(p.kind)?.makes) { const [x, y] = spot(p); ctx.fillStyle = BG; ctx.fillRect(x - 1, y - 1, 4, 4); box(ctx, x - 1, y - 1, 4, 4, MANA); }
 
   // room numbers
   for (const r of m.rooms) {
@@ -191,7 +190,7 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
 
   drawText(ctx, "ARRAY SEG. IV UNCUT.", COL, 119, INK2);
   drawText(ctx, "CUT PER DETAIL A,", COL, 125, INK2);
-  drawText(ctx, "SET GLYPHS + CORE.", COL, 131, INK2);
+  drawText(ctx, "SET CORE + FEED MANA.", COL, 131, INK2);
 
   // ---- Detail A ----
   box(ctx, COL, 20, 84, 96, INK);
@@ -217,14 +216,8 @@ export function buildSchematic(m: AreaData, solution: number[]): HTMLCanvasEleme
     const a = sp[i], b = sp[(i + 1) % 4];
     lineD(ctx, cx + a[0] * 0.8 + b[0] * 0.2, cy + a[1] * 0.8 + b[1] * 0.2, cx + b[0] * 0.8 + a[0] * 0.2, cy + b[1] * 0.8 + a[1] * 0.2, i === 1 ? INK2 : INK, i === 1 ? 1 : 0);
   }
-  for (let i = 0; i < 4; i++) {
-    const sx = cx + sp[i][0] - 5, sy = cy + sp[i][1] - 5;
-    ctx.fillStyle = BG; ctx.fillRect(sx, sy, 11, 11);
-    box(ctx, sx, sy, 11, 11, INK);
-    const pat = GLYPHS[solution[i]].pat;
-    ctx.fillStyle = INK;
-    for (let j = 0; j < 7; j++) for (let k = 0; k < 7; k++) if (pat[j][k] === "#") ctx.fillRect(sx + 2 + k, sy + 2 + j, 1, 1);
-  }
+  // the line that feeds it, in at its right hand edge
+  lineD(ctx, cx + R + 2, cy, COL + 82, cy, MANA, 2);
   // core
   ctx.fillStyle = INK;
   for (let i = 0; i < 4; i++) { ctx.fillRect(cx - i, cy - 3 + i, 1 + 2 * i, 1); ctx.fillRect(cx - i, cy + 3 - i, 1 + 2 * i, 1); }

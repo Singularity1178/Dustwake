@@ -145,9 +145,10 @@ export type SimEvent =
   | { t: "coreStirred"; x: number; y: number }
   | { t: "coreSeated"; x: number; y: number }
   | { t: "carved" }
-  | { t: "glyphPlaced"; socket: number }
+  /** `actor` had to do with the halls' circle, and it did not work: the golem thinks what it is short of (content/monologue.ts: rune.*). */
+  | { t: "runeTried"; actor: string }
+  /** The halls' circle has all it needs, and is lit; it has lost some of it (the mana ran short), and has gone out. */
   | { t: "runeActivated" }
-  | { t: "runeFizzled" }
   | { t: "runeDeactivated" }
   | { t: "teleport"; actor: string; first: boolean; x: number; y: number }
   | { t: "runeAwakened"; rune: string; actor: string }
@@ -356,7 +357,7 @@ export function getArea(w: World, id: string): Area {
     a.lastTicked = w.time;
     // the ways down to runtime areas linked under this one (world/areaSpec.ts)
     if (w.specs?.size) attachLinks(w.specs.values(), a);
-    if (a.base.ritual) a.initRitual(shuffle(w.rng, [0, 1, 2, 3]));
+    if (a.base.ritual) a.initRitual();
     w.areas.set(id, a);
     for (const s of a.base.npcs ?? []) if (!actorById(w, s.id)) w.actors.push(makeNpc(s, id));
     // the people who live here (content/folk.ts: CENSUS), made once from the world seed (never from w.rng)
@@ -431,10 +432,3 @@ export const hasFlag = (w: World, f: string) => isBodyFlag(f) ? !!player(w)?.upg
 export const setFlag = (w: World, f: string) => { if (isBodyFlag(f)) setActorFlag(player(w), f); else w.flags.add(f); };
 export const clearFlag = (w: World, f: string) => { if (isBodyFlag(f)) setActorFlag(player(w), f, false); else w.flags.delete(f); };
 
-function shuffle(rng: SeededRng, perm: number[]) {
-  for (let i = perm.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [perm[i], perm[j]] = [perm[j], perm[i]];
-  }
-  return perm;
-}

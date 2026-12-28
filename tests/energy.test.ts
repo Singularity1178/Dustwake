@@ -277,7 +277,7 @@ test("a body with no energy store carves runes for nothing: the worker's orders 
 });
 
 test("saves: the store, what waits in the slot and the unit being absorbed all survive; a v34 save loads with none", () => {
-  assert.equal(SAVE_VERSION, 57);
+  assert.equal(SAVE_VERSION, 58);
   const { w, pl } = fresh();
   giveEnergy(pl, 12.5);
   addItems(w, pl, "slime_gel", 4);
@@ -292,7 +292,7 @@ test("saves: the store, what waits in the slot and the unit being absorbed all s
   // an older save has no energy: an empty store
   const old = JSON.parse(JSON.stringify(serialize(newWorld())));
   old.version = 34; for (const a of old.actors) delete a.energy;
-  assert.equal((migrate(old) as { version: number }).version, 57);
+  assert.equal((migrate(old) as { version: number }).version, 58);
   const w3 = deserialize(old);
   assert.equal(manaOf(player(w3)), 0); assert.equal(player(w3).energy, undefined);
 });
@@ -305,7 +305,7 @@ test("the pack's CORE tab: R switches menus, E on gel puts it in the slot, E on 
   const { w, pl } = fresh();
   addItems(w, pl, "coin", 1); addItems(w, pl, "slime_gel", 6);
   const sh = screenHost(w), ui = new PackUi(sh.host);
-  ui.open("view");
+  ui.open();
   assert.equal(ui.tab, "gear");
   sh.press("r"); assert.equal(ui.tab, "core");
   // E on a pack item that holds no magic
@@ -325,9 +325,6 @@ test("the pack's CORE tab: R switches menus, E on gel puts it in the slot, E on 
   sh.press("r"); assert.equal(ui.tab, "gear"); assert.ok(!ui.feed && ui.slot === null);
   ui.cursor = slotOf(pl, "slime_gel"); sh.press("e");
   assert.equal(feedOf(pl), null, "E on the gear tab does not feed");
-  // the ritual's picker never shows the CORE tab
-  const sh2 = screenHost(w), sel = new PackUi(sh2.host);
-  sel.open("select", 0); sh2.press("r"); assert.equal(sel.tab, "gear");
 });
 
 for (const scale of SCALES) {
@@ -336,7 +333,7 @@ for (const scale of SCALES) {
     learnAllPlans(w);
     addItems(w, pl, "coin", 1); addItems(w, pl, "slime_gel", 6); addItems(w, pl, "cut_stone", 3); addItems(w, pl, "chisel", 1);
     const sh = screenHost(w, scale), ui = new PackUi(sh.host);
-    ui.open("view"); sh.press("r");
+    ui.open(); sh.press("r");
     const look = (name: string) => {
       const boxes = sh.draw();
       assertTextFits(`${scale} ${name}`, boxes);

@@ -16,7 +16,7 @@ export const VISION_CATEGORIES: Record<Highlight, { color: string; effect: HoloE
 };
 /** First matching row wins. A new category rule is data, not a host branch. */
 export const HIGHLIGHT_RULES: { category: Highlight; tags?: ItemTag[]; trait?: "rune" | "actor" | "buildable" | "interactable" }[] = [
-  { category: "important", tags: ["rune", "glyph", "part", "document", "relic", "power"] },
+  { category: "important", tags: ["rune", "part", "document", "relic", "power"] },
   { category: "important", trait: "rune" },
   { category: "npc", trait: "actor" },
   { category: "buildable", trait: "buildable" },

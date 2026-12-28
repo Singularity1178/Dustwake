@@ -72,6 +72,11 @@ export const THOUGHTS: Record<string, ThoughtLine> = {
   },
 };
 
+// ---- the halls' circle (sim/ritual.ts). What it is short of, whenever the golem has to do with it and it does not work.
+THOUGHTS["rune.noMana"] = { text: "NOT ENOUGH MANA.", tone: "warn", on: { event: "runeTried" }, if: ["runeHasCore", "runeNoMana"], once: false, cooldown: 2 };
+THOUGHTS["rune.noCore"] = { text: "MISSING CORE.", tone: "warn", on: { event: "runeTried" }, if: ["runeNoCore", "runeHasMana"], once: false, cooldown: 2 };
+THOUGHTS["rune.neither"] = { text: "NOT ENOUGH MANA, MISSING CORE.", tone: "warn", on: { event: "runeTried" }, if: ["runeNoCore", "runeNoMana"], once: false, cooldown: 2 };
+
 // ---- the town. The Treasury Guardian spoke of a village west of the halls; the road ends at a town.
 THOUGHTS["town.arrive"] = { text: "ON RECORD: A VILLAGE. OBSERVED: A TOWN.", on: { event: "zoneEntered", match: { zone: "westwake" } } };
 

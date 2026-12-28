@@ -1,7 +1,6 @@
 // Item definitions (data). Adding an item = adding an entry here plus its icon
 // in art/items.ts (ITEM_ART). Interaction, inventory and UI code read behaviour from
 // these fields instead of switching on item ids.
-import { GLYPHS } from "./glyphs";
 import { FLAGS } from "./flags";
 import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, LANTERN_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
 import { TOOL_TYPES, TOOL_TYPE_IDS, TOOL_BONUS, type ToolDef, type ToolItemId, type ToolRune } from "./tools";
@@ -12,7 +11,6 @@ export { GEAR_SLOTS } from "./gear";
 
 export type ItemId =
   | "chisel" | "arm" | "key" | "core"
-  | "glyph0" | "glyph1" | "glyph2" | "glyph3"
   | "schematic" | "crown" | "goblet" | "coin"
   | "wood" | "stone" | "planks" | "cut_stone" | "basket"
   | "rune_swift" | "rune_glow" | "ruby_core" | "large_ruby"
@@ -26,7 +24,7 @@ export type ItemId =
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
   | ToolItemId;
 
-export type ItemTag = "tool" | "part" | "key" | "relic" | "glyph" | "document" | "power" | "material" | "rune" | "magic" | "clothing" | "weapon";
+export type ItemTag = "tool" | "part" | "key" | "relic" | "document" | "power" | "material" | "rune" | "magic" | "clothing" | "weapon";
 
 /**
  * What an item does while it is worn (data, so a new rune is just a new row).
@@ -51,8 +49,6 @@ export interface ItemDef {
    * holding one can't be taken apart (isCritical).
    */
   keyItem?: boolean;
-  /** Rune glyph index, for glyph items. */
-  glyph?: number;
   /** What the item is, for the pack's description panel: up to 3 lines, at most 34 characters each (bitmap font). */
   desc?: string[];
   /** Picking it up installs it on the golem instead of storing it (the iron arm: a `golem.*` flag, never a slot). */
@@ -72,8 +68,6 @@ export interface ItemDef {
   tool?: ToolDef;
   /** Magical: a golem can absorb it for energy (content/energy.ts, sim/energy.ts). The row says how much each unit gives. */
   mana?: ManaDef;
-  /** Item glows (gets a small light) while displayed on a prop. */
-  glow?: { color: string; rad: number; int: number; flick: number };
   /** Drawn as a separate icon when resting on a prop (false: part of the prop sprite). */
   showOnProp?: boolean;
   /** Inventory "use" opens a reading screen. */
@@ -86,11 +80,6 @@ export interface ItemDef {
 const placeholderCore = (stone: string, kind: "COMMON" | "RARE"): ItemDef => ({
   name: `${stone} GOLEM CORE`, tags: ["power"],
   desc: [`A TEST CORE OF A ${kind} STONE.`, "FACE A GOLEM AND PRESS C TO SLOT", "IT IN OR OUT."],
-});
-const glyph = (i: number): ItemDef => ({
-  name: GLYPHS[i].name, tags: ["glyph"], glyph: i, keyItem: true,
-  desc: ["A CARVED RUNE GLYPH.", "IT BELONGS ON A PEDESTAL."],
-  glow: { color: GLYPHS[i].color, rad: 30, int: 0.55, flick: 0.05 },
 });
 
 /** What each rune does while worn. One row per rune, read by the rune item and by a tool head with that rune set in it. */
@@ -154,7 +143,6 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   emerald_core: placeholderCore("EMERALD", "RARE"),
   diamond_core: placeholderCore("DIAMOND", "RARE"),
   large_ruby: { name: "HIGH-GRADE RUBY", tags: ["material"], stack: 10, desc: ["A LARGE RUBY, CUT CLEAN AND", "DEEP RED. FINE ENOUGH TO", "CARVE INTO A GOLEM CORE."] },
-  glyph0: glyph(0), glyph1: glyph(1), glyph2: glyph(2), glyph3: glyph(3),
   schematic: { name: "SCHEMATIC", tags: ["document"], keyItem: true, showOnProp: false, desc: ["THE PLAN OF THE CIRCLE.", "E TO STUDY IT AGAIN."], opens: "schematic", opensOnPickup: true },
   crown: { name: "BROKEN CROWN", tags: ["relic"], desc: ["A BROKEN CROWN. NO ONE", "RULES HERE ANY MORE."] },
   goblet: { name: "SILVER GOBLET", tags: ["relic"], desc: ["A SILVER GOBLET, DULL WITH", "AGE."] },
@@ -207,8 +195,6 @@ export const ITEMS: Record<ItemId, ItemDef> = {
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 export const ITEM_NAMES = Object.fromEntries(ITEM_IDS.map((id) => [id, ITEMS[id].name])) as Record<ItemId, string>;
 export const RELICS: ItemId[] = ITEM_IDS.filter((id) => ITEMS[id].tags.includes("relic"));
-export const isGlyph = (id: ItemId) => ITEMS[id].glyph !== undefined;
-export const glyphItem = (gi: number) => ("glyph" + gi) as ItemId;
 export const maxStack = (id: ItemId) => ITEMS[id].stack ?? 1;
 /**
  * Progress hangs on it: the tutorial's items (`keyItem`). A prop holding one can't be taken apart until

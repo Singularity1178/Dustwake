@@ -91,7 +91,7 @@ function screens(): RCanvas {
   takeAll(w, pl, ids[0]); g.lootUi.at = "torso"; show("");
   g.screens.popToBase(); near(ids[1]); show(""); g.screens.popToBase(); near(ids[3]); show(""); g.screens.popToBase();
   pl.coins = 1_234_567; pl.gear.armR = "lantern";
-  g.packUi.open("view"); show("");
+  g.packUi.open(); show("");
   return sheet(2, imgs);
 }
 

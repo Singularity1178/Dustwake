@@ -19,17 +19,14 @@
 // Movement keys move it spatially: inside the doll to the nearest slot in that
 // direction, and across between doll and pack (right off the doll's right-hand
 // column into the pack, left off the pack's first column onto the doll).
-//   view   - E reads the schematic, or puts gear on (it goes to the
-//            first free usable slot of its kind: the basket on the back, a rune
-//            into a rune slot) and the cursor follows it; Q drops one. E on a
-//            worn slot takes the item off, if everything still fits.
+// E reads the schematic, or puts gear on (it goes to the first free usable slot
+// of its kind: the basket on the back, a rune into a rune slot) and the cursor
+// follows it; Q drops one. E on a worn slot takes the item off, if everything
+// still fits.
 // R steps to the next tab (or click one).
 // Mouse: click puts the cursor on a slot; double-click or right-click does what
-// E does there (read, wear, take off, place). The key hints are buttons (that is
+// E does there (read, wear, take off). The key hints are buttons (that is
 // how to drop with the mouse), and the x closes.
-//   select - opened by the play screen when the golem uses an empty ritual
-//            socket: only glyphs are pickable, E places the selected one; the
-//            doll is dimmed and out of reach, and there are no other tabs.
 // On CORE, E on a magical pack item puts it in the slot; the golem then absorbs
 // it a unit at a time (sim/energy.ts), which raises how fast its energy fills.
 // E on the slot takes what is still waiting back. The golem's own core can be
@@ -38,7 +35,7 @@
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, describe, nav, closeButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
-import { ITEMS, effectLines, isGlyph, type GearSlot, type ItemId } from "../content/items";
+import { ITEMS, effectLines, type GearSlot, type ItemId } from "../content/items";
 import { ENERGY } from "../content/energy";
 import { GEAR_SLOT_DEFS, slotDef, type GearKind, type GearSlotDef } from "../content/gear";
 import { FLAGS } from "../content/flags";
@@ -48,7 +45,6 @@ import { lampsHeld, lockedText, runeMarks, slotUsable, targetSlot, wornIn } from
 import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
 import { burnOf, energyDrain, energyNet, energyRate, feedOf, hasEnergy, manaOf, manaShown } from "../sim/energy";
 import { ENERGY_UI, drawBolt, rateAbs, rateText } from "../ui/energyIcon";
-import { placeGlyph } from "../sim/ritual";
 import { hasFlag } from "../world/world";
 import { golemHp } from "../sim/combat";
 import { GOLEM_MAX_HP } from "../content/combat";
@@ -58,12 +54,10 @@ import { drawPurse } from "../ui/coins";
 import { coinsOf } from "../sim/money";
 import { itemIcon } from "../art/items";
 import { slotIcon } from "../art/slots";
-import { propSprite } from "../art/props";
 import { drawGolem, type GolemPose } from "../golem";
 import { label, labelS, labelW, shade } from "../ui/text";
 import { makeCanvas, Pen, clamp } from "../util";
 
-export type PackMode = "view" | "select";
 /** The menus: the paper doll with the pack, the core with the pack, or the quests. */
 export type PackTab = HubTab;
 
@@ -186,9 +180,6 @@ export class PackUi {
   tab: PackTab = "gear";
   feed = false;
   heart = false;
-  mode: PackMode = "view";
-  /** The ritual socket being filled (select mode). */
-  socket = -1;
   private fig: ReturnType<typeof makeCanvas> | null = null;
   private readonly spots = new HotSpots();
   readonly quests: QuestLog;
@@ -203,20 +194,12 @@ export class PackUi {
 
   get cap() { return capacity(this.g.world, this.g.pl); }
 
-  open(mode: PackMode, socket = -1) {
+  open() {
     const g = this.g;
     g.screens.push(this.screen);
     this.spots.reset();
-    this.mode = mode;
-    this.socket = socket;
-    if (mode === "select") this.tab = "gear";
     this.feed = this.feed && this.tab === "core";
     this.heart = this.heart && this.tab === "core";
-    if (mode === "select") {
-      const i = g.pl.inventory.findIndex((s) => s && isGlyph(s.item));
-      this.cursor = Math.max(0, i);
-      this.slot = null;
-    }
     this.cursor = clamp(this.cursor, 0, this.cap - 1);
     g.sfx.tone(300, 0.08, "triangle", 0.05);
   }
@@ -257,8 +240,8 @@ export class PackUi {
       return;
     }
     const c = clamp(this.cursor, 0, cap - 1), col = c % L.cols;
-    if (dir === "left" && col === 0 && this.mode === "view" && this.tab === "core") { this.feed = true; return; }
-    if (dir === "left" && col === 0 && this.mode === "view") {
+    if (dir === "left" && col === 0 && this.tab === "core") { this.feed = true; return; }
+    if (dir === "left" && col === 0) {
       // Off the pack's first column: onto the doll, the slot level with this row.
       // The doll's right-hand edge is what faces the pack: core, left arm, the last rune slot.
       const all = GEAR_SLOT_DEFS.map((d) => ({ id: d.id, r: dollRect(d.id) }));
@@ -277,7 +260,7 @@ export class PackUi {
     const g = this.g;
     if (g.hit("escape", "i", "tab")) { g.screens.popToBase(); return; }
     if (this.spots.update(g)) return;
-    if (this.mode === "view" && g.hit("r")) { this.setTab(nextTab(this.tab)); return; }
+    if (g.hit("r")) { this.setTab(nextTab(this.tab)); return; }
     if (this.tab === "quests") { this.quests.update(); return; }
     const before = this.where();
     if (nav(g, "arrowleft", "a")) this.move("left");
@@ -288,7 +271,7 @@ export class PackUi {
     if (this.heart) { if (g.hit("e", "enter", " ")) this.useHeart(); return; }
     if (this.feed) { if (g.hit("e", "enter", " ")) this.useFeed(); return; }
     if (this.slot) { if (g.hit("e", "enter", " ")) this.useSlot(this.slot); return; }
-    if (g.hit("q") && this.mode === "view") { this.drop(); return; }
+    if (g.hit("q")) { this.drop(); return; }
     if (g.hit("e", "enter", " ")) this.use();
   }
 
@@ -308,7 +291,7 @@ export class PackUi {
 
   /** Switch menus. The cursor keeps its pack cell; a slot on the other menu is left behind. */
   private setTab(tab: PackTab) {
-    if (tab === this.tab || this.mode !== "view") return;
+    if (tab === this.tab) return;
     this.tab = tab; this.slot = null; this.feed = false; this.heart = false;
     this.g.sfx.tone(560, 0.05, "square", 0.025);
   }
@@ -328,19 +311,13 @@ export class PackUi {
     g.drainEvents();
   }
 
-  /** E on a pack slot: read it, wear it, or (select mode) place it. */
+  /** E on a pack slot: read it, or wear it. */
   private use() {
     const g = this.g, slot = g.pl.inventory[this.cursor];
     if (!slot) return;
-    if (this.tab === "core" && this.mode === "view") { this.feedIn(); return; }
+    if (this.tab === "core") { this.feedIn(); return; }
     const id = slot.item;
-    if (this.mode === "select") {
-      if (isGlyph(id)) {
-        g.screens.popToBase();
-        placeGlyph(g.world, g.pl, g.area, this.socket, ITEMS[id].glyph!);
-        g.drainEvents();
-      } else g.sfx.thud();
-    } else if (ITEMS[id].opens) g.read(id);
+    if (ITEMS[id].opens) g.read(id);
     else if (ITEMS[id].wear) {
       // Gear: onto the golem; the cursor follows it to the slot it went to.
       const to = targetSlot(g.world, g.pl, id);
@@ -373,45 +350,34 @@ export class PackUi {
   private render() {
     const g = this.g, ctx = g.ctx, pl = g.pl, inv = pl.inventory, cap = this.cap;
     const L = packLayout(cap);
-    const select = this.mode === "select";
     this.spots.begin();
     shade(ctx, "rgba(0,0,0,0.55)");
     panel(ctx, PX, PY, PW, PH);
-    // ---- the header: the tabs (while a ritual socket is being filled there is only the doll), the pack's count, the golem's health and energy
-    const core = this.tab === "core" && !select, quests = this.tab === "quests" && !select;
+    // ---- the header: the tabs, the pack's count, the golem's health and energy
+    const core = this.tab === "core", quests = this.tab === "quests";
     const used = inv.slice(0, cap).filter(Boolean).length;
-    if (select) {
-      label(ctx, "Place a rune", DX, PY + 6, UI.title, "left", { bold: true });
-      ctx.drawImage(propSprite("pedestal", 0, false)!.a, PX + PW - 34, PY + 2);
-      label(ctx, "?", PX + PW - 36, PY + 4, "#a070ff");
-      label(ctx, `Pack ${used}/${cap}`, L.gx, PY + 6, used >= cap ? UI.amber : UI.mid);
-    } else {
-      drawTabBar(ctx, this.spots, PX, PY + 2, PW, this.tab, (t) => this.setTab(t), () => {});
-      // (health and energy only where the HUD's own bar is not in view)
-      const from = g.hudPutAway?.() ?? true
-        ? drawVitals(ctx, PX + PW - 17, PY + 5, golemHp(pl), golemHp(pl) <= GOLEM_MAX_HP * 0.3, hasEnergy(pl) ? manaShown(pl) : null) - 9
-        : PX + PW - 17;
-      if (!quests) label(ctx, `Pack ${used}/${cap}`, from, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
-    }
+    drawTabBar(ctx, this.spots, PX, PY + 2, PW, this.tab, (t) => this.setTab(t), () => {});
+    // (health and energy only where the HUD's own bar is not in view)
+    const from = g.hudPutAway?.() ?? true
+      ? drawVitals(ctx, PX + PW - 17, PY + 5, golemHp(pl), golemHp(pl) <= GOLEM_MAX_HP * 0.3, hasEnergy(pl) ? manaShown(pl) : null) - 9
+      : PX + PW - 17;
+    if (!quests) label(ctx, `Pack ${used}/${cap}`, from, PY + 6, used >= cap ? UI.amber : UI.mid, "right");
     if (quests) {
       this.quests.render(this.spots, DX - 3, DY, tabName(nextTab(this.tab)), () => this.setTab(nextTab(this.tab)));
       this.finish();
       return;
     }
-    // ---- the paper doll (dimmed while a ritual socket is being filled), or the CORE tab's energy store
+    // ---- the paper doll, or the CORE tab's energy store
     if (core) this.renderCore();
     else {
-      ctx.globalAlpha = select ? 0.3 : 1;
       this.renderFigure();
       // what money it has, by the helm: counted, never carried in the pack (content/money.ts)
       drawPurse(ctx, DX, DY + 1, coinsOf(pl));
       for (const d of GEAR_SLOT_DEFS) {
         this.renderSlot(d);
-        if (select) continue;
         const use = () => { this.point(d.id); this.useSlot(d.id); };
         this.spots.add(`doll:${d.id}`, dollRect(d.id), { click: () => this.point(d.id), double: use, right: use });
       }
-      ctx.globalAlpha = 1;
     }
     // ---- the pack grid
     for (let i = 0; i < cap; i++) {
@@ -423,15 +389,14 @@ export class PackUi {
       this.spots.add(`pack:${i}`, r, { click: () => this.point(i), double: use, right: use });
       if (!slot) continue;
       const ic = itemIcon(slot.item);
-      const dim = (select && !isGlyph(slot.item)) || (core && !ITEMS[slot.item].mana);
-      ctx.globalAlpha = dim ? (core ? 0.4 : 0.25) : 1;
+      ctx.globalAlpha = core && !ITEMS[slot.item].mana ? 0.4 : 1;
       const o = Math.floor((L.cell - 16) / 2);
       ctx.drawImage(ic.a, r.x + o, r.y + o);
       ctx.globalAlpha = 1;
       if (slot.n > 1) labelS(ctx, String(slot.n), r.x + L.cell - 2, r.y + L.cell - 7, "#f0e8d0", "right", "#000");
       if (sel) this.ticks(r);
     }
-    if (!select) g.renderPackTip?.(L.gx, L.gy + L.gh + 8, 152);
+    g.renderPackTip?.(L.gx, L.gy + L.gh + 8, 152);
     this.renderDescription();
     this.finish();
   }
@@ -548,7 +513,7 @@ export class PackUi {
   private renderSlot(d: GearSlotDef) {
     const g = this.g, ctx = g.ctx, r = dollRect(d.id);
     const usable = slotUsable(g.world, g.pl, d.id), item = wornIn(g.pl, d.id);
-    const sel = this.slot === d.id && this.mode === "view";
+    const sel = this.slot === d.id;
     drawGearSlot(ctx, r, g.t, { kind: d.kind, item, usable, sel });
     if (d.kind === "rune" && usable && !item) label(ctx, d.name.slice(-1), r.x + 3, r.y + 3, UI.dim);
     if (d.kind !== "rune") label(ctx, d.name, r.x + r.w / 2, r.y + r.h + 2, sel ? UI.title : usable ? UI.mid : UI.lock, "center", { case: "title" });
@@ -595,8 +560,8 @@ export class PackUi {
         acts = [() => this.useSlot(slot), swap];
       } else {
         icon = slotIcon(d.kind).a; ghost = true;
-        name = d.name; sub = "EMPTY"; lines = d.hint ?? []; keys = this.mode === "view" ? ["WEAR FROM THE PACK", other] : [];
-        if (this.mode === "view") acts = [undefined, swap];
+        name = d.name; sub = "EMPTY"; lines = d.hint ?? []; keys = ["WEAR FROM THE PACK", other];
+        acts = [undefined, swap];
       }
     } else {
       const s = pl.inventory[this.cursor];
@@ -605,8 +570,7 @@ export class PackUi {
         icon = itemIcon(s.item).a; name = def.name + (s.n > 1 ? ` X${s.n}` : "");
         sub = def.tags.join(", ");
         lines = def.desc ?? []; facts = effectLines(s.item);
-        if (this.mode === "select") { keys = isGlyph(s.item) ? ["E PLACE"] : []; acts = [() => this.use()]; }
-        else if (this.tab === "core") {
+        if (this.tab === "core") {
           if (def.mana) { keys.push("E ABSORB"); acts.push(() => this.use()); }
           keys.push("Q DROP"); acts.push(() => this.drop());
           keys.push(other); acts.push(swap);
@@ -620,7 +584,7 @@ export class PackUi {
         }
       } else {
         name = "EMPTY"; sub = `SLOT ${this.cursor + 1}`; ghost = false; lines = [];
-        if (this.mode === "view") { keys = [other]; acts = [swap]; }
+        keys = [other]; acts = [swap];
       }
     }
     // icon box

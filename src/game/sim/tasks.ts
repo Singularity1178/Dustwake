@@ -8,7 +8,7 @@ import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
-import { ITEMS, glyphItem } from "../content/items";
+import { ITEMS } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { isBroken, isDamaged } from "../content/durability";
 import { harvestDefOf } from "../content/harvest";
@@ -25,7 +25,7 @@ import { applyRepair, buildablesHit, hurtBuildable, working } from "./durability
 import { meets } from "./requirements";
 import { emit, setActorFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
-import { checkRune, deactivate, stepCoreSlot } from "./ritual";
+import { runePowered, stepCoreSlot } from "./ritual";
 import { addItems, dropSpot, giveItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
 import { travel } from "./runes";
 import { applyDeconstruct } from "./build";
@@ -238,7 +238,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       removeItems(a, e.consume, 1);
       area.updateRitual({ core: true });
       emit(w, { t: "corePlaced" });
-      checkRune(w, area);
+      // (it takes the core, and may still want mana: the golem sees that at once)
+      emit(w, { t: "runeTried", actor: a.id });
       break;
     }
     case "carveGap": {
@@ -246,24 +247,16 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       if (!r) break;
       area.updateRitual({ carved: true });
       emit(w, { t: "carved" });
-      checkRune(w, area);
       break;
     }
-    case "takeGlyph": {
+    case "tryRune": {
+      // What it is short of is for the golem to think (content/monologue.ts: rune.*). With core and mana both there, it says no more than any dark rune.
       const r = area.ritual;
-      const i = target?.socket;
-      if (!r || i === undefined || r.sockets[i] < 0) break;
-      const g = r.sockets[i];
-      const sockets = [...r.sockets], wrong = [...r.wrong];
-      sockets[i] = -1; wrong[i] = false;
-      area.updateRitual({ sockets, wrong });
-      giveItem(w, a, glyphItem(g), 1);
-      if (r.active) deactivate(w, area);
+      emit(w, { t: "cue", cue: e.cue, x: target?.x ?? a.x, y: target?.y ?? a.y, actor: a.id });
+      if (r && (!r.core || !runePowered(area))) emit(w, { t: "runeTried", actor: a.id });
+      else actorMessage(w, a, "THE RUNE IS DARK AND SILENT");
       break;
     }
-    case "checkRune":
-      checkRune(w, area);
-      break;
     case "drop": {
       const s = a.inventory[e.slot];
       if (!s) break;

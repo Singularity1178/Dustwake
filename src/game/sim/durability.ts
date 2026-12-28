@@ -9,6 +9,7 @@
 //   repair   free, by hand, a stroke at a time (the `repair` task). Walking off or striking leaves it as far as it has
 //            got (sim/step.ts).
 import { REPAIR, durabilityOf, isBroken, isDamaged, maxHpOf } from "../content/durability";
+import { roomIn } from "../content/mana";
 import { BUILD_REACH } from "../content/build";
 import { TS, T } from "../content/tiles";
 import { propDef } from "../content/props";
@@ -18,7 +19,6 @@ import { areaOf, emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import { propTile } from "./build";
 import { groundNear, workSpot } from "./construct";
-import { chargerState, settleCharge } from "./charger";
 import { spawnLoose, tossFrom } from "./inventory";
 import { harvestPower, powered } from "./actorStats";
 import { lineOfSight } from "./navigation";
@@ -60,11 +60,10 @@ export function buildablesHit(area: Area, by: { x: number; y: number }, at: { x:
   return found.sort((a, b) => a.d - b.d || (a.p.id < b.p.id ? -1 : 1)).map((f) => f.p);
 }
 
-/** Put `dmg` on a thing: the one place its wear changes in play. What a charger holds has to fit it as it is now. */
-function wear(w: World, area: Area, p: PropInst, dmg: number) {
-  const charge = chargerState(w, p);
+/** Put `dmg` on a thing: the one place its wear changes in play. The mana in it has to fit it as it is now: what does not is lost, and a repair gives none back. */
+function wear(area: Area, p: PropInst, dmg: number) {
   area.setWear(p.id, dmg);
-  if (charge) settleCharge(w, area, p, charge);
+  if (p.mana) area.setMana(p.id, Math.min(p.mana, roomIn(p)));
 }
 
 /** What a blow came to: it held; it is broken now (and was not before); there is nothing left of it. */
@@ -75,7 +74,7 @@ export function hurtBuildable(w: World, area: Area, p: PropInst, amount: number,
   const def = durabilityOf(p.kind);
   if (!def || !(amount > 0) || area.prop(p.id) !== p) return null;
   const was = isBroken(p), dmg = Math.min(def.hp, p.dmg + amount);
-  wear(w, area, p, dmg);
+  wear(area, p, dmg);
   const result: HurtResult = def.end === "destroyed" && dmg >= def.hp ? "destroyed" : !was && isBroken(p) ? "broke" : "held";
   if (result === "destroyed") destroy(w, area, p);
   emit(w, { t: "buildableHurt", ...(by ? { actor: by.id } : {}), prop: p.id, kind: p.kind, x: p.x, y: p.y, result });
@@ -133,7 +132,7 @@ export function applyRepair(w: World, a: Actor, area: Area, target?: Target): bo
   const p = target?.propId ? area.prop(target.propId) : undefined, no = repairCheck(a, area, p);
   if (no) { stopRepairing(a); if (no !== "whole") actorMessage(w, a, REPAIR_TEXT[no]); return false; }
   const max = maxHpOf(p!.kind), was = isBroken(p!), left = p!.dmg - max * REPAIR.share;
-  wear(w, area, p!, left < max * 1e-6 ? 0 : left);
+  wear(area, p!, left < max * 1e-6 ? 0 : left);
   const done = !isDamaged(p!);
   if (done) stopRepairing(a);
   emit(w, { t: "buildableRepaired", actor: a.id, prop: p!.id, kind: p!.kind, x: p!.x, y: p!.y, works: was && !isBroken(p!), done });

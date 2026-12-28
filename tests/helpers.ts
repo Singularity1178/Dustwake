@@ -13,6 +13,10 @@ import { RECIPES } from "../src/game/content/build";
 import { RULES } from "../src/game/content/interactions";
 import { orderBlueprint, orderRemove } from "../src/game/sim/commands";
 import { beginTask } from "../src/game/sim/tasks";
+import { checkRune } from "../src/game/sim/ritual";
+import { orderRepair } from "../src/game/sim/durability";
+import { findPath } from "../src/game/sim/navigation";
+import { workReach, workSpot } from "../src/game/sim/construct";
 
 export const DT = 1 / 60;
 
@@ -159,6 +163,39 @@ export function ironPunchAt(w: World, it?: Interactable) {
   delete player(w).punch;
   frames(w, 5);
   return r;
+}
+
+/**
+ * The least there is to repair for the halls' circle to have all the mana it draws (works.ts): the collector in its own
+ * room, the library's, and the breaks in the line between them.
+ */
+export const CIRCLE_FEED = ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.conduit_broken@19,45", "w.conduit_broken@21,41", "w.conduit_broken@21,36"] as const;
+/** Stand clear beside a damaged thing and repair it, as right-click > Repair does. */
+export function repairAt(w: World, propId: string) {
+  const pl = player(w), a = currentArea(w), p = a.prop(propId)!, way = findPath(w, pl, { ...workSpot(p), range: workReach(p) }, false);
+  assert.ok(way, `${propId}: no way to it`);
+  if (way.length) Object.assign(pl, way[way.length - 1]);
+  pl.vx = pl.vy = 0;
+  assert.ok(orderRepair(w, pl, propId), `${propId} can be repaired`);
+  finishWork(w);
+}
+/** All of that repaired at once. */
+export function feedCircle(w: World) { for (const id of CIRCLE_FEED) w.areas.get("dungeon")!.setWear(id, 0); }
+/** The circle finished and lit, for tests about what comes after: fed, its core in, its gap carved, and charged. */
+export function lightCircle(w: World) {
+  const dg = w.areas.get("dungeon")!;
+  feedCircle(w);
+  dg.updateRitual({ core: true, carved: true });
+  checkRune(w, dg);
+  assert.ok(dg.ritual!.active, "the circle is lit");
+  dg.updateRitual({ actT: 5 });
+}
+/** The library's collector broken again: the circle has half of what it draws, and goes out. */
+export function starveCircle(w: World) {
+  const dg = w.areas.get("dungeon")!;
+  dg.setWear(CIRCLE_FEED[1], 60);
+  checkRune(w, dg);
+  assert.ok(!dg.ritual!.active, "the circle is dark");
 }
 
 export const propItem = (w: World, propId: string) => find(w, (i) => i.propId === propId);

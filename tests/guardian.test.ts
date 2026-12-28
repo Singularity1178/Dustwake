@@ -131,7 +131,7 @@ test("an interrupted dialogue resumes at the first unfinished segment", () => {
 
 test("a full pack: the core lands on the ground, clear of the guardian, and can be picked up", () => {
   const w = newWorld(5), pl = player(w);
-  const fill: ItemId[] = ["chisel", "key", "glyph0", "glyph1", "glyph2", "glyph3", "crown", "goblet"];
+  const fill: ItemId[] = ["chisel", "key", "schematic", "large_ruby", "ruby_core", "rune_swift", "crown", "goblet"];
   for (const id of fill) addItems(w, pl, id, 1);
   assert.equal(pl.inventory.filter(Boolean).length, capacity(w, pl));
   talkThrough(w, guardianIt(w));
@@ -256,7 +256,7 @@ function asV4(w: World, chestOpened: boolean) {
 }
 
 test("v4 -> v5: a save without the core gets a dormant guardian who still gives it", () => {
-  assert.equal(SAVE_VERSION, 57); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 58); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w0 = newWorld(11), pl0 = player(w0);
   addItems(w0, pl0, "chisel", 1);
   pl0.x = 56 * TS; pl0.y = 27 * TS;

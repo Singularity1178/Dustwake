@@ -11,19 +11,17 @@ import { actorById, currentArea, enterArea, getArea, player, type Actor, type Wo
 import { areaDiscovered, discover, knownAt, zoneDiscovered } from "../src/game/world/discovery";
 import { spotIn, zoneById } from "../src/game/world/zones";
 import { SAVE_VERSION, asV22Layout, deserialize, migrate, serialize } from "../src/game/world/save";
-import { checkRune } from "../src/game/sim/ritual";
 import { stepWorld } from "../src/game/sim/step";
 import { assignJob, walkOrder } from "../src/game/sim/jobs";
 import { gatherSources, knownAreas, stationOptions, storageOptions, walkOptions } from "../src/game/sim/orders";
 import { debugPlaces, placeName, teleportTo } from "../src/game/sim/debug";
-import { events, frame, frames, newWorld } from "./helpers";
+import { events, frame, frames, lightCircle, newWorld } from "./helpers";
 
 const S = OVERWORLD_ID, WORKER = "npc.worker.artificery", DT = 0.05;
 /** A world past the first crossing, played: the circle lit, the golem carried up to the surface rune. The worker is cored and can follow. */
 function crossed(seed = 12345) {
-  const w = newWorld(seed), pl = player(w), dg = currentArea(w), r = dg.ritual!;
-  r.core = true; r.carved = true; r.sockets = r.solution.slice();
-  checkRune(w, dg); r.actT = 5;
+  const w = newWorld(seed), pl = player(w), dg = currentArea(w);
+  lightCircle(w);
   pl.x = dg.ritualPos.x; pl.y = dg.ritualPos.y + 2;
   for (let i = 0; i < 1000 && pl.area !== S; i++) frame(w);
   frames(w, 5); events(w);
@@ -119,7 +117,7 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
 });
 
 test("save v22: a save from before discovery knows where it shows the golem has been, and what its orders already name", () => {
-  assert.equal(SAVE_VERSION, 57);
+  assert.equal(SAVE_VERSION, 58);
   /** A world of today as v21 saved it: no record of where the golem has been, and the land laid out as it was before the Throne's roads (v23). */
   const v21 = (w: World, edit: (s: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(w))); delete s.discovered; edit(s); return { ...asV22Layout(s), version: 21 }; };
   const found = (s: unknown) => (migrate(s) as { version: number; discovered: Record<string, string[]> }).discovered;
