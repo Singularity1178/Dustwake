@@ -1,10 +1,14 @@
+import { Music } from "./music/music";
+
 export class Sfx {
+  music = new Music();
+  musicBus: GainNode | null = null;
   ctx: AudioContext | null = null;
   master: GainNode | null = null;
   /** Effects and ambience mix into the master through their own buses (settings: volume sliders). */
   sfxBus: GainNode | null = null;
   ambBus: GainNode | null = null;
-  volumes = { master: 1, sfx: 1, ambient: 1 };
+  volumes = { master: 1, sfx: 1, ambient: 1, music: 1 };
   noiseBuf: AudioBuffer | null = null;
   hum: { g: GainNode; o: OscillatorNode[] } | null = null;
 
@@ -25,6 +29,8 @@ export class Sfx {
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.ambient();
+    this.musicBus = c.createGain(); this.musicBus.gain.value = this.volumes.music; this.musicBus.connect(this.master);
+    this.music.attach(c, this.musicBus).then(() => setInterval(() => this.music.pump(), 200), (e) => console.warn("music unavailable", e));
   }
 
   private env(g: GainNode, t: number, a: number, peak: number, dcy: number) {
@@ -259,13 +265,14 @@ export class Sfx {
   probe() { this.tone(988, 0.35, "sine", 0.05); this.tone(1482, 0.6, "sine", 0.045, undefined, 0.22); }
 
   /** Settings: master, effects and ambience volume (0..1 each). Applied at once if sound is running. */
-  setVolumes(v: { master?: number; sfx?: number; ambient?: number }) {
+  setVolumes(v: { master?: number; sfx?: number; ambient?: number; music?: number }) {
     Object.assign(this.volumes, v);
     const c = this.ctx;
     if (!c || !this.master) return;
     this.master.gain.setTargetAtTime(0.55 * this.volumes.master, c.currentTime, 0.05);
     this.sfxBus?.gain.setTargetAtTime(this.volumes.sfx, c.currentTime, 0.05);
     this.ambBus?.gain.setTargetAtTime(this.volumes.ambient, c.currentTime, 0.05);
+    this.musicBus?.gain.setTargetAtTime(this.volumes.music, c.currentTime, 0.05);
   }
 
   setHum(level: number) {

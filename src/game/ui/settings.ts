@@ -74,6 +74,7 @@ const DEFS: SettingDef[] = [
   { id: "volMaster", label: "Master volume", category: "audio", kind: "slider", def: 100, min: 0, max: 100, step: 5 },
   { id: "volSfx", label: "Effects", category: "audio", kind: "slider", def: 100, min: 0, max: 100, step: 5 },
   { id: "volAmbient", label: "Ambience", category: "audio", kind: "slider", def: 100, min: 0, max: 100, step: 5 },
+  { id: "volMusic", label: "Music", category: "audio", kind: "slider", def: 100, min: 0, max: 100, step: 5 },
   { id: "uiScale", label: "UI scale", category: "display", kind: "choice", def: "large", options: [{ value: "compact", label: "Compact" }, { value: "normal", label: "Normal" }, { value: "large", label: "Large" }], help: "Size of the whole interface: the HUD and every menu, panel, slot and line of text together. Large is the full size and the default; Normal is three quarters of it, Compact half." },
   // ---- Display > Graphics. Every one of these switches or scales something the renderer already did; nothing here draws.
   // (Lighting: view/worldRenderer.ts and light.ts. Shadows: view/shadows.ts. World art: art/tiles.ts. Resolved into view/gfx.ts by Game.applySettings.)

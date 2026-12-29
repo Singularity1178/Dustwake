@@ -81,6 +81,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 
 ### Presentation
 
+- [Music: themes by place, cross-fades, recorded instruments](ui/music.md)
 - [UI framework v2: mouse, the hi-res layer, the v2 font, widgets, notifications (0.5)](ui/framework.md)
 - [Screens](ui/screens.md)
 - [The main menu and the loading screen](ui/main-menu.md)

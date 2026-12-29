@@ -41,6 +41,8 @@ import { SprintBlend } from "./view/sprintBlend";
 import { gfx, applyGfx } from "./view/gfx";
 import { Light, makeLight, computeVis, followLight, applyGlow, Lighting, lightOpts } from "./light";
 import { Sfx } from "./audio";
+import { nightNow, themeFor } from "./music/place";
+import { zoneAt } from "./world/zones";
 import { buildCircle, CircleArt, CR } from "./circle";
 import { coreSeated, runePower } from "./sim/ritual";
 import { CIRCLE_SWELL, circleLight, circleMotes } from "./view/circleGlow";
@@ -175,6 +177,7 @@ export class Game {
   /** The golem's vision mode overlay (presentation of the sim's scan mode). */
   vision = new VisionView();
   sfx = new Sfx();
+  private musicNight = false;
   circle: CircleArt = buildCircle();
   /** The sky through the throne room's broken roof: a shaft of moonlight, and the same shaft as a sunbeam. */
   shaft: Sprite;
@@ -797,9 +800,21 @@ export class Game {
     this.uiRepeat = this.repeat.fired;
     this.stepUnderMenu(dt);
     this.screens.update(dt);
+    this.stepMusic(dt);
     this.stepTutorial(dt);
     this.pressed.clear();
     this.typed.length = 0;
+  }
+
+  /** The music follows where the golem is (music/place.ts); at the menus and in the opening it is the title's. */
+  private stepMusic(dt: number) {
+    const id = this.screens.top?.id;
+    if (!this.world || id === "title" || id === "intro" || this.screens.has("title")) { this.sfx.music.update("title", dt); return; }
+    // (a load or a jump between places is no place of its own: what was playing plays on)
+    if (id === "loading" || id === "tele" || id === "crossing") return;
+    const pl = this.pl, area = this.area;
+    this.musicNight = nightNow(sunLevel(worldHour(this.world)), this.musicNight);
+    this.sfx.music.update(themeFor({ area: pl.area, interior: !!area.base.interior, zone: zoneAt(area, pl.x, pl.y), night: this.musicNight }), dt);
   }
 
   /**
@@ -1848,7 +1863,7 @@ export class Game {
   /** Apply every setting (ui/settings.ts) to the systems that read it. */
   applySettings() {
     const s = this.settings;
-    this.sfx.setVolumes({ master: s.num("volMaster") / 100, sfx: s.num("volSfx") / 100, ambient: s.num("volAmbient") / 100 });
+    this.sfx.setVolumes({ master: s.num("volMaster") / 100, sfx: s.num("volSfx") / 100, ambient: s.num("volAmbient") / 100, music: s.num("volMusic") / 100 });
     this.cam.shakeOn = s.bool("shake"); this.cam.shakeScale = s.num("shakeAmt") / 100;
     if (!this.cam.shakeOn) { this.cam.shakeT = 0; this.cam.shakeMag = 0; }
     this.interp.enabled = s.bool("interp");
