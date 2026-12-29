@@ -455,3 +455,15 @@ test("damaged, a part is its own sprite with pieces out of it; only broken does 
     assert.equal(damagedSprite(k, 5, false, 1), propSprite(k, 5, false), k);
   }
 });
+
+test("a line under a fall still shows its light, though nothing passes", () => {
+  const a = currentArea(newWorld());
+  clear(a);
+  mendAll(a);
+  const l = [...manaWorks(a).lines.values()].find((n) => n.live && n.ways === (1 | 4))!;
+  const { tx, ty } = propTile(l.prop);
+  a.setTile(tx, ty, T.RUBBLE);
+  const buried = manaWorks(a).lines.get(l.prop.id)!;
+  assert.equal(buried.live, false, "it passes nothing");
+  assert.ok(manaLook(a, l.prop, 0)! & 16, "and is drawn lit");
+});

@@ -65,7 +65,7 @@ It gives the same answer for an hour at once as for an hour of ticks, so an area
 `manaWorks(area)` reads the networks off the props that stand in an area. It is worked out again when the layout changes or something is damaged or repaired, and cached until then. **None of it is stored**, so breaking a line, repairing one, digging out a fall or building a collector changes the answer by itself.
 
 - A line joins whatever is on the four tiles beside it, if that has a row in `MANA`.
-- A piece passes mana unless it is broken or a fall lies on it.
+- A piece passes mana unless it is broken or a fall lies on it. One under a fall still shows the light that comes up to it, so the line does not look cut where the stone only covers it.
 - Crystals within about two tiles of each other are one clump. A line that touches any of them feeds all of them.
 - **Where a collector stands does not change its rate.**
 

@@ -29,6 +29,8 @@ export interface ManaLine {
   live: boolean;
   /** Of `ways`, those mana leaves it by (a live piece); or those it comes in by, only to leak away (a parted one). */
   flow: number;
+  /** A parted piece that a trickle of good mana comes up to (`strong` on the net that feeds it). */
+  seepStrong?: boolean;
   /** The network it is part of. Null: it passes nothing. */
   net: ManaNet | null;
 }
@@ -177,7 +179,7 @@ function survey(area: Area): ManaWorks {
     if (net.made > 0) direct(net, order, up);
   }
   // a parted piece: what comes up to it is lost there
-  lines.forEach((l, i) => { if (!l.sound) for (const w of WAYS) { const j = node.get(next(tiles[i], w)); if (j !== undefined && lines[j].live) l.flow |= w.bit; } });
+  lines.forEach((l, i) => { if (!l.sound) for (const w of WAYS) { const j = node.get(next(tiles[i], w)); if (j !== undefined && lines[j].live) { l.flow |= w.bit; if (lines[j].net?.strong) l.seepStrong = true; } } });
   return { lines: new Map(lines.map((l) => [l.prop.id, l])), parts: new Map(parts.map((p) => [p.prop.id, p])), nets };
 
   /**
