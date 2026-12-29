@@ -52,10 +52,10 @@ export const MANA: Record<string, ManaRole> = {
   manacharger: { draws: 0.4, holds: 400 },
   /**
    * The translocation circle in the halls. It works while it gets ALL it draws, and glows with what it gets short of
-   * that (sim/ritual.ts). Two whole collectors light it; three do with a charger filling off the same line. There are
-   * four on its side of the falls, so it never takes all of them.
+   * that (sim/ritual.ts). Five whole collectors light it, even with a charger filling off the same line. There are six
+   * in the halls, so it never takes all of them.
    */
-  runesite: { draws: 1, reach: 66 },
+  runesite: { draws: 2.1, reach: 66 },
   managauge: {},
 };
 

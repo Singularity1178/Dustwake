@@ -12,9 +12,11 @@ It is a **general system**. The rune circle and the charger are only the first t
 2. **The reserve starts cut off.** Every way from it to the lines is broken as a game begins, so it can never run the circle for a while and let the player skip the repairs. Keep it so if the lines are moved.
 3. **A whole collector makes 0.5 mana a second**, and less as it is damaged.
 4. **The artificery's one collector keeps the charger going by itself**, and is really on its network.
-5. **The circle never needs every collector**, even with the charger's line joined to the main one.
+5. **The circle never needs every collector.** Five whole ones are enough, even with the charger's line joined to the main one.
 6. **What the circle is short of is a thought of the golem's**, never a tutorial tip.
 7. **The circle glows steadily until it has enough mana.** No beat and no particles before that ([the glow](#the-glow)).
+8. **The circle runs on the collectors of the halls, on both sides.** The lines down the two long corridors are joined across the great hall, so nothing has to go round by the works.
+9. **The works to the north are not part of powering the circle**: the garden's two collectors and the reserve are parted from both corridors. Keep it so if the lines are moved.
 
 ## The parts
 
@@ -24,7 +26,7 @@ It is a **general system**. The rune circle and the charger are only the first t
 | `conduit` | line | passes everything until it breaks |
 | `manacrystal` | store | holds 250 |
 | `manacharger` | tank | draws 0.4 a second until it is full, holds 400 |
-| `runesite` (the halls' circle) | user | draws 1 a second, always |
+| `runesite` (the halls' circle) | user | draws 2.1 a second, always |
 | `managauge` | none | a line runs up to it |
 
 A part is worth as much as is left of it (`worth`): a collector at 40% makes 40% of its rate. Under 20% it is broken and does nothing ([durability](durability.md)). A line is the exception: it passes everything until it breaks.
@@ -69,6 +71,17 @@ It gives the same answer for an hour at once as for an hour of ticks, so an area
 
 What the lines look like follows from the same answer (`manaLook`): a piece takes the shape its neighbours give it, shows light running the way the mana goes, and is faint while only damaged collectors feed it. The plan of a line is drawn the way it will run (`planLook`).
 
+## How the lines run
+
+| Line | Where |
+|---|---|
+| West | Up the long corridor from the chapel, past the workshop, the library and the circle |
+| East | Up the long corridor from the barracks, past the gaol's and armory's branch and the treasury's |
+| Across | Over the great hall, from the library's branch to the foot of the east line |
+| North | The ring round the reserve, the gallery, the stores and the garden |
+
+The north is parted from the west line under the reserve (21,17) and from the east line by the stores (50,13). Falls lie across both corridors there too, so digging those out joins nothing by itself. Whoever repairs either piece joins the north on as well.
+
 ## The circle
 
 The circle in the halls lights when three things are true, in any order ([the rune network](runes.md)):
@@ -81,16 +94,16 @@ If the mana falls short it goes out, and it comes back when the mana does.
 
 ### Getting there
 
-It draws 1 a second, which is two whole collectors. Four stand on its side of the falls.
+It draws 2.1 a second: what five whole collectors make (2.5), less what a whole charger draws (0.4). Six stand in the halls, on its side of the breaks.
 
 | As the game goes | Share it gets |
 |---|---|
-| As found: one damaged collector reaches it | 20% |
-| The collector in the circle's room repaired | 50% |
-| The broken one repaired too, and the three broken pieces of line between | 100% |
+| As found: one damaged collector reaches it | 10% |
+| The collector in the circle's room repaired | 24% |
+| Five whole collectors reach it | 100% |
 
-- That is five repairs. They are free and need no plan, and all of them can be reached from the start. `tests/helpers.ts: CIRCLE_FEED` lists them.
-- With the charger's line joined on, 1.4 a second is wanted at most. **Any three of the four collectors are enough**, and the charger stops drawing once it is full.
+- The least work is five whole collectors and the breaks between them and the circle. The artificery's is whole already. `tests/helpers.ts: CIRCLE_FEED` lists one such set: 16 repairs. They are free and need no plan, and all of them can be reached from the start, with no fall cleared.
+- **Any five of the six are enough**, even while an empty charger fills off the same line. Four are not, though a damaged one repaired or not may make up the little that is short.
 
 ### What the golem thinks
 
@@ -134,7 +147,7 @@ The one in the artificery took a blow when the vault shook and has half its hit 
 
 Eighteen crystals, 250 each: 4,500 when all are whole. As the game starts there is room for 1,700 and 744 is in them.
 
-**It is on no network.** Its lines are broken at each place they leave it, and falls that need a pick lie in the way, so it cannot be joined up before the golem has been to the surface. Afterwards it is a store like any other: it fills with what is left over and carries the base through a shortage. A full one could run the circle alone for over an hour.
+**It is on no network.** Its lines are broken at each place they leave the crystals, and falls that need a pick lie in the way, so it cannot be joined up before the golem has been to the surface. Afterwards it is a store like any other: it fills with what is left over and carries the base through a shortage. A full one could run the circle alone for over half an hour. That takes repairs at both ends: one of the four lines in to it, and one of the two that part the north from the corridors.
 
 ## Reading it
 

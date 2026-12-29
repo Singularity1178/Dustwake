@@ -30,7 +30,7 @@ test("E on the circle: the golem thinks what it is short of, mana, core or both,
   assert.deepEqual(thinks(w), ["NOT ENOUGH MANA, MISSING CORE."], "and again");
   feedCircle(w);
   assert.deepEqual(thinks(w), ["MISSING CORE."]);
-  a.setWear(CIRCLE_FEED[0], 36);
+  a.setWear(CIRCLE_FEED[1], 60);
   addItems(w, pl, "core", 1);
   assert.deepEqual(thinks(w), ["NOT ENOUGH MANA."], "as the core goes in");
   assert.ok(a.ritual!.core && countItem(pl, "core") === 0);
@@ -60,7 +60,7 @@ test("it lights with the last thing it needs, whichever that is, and goes out an
   events(w);
   starveCircle(w);
   assert.ok(!hasFlag(w, FLAG) && a.ritual!.actT === 0 && events(w).some((e) => e.t === "runeDeactivated"));
-  assert.equal(runePower(a), 0.5);
+  assert.ok(Math.abs(runePower(a) - 2 / 2.1) < 1e-9);
   feedCircle(w); frame(w);
   assert.ok(a.ritual!.active && runePowered(a));
 });
@@ -119,7 +119,7 @@ test("save v57: the glyphs are gone from packs, chests, the ground, corpses and 
   assert.deepEqual(serialize(deserialize(serialize(back))), serialize(back));
 });
 
-test("save v57: a circle that was lit stays lit, on two collectors and a line that are whole now; one that was not has it all to do", () => {
+test("save v57: a circle that was lit stays lit, on five collectors and their lines that are whole now; one that was not has it all to do", () => {
   const w = newWorld(), a = currentArea(w);
   const s = json(serialize(w)) as any;
   s.version = 57; s.flags.push(FLAG);
@@ -134,4 +134,20 @@ test("save v57: a circle that was lit stays lit, on two collectors and a line th
   const dark = currentArea(deserialize(s));
   assert.ok(Math.abs(runePower(dark) - 0) < 1e-9 || runePower(dark) < 0.21);
   assert.equal(dark.prop(CIRCLE_FEED[1])!.dmg, a.prop(CIRCLE_FEED[1])!.dmg);
+});
+
+test("save v58: a circle lit on two collectors stays lit, though it draws what five make now; a dark one is left as it was", () => {
+  const w = newWorld(), a = currentArea(w);
+  const s = json(serialize(w)) as any;
+  s.version = 58; s.flags.push(FLAG);
+  for (const id of ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.conduit_broken@19,45", "w.conduit_broken@21,41", "w.conduit_broken@21,36"]) s.areas.dungeon.props[id] = { dmg: 0 };
+  s.areas.dungeon.props["w.conduit@21,33"] = { dmg: 40 }; // (a piece broken since)
+  s.areas.dungeon.ritual = { core: true, carved: true, active: true, actT: 9 };
+  const up = deserialize(s), b = currentArea(up);
+  frames(up, 30);
+  assert.ok(b.ritual!.active && hasFlag(up, FLAG) && runePowered(b));
+  assert.ok(!events(up).some((e) => e.t === "runeActivated" || e.t === "runeDeactivated"));
+  s.flags.pop();
+  s.areas.dungeon.ritual.active = false;
+  assert.equal(currentArea(deserialize(s)).prop(CIRCLE_FEED[2])!.dmg, a.prop(CIRCLE_FEED[2])!.dmg);
 });

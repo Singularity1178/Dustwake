@@ -121,6 +121,22 @@ test("the reserve stays cut off from the circle with every fall cleared and ever
   }
 });
 
+test("the works to the north, the reserve and the garden's collectors, are parted from both long corridors: the circle runs on the six in the halls", () => {
+  const a = currentArea(newWorld()), top = ["w.conduit@21,17", "w.conduit@50,13"];
+  clear(a);
+  for (const p of worn(a)) if (!top.includes(p.id)) a.setWear(p.id, 0);
+  const rune = () => manaWorks(a).parts.get(RUNE)!.net!, north = () => lineAt(a, 23, 10).net!;
+  assert.deepEqual(rune().makers.map((m) => propTile(m.prop).ty > 21), [true, true, true, true, true, true]);
+  assert.deepEqual(north().makers.map((m) => m.prop.id).sort(), ["w.collector_broken@66,8", "w.collector_cracked@58,8"]);
+  assert.ok(north() !== rune() && reserve(a) === north(), "the reserve feeds the north, and nothing else");
+  for (const id of top) {
+    assert.ok(isBroken(a.prop(id)!), id);
+    a.setWear(id, 0);
+    assert.equal(rune(), north(), `${id} joins them`);
+    a.setWear(id, 36);
+  }
+});
+
 // ------------------------------------------------------------------ what goes round
 test("a new kind of thing is on the works by its row alone: a maker feeds its line, a user takes its share, a tank fills and keeps, a store gives back", () => {
   const a = currentArea(newWorld()), y = 57, at = (x: number) => ({ x: x * TS + 8, y: y * TS + 14 });
@@ -169,27 +185,30 @@ test("an hour at once comes to what an hour of ticks does", () => {
 });
 
 // ------------------------------------------------------------------ the circle
-test("the circle draws what two whole collectors make: it starts on a trickle, gains with every repair that reaches it, and has enough with half of its side's collectors", () => {
+test("the circle draws what five whole collectors make, less a charger's share: it starts on a trickle, gains with every repair that reaches it, and lights with the fifth", () => {
   const a = currentArea(newWorld());
-  assert.equal(MANA.runesite.draws, 2 * ONE);
+  assert.ok(near(MANA.runesite.draws!, 5 * ONE - MANA.manacharger.draws!));
   const shares = [manaShare(a, RUNE)];
   for (const id of CIRCLE_FEED) { a.setWear(id, 0); shares.push(manaShare(a, RUNE)); }
-  assert.ok(near(shares[0], 0.2));
+  assert.ok(near(shares[0], 0.4 * ONE / MANA.runesite.draws!));
   assert.ok(shares.every((s, i) => !i || s >= shares[i - 1]) && shares.at(-2)! < 1 && shares.at(-1) === 1, shares.join());
-  assert.equal(collectors(a).filter((c) => c.net === manaWorks(a).parts.get(RUNE)!.net).filter((c) => c.makes).length, 2);
+  assert.equal(collectors(a).filter((c) => c.net === manaWorks(a).parts.get(RUNE)!.net).filter((c) => c.makes).length, 5);
 });
 
-test("with the charger's line joined on and the charger empty, any three whole collectors of the four on this side of the falls still light the circle", () => {
-  const WEST = ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.collector_broken@16,58", "w.collector_broken@19,67"];
-  for (const out of WEST) {
+test("with the charger's line joined on and the charger empty, any five whole collectors of the six in the halls still light the circle, and four do not, with no fall cleared", () => {
+  const HALLS = ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.collector_broken@16,58", "w.collector_broken@19,67", "w.collector_cracked@59,25", "w.collector_broken@68,30"];
+  for (const out of HALLS) {
     const a = currentArea(newWorld());
-    for (const p of worn(a)) if (propTile(p).tx <= 21 && propTile(p).ty > 21) a.setWear(p.id, 0);
+    for (const p of worn(a)) if (propTile(p).ty > 21) a.setWear(p.id, 0);
     a.setWear(CHARGER, 0); a.setMana(CHARGER, 0);
     a.setWear(out, 60);
     const net = manaWorks(a).parts.get(RUNE)!.net!;
     assert.equal(net, manaWorks(a).parts.get(CHARGER)!.net, "one works");
-    assert.ok(near(flowOf(net).made, 3 * ONE) && near(flowOf(net).wanted, 1.4));
+    assert.ok(near(flowOf(net).made, 5 * ONE) && near(flowOf(net).wanted, 2.5));
     assert.equal(manaShare(a, RUNE), 1, `without ${out}`);
+    a.setWear(HALLS.find((id) => id !== out)!, 60);
+    a.setMana(CHARGER, 400); // (full, it wants nothing: four are short of the circle's own draw)
+    assert.ok(manaShare(a, RUNE) < 1, `without ${out} and one more`);
   }
 });
 
@@ -239,9 +258,9 @@ test("with everything cleared and mended all of it is one works: eight collector
   assert.ok(near(f.made, 8 * ONE) && f.holds === net.stores.length * WHOLE);
   for (const l of works.lines.values()) assert.ok(l.sound && l.live && l.net === net && net.strong, `${l.prop.id} carries mana`);
   // (the charger is full, for what is left of it)
-  assert.ok(near(f.wanted, 1) && near(f.gain, 3), `the reserve gains ${f.gain} a second`);
+  assert.ok(near(f.wanted, 2.1) && near(f.gain, 1.9), `the reserve gains ${f.gain} a second`);
   stepMana(a, 100);
-  assert.ok(Math.abs(stored(a) - 744 - 300) < 1e-6);
+  assert.ok(Math.abs(stored(a) - 744 - 190) < 1e-6);
   // it runs one way: following the flow from any piece never comes back to it
   for (const l of works.lines.values()) assert.ok(l.flow && !(l.flow & ~l.ways), `${l.prop.id} sends it on`);
   const next = new Map([...works.lines.values()].map((l) => {
@@ -258,7 +277,11 @@ test("a fall on a line stops it, and digging the fall out lets it run again", ()
   clear(a);
   mendAll(a);
   const full = reserve(a).made;
-  a.setTile(30, 9, T.RUBBLE); // on the gallery's line: the whole of the east side
+  a.setTile(30, 9, T.RUBBLE); // on the gallery's line: all of it is a loop now, so the other way round still carries
+  assert.ok(near(reserve(a).made, full));
+  a.setTile(30, 9, T.FLOOR);
+  a.setWear("w.conduit@50,13", 36); // without that way, the gallery is the only one to the garden
+  a.setTile(30, 9, T.RUBBLE);
   const cut = reserve(a).made;
   assert.ok(cut > 0 && cut < full, `${cut} of ${full}`);
   a.setTile(30, 9, T.FLOOR);
@@ -322,6 +345,7 @@ test("every damaged part of the dungeon can be walked up to and repaired for not
 test("damage tells at once: a line stops as it breaks, a crystal holds less with every blow and spills what no longer fits, and a repair makes room and no more", () => {
   const { w, a } = knowing();
   clear(a); mendAll(a);
+  a.setWear("w.conduit@21,17", 36); // (one way round the loop, so that one piece can cut it)
   const full = flowOf(reserve(a)), line = lineAt(a, 30, 9).prop, stone = a.prop("w.manacrystal@15,9.95")!;
   hurtBuildable(w, a, line, 30);
   assert.ok(near(reserve(a).made, full.made), "at 25% it still carries all of it");

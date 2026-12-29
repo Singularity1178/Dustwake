@@ -166,10 +166,17 @@ export function ironPunchAt(w: World, it?: Interactable) {
 }
 
 /**
- * The least there is to repair for the halls' circle to have all the mana it draws (works.ts): the collector in its own
- * room, the library's, and the breaks in the line between them.
+ * Repairs that give the halls' circle all the mana it draws (works.ts): five whole collectors, the artificery's sound
+ * one among them, and the breaks between them and the circle. The collectors in its own room, the library and the
+ * chapel to the west, and the armory's across the great hall to the east.
  */
-export const CIRCLE_FEED = ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.conduit_broken@19,45", "w.conduit_broken@21,41", "w.conduit_broken@21,36"] as const;
+export const CIRCLE_FEED = [
+  "w.collector_cracked@19,32", "w.collector_broken@17,43", "w.collector_broken@19,67", "w.collector_broken@68,30",
+  "w.conduit_broken@19,45", "w.conduit_broken@21,41", "w.conduit_broken@21,36", // the library
+  "w.conduit_broken@21,49", "w.conduit_broken@21,50", "w.conduit_broken@21,57", "w.conduit_broken@21,63", // the chapel
+  "w.conduit_broken@18,60", // the artificery
+  "w.conduit_broken@66,33", "w.conduit_broken@62,36", "w.conduit_broken@57,36", "w.conduit_broken@56,36", // the armory
+] as const;
 /** Stand clear beside a damaged thing and repair it, as right-click > Repair does. */
 export function repairAt(w: World, propId: string) {
   const pl = player(w), a = currentArea(w), p = a.prop(propId)!, way = findPath(w, pl, { ...workSpot(p), range: workReach(p) }, false);
@@ -190,7 +197,7 @@ export function lightCircle(w: World) {
   assert.ok(dg.ritual!.active, "the circle is lit");
   dg.updateRitual({ actT: 5 });
 }
-/** The library's collector broken again: the circle has half of what it draws, and goes out. */
+/** The library's collector broken again: the circle has less than it draws, and goes out. */
 export function starveCircle(w: World) {
   const dg = w.areas.get("dungeon")!;
   dg.setWear(CIRCLE_FEED[1], 60);

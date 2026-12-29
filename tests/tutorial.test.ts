@@ -113,10 +113,10 @@ test("full tutorial playthrough", () => {
   assert.ok(!hasItem(pl, "core"));
   assert.ok(events(w).some((e) => e.t === "runeTried"), "it takes the core, and still does not work");
 
-  // It wants mana: a damaged collector in its own room gives it a fifth of what it draws. Each repair shows, and the last lights it.
+  // It wants mana: a damaged collector in its own room gives it a tenth of what it draws. Each repair shows, and the last lights it.
   assert.equal(r.active, false);
   let power = runePower(area);
-  assert.ok(Math.abs(power - 0.2) < 1e-9);
+  assert.ok(Math.abs(power - 0.2 / 2.1) < 1e-9);
   for (const id of CIRCLE_FEED) {
     assert.equal(r.active, false);
     repairAt(w, id);

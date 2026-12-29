@@ -64,6 +64,8 @@ const LINES: readonly (readonly At[])[] = [
   [[17, 44], [17, 45], [21, 45]],
   // (to the circle: the collector in its room, and the line in, up to the edge of its carvings)
   [[19, 31], [19, 29]], [[21, 29], [15, 29]],
+  // the way across: on from the library's branch, over the great hall, to the foot of the east line
+  [[21, 45], [50, 45], [50, 37]],
   // the east line: from the barracks door up the corridor, through the stores and along the gallery
   [[50, 37], [50, 9], [23, 9]],
   [[67, 30], [66, 30], [66, 36], [53, 36], [53, 37], [50, 37]],
@@ -79,6 +81,9 @@ const LINES: readonly (readonly At[])[] = [
  * The reserve is cut off from all of it: each of the four lines in to its crystals has parted, outside of where it comes
  * up to them. So what is left in them cannot run the circle, or anything else, until one of the four is repaired
  * (docs/sim/mana.md; tests/manaWorks.test.ts). Keep it so when moving one.
+ *
+ * The works to the north, the reserve and the garden's collectors with them, are parted from both long corridors as
+ * well, so the circle runs on the collectors of the halls: the two sides of them are joined across the great hall.
  */
 const PARTED: readonly Worn[] = [
   [20, 5, 0.05], [21, 5, 0.05], [22, 5, 0.05], [22, 6, 0.05], [23, 6, 0.05], [23, 7, 0.05], [11, 9, 0.15], [12, 14, 0.1],
@@ -86,6 +91,8 @@ const PARTED: readonly Worn[] = [
   [21, 36, 0.15], [21, 41, 0.1], [21, 49, 0.15], [21, 50, 0.1], [21, 57, 0.15], [21, 63, 0.1], [18, 60, 0.15], [19, 45, 0.1],
   [50, 30, 0.15], [50, 34, 0.1], [62, 36, 0.15], [56, 36, 0.1], [57, 36, 0.15], [66, 33, 0.1],
   [62, 9, 0.15], [64, 9, 0.1],
+  // (the works to the north, off from both corridors: west under the reserve, east by the stores)
+  [21, 17, 0.1], [50, 13, 0.15],
 ];
 
 /**
@@ -98,6 +105,8 @@ const WAS: Record<string, string> = {
   "collector@16,58": "collector_broken",
   // (the lines in to the reserve's crystals, whole until the day they were what cut it off)
   "conduit@17,14": "conduit", "conduit@22,10": "conduit", "conduit@12,10": "conduit",
+  // (and the two that part the works from the corridors)
+  "conduit@21,17": "conduit", "conduit@50,13": "conduit",
 };
 const oldName = (kind: string, x: number, y: number, left: number) => `w.${WAS[`${kind}@${x},${y}`] ?? (left < 0.2 ? `${kind}_broken` : left < 1 ? `${kind}_cracked` : kind)}@${x},${y}`;
 

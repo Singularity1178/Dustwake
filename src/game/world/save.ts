@@ -253,8 +253,10 @@ import { rleEncode, rleDecode } from "./rle";
  *      is in it is not what it had when the game began (`PropDef.mana`); `charge` went. MIGRATIONS[57] (toManaWorks)
  *      takes the glyphs out of wherever a save has them, counts up what is in a charger that had been used, and gives a
  *      circle that was lit the mana to stay so: the two collectors nearest to it, and the line from them, are repaired.
+ * v59: the two sides of the halls' mana lines are joined across the great hall, and the circle draws more than twice what
+ *      it did. MIGRATIONS[58] (toGreatHall) repairs five collectors and their lines for a circle that was lit.
  */
-export const SAVE_VERSION = 58;
+export const SAVE_VERSION = 59;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -284,7 +286,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 58;
+  version: 59;
   seed: number;
   rng: number;
   time: number;
@@ -639,6 +641,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   56: (s) => toHitPoints(s),
   // The circle is lit by mana, not by glyphs, and what keeps mana says how much.
   57: (s) => toManaWorks(s),
+  58: (s) => toGreatHall(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -987,6 +990,34 @@ function toManaWorks(s: any): any {
       }];
     })),
   };
+}
+
+/**
+ * v59, frozen: five collectors of the halls (the circle's room, the library, the chapel, the artificery, the armory), and
+ * every piece of line from them to the circle, by prop id.
+ */
+const V59_FEED: readonly string[] = (() => {
+  const worn = ["19,45", "21,36", "21,41", "21,49", "21,50", "21,57", "21,63", "18,60", "66,33", "62,36", "57,36", "56,36"];
+  const run = (x0: number, y0: number, x1: number, y1: number) =>
+    Array.from({ length: Math.max(x1 - x0, y1 - y0) + 1 }, (_, i) => `${x0 + (x1 > x0 ? i : 0)},${y0 + (y1 > y0 ? i : 0)}`);
+  const line = [
+    ...run(20, 67, 21, 67), ...run(21, 29, 21, 67), ...run(15, 29, 21, 29), ...run(19, 29, 19, 31), // the circle and the chapel
+    ...run(17, 44, 17, 45), ...run(17, 45, 21, 45), ...run(16, 59, 16, 60), ...run(16, 60, 21, 60), // the library, the artificery
+    ...run(21, 45, 50, 45), ...run(50, 37, 50, 45), ...run(50, 37, 53, 37), ...run(53, 36, 66, 36), ...run(66, 30, 66, 36), ...run(66, 30, 67, 30), // the armory
+  ];
+  return [
+    "w.collector_cracked@19,32", "w.collector_broken@17,43", "w.collector_broken@19,67", "w.collector_broken@16,58", "w.collector_broken@68,30",
+    ...[...new Set(line)].map((at) => `w.conduit${worn.includes(at) ? "_broken" : ""}@${at}`),
+  ];
+})();
+
+/** A lit circle stays lit: what was damaged of its new feed is made whole. (What the map has whole saves nothing unless hurt.) */
+function toGreatHall(s: any): any {
+  const d = s.areas?.dungeon;
+  if (!d?.ritual?.active) return { ...s, version: 59 };
+  const props = { ...d.props };
+  for (const pid of V59_FEED) if (props[pid]?.dmg || (pid !== "w.collector_broken@16,58" && /collector|_broken/.test(pid))) props[pid] = { ...props[pid], dmg: 0 };
+  return { ...s, version: 59, areas: { ...s.areas, dungeon: { ...d, props } } };
 }
 
 /** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
