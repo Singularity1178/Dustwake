@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { RUNE_NODES, runeDestinations } from "../src/game/content/runes";
 import { ENTRANCES } from "../src/game/content/geography";
 import { AREAS } from "../src/game/world/areas";
-import { UNDER2_ID } from "../src/game/content/levels";
+import { UNDER1_ID, UNDER2_ID } from "../src/game/content/levels";
 import { T } from "../src/game/content/tiles";
 import { PIT } from "../src/game/content/quarry";
 import { HOMES } from "../src/game/content/homes";
@@ -121,7 +121,7 @@ test("a broken circle below severs the surface rune: it stays lit but carries no
 });
 
 test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, and an order stopped for want of a route keeps its reason", () => {
-  assert.equal(SAVE_VERSION, 59);
+  assert.equal(SAVE_VERSION, 60);
   const { w } = crossed();
   breakCircle(w);
   const wk = withWorker(w);
@@ -136,7 +136,7 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   const pre = preOverworld(now); // (as a save from before the overworld held it: tests/support/preOverworld.ts)
   const v16 = { ...pre, version: 16, flags: [...pre.flags, "rune.dungeon.active"], actors: pre.actors.map((a: { id: string; job: object }) => (a.id === WORKER ? { ...a, job: { ...a.job, reason: "noRuneRoute" } } : a)) };
   const up = migrate(v16) as typeof now;
-  assert.equal(up.version, 59);
+  assert.equal(up.version, 60);
   assert.ok(!up.flags.includes("rune.dungeon.active") && up.flags.includes("rune.surface.active"));
   assert.deepEqual(up, now, "and nothing else moved");
   const w2 = deserialize(v16);
@@ -204,7 +204,7 @@ test("with the rune and the stair both open it sets out for the nearer way, and 
 });
 
 test("every road, door and stair can be stood in by a worker's body and walked to from where its area is entered", () => {
-  const w = newWorld(), ids = Object.keys(AREAS).filter((id) => !id.startsWith("debug_"));
+  const w = newWorld(), ids = Object.keys(AREAS).filter((id) => !id.startsWith("debug_") && id !== UNDER1_ID); // (that one is solid rock until somebody digs: tests/shafts.test.ts)
   getArea(w, "surface");
   openStair(w);
   getArea(w, "dungeon").setWear(PIT.prop, 0); // (and the quarry's ladder mended, and every fall down there cleared: tests/quarry.test.ts)
@@ -223,7 +223,7 @@ test("every road, door and stair can be stood in by a worker's body and walked t
       assert.ok(portalsOf(getArea(w, p.to.area)).some((q) => q.id === p.to.portal), `${id}.${p.id}: its far side exists`);
     }
   }
-  assert.equal(n, 24 + 2 * Object.keys(HOMES).length, "the stair, the pit, the sinkhole, six shops, three workshops and everybody's front door, both ways");
+  assert.equal(n, 22 + 2 * Object.keys(HOMES).length, "the stair, the pit, six shops, three workshops and everybody's front door, both ways");
   // a box that is blocked whole has nowhere to stand
   assert.equal(portalStand(portalsOf(getArea(w, "surface"))[0], () => false), null);
 });

@@ -1,13 +1,13 @@
 // The old quarry (src/game/deep.ts, content/quarry.ts): what is under what, that all of it can be got to, what is to be had
-// there, the two ways in, and that somebody who has never been told anything can go down, fill a pack and come out.
+// there, the way in, and that somebody who has never been told anything can go down, fill a pack and come out.
 // docs/world/quarry.md. (The levels themselves are tests/levels, the blow is tests/mining.)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEEP_SEED, QUARRY_FALLS, QUARRY_RECT, buildDeep } from "../src/game/deep";
 import { LODES, LODE_IDS, lodeAt, type LodeId } from "../src/game/content/geology";
 import { LEVELS, UNDER2_ID, underHalls } from "../src/game/content/levels";
-import { OVERWORLD_ID } from "../src/game/content/places";
-import { PIT, SINK_PX, WAY } from "../src/game/content/quarry";
+import { blocksIn } from "../src/game/core/blocks";
+import { PIT } from "../src/game/content/quarry";
 import { hpLeft, isBroken } from "../src/game/content/durability";
 import { propDef } from "../src/game/content/props";
 import { T, TS } from "../src/game/content/tiles";
@@ -19,7 +19,7 @@ import { portalBy, portalOpen } from "../src/game/sim/portals";
 import { isDeepFall } from "../src/game/sim/rubble";
 import { countItem } from "../src/game/sim/inventory";
 import { teleportTo } from "../src/game/sim/debug";
-import { events, finishWork, frame, frames, newWorld, propItem, punchAt, repairAt, standAt } from "./helpers";
+import { events, finishWork, frame, newWorld, propItem, punchAt, repairAt, standAt } from "./helpers";
 
 const d = buildDeep(), O = LEVELS.dungeon, Q = QUARRY_RECT;
 const at = (x: number, y: number) => (y + O.y) * d.w + x + O.x;
@@ -92,6 +92,10 @@ test("stone, ore, crystal and gems: all of it is in the quarry's own walls or on
 test("no veins only here: the same stones lie all through the ground, and hollows nobody has seen", () => {
   const n: Partial<Record<LodeId, number>> = {};
   let ground = 0, open = 0;
+  // (none of it is there until somebody comes near: tests/ground.test.ts)
+  const d = buildDeep();
+  assert.ok(!d.ground!.laid.has(blocksIn(d.ground!, 300, 300, 300, 300)[0]));
+  for (const b of blocksIn(d.ground!, 200, 200, 700, 700)) d.ground!.lay(b);
   for (let y = 200; y < 700; y++) for (let x = 200; x < 700; x++) { const i = y * d.w + x; if (d.grid[i] !== T.WALL) { open++; continue; } ground++; const l = lodeAt(d.tvar[i]); if (l) n[l] = (n[l] ?? 0) + 1; }
   // (all but mana, which is only where it has soaked down from a line or a crystal)
   for (const id of LODE_IDS) assert.equal(!!n[id], id !== "mana", id);
@@ -132,18 +136,14 @@ test("the pit is found broken, and shut; mended, it is a way down and up on one 
   assert.ok(Math.hypot(p2.x - PIT.at.x, p2.y - PIT.at.y) < 24);
 });
 
-test("the sinkhole: from the woods to the quarry's last chamber and back, on the same tile of the world", () => {
-  const w = newWorld(), pl = player(w);
-  setFlag(w, FLAGS.golemArm);
-  assert.ok(teleportTo(w, pl, OVERWORLD_ID, SINK_PX.x, SINK_PX.y + 24));
-  pl.x = SINK_PX.x; pl.y = SINK_PX.y + 14;
-  for (let i = 0; i < 90 && pl.area === OVERWORLD_ID; i++) frame(w, { ix: 0, iy: -1, use: false });
-  assert.equal(pl.area, UNDER2_ID);
-  assert.deepEqual([WAY.sinkUp.x, WAY.sinkUp.y], [WAY.sinkDown.x, WAY.sinkDown.y]);
-  frames(w, 20); pl.x = SINK_PX.x; pl.y = SINK_PX.y + 14;
-  for (let i = 0; i < 90 && pl.area === UNDER2_ID; i++) frame(w, { ix: 0, iy: -1, use: false });
-  assert.equal(pl.area, OVERWORLD_ID);
-  assert.ok(Math.hypot(pl.x - SINK_PX.x, pl.y - SINK_PX.y) < 30);
+test("the quarry is all rock and workings: no woods, no daylight, and no way out of it but its ladder", () => {
+  assert.deepEqual(d.portals!.map((p) => p.id), ["pit"]);
+  assert.ok(!d.lights.some((l) => l.sky), "no sky gets in");
+  const green = new Set(["bush", "fern", "youngtree", "tree", "log", "boulder"]), grown = new Set(["leaves", "earthspill", "mosspatch", "tuft"]);
+  assert.deepEqual(d.props.filter((p) => green.has(p.kind)).map((p) => p.id), []);
+  assert.deepEqual(d.decals.filter((c) => grown.has(c.kind)), []);
+  for (let y = -37; y < -28; y++) for (let x = 56; x < 80; x++) assert.equal(d.grid[at(x, y)], T.WALL, `${x},${y} is rock`);
+  assert.equal(d.grid[at(61, -27)], T.FLOOR, "the long drift is still there"); assert.equal(d.grid[at(66, -27)], T.WALL, "and stops");
 });
 
 test("go in, get stuff, come out: a new golem with a pick mends the pit, digs, and climbs back with a pack of stone and ore", () => {

@@ -1,9 +1,9 @@
 // What stands in the old quarry and at the ways between levels (content/props.ts: QUARRY_PROPS): ladders and shafts, the
-// hole the last chamber fell in by, the quarrymen's gear, and the crystals mana has grown. Merged into DUNGEON_PROP_ART by
+// quarrymen's gear, and the crystals mana has grown. Merged into DUNGEON_PROP_ART by
 // art/propsDungeon.ts. Presentation only.
 import type { Pen, Rng } from "../util";
 import type { PropArt } from "./common";
-import { OUT, OK, ST, FE, RU, MS, cast, stoneChip } from "./propsDungeonPal";
+import { OUT, OK, ST, FE, RU, cast, stoneChip } from "./propsDungeonPal";
 import { crystal, FULL } from "./propsSanctum";
 
 const ROPE = { o: "#3a2f1c", d: "#5e4c2c", m: "#7c683e", l: "#9c8456", h: "#b89e6c" } as const;
@@ -57,56 +57,6 @@ export const QUARRY_PROP_ART: Record<string, PropArt> = {
       cast(p, 3, 49, 16, 3);
       ladder(p, 7, 0, 50, 10, 24);
       stoneChip(p, 1, 46, 6, 5); stoneChip(p, 16, 47, 5, 4); p.r(5, 50, 12, 1, SOIL.d);
-    }),
-
-  // where the roof of the quarry's last chamber went: a hole in the wood, its south side slumped into a way down
-  sinkhole: (_v, _alt, M) =>
-    M(116, 76, (p, r) => {
-      const cx = 58, cy = 40, rag = Array.from({ length: 64 }, () => r());
-      const edge = (a: number) => { const t = ((a / (Math.PI * 2)) * 64 + 64) % 64, i = Math.floor(t), f = t - i; return 0.9 + 0.13 * (rag[i] * (1 - f) + rag[(i + 1) % 64] * f); };
-      for (let y = 0; y < 76; y++) for (let x = 0; x < 116; x++) {
-        const dx = (x - cx) / 54, dy = (y - cy) / 33, d = Math.hypot(dx, dy) / edge(Math.atan2(dy, dx));
-        if (d > 1) continue;
-        // the lip, then what it is cut through: turf, soil with stones in it, pale rock, and the dark
-        const wall = Math.max(0, (1 - d) * 33), n = r(), north = dy < 0.3 + 0.16 * (rag[(x >> 1) & 63] - 0.5) + 0.05 * n;
-        // the south side has gone down in one piece: earth all the way into it
-        const reach = 0.3 + 0.34 * Math.max(0, dy) + 0.13 * (rag[(y >> 1) & 63] - 0.5), out = Math.abs(dx) / reach;
-        const slump = out < 1 && dy > -0.1 - 0.12 * out;
-        let c: string;
-        if (slump) { const k = (dy + 0.1) / 1.05; c = k > 0.72 ? (n < 0.5 ? SOIL.l : SOIL.h) : k > 0.42 ? (n < 0.6 ? SOIL.m : SOIL.l) : k > 0.2 ? (n < 0.7 ? SOIL.d : SOIL.m) : n < 0.6 ? SOIL.o : SOIL.d; if (out > 0.9) c = SOIL.o; else if (out > 0.74 && k < 0.9) c = n < 0.55 ? SOIL.d : SOIL.o; if (n > 0.97) c = ST.l; }
-        else if (d > 0.965) c = SOIL.o;
-        else if (north && wall < 5) c = n < 0.5 ? SOIL.h : SOIL.l;
-        else if (north && wall < 11) c = n < 0.12 ? ST.l : n < 0.6 ? SOIL.m : SOIL.d;
-        else if (north && wall < 19) c = (x + (y >> 2)) % 9 === 0 ? ST.c : n < 0.4 ? ST.x : ST.d;
-        else if (wall < 3) c = SOIL.d;
-        else c = wall < 24 && north ? "#17131b" : "#0c0a10";
-        p.p(x, y, c);
-      }
-      // roots, and grass hanging over the edge
-      for (let i = 0; i < 9; i++) { const x = 18 + i * 10 + Math.floor(r() * 5), y0 = 12 + Math.floor(Math.abs(x - cx) / 5), n = 6 + Math.floor(r() * 9); for (let k = 0; k < n; k++) p.p(x + (k > n / 2 ? (i % 2 ? 1 : -1) : 0), y0 + k, k < 2 ? MS.l : k % 3 ? "#5a4630" : "#3a2c1c"); }
-      for (let i = 0; i < 40; i++) { const a = -Math.PI + (i / 40) * Math.PI, x = Math.round(cx + Math.cos(a) * 53), y = Math.round(cy + Math.sin(a) * 32); p.p(x, y, MS.h); p.p(x, y + 1, i % 2 ? MS.l : MS.m); if (i % 3 === 0) p.p(x + 1, y + 2, MS.d); }
-      // stones that went down with it, and stuck
-      stoneChip(p, 40, 50, 8, 6); stoneChip(p, 68, 45, 9, 7); stoneChip(p, 55, 37, 6, 5); stoneChip(p, 62, 62, 6, 5);
-    }),
-  // the heap under it: what was a piece of the wood, with things growing on it already
-  sinkslope: (_v, _alt, M) =>
-    M(84, 56, (p, r) => {
-      const top = Array.from({ length: 84 }, (_, x) => { const d = Math.abs(x - 42) / 40; return Math.round(8 + 40 * Math.pow(d, 1.5) + r() * 2.4); });
-      // (its foot runs out over the floor in a curve, ragged, with clods beyond it)
-      const foot = Array.from({ length: 84 }, (_, x) => Math.round(43 + 11 * Math.sqrt(Math.max(0, 1 - ((x - 42) / 41) ** 2)) - r() * 2));
-      for (let x = 3; x < 81; x++) p.r(x, foot[x], 1, 2, "rgba(0,0,0,0.3)");
-      for (let k = 0; k < 16; k++) { const x = 4 + Math.floor(r() * 74); p.r(x, foot[x] + 1 + Math.floor(r() * 2), 2, 1, r() < 0.5 ? SOIL.m : SOIL.d); }
-      for (let x = 2; x < 82; x++) for (let y = top[x]; y < foot[x]; y++) {
-        const k = (y - top[x]) / 40, side = (x - 42) / 40, n = r(), lit = 1 - k * 0.8 - side * 0.35;
-        let c: string = lit > 0.95 ? SOIL.h : lit > 0.7 ? (n < 0.4 ? SOIL.h : SOIL.l) : lit > 0.45 ? (n < 0.5 ? SOIL.l : SOIL.m) : n < 0.6 ? SOIL.m : SOIL.d;
-        if (n > 0.975) c = ST.l;
-        if (y === top[x]) c = SOIL.o; else if (y < top[x] + 3 && r() < 0.6) c = r() < 0.5 ? MS.l : MS.m;
-        p.p(x, y, c);
-      }
-      // the way up: trodden by whatever has come and gone by it
-      for (let k = 0; k < 9; k++) { const y = 50 - k * 4.4, w = 16 - k; p.r(42 - (w >> 1) + (k % 2), Math.round(y), w, 1, SOIL.h); p.r(42 - (w >> 1) + (k % 2), Math.round(y) + 1, w, 1, SOIL.d); }
-      stoneChip(p, 14, 40, 10, 8); stoneChip(p, 60, 36, 11, 9); stoneChip(p, 26, 24, 7, 6); stoneChip(p, 68, 41, 7, 6); stoneChip(p, 52, 47, 6, 5);
-      for (const [x, y] of [[20, 33], [33, 17], [55, 22], [66, 33], [12, 42], [48, 12]]) { p.r(x, y - 2, 1, 3, MS.h); p.r(x + 2, y - 3, 1, 4, MS.l); p.r(x + 4, y - 1, 1, 2, MS.m); }
     }),
 
   // a sledge blocks were dragged on: loaded, empty and split, or grown over

@@ -102,7 +102,7 @@ export const SURFACE_GATE_ZONE = {
 
 /** What the order screens call an area (bitmap font text). Areas without a row read as their id, uppercased. */
 export const AREA_NAMES: Record<string, string> = {
-  dungeon: "DUNGEON", surface: "SURFACE", under2: "UNDERGROUND 2",
+  dungeon: "DUNGEON", surface: "SURFACE", under1: "UNDERGROUND 1", under2: "UNDERGROUND 2",
   // The rooms behind Westwake's doors (content/town.ts). Westwake itself is a zone of the surface (world/zones.ts) and is named there.
   town_smithy: "BLACK ANVIL", town_armory: "GILDED BUCKLER", town_jeweler: "BRIGHT FACET",
   town_tailor: "SILVER NEEDLE", town_tavern: "SUNKEN CROWN", town_guild: "GUILD HALL",

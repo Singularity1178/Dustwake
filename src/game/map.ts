@@ -160,6 +160,14 @@ export interface Trail {
   pts: { x: number; y: number; r: number }[];
 }
 
+/** The ground of a level too wide to be laid whole, which is opened up a block at a time (ground.ts, core/blocks.ts). */
+export interface Ground {
+  /** Blocks across and down. */
+  across: number; down: number;
+  laid: Set<number>;
+  /** Lay one block into the level's own grids, once. What stands in it is for the caller to set down (world/area.ts: layBlock). */
+  lay(block: number): { props: PropDef[]; lights: LightDef[] };
+}
 export interface AreaData {
   id: string;
   w: number;
@@ -168,6 +176,8 @@ export interface AreaData {
   plan: Uint8Array;
   style: Uint8Array;
   tvar: Uint8Array;
+  /** The grids hold only the blocks laid so far, and plain rock everywhere else (docs/world/levels.md). Absent: all of it is there. */
+  ground?: Ground;
   rooms: Room[];
   props: PropDef[];
   decals: DecalDef[];

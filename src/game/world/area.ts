@@ -7,6 +7,7 @@
 // so views can re-bake background and re-trace light visibility locally.
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
+import { BLOCK, blocksIn } from "../core/blocks";
 import { propDef } from "../content/props";
 import { damageAt } from "../content/durability";
 import { planOf, type Cost } from "../content/build";
@@ -44,6 +45,8 @@ export interface RitualState {
 export interface TileRect { x0: number; y0: number; x1: number; y1: number }
 type Listener = (r: TileRect) => void;
 
+/** How far round somebody the ground is laid (tiles): past the edge of the widest view. */
+const LAY_REACH = 48;
 /** Tiles of context re-baked around a change (AO, wall rims and decals reach this far). */
 const DIRTY_PAD = 2;
 /**
@@ -103,10 +106,37 @@ export class Area {
   interactiveTiles(): readonly number[] {
     if (!this.interactiveCells) {
       const cells: number[] = [];
-      for (let i = 0; i < this.grid.length; i++) if (TILE_INTERACT[this.grid[i]]) cells.push(i);
+      this.eachTile((i) => { if (TILE_INTERACT[this.grid[i]]) cells.push(i); });
       this.interactiveCells = cells;
     }
     return this.interactiveCells;
+  }
+  /** Every tile there is anything to, in order: all of them, or on a level laid as it is dug those of the blocks laid. */
+  eachTile(f: (i: number) => void) {
+    const g = this.base.ground;
+    if (!g) { for (let i = 0; i < this.grid.length; i++) f(i); return; }
+    const rows = new Map<number, number[]>();
+    for (const b of [...g.laid].sort((p, q) => p - q)) { const by = Math.floor(b / g.across), row = rows.get(by); if (row) row.push(b % g.across); else rows.set(by, [b % g.across]); }
+    for (const [by, across] of rows) for (let y = by * BLOCK; y < Math.min(this.h, (by + 1) * BLOCK); y++)
+      for (const bx of across) for (let x = bx * BLOCK; x < Math.min(this.w, (bx + 1) * BLOCK); x++) f(y * this.w + x);
+  }
+  /** Blocks of ground laid during play, beyond what the builder laid (saved, v60). */
+  readonly opened: number[] = [];
+  /** On a level laid as it is dug (ground.ts): lay the ground round a tile, as far as anybody there can see. */
+  layAround(tx: number, ty: number) {
+    const g = this.base.ground;
+    if (g) for (const b of blocksIn(g, tx - LAY_REACH, ty - LAY_REACH, tx + LAY_REACH, ty + LAY_REACH)) if (!g.laid.has(b)) this.layBlock(b);
+  }
+  /** Lay one block. It changes nothing anybody has seen or done: only rock was there. */
+  layBlock(b: number) {
+    const g = this.base.ground;
+    if (!g || g.laid.has(b)) return;
+    const got = g.lay(b), x0 = (b % g.across) * BLOCK, y0 = Math.floor(b / g.across) * BLOCK, x1 = Math.min(this.w, x0 + BLOCK), y1 = Math.min(this.h, y0 + BLOCK);
+    for (let y = y0; y < y1; y++) this.grid.set(this.base.grid.subarray(y * this.w + x0, y * this.w + x1), y * this.w + x0);
+    this.opened.push(b);
+    this.base.props.push(...got.props); this.base.lights.push(...got.lights);
+    for (const p of got.props) this.props.push(this.instProp(p));
+    this.markDirty(x0, y0, x1 - 1, y1 - 1);
   }
   private boxMargin = 0;
   /** Upper bound on the distance a prop footprint extends from its anchor along either axis. */
@@ -149,7 +179,9 @@ export class Area {
     this.sectorRev = new Uint32Array(this.sw * this.sh);
     this.bw = Math.max(1, Math.ceil(base.w * TS / BUCKET)); this.bh = Math.max(1, Math.ceil(base.h * TS / BUCKET));
     this.nw = Math.max(1, Math.ceil(base.w * TS / NEAR)) + 2;
-    this.grid = base.grid.slice();
+    // (a level laid as it is dug is not copied whole: what is not laid is rock, which is what a new grid holds)
+    this.grid = base.ground ? new Uint8Array(base.grid.length) : base.grid.slice();
+    if (base.ground) this.eachTile((i) => { this.grid[i] = base.grid[i]; });
     this.plan = base.plan;
     this.style = base.style;
     this.tvar = base.tvar;
@@ -285,6 +317,7 @@ export class Area {
   // ---- mutations
   setTile(tx: number, ty: number, t: number) {
     if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) return;
+    this.layAround(tx, ty);
     const i = ty * this.w + tx;
     // (the list is a walk of the whole area to make, so it is only thrown away when this tile comes into it or out of it)
     if (TILE_INTERACT[this.grid[i]] || TILE_INTERACT[t]) this.interactiveCells = undefined;

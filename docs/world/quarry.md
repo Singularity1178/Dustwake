@@ -1,15 +1,15 @@
 # The old quarry
 
-> Index: [docs/index.md](../index.md). Code: `content/quarry.ts` (the two ways in), `deep.ts` (the ground and everything in it), `sinkhole.ts` (the hole in the woods), `content/geology.ts` (what is in the rock), `art/deep.ts`, `art/propsQuarry.ts`. Tests: `tests/quarry.test.ts`. Related: [levels](levels.md), [mining](../sim/mining.md), [the sanctum](sanctum.md), [golem cores](golem-cores.md).
+> Index: [docs/index.md](../index.md). Code: `content/quarry.ts` (the way in), `deep.ts` (the ground and everything in it), `content/geology.ts` (what is in the rock), `art/deep.ts`, `art/propsQuarry.ts`. Tests: `tests/quarry.test.ts`. Related: [levels](levels.md), [mining](../sim/mining.md), [the sanctum](sanctum.md), [golem cores](golem-cores.md).
 
-You go down to it, get stone, ore, crystal and gems, and come out. It is on [underground floor 2](levels.md), straight under the halls, and it is a part of the world and not a level of its own: it has two ways in, more can be dug, and its walls open onto the rest of the ground.
+You go down to it, get stone, ore, crystal and gems, and come out. It is on [underground floor 2](levels.md), straight under the halls, and it is a part of the world and not a level of its own: it has one way in of its own, more can be dug, and its walls open onto the rest of the ground.
 
 ## Rules
 
 1. **It lies where it is.** Everything in it is under something, tile for tile. It is laid out in the halls' own tiles so that this can be read off the numbers.
 2. **What is above is why it is there.** Crystal grows under the mana reserve's crystals. Mana has set in the rock under every break in the mana lines. The wet drift is under the garden's spring.
-3. **More than one way in.** Never make it depend on the pit.
-4. **Twenty years empty.** The work stopped in the middle of a day. Blocks stand cut and counted, a sledge is still loaded, wedges are still in the lines. Since then the roof has come down in places, ropes and props have rotted, water and crystal have got in, one chamber has fallen in to the sky, and the dead have got up. No flame burns.
+3. **It is shut in.** All of it is rock and workings: no trees, no soil, no daylight, and no way out to the surface. The pit is its only way in, and any other is a ladder somebody builds.
+4. **Twenty years empty.** The work stopped in the middle of a day. Blocks stand cut and counted, a sledge is still loaded, wedges are still in the lines. Since then the roof has come down in places, ropes and props have rotted, water and crystal have got in, and the dead have got up. No flame burns.
 5. **It gives nothing for free that the surface teaches.** The falls in front of it need a pick, and the pick needs iron from the surface, so the golem has been out in the world before it mines here ([the sanctum, rule 11](sanctum.md#rules)).
 
 ## The ways in
@@ -17,16 +17,14 @@ You go down to it, get stone, ore, crystal and gems, and come out. It is on [und
 | Way | From | State as found |
 |---|---|---|
 | **The pit** (`quarrypit`) | The Quarry Head, room 14 of the halls | Broken. Right-click, **Repair**, which is free like any repair. Then `E`, or walk into it from the south |
-| **The sinkhole** (`sinkhole`) | The old woods north of the ruins, over the quarry's last chamber | Open, both ways, to anybody |
-| **A ladder** (`LADDER DOWN`, `LADDER UP`) | Anywhere on any level | Built: 6 wood, 2 stone. The plan is read off the quarry's ladder or its pit ([levels](levels.md#ladders)) |
+| **A ladder** (`LADDER DOWN`, `LADDER UP`) | Anywhere on the dungeon's floor, which a ladder from the surface leads to | Built: 6 wood, 2 stone. The plan is read off the quarry's ladder or its pit ([levels](levels.md#ladders)) |
 
 Both ends of the pit have to stand: break the ladder below and the pit is shut above.
 
 ## The workings
 
 ```text
-                                                     the fallen chamber (sinkhole)
-   the cave (shut in)          the long drift  ======/
+   the cave (shut in)          the long drift (a dead end)
         \                      /
          ======= THE GREAT CUT ======= the iron gallery
                  pillars left to hold the roof
@@ -43,7 +41,7 @@ Both ends of the pit have to stand: break the ladder below and the pit is shut a
 | Wet drift | the garden | Water, mushrooms |
 | Iron gallery | north of the stores and the garden | Iron, on both sides |
 | The cave | north of the reserve | Amethyst, quartz, agate, garnet, and one or two each of sapphire, emerald and diamond. Shut by a fall, with two of the dead inside |
-| Long drift and the chamber | the north woods | The other way out |
+| Long drift | the north woods | Amethyst, in the face at its end. Shut by a fall |
 
 About three fifths of it can be walked as it is found. Falls shut off the west drift, the cave and the long drift (`QUARRY_FALLS`), and a pick clears all of them.
 

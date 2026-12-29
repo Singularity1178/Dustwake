@@ -125,11 +125,11 @@ test("the old road and the ruins are one country: no band of thicket between the
 
 test("nothing is crossed between the ruins and Westwake: no portal, one road, every door and place on foot from the rune", () => {
   const o = buildOverworld(), a = new Area(o);
-  assert.deepEqual(o.portals!.map((p) => p.id).sort(), ["stair_down", "sinkhole", "bracken/door.bee_house", "dale/door.woolhall", "marshend/door.eelhouse",
+  assert.deepEqual(o.portals!.map((p) => p.id).sort(), ["stair_down", "bracken/door.bee_house", "dale/door.woolhall", "marshend/door.eelhouse",
     ...["armory", "guild", "jeweler", "smithy", "tailor", "tavern"].map((e) => `westwake/door.${e}`),
     // and everybody's front door (tests/homes.test.ts)
     ...Object.values(HOMES).map((h) => `${h.zone}/door.${h.building.id}`)].sort());
-  assert.ok(o.portals!.every((p) => p.to.area !== OVERWORLD_ID), "every portal left leads somewhere else: a room, the halls, the quarry under the woods");
+  assert.ok(o.portals!.every((p) => p.to.area !== OVERWORLD_ID), "every portal left leads somewhere else: a room, or the halls");
   for (const id of Object.keys(AREAS)) for (const p of AREAS[id]().portals ?? []) if (p.to.area === OVERWORLD_ID) assert.ok(o.portals!.some((q) => q.id === p.to.portal), `${id}.${p.id} comes out at ${p.to.portal}`);
   // the old road: open ground all along the hunters' path
   for (const p of o.trails![0].pts) assert.ok(!isSolidT(o.grid[Math.floor(p.y / TS) * o.w + Math.floor(p.x / TS)]), `path at ${p.x},${p.y}`);
@@ -411,7 +411,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 59);
+  assert.equal(SAVE_VERSION, 60);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -452,7 +452,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 59);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 60);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -630,7 +630,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 59);
+  assert.equal(SAVE_VERSION, 60);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

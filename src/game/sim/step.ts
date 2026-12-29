@@ -41,7 +41,7 @@ import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./l
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
-import { levelOf } from "../content/levels";
+import { isRockLevel } from "../content/levels";
 import { overhead } from "../world/overhead";
 import { golemDead } from "./combat";
 import { tickEnergy } from "./energy";
@@ -262,12 +262,12 @@ function trackZone(w: World, pl: Actor, area: Area) {
 }
 
 /**
- * Underground, follow what stands over the player, and say when that is somewhere else that has a name: `cameUnder`. What it
+ * Out in the rock, follow what stands over the player, and say when that is somewhere else that has a name: `cameUnder`. What it
  * was on coming down is only noted. The same edge rule as a zone's: well under it, not brushing its border.
  */
 function trackOverhead(w: World, pl: Actor, area: Area) {
   const f = w.focus!;
-  if ((levelOf(area.id)?.depth ?? 0) < 2) return;
+  if (!isRockLevel(area.id)) return;
   const name = overhead(w, area, pl.x, pl.y);
   if (f.over === undefined) { f.over = name; return; }
   if (name === f.over || [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([x, y]) => overhead(w, area, pl.x + x * ZONE_EDGE, pl.y + y * ZONE_EDGE) !== name)) return;

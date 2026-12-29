@@ -8,15 +8,18 @@
 // what can be read straight off: the crystals grow under the reserve, the water stands under the garden.
 //
 // Nobody has been here for twenty years. The quarry was left in the middle of a day's work, and since then the roof has
-// come down in places, the damp has got in, mana has soaked through from the lines that parted overhead, and one far
-// chamber has fallen in to the open sky.
+// come down in places, the damp has got in, and mana has soaked through from the lines that parted overhead.
+//
+// Only the ground the quarry lies in is laid here. The rest is laid as somebody digs toward it (ground.ts).
 import { mulberry, hash2 } from "./core/rng";
+import { blocksIn } from "./core/blocks";
+import { makeGround } from "./ground";
 import { TS, T } from "./content/tiles";
 import { propDef } from "./content/props";
 import { HF, HW } from "./content/halls";
-import { LODES, scatter, vein, type LodeId } from "./content/geology";
+import { LODES, vein, type LodeId } from "./content/geology";
 import { LEVELS, UNDER2_ID, underHalls } from "./content/levels";
-import { PIT, SINK, WAY } from "./content/quarry";
+import { PIT, WAY } from "./content/quarry";
 import { CLUSTER, PARTED } from "./works";
 import { vnoise } from "./surface";
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "./map";
@@ -25,7 +28,7 @@ export const DEEP_SEED = 20260;
 type At = readonly [number, number];
 
 /** The quarry's ground, for its zone (the halls' tiles). */
-export const QUARRY_RECT = { x: 2, y: -38, w: 76, h: 62 } as const;
+export const QUARRY_RECT = { x: 2, y: -31, w: 76, h: 55 } as const;
 
 /** Where the roof has come down across the workings: every one can be broken up with a pick (sim/rubble.ts). The halls' tiles. */
 export const QUARRY_FALLS: readonly At[] = [
@@ -35,7 +38,7 @@ export const QUARRY_FALLS: readonly At[] = [
   [26, 16], [27, 16], [26, 17], [27, 17], [26, 18],
   // the cave the quarrymen broke into, and shut again themselves
   [21, -10], [22, -10], [21, -9], [22, -9], [21, -8], [22, -8],
-  // the long drift, before the chamber that fell in
+  // the long drift, short of its end
   [53, -23], [54, -23], [53, -22], [54, -22], [55, -22], [53, -21], [54, -21],
   // the shaft floor, a corner
   [30, 20], [30, 19], [31, 20],
@@ -44,21 +47,18 @@ export const QUARRY_FALLS: readonly At[] = [
 /** Pillars of rock left standing to hold the roof of the great cut: x, y, w, h. */
 const PILLARS = [[28, -12, 4, 4], [36, -12, 4, 4], [44, -12, 4, 4], [28, -4, 4, 4], [36, -4, 2, 3], [44, -4, 4, 4], [28, 3, 3, 3], [45, 3, 3, 3]] as const;
 
-let made: AreaData | null = null;
-/** The level is big and never changes, so it is laid out once. The lists other code may add to are the caller's own. */
 export function buildDeep(): AreaData {
-  made ??= lay();
-  return { ...made, props: made.props.slice(), decals: made.decals.slice(), lights: made.lights.slice(), loose: made.loose.slice(), portals: made.portals!.slice(), drips: made.drips.slice() };
-}
-
-function lay(): AreaData {
   const { w: W, h: H } = LEVELS[UNDER2_ID], n = W * H, O = underHalls(0, 0);
-  const grid = new Uint8Array(n).fill(T.WALL), style = new Uint8Array(n).fill(HW.ROCK), tvar = new Uint8Array(n);
+  const grid = new Uint8Array(n), style = new Uint8Array(n), tvar = new Uint8Array(n);
   const props: PropDef[] = [], decals: DecalDef[] = [], lights: LightDef[] = [], loose: LooseItem[] = [], drips: { x: number; y: number }[] = [];
   const g = { w: W, h: H, grid, tvar }, I = (x: number, y: number) => y * W + x;
 
   // ---------------------------------------------------------------- the ground itself
-  hollows();
+  const Q = { x: O.x + QUARRY_RECT.x, y: O.y + QUARRY_RECT.y, w: QUARRY_RECT.w, h: QUARRY_RECT.h };
+  // (the strewn veins stop short of the workings: what is there was put there, so that each part of the quarry has a face
+  // worth walking to)
+  const ground = makeGround({ w: W, h: H, grid, style, tvar }, { seed: DEEP_SEED, bare: Q, hollows: { keep: { x: Q.x - 14, y: Q.y - 14, w: Q.w + 28, h: Q.h + 28 } } });
+  for (const b of blocksIn(ground, Q.x - 2, Q.y - 2, Q.x + Q.w + 2, Q.y + Q.h + 2)) { const got = ground.lay(b); props.push(...got.props); lights.push(...got.lights); }
   /** The halls' tiles from here on. */
   const J = (x: number, y: number) => I(x + O.x, y + O.y), G = (x: number, y: number) => grid[J(x, y)];
   const cut = new Set<number>();
@@ -88,8 +88,8 @@ function lay(): AreaData {
   rect(51, 2, 4, 3); cave(62, 10, 8.6, 6.6); rect(54, 3, 3, 4, HF.DUG);
   // the iron gallery: narrow, crooked, after the seam and nothing else
   rect(51, -8, 5, 3); rect(55, -12, 3, 6); rect(58, -12, 6, 3); rect(61, -9, 2, 4); rect(55, -14, 2, 2);
-  // the long drift out to the north-east, and the chamber at its end, which has fallen in
-  rect(47, -21, 3, 6); rect(47, -23, 13, 3); rect(57, -27, 3, 4); rect(59, -28, 4, 3); cave(SINK.x, SINK.y, 7.6, 6.8);
+  // the long drift out to the north-east, after amethyst. It stops at the face they were cutting on the last day
+  rect(47, -21, 3, 6); rect(47, -23, 13, 3); rect(57, -27, 3, 4); rect(59, -28, 4, 3);
   // the cave behind the great cut's west face. It was here before anybody
   rect(20, -10, 4, 3, HF.DUG); cave(13, -14, 8.4, 6.2); cave(7, -8, 4.2, 3.6);
   // the way out of the shaft floor to the west drift, and a siding for the sledges
@@ -106,15 +106,10 @@ function lay(): AreaData {
 
   // ---- worked faces round what was quarried; the rest is rock as it lay
   for (const i of cut) for (const d of [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1]) if (grid[i + d] === T.WALL && style[i] === HF.HEWN) style[i + d] = HW.CUT;
-  const plan = grid.slice();
   for (const [x, y] of QUARRY_FALLS) { const i = J(x, y); if (grid[i] !== T.FLOOR) throw new Error(`a fall in the quarry at ${x},${y} is not on open floor`); grid[i] = T.RUBBLE; }
 
   // ---------------------------------------------------------------- what is in its walls
-  // The strewn veins stop short of the workings: what is there was put there, so that each part of the quarry has a face
-  // worth walking to.
   {
-    const q = QUARRY_RECT;
-    for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) tvar[J(x, y)] = 0;
     const rng = mulberry(DEEP_SEED ^ 0x51), V = (lode: LodeId, x: number, y: number, n: number) => vein(g, lode, x + O.x, y + O.y, n, rng);
     // iron: the gallery's own seam, along both sides of it, and a thread of it in the great cut
     for (const [x, y, k] of [[53, -9, 8], [57, -13, 9], [54, -5, 7], [60, -8, 6], [64, -11, 9], [63, -7, 7], [60, -13, 6], [54, -14, 5], [38, -17, 6], [51, -3, 7], [23, 1, 5], [33, -17, 4]] as const) V("iron", x, y, k);
@@ -127,6 +122,8 @@ function lay(): AreaData {
     ] as const) V(lode, x, y, k);
     // mana has soaked down out of the reserve, and out of every line that parted: it sets where it stops
     for (let k = 0; k < 26; k++) { const a = (k / 26) * Math.PI * 2, r = 1.02 + 0.2 * rng(); V("mana", Math.round(16 + Math.cos(a) * 9.4 * r), Math.round(11 + Math.sin(a) * 6.8 * r), 2); }
+    // and what the long drift was driven for, in the face at its end
+    V("amethyst", 63, -27, 4);
     for (const [x, y] of PARTED) { const i = J(x, y); if (grid[i] === T.WALL) tvar[i] = LODES.mana.tv; }
   }
 
@@ -199,14 +196,10 @@ function lay(): AreaData {
   D("h_ruts", 51.4, -7.2, 0, 60, 15); D("h_grime", 57, -10, RUST, 90, 70); D("h_grime", 62, -7.6, RUST, 40, 60); DD("stones", [[55.4, -10.2, 1], [60.2, -10.6, 2]]);
   L("ore.1", "iron_ore", 58, -10, 3);
 
-  // ---- the long drift, and the chamber that fell in: the one place down here the day gets into (sinkhole.ts is its other end)
+  // ---- the long drift: a dead end, with the last day's cutting still at its face
   for (const [x, y, v] of [[47, -17.6, 0], [51, -23.6, 0], [57, -23.6, 1], [59.4, -28.4, 0]] as const) P("pitprop", x, y, { v });
   P("rock", 50.6, -21.4); P("cart", 58.6, -24.6, { v: 1 });
-  place(SINK.foot, "sinkslope", wx(SINK.x) + 8, wy(SINK.y) + 16);
-  lights.push({ x: wx(SINK.x) + 8, y: wy(SINK.y - 1), rad: 170, col: [0.55, 0.68, 1], int: 0.95, flick: 0.02, sky: true }, { x: wx(SINK.x) + 8, y: wy(SINK.y + 2), rad: 90, col: [0.55, 0.68, 1], int: 0.5, flick: 0.02, sky: true });
-  for (const [x, y, k] of [[64, -25, "bush"], [72, -26, "fern"], [64.6, -29, "fern"], [71.6, -30, "fern"], [66, -24, "fern"], [70.4, -24.2, "bush"], [73, -28, "youngtree"], [65.4, -31.6, "log"], [70, -32.4, "boulder"], [63, -27.4, "fern"]] as const) if (G(Math.floor(x), Math.floor(y)) === T.FLOOR) P(k, x, y);
-  for (let k = 0; k < 46; k++) { const a = hash2(k, 1, 77) * 6.283, r = 0.35 + 0.75 * hash2(k, 2, 77); D(["leaves", "earthspill", "pebbles", "mosspatch", "tuft"][k % 5], SINK.x + 0.5 + Math.cos(a) * 6.4 * r, SINK.y + 1 + Math.sin(a) * 5.2 * r, k % 3); }
-  D("h_rubble", 54.2, -22, 0, 60, 50); D("bones", 66.4, -25.2, 0); D("bones", 71.2, -27.4, 1); D("h_grime", 61, -27, DAMP, 60, 50);
+  P("stonestack", 60.6, -26.2); D("h_rubble", 54.2, -22, 0, 60, 50); D("h_grime", 61, -27, DAMP, 60, 50); DD("stones", [[59.6, -27.4, 1], [61.8, -26.6, 2]]);
 
   // ---- the cave. Two of them went in after the stones and the roof shut behind them. It is all still there.
   D("bones", 9.6, -10.6, 0); D("bones", 6.4, -7.4, 1); P("pitprop", 19.4, -10.4, { v: 1 }); P("bucket", 7.4, -8.6); P("bedroll", 11, -9.8);
@@ -227,48 +220,17 @@ function lay(): AreaData {
       if (style[i] === HF.HEWN && grid[i - W] === T.WALL) { if (grid[i - 1] === T.WALL && r() < 0.6) at("cobweb", bx, by, 0); if (grid[i + 1] === T.WALL && r() < 0.6) at("cobweb", bx, by, 1); }
     }
   }
-  for (const [x, y] of [[35, 14], [26, -9], [46, 2], [57, 7], [66, 12], [12, -15], [18, 8], [49, -22], [60, -10], [68, -25]] as const) drips.push({ x: wx(x) + 6, y: wy(y) + 9 });
+  for (const [x, y] of [[35, 14], [26, -9], [46, 2], [57, 7], [66, 12], [12, -15], [18, 8], [49, -22], [60, -10], [60, -26]] as const) drips.push({ x: wx(x) + 6, y: wy(y) + 9 });
 
   const start = { x: wx(0) + PIT.at.x, y: wy(0) + PIT.at.y + 22 }, q = QUARRY_RECT;
   return {
-    id: UNDER2_ID, w: W, h: H, grid, plan, style, tvar, rooms: [], props, decals, lights, loose, drips, exits: [], start,
+    id: UNDER2_ID, w: W, h: H, grid, plan: grid, style, tvar, ground, rooms: [], props, decals, lights, loose, drips, exits: [], start,
     // (the paving and the cut of the stone are counted from the quarry's own corner, as the halls' are from theirs)
     artAt: { x: O.x, y: O.y },
-    portals: [WAY.pitUp, WAY.sinkUp],
+    portals: [WAY.pitUp],
     zones: [{
       id: "quarry", name: "THE OLD QUARRY", label: "THE OLD QUARRY", kind: "wild", wake: "bubble", ids: "q.",
       x: q.x + O.x, y: q.y + O.y, w: q.w, h: q.h, ox: wx(0), oy: wy(0), anchor: { x: start.x, y: start.y },
     }],
   };
-
-  /** Hollows nobody has seen: about one to every third block of ground, closed all round, with something grown in its walls. */
-  function hollows() {
-    scatter(g, DEEP_SEED);
-    const B = 64, keep = { x0: O.x + QUARRY_RECT.x - 14, y0: O.y + QUARRY_RECT.y - 14, x1: O.x + QUARRY_RECT.x + QUARRY_RECT.w + 14, y1: O.y + QUARRY_RECT.y + QUARRY_RECT.h + 14 };
-    const kinds: readonly [LodeId, number][] = [["quartz", 0.3], ["amethyst", 0.24], ["agate", 0.18], ["garnet", 0.16], ["sapphire", 0.05], ["emerald", 0.05], ["diamond", 0.02]];
-    for (let by = 0; by < Math.floor(H / B); by++) for (let bx = 0; bx < Math.floor(W / B); bx++) {
-      if (hash2(bx, by, DEEP_SEED + 1) > 0.35) continue;
-      const rng = mulberry((bx * 73856093) ^ (by * 19349663) ^ (DEEP_SEED + 2));
-      const r = 3 + rng() * 4, cx = bx * B + 12 + Math.floor(rng() * (B - 24)), cy = by * B + 12 + Math.floor(rng() * (B - 24));
-      if (cx + r > keep.x0 && cx - r < keep.x1 && cy + r > keep.y0 && cy - r < keep.y1) continue;
-      let floor = 0;
-      for (let y = Math.floor(cy - r * 1.3); y <= cy + r * 1.3; y++) for (let x = Math.floor(cx - r * 1.5); x <= cx + r * 1.5; x++) {
-        if (Math.hypot((x - cx) / 1.25, y - cy) >= r * (0.7 + 0.6 * vnoise(x, y, 3, 709))) continue;
-        const i = I(x, y); grid[i] = T.FLOOR; style[i] = HF.DUG; tvar[i] = 0; floor++;
-      }
-      let roll = rng(); const kind = (kinds.find(([, share]) => (roll -= share) < 0) ?? kinds[0])[0], rare = LODES[kind].work > 10;
-      for (let k = 0; k < (rare ? 2 : 4); k++) { const a = rng() * Math.PI * 2; for (let s = 1; s < r * 2; s++) { const x = Math.round(cx + Math.cos(a) * s * 1.25), y = Math.round(cy + Math.sin(a) * s); if (grid[I(x, y)] === T.WALL) { vein(g, kind, x, y, rare ? 1 : 2 + Math.floor(rng() * 2), rng); break; } } }
-      if (floor < 20) continue;
-      const put = (name: string, kind2: string, v = 0) => {
-        const x = cx + Math.round((rng() - 0.5) * r), y = cy + Math.round((rng() - 0.5) * r * 0.8);
-        if (grid[I(x, y)] !== T.FLOOR) return;
-        const p: PropDef = { id: `h${bx},${by}.${name}`, kind: kind2, x: x * TS + 8, y: y * TS + 14, v }, L = propDef(kind2).light;
-        props.push(p);
-        if (L?.when === "always") lights.push({ x: p.x + L.dx, y: p.y + L.dy, rad: L.rad, col: L.col, int: L.int, flick: L.flick, owner: p.id });
-      };
-      put("rock", "rock", Math.floor(rng() * 3));
-      if (rng() < 0.4) put("caps", "mushrooms");
-      if (rng() < 0.18) put("cap", "bigcap", Math.floor(rng() * 2));
-    }
-  }
 }

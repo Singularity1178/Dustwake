@@ -182,7 +182,7 @@ export const RECIPES: Record<string, Recipe> = {
   },
   shaft_up: {
     name: "LADDER UP", category: "craft", order: 6, prop: "shaftup", dur: 5,
-    desc: ["DIGS UP TO THE FLOOR ABOVE. IT", "HAS TO COME OUT ON OPEN GROUND,", "STRAIGHT OVER WHERE IT STANDS."],
+    desc: ["DIGS UP TO THE FLOOR ABOVE,", "STRAIGHT OVER WHERE IT STANDS.", "THE SURFACE NEEDS OPEN GROUND."],
     cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], analysis: "shaft_up", learnFrom: [{ kind: "quarryladder", name: "QUARRY LADDER" }, { kind: "quarrypit", name: "QUARRY PIT" }],
   },
   // ---- the mana works (content/mana.ts, docs/sim/mana.md). Ready to be built, and left out of the menu

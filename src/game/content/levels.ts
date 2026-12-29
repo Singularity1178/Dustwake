@@ -10,11 +10,13 @@ import { DUNGEON_TO_SURFACE } from "./geography";
 import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT } from "./places";
 import { TS } from "./tiles";
 
+/** Underground floor 1, wherever the halls are not: the rock on the dungeon's own floor (underOne.ts). */
+export const UNDER1_ID = "under1";
 /** Underground floor 2: the ground under the whole land (deep.ts). */
 export const UNDER2_ID = "under2";
 
 export interface Level {
-  /** Floors below the open air: 0 the surface, 1 the dungeon, 2 the deep. */
+  /** Floors below the open air: 0 the surface, 1 the dungeon and the rock round it, 2 the deep. */
   depth: number;
   /** The world tile its own (0, 0) lies at, and its size in tiles. */
   x: number; y: number; w: number; h: number;
@@ -26,6 +28,8 @@ const HALLS = { w: 72, h: 76 } as const;
 export const LEVELS: Readonly<Record<string, Level>> = {
   [OVERWORLD_ID]: { depth: 0, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
   dungeon: { depth: 1, x: SITE_AT.ruins.x + DUNGEON_TO_SURFACE.dx, y: SITE_AT.ruins.y + DUNGEON_TO_SURFACE.dy, ...HALLS },
+  // the same floor everywhere else. (Two maps of one floor: the halls' row comes first, and has its own ground)
+  [UNDER1_ID]: { depth: 1, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
   // as wide as the land, tile for tile, so that there is ground under every place there is or will be
   [UNDER2_ID]: { depth: 2, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
 };
@@ -33,6 +37,11 @@ export const LEVELS: Readonly<Record<string, Level>> = {
 export const levelOf = (area: string): Level | undefined => LEVELS[area];
 /** Is there rock over this area's head, that can be dug into? */
 export const isUnderground = (area: string) => (LEVELS[area]?.depth ?? 0) > 0;
+
+/** Is it bare rock, and not the halls' masonry, that this level is made of? */
+export const isRockLevel = (area: string) => isUnderground(area) && area !== "dungeon";
+/** Does this tile of floor 1's rock lie where the halls are? That ground is theirs: their own map has it. */
+export const inHalls = (area: string, tx: number, ty: number) => area === UNDER1_ID && !!fromWorld("dungeon", tx, ty);
 
 /** A tile of a level, in world tiles. */
 export const toWorld = (area: string, tx: number, ty: number) => { const l = LEVELS[area]; return { x: tx + l.x, y: ty + l.y }; };
@@ -45,19 +54,16 @@ export function fromWorld(area: string, wx: number, wy: number): { tx: number; t
 export const underHalls = (x: number, y: number) => ({ x: x + LEVELS.dungeon.x, y: y + LEVELS.dungeon.y });
 
 export interface LevelTile { area: string; tx: number; ty: number }
-const BY_DEPTH = Object.entries(LEVELS).sort((a, b) => a[1].depth - b[1].depth);
-
 /**
- * The tile straight above (or below) one, on the nearest level whose map reaches there. Where a level between them has no
- * map (floor 1 anywhere but at the halls), it is solid rock, and a shaft goes on through it.
+ * The tile straight above (or below) one: ONE floor up or down, always, never two. The surface, then floor 1, then floor 2.
+ * On floor 1 that is the halls where the halls are, and the rock round them everywhere else (LEVELS lists the halls first).
  */
 function next(area: string, tx: number, ty: number, dir: 1 | -1): LevelTile | null {
   const from = LEVELS[area];
   if (!from) return null;
-  const { x, y } = toWorld(area, tx, ty), order = dir > 0 ? BY_DEPTH : [...BY_DEPTH].reverse();
-  for (const [id, l] of order) {
-    if ((l.depth - from.depth) * dir <= 0) continue;
-    const at = fromWorld(id, x, y);
+  const { x, y } = toWorld(area, tx, ty);
+  for (const [id, l] of Object.entries(LEVELS)) {
+    const at = l.depth === from.depth + dir ? fromWorld(id, x, y) : null;
     if (at) return { area: id, ...at };
   }
   return null;

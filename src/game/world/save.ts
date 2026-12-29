@@ -21,6 +21,8 @@ import { populateSlimes } from "../sim/slimes";
 import { populateSkeletons } from "../sim/skeletons";
 import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
+import { rejoinShafts } from "../sim/shafts";
+import { UNDER2_ID, underHalls } from "../content/levels";
 import { SeededRng } from "../core/rng";
 import { T, TS, isSolidT } from "../content/tiles";
 import { isGrowthKind, growthId, type GrowthStage } from "../content/regrowth";
@@ -255,8 +257,12 @@ import { differing, rleEncode, rleDecode } from "./rle";
  *      circle that was lit the mana to stay so: the two collectors nearest to it, and the line from them, are repaired.
  * v59: the two sides of the halls' mana lines are joined across the great hall, and the circle draws more than twice what
  *      it did. MIGRATIONS[58] (toGreatHall) repairs five collectors and their lines for a circle that was lit.
+ * v60: a ladder goes one floor and never two. The rock on the dungeon's floor is an area (`under1`), and a ladder from open
+ *      country that went straight to floor 2 is led through it (sim/shafts.ts: rejoinShafts, on loading). The quarry's
+ *      fallen chamber and the hole over it are gone: whoever or whatever was in it is set down in the long drift. Floors 1
+ *      and 2 are laid as they are dug (ground.ts), and an area saves which blocks play has laid (`laid`).
  */
-export const SAVE_VERSION = 59;
+export const SAVE_VERSION = 60;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -283,10 +289,12 @@ export interface AreaSave {
   lastTicked?: number;
   /** v52: trees on their way back (content/regrowth.ts), [the tree's id, stage, the day it is due]. Absent: none. */
   growth?: [string, GrowthStage, number][];
+  /** v60: blocks of ground laid in play (Area.opened), in number order. Absent: none. */
+  laid?: number[];
 }
 
 export interface SaveData {
-  version: 59;
+  version: 60;
   seed: number;
   rng: number;
   time: number;
@@ -642,6 +650,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   // The circle is lit by mana, not by glyphs, and what keeps mana says how much.
   57: (s) => toManaWorks(s),
   58: (s) => toGreatHall(s),
+  // The floors under the land line up one by one (what that takes needs the areas: `deserialize`).
+  59: (s) => ({ ...s, version: 60 }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1406,6 +1416,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
   if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
   if (((raw as { version?: number }).version ?? version) < 51) toRebuiltRooms(w, [], V51_CAMPS);
+  if (((raw as { version?: number }).version ?? version) < 60) { rejoinShafts(w); outOfTheFall(w); }
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
   else for (const a of w.actors) {
@@ -1449,9 +1460,17 @@ export const RLE_MIN_TILES = 384;
 /** ...or more, on a big one: the overworld's grid comes to 150 KB coded, about what a list of ten thousand edits does. */
 export const wholeGridPast = (tiles: number) => Math.max(RLE_MIN_TILES, tiles >> 10);
 
+/** The tiles that are not as the builder has them. Where the ground is laid as it is dug, only what is laid can have changed. */
+function changed(a: Area): number[] {
+  if (!a.base.ground) return differing(a.grid, a.base.grid);
+  const out: number[] = [];
+  a.eachTile((i) => { if (a.grid[i] !== a.base.grid[i]) out.push(i); });
+  return out;
+}
+
 function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   const base = a.base;
-  let tiles: [number, number][] = differing(a.grid, base.grid).map((i) => [i, a.grid[i]]);
+  let tiles: [number, number][] = changed(a).map((i) => [i, a.grid[i]]);
   const gridRle = spec?.store === "grid" || tiles.length > wholeGridPast(a.grid.length) ? rleEncode(a.grid) : undefined;
   if (gridRle) tiles = [];
   const props: AreaSave["props"] = {};
@@ -1478,6 +1497,7 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
     ...(a.tileDmg.size ? { tileDmg: [...a.tileDmg].sort((p, q) => p[0] - q[0]) } : {}),
     ...(gridRle ? { gridRle } : {}),
     ...(a.growth.size ? { growth: [...a.growth].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map(([id, g]): [string, GrowthStage, number] => [id, g.stage, g.due]) } : {}),
+    ...(a.opened.length ? { laid: [...a.opened].sort((p, q) => p - q) } : {}),
     ...(a.lastTicked !== time ? { lastTicked: a.lastTicked } : {}),
   };
 }
@@ -1486,6 +1506,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   const build = spec ? () => buildFromSpec(spec) : AREAS[id];
   if (!build) throw new Error(`save references unknown area "${id}"`);
   const a = new Area(build());
+  for (const b of d.laid ?? []) a.layBlock(b);
   if (d.gridRle) {
     const g = rleDecode(d.gridRle, a.w * a.h);
     for (let i = 0; i < g.length; i++) if (g[i] !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), g[i]);
@@ -1564,6 +1585,16 @@ function standableNear(a: Area, x: number, y: number): { x: number; y: number } 
   for (let r = 1; r <= 16; r++) for (let i = -r; i <= r; i++)
     for (const [dx, dy] of [[i, r], [i, -r], [r, i], [-r, i]]) if (standable(a, x + dx * 8, y + dy * 8)) return { x: x + dx * 8, y: y + dy * 8 };
   return null;
+}
+
+/** v60, on loading an older save: whoever and whatever was in the quarry's fallen chamber, now rock, is at the end of the long drift. */
+function outOfTheFall(w: World) {
+  const deep = w.areas.get(UNDER2_ID);
+  if (!deep) return;
+  const u = underHalls(60, -27), end = { x: u.x * TS + 8, y: u.y * TS + 12 };
+  const moved = (o: { x: number; y: number }) => { if (!inMasonry(deep, o.x, o.y)) return false; const s = standableNear(deep, o.x, o.y) ?? end; o.x = s.x; o.y = s.y; return true; };
+  for (const a of w.actors) if (a.area === UNDER2_ID && moved(a)) { a.vx = 0; a.vy = 0; if (a.job) a.job.nav = null; }
+  for (const l of deep.loose) if (l.dyn && !l.taken) moved(l);
 }
 
 /**

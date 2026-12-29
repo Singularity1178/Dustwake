@@ -268,9 +268,6 @@ const QUARRY_PROPS: Record<string, PropKindDef> = {
   quarryladder: { title: "QUARRY LADDER", box: [30, 9], use: "climb" },
   shaftdown: { title: "LADDER DOWN", box: [20, 13], use: "climb" },
   shaftup: { title: "LADDER UP", box: [14, 6], use: "climb" },
-  /** The hole in the wood, and the heap under it: walked into, like the edge of a slope. */
-  sinkhole: { title: "SINKHOLE", box: [96, 52] },
-  sinkslope: { title: "FALLEN EARTH", box: [70, 34] },
   blocksledge: { title: "STONE SLEDGE", box: [34, 12], examine: "A SLEDGE FOR DRAGGING BLOCKS TO THE SHAFT. THE ROPES ARE STILL TIED, IN KNOTS NOBODY IS COMING BACK TO UNDO." },
   cutblock: { title: "HALF-CUT BLOCK", box: [28, 14], examine: "A BLOCK, HALF CUT OUT OF THE FLOOR. THE WEDGES ARE STILL IN THE LINE. ONE MORE DAY AND IT WOULD HAVE COME AWAY." },
   pitprop: { title: "PIT PROP", box: [8, 4] },

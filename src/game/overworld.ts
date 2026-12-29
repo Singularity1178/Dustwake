@@ -11,7 +11,6 @@
 // content/places.ts holds the positions; world/compose.ts does the setting down;
 // world/zones.ts is how the rest of the game refers to the result.
 import { pitchCamps } from "./goblinCamp";
-import { openSinkhole } from "./sinkhole";
 import { FS } from "./content/tiles";
 import { WEST_ROAD } from "./content/geography";
 import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, SITE_AT, ZONE } from "./content/places";
@@ -124,4 +123,4 @@ export function* overworldSteps(): Generator<number, void> {
 }
 
 /** The overworld: the strip set into its country, with the strip's own closing thicket opened where the country meets it (wildland.ts). */
-export const buildOverworld = (): AreaData => openSinkhole(markPlots(pitchCamps(finishLand(composeArea(overworldDef())))));
+export const buildOverworld = (): AreaData => markPlots(pitchCamps(finishLand(composeArea(overworldDef()))));

@@ -7,11 +7,13 @@
 // routes, orders, workers and pursuit all take a shaft like any stair, and a save needs nothing new.
 //
 //   built     either end can be the one that is built, from above or from below. The last of its materials goes in, the rock
-//             between is through, and the other end is there (`openShaft`). Down needs only rock or free floor to come out in;
-//             up needs open ground: nobody comes up under a house, or through a wall.
+//             between is through, and the other end is there (`openShaft`). It goes ONE floor, always (content/levels.ts:
+//             next). Coming out underground needs only rock or free floor; coming up under the sky needs open ground:
+//             nobody comes up under a house.
 //   shut      while either end is broken (content/durability.ts). Repaired, it is open again.
 //   gone      take one end apart and the other goes with it.
-import { above, below, levelOf } from "../content/levels";
+import { UNDER1_ID, UNDER2_ID, above, below, isUnderground, levelOf } from "../content/levels";
+import { OVERWORLD_ID } from "../content/places";
 import { AREA_NAMES } from "../content/geography";
 import { propDef } from "../content/props";
 import { actorDef } from "../content/actors";
@@ -72,6 +74,7 @@ function look(w: World, id: string): Area {
 
 /** Is a tile clear for an end of a shaft, or for whoever steps off it? `dig`: rock will do, for it can be cut away. */
 function clearAt(area: Area, tx: number, ty: number, dig: boolean): boolean {
+  area.layAround(tx, ty);
   const t = area.tile(tx, ty);
   if (t === T.WALL) return dig && !rockHolds(area, tx, ty);
   if (t !== T.FLOOR) return false;
@@ -87,7 +90,7 @@ export function shaftBlock(w: World, area: Area, dir: "down" | "up", tx: number,
   if (!far) return no;
   // (it is climbed from the tile in front of it, at both ends)
   if (area.tile(tx, ty + 1) !== T.FLOOR) return "noStep";
-  const other = look(w, far.area), dig = dir === "down";
+  const other = look(w, far.area), dig = isUnderground(far.area);
   return clearAt(other, far.tx, far.ty, dig) && clearAt(other, far.tx, far.ty + 1, dig) ? null : no;
 }
 
@@ -121,6 +124,27 @@ function clearBodies(w: World, area: Area, p: PropInst) {
 export function closeShaft(w: World, areaId: string, end: { kind: string; x: number; y: number }) {
   const dir = SHAFTS[end.kind], { tx, ty } = tileOf(end), far = dir && farTile(areaId, tx, ty, dir);
   if (far) w.areas.get(far.area)?.removeProp(shaftId(OTHER[dir], far.tx, far.ty));
+}
+
+/**
+ * Before v60 a ladder from open country went straight down to floor 2. On loading such a save each comes out on floor 1 as it
+ * should, and what stood under it on floor 2 is moved two tiles along, to the foot of a second ladder: still a way up and down.
+ */
+export function rejoinShafts(w: World) {
+  const top = w.areas.get(OVERWORLD_ID), deep = w.areas.get(UNDER2_ID);
+  for (const end of [...(top?.propsOfKind(KIND.down) ?? [])]) {
+    const { tx, ty } = tileOf(end), old = deep?.prop(shaftId("up", tx, ty));
+    if (below(OVERWORLD_ID, tx, ty)?.area !== UNDER1_ID) continue;
+    openShaft(w, top!, end);
+    const mid = getArea(w, UNDER1_ID), fits = (a: Area, x: number) => clearAt(a, x, ty, true) && clearAt(a, x, ty + 1, true);
+    const step = old && [2, -2, 3, -3].find((d) => fits(mid, tx + d) && fits(deep!, tx + d));
+    if (!old || !step) continue;
+    const x = tx + step, at = anchor(x, ty), open = (a: Area, i: number, j: number) => { if (a.tile(i, j) === T.WALL) a.setTile(i, j, T.FLOOR); };
+    deep!.removeProp(old.id);
+    open(mid, x, ty);
+    for (let i = Math.min(tx, x); i <= Math.max(tx, x); i++) for (const a of [mid, deep!]) open(a, i, ty + 1);
+    openShaft(w, mid, mid.addProp(KIND.down, at.x, at.y, { ...(old.recipe ? { recipe: RECIPE.down } : {}), ...(old.refund ? { refund: old.refund.map((c) => ({ ...c })) } : {}) }, shaftId("down", x, ty)));
+  }
 }
 
 /** What a place is called to somebody who has just climbed into it. */

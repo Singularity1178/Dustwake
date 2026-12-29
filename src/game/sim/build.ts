@@ -33,7 +33,7 @@ export const BLOCK_TEXT: Record<BuildBlock, string> = {
   noWall: "MUST HANG ON A WALL",
   wallFace: "ONLY ON A WALL FACE WITH FLOOR BELOW",
   noBelow: "THERE IS NO WAY DOWN FROM HERE",
-  noAbove: "NO WAY UP: IT WOULD NOT COME OUT ON OPEN GROUND",
+  noAbove: "THERE IS NO WAY UP FROM HERE",
   noStep: "LEAVE ROOM IN FRONT OF IT TO CLIMB",
 };
 

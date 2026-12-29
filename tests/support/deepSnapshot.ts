@@ -15,7 +15,6 @@ import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
 import { TS } from "../../src/game/content/tiles";
 import { UNDER2_ID, underHalls } from "../../src/game/content/levels";
-import { SINK_PX } from "../../src/game/content/quarry";
 import { drawText } from "../../src/game/font";
 
 type Mode = "lit" | "dim" | "flat";
@@ -41,7 +40,7 @@ const crop = (src: RCanvas, x: number, y: number, w: number, h: number) => { con
 
 /** A stretch of an area in one frame, nobody in it, tile numbers along its edges (less `ox`, `oy`). */
 function region(area: string, x: number, y: number, w: number, h: number, mode: Mode, hour: number, ox = 0, oy = 0): RCanvas {
-  const stand = area === UNDER2_ID ? underHalls(35, 19) : { x: Math.floor(SINK_PX.x / TS), y: Math.floor(SINK_PX.y / TS) + 3 };
+  const stand = area === UNDER2_ID ? underHalls(35, 19) : underHalls(36, 60);
   const { g } = host(area, ...(area === "dungeon" ? [36, 19] as const : [stand.x, stand.y] as const), hour);
   (g as any).hideGolem = true;
   // (what is hidden from the player is not hidden from whoever is laying it out)
@@ -64,9 +63,8 @@ function view(area: string, tx: number, ty: number, mode: Mode, hour: number): R
 
 const DEFAULTS = [
   "quarry_flat=quarry:0,-38,78,62,1,flat", "quarry_lit=quarry:0,-38,78,62,1,lit", "cut=quarry:22,-18,32,28,2,dim", "shaft=quarry:26,8,20,16,3,dim", "west=quarry:3,2,28,19,3,dim",
-  "east=quarry:49,-1,24,20,3,dim", "iron=quarry:49,-16,18,14,3,dim", "cave=quarry:0,-23,26,20,3,dim", "sink=quarry:56,-38,22,18,3,dim", "long=quarry:44,-26,20,14,3,dim",
-  "v_shaft=quarry@36,19,3,lit", "v_west=quarry@17,15,3,lit", "v_cut=quarry@34,0,3,lit", "v_sink=quarry@68,-26,3,lit,12", "pit=dungeon@36,19,3,dim",
-  `hole=surface:${Math.floor(SINK_PX.x / TS) - 14},${Math.floor(SINK_PX.y / TS) - 13},28,24,2,flat,12`,
+  "east=quarry:49,-1,24,20,3,dim", "iron=quarry:49,-16,18,14,3,dim", "cave=quarry:0,-23,26,20,3,dim", "long=quarry:44,-26,20,14,3,dim",
+  "v_shaft=quarry@36,19,3,lit", "v_west=quarry@17,15,3,lit", "v_cut=quarry@34,0,3,lit", "v_long=quarry@60,-26,3,lit", "pit=dungeon@36,19,3,dim",
 ];
 
 export function run(dir = ".preview/deep", args: string[] = []): number {

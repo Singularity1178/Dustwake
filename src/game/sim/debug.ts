@@ -261,6 +261,8 @@ function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
   if (TOWN_OF[id]) return [{ ...at, group, label: areaName(id), kind: id.startsWith("town_") ? pretty(id.slice(5)) : "WORKSHOP" }];
   const out: DebugPlace[] = [], zones = zonesOf(base);
   // (the overworld's own start is one of its zones' too)
+  // (and a level of solid rock has nowhere to begin)
+  if (!base.ground?.laid.size && base.ground) return out;
   if (!zones.some((z) => z.anchor.x === at.x && z.anchor.y === at.y)) out.push({ ...at, group, label: group === OTHER ? areaName(id) : "START" });
   for (const z of zones) {
     const plot = PLOT_OF.get(z.id), settled = SETTLED[z.id];
@@ -329,6 +331,7 @@ export function debugPlaces(w: World): DebugPlace[] {
 export function teleportTo(w: World, a: Actor, areaId: string, x: number, y: number): boolean {
   if (!AREAS[areaId] && !w.specs?.has(areaId)) return false;
   const area = getArea(w, areaId);
+  area.layAround(Math.floor(x / TS), Math.floor(y / TS));
   const bodies = actorBoxes(w, areaId, a.id), size = actorDef(a).body.box;
   let spot: { x: number; y: number } | null = null;
   for (let r = 0; r <= 12 && !spot; r++) {

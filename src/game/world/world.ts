@@ -16,6 +16,7 @@ import { Area } from "./area";
 import type { NpcSpawn } from "../map";
 import { AREAS } from "./areas";
 import { ACTORS } from "../content/actors";
+import { TS } from "../content/tiles";
 import { NPCS } from "../content/npcs";
 import type { Job } from "./jobs";
 import type { Slot } from "../content/inventory";
@@ -412,6 +413,7 @@ export const currentArea = (w: World) => areaOf(w, player(w));
  */
 export function enterArea(w: World, a: Actor, areaId: string, x: number, y: number) {
   const area = getArea(w, areaId);
+  area.layAround(Math.floor(x / TS), Math.floor(y / TS));
   a.area = areaId;
   presenceChanged();
   a.x = x; a.y = y; a.vx = 0; a.vy = 0;
