@@ -102,7 +102,7 @@ It draws 2.1 a second: what five whole collectors make (2.5), less what a whole 
 | The collector in the circle's room repaired | 24% |
 | Five whole collectors reach it | 100% |
 
-- The least work is five whole collectors and the breaks between them and the circle. The artificery's is whole already. `tests/helpers.ts: CIRCLE_FEED` lists one such set: 16 repairs. They are free and need no plan, and all of them can be reached from the start, with no fall cleared.
+- It takes five whole collectors, or a little less, and the breaks between them and the circle. The artificery's is whole already. `tests/helpers.ts: CIRCLE_FEED` lists one set of repairs that does it, 16 of them, and there are shorter ones. They are free and need no plan, and all of them can be reached from the start, with no fall cleared.
 - **Any five of the six are enough**, even while an empty charger fills off the same line. Four are not, though a damaged one repaired or not may make up the little that is short.
 
 ### What the golem thinks
