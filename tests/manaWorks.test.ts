@@ -122,7 +122,7 @@ test("the reserve stays cut off from the circle with every fall cleared and ever
 });
 
 test("the works to the north, the reserve and the garden's collectors, are parted from both long corridors: the circle runs on the six in the halls", () => {
-  const a = currentArea(newWorld()), top = ["w.conduit@21,17", "w.conduit@50,13"];
+  const a = currentArea(newWorld()), top = ["w.conduit@21,20", "w.conduit@50,20"];
   clear(a);
   for (const p of worn(a)) if (!top.includes(p.id)) a.setWear(p.id, 0);
   const rune = () => manaWorks(a).parts.get(RUNE)!.net!, north = () => lineAt(a, 23, 10).net!;
@@ -233,11 +233,12 @@ test("every line is laid on floor, from piece to piece and door to door: none ru
   }
 });
 
-test("clearing the gallery's fall alone brings a trickle to the ring round the reserve: a damaged collector in the garden still works, and its line is whole but for the breaks", () => {
+test("mending the break by the gallery's fall brings a trickle to the ring round the reserve: a damaged collector in the garden still works", () => {
   const a = currentArea(newWorld()), garden = () => collectors(a).find((c) => c.prop.id === "w.collector_cracked@58,8")!;
   const ring = () => lineAt(a, 23, 10);
   assert.ok(!ring().live && garden().net !== ring().net);
-  for (let x = 34; x <= 37; x++) for (const y of [9, 10]) if (a.tile(x, y) === T.RUBBLE) a.setTile(x, y, T.FLOOR);
+  assert.ok(isBroken(a.prop("w.conduit@34,9")!));
+  a.setWear("w.conduit@34,9", 0);
   assert.ok(ring().live && garden().net === ring().net);
   assert.ok(near(ring().net!.made, 0.4 * ONE), "as much of it as is left");
   assert.notEqual(reserve(a), ring().net, "and the reserve is still cut off");
@@ -272,19 +273,12 @@ test("with everything cleared and mended all of it is one works: eight collector
   for (const l of works.lines.values()) if (!state.has(l)) visit(l);
 });
 
-test("a fall on a line stops it, and digging the fall out lets it run again", () => {
+test("a fall on a line buries it without stopping it", () => {
   const a = currentArea(newWorld());
   clear(a);
   mendAll(a);
   const full = reserve(a).made;
-  a.setTile(30, 9, T.RUBBLE); // on the gallery's line: all of it is a loop now, so the other way round still carries
-  assert.ok(near(reserve(a).made, full));
-  a.setTile(30, 9, T.FLOOR);
-  a.setWear("w.conduit@50,13", 36); // without that way, the gallery is the only one to the garden
-  a.setTile(30, 9, T.RUBBLE);
-  const cut = reserve(a).made;
-  assert.ok(cut > 0 && cut < full, `${cut} of ${full}`);
-  a.setTile(30, 9, T.FLOOR);
+  for (const [x, y] of [[21, 23], [50, 22], [35, 9], [36, 9]]) a.setTile(x, y, T.RUBBLE);
   assert.ok(near(reserve(a).made, full));
 });
 
@@ -456,14 +450,13 @@ test("damaged, a part is its own sprite with pieces out of it; only broken does 
   }
 });
 
-test("a line under a fall still shows its light, though nothing passes", () => {
+test("a line under a fall still carries and shows its light", () => {
   const a = currentArea(newWorld());
   clear(a);
   mendAll(a);
   const l = [...manaWorks(a).lines.values()].find((n) => n.live && n.ways === (1 | 4))!;
   const { tx, ty } = propTile(l.prop);
   a.setTile(tx, ty, T.RUBBLE);
-  const buried = manaWorks(a).lines.get(l.prop.id)!;
-  assert.equal(buried.live, false, "it passes nothing");
-  assert.ok(manaLook(a, l.prop, 0)! & 16, "and is drawn lit");
+  assert.equal(manaWorks(a).lines.get(l.prop.id)!.live, true);
+  assert.ok(manaLook(a, l.prop, 0)! & 16);
 });

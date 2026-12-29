@@ -92,7 +92,9 @@ const PARTED: readonly Worn[] = [
   [50, 30, 0.15], [50, 34, 0.1], [62, 36, 0.15], [56, 36, 0.1], [57, 36, 0.15], [66, 33, 0.1],
   [62, 9, 0.15], [64, 9, 0.1],
   // (the works to the north, off from both corridors: west under the reserve, east by the stores)
-  [21, 17, 0.1], [50, 13, 0.15],
+  [21, 20, 0.1], [50, 20, 0.15],
+  // (and on the gallery, just west of its fall)
+  [34, 9, 0.1],
 ];
 
 /**
@@ -107,6 +109,8 @@ const WAS: Record<string, string> = {
   "conduit@17,14": "conduit", "conduit@22,10": "conduit", "conduit@12,10": "conduit",
   // (and the two that part the works from the corridors)
   "conduit@21,17": "conduit", "conduit@50,13": "conduit",
+  // (the breaks as they are now, each just beyond a fall)
+  "conduit@21,20": "conduit", "conduit@50,20": "conduit", "conduit@34,9": "conduit",
 };
 const oldName = (kind: string, x: number, y: number, left: number) => `w.${WAS[`${kind}@${x},${y}`] ?? (left < 0.2 ? `${kind}_broken` : left < 1 ? `${kind}_cracked` : kind)}@${x},${y}`;
 

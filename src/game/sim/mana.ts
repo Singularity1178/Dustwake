@@ -1,8 +1,7 @@
 // The mana works of an area (content/mana.ts), and how they run. Two halves:
 //
 //   what is joined to what   `manaWorks(area)`, read off the props that stand there: every stretch of whole line and what
-//                            it comes up to is one network (`ManaNet`). Nothing about it is stored, so breaking up a fall
-//                            that lies on a line, repairing a piece or building a new collector changes the answer by
+//                            it comes up to is one network (`ManaNet`). Nothing about it is stored, so repairing a piece or building a new collector changes the answer by
 //                            itself. It is worked out afresh whenever the area's layout, or the state of a buildable in
 //                            it, changes, and not otherwise.
 //   what goes round          `stepMana(area, dt)`, every tick. Makers put mana in, users take it out. What is over goes
@@ -12,7 +11,7 @@
 // Nothing here knows what a thing is for: whoever cares asks `manaShare` how much of what it draws a thing gets. No DOM.
 import { MANA, isStore, kindsThat, worth } from "../content/mana";
 import { isBroken } from "../content/durability";
-import { TS, T } from "../content/tiles";
+import { TS } from "../content/tiles";
 import type { Area, PropInst } from "../world/area";
 import { propTile } from "./build";
 
@@ -23,14 +22,12 @@ export interface ManaLine {
   prop: PropInst;
   /** The sides it joins something on: another piece, or anything else with a row in MANA. */
   ways: number;
-  /** Mana passes: the piece is not broken, and no fall lies on it. */
+  /** Mana passes: the piece is not broken (under a fall or not). */
   sound: boolean;
   /** Mana is in it: whole line runs to it from something that makes some. */
   live: boolean;
   /** Of `ways`, those mana leaves it by (a live piece); or those it comes in by, only to leak away (a parted one). */
   flow: number;
-  /** A parted piece that a trickle of good mana comes up to (`strong` on the net that feeds it). */
-  seepStrong?: boolean;
   /** The network it is part of. Null: it passes nothing. */
   net: ManaNet | null;
 }
@@ -98,8 +95,7 @@ function survey(area: Area): ManaWorks {
 
   // ---- the line, a node to a piece, and the shape of each: joined to whatever is on the four tiles beside it
   const lines = pieces.map((prop): ManaLine => {
-    const { tx, ty } = propTile(prop);
-    return { prop, ways: 0, sound: !isBroken(prop) && area.tile(tx, ty) !== T.RUBBLE, live: false, flow: 0, net: null };
+    return { prop, ways: 0, sound: !isBroken(prop), live: false, flow: 0, net: null };
   });
   const tiles = pieces.map(at), node = new Map(tiles.map((t, i) => [t, i])), thingAt = new Set(things.map(at));
   const next = (t: number, w: (typeof WAYS)[number]) => t + w.dy * W + w.dx;
@@ -179,7 +175,7 @@ function survey(area: Area): ManaWorks {
     if (net.made > 0) direct(net, order, up);
   }
   // a parted piece: what comes up to it is lost there
-  lines.forEach((l, i) => { if (!l.sound) for (const w of WAYS) { const j = node.get(next(tiles[i], w)); if (j !== undefined && lines[j].live) { l.flow |= w.bit; if (lines[j].net?.strong) l.seepStrong = true; } } });
+  lines.forEach((l, i) => { if (!l.sound) for (const w of WAYS) { const j = node.get(next(tiles[i], w)); if (j !== undefined && lines[j].live) l.flow |= w.bit; } });
   return { lines: new Map(lines.map((l) => [l.prop.id, l])), parts: new Map(parts.map((p) => [p.prop.id, p])), nets };
 
   /**

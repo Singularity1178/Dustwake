@@ -62,10 +62,10 @@ It gives the same answer for an hour at once as for an hour of ticks, so an area
 
 ## What is joined to what
 
-`manaWorks(area)` reads the networks off the props that stand in an area. It is worked out again when the layout changes or something is damaged or repaired, and cached until then. **None of it is stored**, so breaking a line, repairing one, digging out a fall or building a collector changes the answer by itself.
+`manaWorks(area)` reads the networks off the props that stand in an area. It is worked out again when the layout changes or something is damaged or repaired, and cached until then. **None of it is stored**, so breaking a line, repairing one or building a collector changes the answer by itself.
 
 - A line joins whatever is on the four tiles beside it, if that has a row in `MANA`.
-- A piece passes mana unless it is broken or a fall lies on it. One under a fall still shows the light that comes up to it, so the line does not look cut where the stone only covers it.
+- A piece passes mana unless it is broken. A fall lying on it only buries it.
 - Crystals within about two tiles of each other are one clump. A line that touches any of them feeds all of them.
 - **Where a collector stands does not change its rate.**
 
@@ -80,7 +80,7 @@ What the lines look like follows from the same answer (`manaLook`): a piece take
 | Across | Over the great hall, from the library's branch to the foot of the east line |
 | North | The ring round the reserve, the gallery, the stores and the garden |
 
-The north is parted from the west line under the reserve (21,17) and from the east line by the stores (50,13). Falls lie across both corridors there too, so digging those out joins nothing by itself. Whoever repairs either piece joins the north on as well.
+The north is parted from the west line at (21,20) and from the east line at (50,20), and the gallery at (34,9). Each break is just beyond a fall: mana runs under the stone, but the golem has to dig through to reach the break from the halls' side. The north-west fall lies on pieces that are broken themselves.
 
 ## The circle
 

@@ -18,12 +18,10 @@ export function manaLook(area: Area, p: PropInst, t: number): number | null {
     const l = manaWorks(area).lines.get(p.id);
     if (!l) return 0;
     if (isBroken(p)) return l.ways | (l.flow << 4);
-    // (a piece under a fall passes nothing, but it is whole: what comes up to it still shows, running in under the stone)
-    if (!l.live && !l.flow) return l.ways;
-    const out = l.live ? l.flow : l.ways & ~l.flow, strong = l.live ? l.net?.strong : l.seepStrong;
+    if (!l.live) return l.ways;
     // (the art runs its beads north and west: the ways that run otherwise are turned about)
-    const about = ((out ^ 0b1001) & l.ways);
-    return l.ways | 16 | ((Math.floor(t * RUN) & 3) << 5) | (about << 7) | (strong ? 2048 : 0);
+    const about = ((l.flow ^ 0b1001) & l.ways);
+    return l.ways | 16 | ((Math.floor(t * RUN) & 3) << 5) | (about << 7) | (l.net?.strong ? 2048 : 0);
   }
   if (isStore(p.kind)) {
     const c = manaWorks(area).parts.get(p.id);
