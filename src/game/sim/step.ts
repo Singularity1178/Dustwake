@@ -25,7 +25,7 @@ import { reactToEvents } from "./monologue";
 import { coreKey } from "./commands";
 import { isConstructing, stopConstructing } from "./construct";
 import { isRepairing, stopRepairing } from "./durability";
-import { portalAt, portalOpen, walkThrough } from "./portals";
+import { portalAt, portalOpen, pushSpent, walkThrough } from "./portals";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickGoblins } from "./goblins";
@@ -81,6 +81,8 @@ export interface PlayerStepResult { target: Interactable | null }
 export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStepResult {
   const pl = player(w);
   const area = areaOf(w, pl);
+  // (asked every step, so that letting go is noticed whatever else the golem is at)
+  const held = pushSpent(pl, input.ix, input.iy);
   // a fallen golem does nothing (the host shows its fall and asks for a save)
   if (golemDead(pl)) { pl.sprinting = false; return { target: null }; }
   // the picture is going dark on it (sim/interlude.ts): nothing it does now counts
@@ -111,7 +113,7 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   pl.sprinting = sprint && pl.moving && Math.hypot(pl.x - x0, pl.y - y0) > 0.05;
   if (pl.sprinting && pl.energy) { pl.energy.mana -= SPRINT.cost * dt; if (pl.energy.mana < 1e-9) pl.energy.mana = 0; }
   // Roads and doorways (sim/portals.ts): pushing on through one walks into the area beyond.
-  if (!pl.task && (input.ix || input.iy)) {
+  if (!pl.task && !held && (input.ix || input.iy)) {
     const way = portalAt(area, pl.x, pl.y, input.ix, input.iy, (p) => portalOpen(w, p));
     const from = { x: pl.x, y: pl.y };
     // (a house's door may be bolted against it: sim/homes.ts)

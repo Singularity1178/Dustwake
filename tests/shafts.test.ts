@@ -77,6 +77,18 @@ test("from open country it is one floor at a time: the surface, the dungeon's fl
   assert.equal(firstHops(w, meansOf(pl), UNDER2_ID, OVERWORLD_ID).length > 0, true, "a road like any other to whoever plans one");
 });
 
+test("a push held through a ladder does not take the golem straight back: it is let go first", () => {
+  const { w, pl } = kit("dungeon", ...HALL), s = site(w, "dungeon", "shaft_down", ...HALL);
+  const made = build(w, "shaft_down", s.x, s.y);
+  standAt(w, propItem(w, made.id));
+  const up = { ix: 0, iy: -1, use: false };
+  frames(w, 60, up);
+  assert.equal(pl.area, UNDER2_ID, "gone down, and stayed down");
+  frame(w, { ix: 0, iy: 0, use: false });
+  frames(w, 60, up);
+  assert.equal(pl.area, "dungeon", "let go and pushed again, it climbs back and stays");
+});
+
 test("over the dungeon a ladder from the surface comes out in the dungeon, on the same floor as one anywhere else", () => {
   const w = newWorld(), s = site(w, OVERWORLD_ID, "shaft_down", ...dt(36, 60));
   assert.deepEqual(below(OVERWORLD_ID, s.x, s.y), { area: UNDER1_ID, tx: s.x, ty: s.y }); assert.ok(inDungeon(UNDER1_ID, s.x, s.y));

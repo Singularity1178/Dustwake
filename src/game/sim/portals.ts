@@ -77,6 +77,21 @@ export function portalArrival(p: Portal): { x: number; y: number; facing: Facing
 }
 
 /**
+ * A ladder is pushed into the same way at both its ends, and lets out inside the far one's box: a key still down would
+ * take whoever climbed it straight back. So that push is spent until it is let go. (Not saved: it is about the keys.)
+ */
+const spent = new WeakMap<Actor, Portal["dir"]>();
+/** Is `a` still pushing the way that brought it through? Once it is not, the way back is open again. */
+export function pushSpent(a: Actor, ix: number, iy: number): boolean {
+  const dir = spent.get(a);
+  if (!dir) return false;
+  const [dx, dy] = PUSH[dir], mag = Math.hypot(ix, iy);
+  if (mag && (ix * dx + iy * dy) / mag >= 0.7) return true;
+  spent.delete(a);
+  return false;
+}
+
+/**
  * Walk `a` through portal `p` of `area`: it comes out of the paired portal,
  * nudged to the nearest free spot if something stands there. False (and
  * nothing moves) if the other side is missing or blocked solid.
@@ -90,6 +105,7 @@ export function walkThrough(w: World, a: Actor, area: Area, p: Portal): boolean 
   if (!spot) return false;
   enterArea(w, a, dest.id, spot.x, spot.y);
   a.facing = at.facing;
+  if (out.dir === p.dir) spent.set(a, p.dir);
   emit(w, { t: "portal", actor: a.id, fromArea: area.id, from: p.id, toArea: dest.id, to: out.id });
   return true;
 }
