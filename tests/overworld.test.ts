@@ -125,11 +125,11 @@ test("the old road and the ruins are one country: no band of thicket between the
 
 test("nothing is crossed between the ruins and Westwake: no portal, one road, every door and place on foot from the rune", () => {
   const o = buildOverworld(), a = new Area(o);
-  assert.deepEqual(o.portals!.map((p) => p.id).sort(), ["stair_down", "bracken/door.bee_house", "dale/door.woolhall", "marshend/door.eelhouse",
+  assert.deepEqual(o.portals!.map((p) => p.id).sort(), ["stair_down", "sinkhole", "bracken/door.bee_house", "dale/door.woolhall", "marshend/door.eelhouse",
     ...["armory", "guild", "jeweler", "smithy", "tailor", "tavern"].map((e) => `westwake/door.${e}`),
     // and everybody's front door (tests/homes.test.ts)
     ...Object.values(HOMES).map((h) => `${h.zone}/door.${h.building.id}`)].sort());
-  assert.ok(o.portals!.every((p) => p.to.area !== OVERWORLD_ID), "every portal left leads somewhere else: a room, the halls");
+  assert.ok(o.portals!.every((p) => p.to.area !== OVERWORLD_ID), "every portal left leads somewhere else: a room, the halls, the quarry under the woods");
   for (const id of Object.keys(AREAS)) for (const p of AREAS[id]().portals ?? []) if (p.to.area === OVERWORLD_ID) assert.ok(o.portals!.some((q) => q.id === p.to.portal), `${id}.${p.id} comes out at ${p.to.portal}`);
   // the old road: open ground all along the hunters' path
   for (const p of o.trails![0].pts) assert.ok(!isSolidT(o.grid[Math.floor(p.y / TS) * o.w + Math.floor(p.x / TS)]), `path at ${p.x},${p.y}`);

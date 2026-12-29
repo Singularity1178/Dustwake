@@ -13,7 +13,7 @@
 - **A voice for the golem.** Setting the flag `golem.voice` opens every answer it cannot give people today ([dialogue](sim/dialogue.md#answers-that-cannot-be-given)).
 
 ## Next up
-- **The quarry.** The room at its head is there, with the pit and an exit marked on the plan, and nothing below it ([the sanctum](world/sanctum.md#set-up-for-later)).
+- **More of the world's levels.** The old quarry, the ground under the whole land and mineable walls are in ([levels](world/levels.md), [mining](sim/mining.md)). Still to do: workers that dig walls marked for them, enemies that tunnel in from below, and a level 1 as wide as the world, so that a second dungeon can be dug anywhere.
 - **More on the mana works.** Making, storing and using mana all work, and the circle and the charger run on it. Still to do: something that teaches the plans, more things that use mana, switches, and a screen in place of reading it off **Inspect** ([what to add next](sim/mana.md#what-to-add-next)).
 - **Planting and harvesting fungus** in the garden's beds ([the sanctum](world/sanctum.md#set-up-for-later)).
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.
@@ -23,4 +23,4 @@
 - **Guardian repair and recruitment**: a way for the golem to learn repair and the effect of it (neither exists), then guardian segments gated on it, plus speech. These are data rows plus a repair effect.
 - More rune sites are rows in `RUNE_NODES` / `RUNE_LINKS`. More recipes, rows in `RECIPES`.
 - **Equipment for the helm, core and extra rune slots**, and whatever opens `rune1..3` (the arm slots take tool heads since v14, and the iron arm opens the left one): only the slots, their rules and the two runes exist. Items are `ITEMS` rows with `wear`, unlocks are flags.
-- **Real golem cores in place of the placeholders.** Seven cores besides the ruby exist for testing, with flat colours, and only the debug menu gives them. They need art, ways to get them (common stones first) and perhaps effects of their own. See [golem cores](world/golem-cores.md#adding-a-core-or-finishing-a-placeholder).
+- **Effects for golem cores.** Eight cores can be made, and within a tier they differ only in colour. Each stone could do something of its own. See [golem cores](world/golem-cores.md#adding-a-core).

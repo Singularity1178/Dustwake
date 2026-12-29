@@ -10,9 +10,9 @@ import type { Pen, Rng } from "../util";
 import type { PropArt } from "./common";
 import { OUT, OK, ST, FE, RU, AU, MS, PA, cast, stoneChip, web, woodTop } from "./propsDungeonPal";
 
-interface Tone { o: string; c: string; d: string; m: string; l: string; h: string; g: string }
+export interface Tone { o: string; c: string; d: string; m: string; l: string; h: string; g: string }
 /** Crystal with mana in it, and with none; and what leaks out of a parted line. */
-const FULL: Tone = { o: "#150f26", c: "#2a1f4c", d: "#45337c", m: "#6b4eb6", l: "#9474e4", h: "#bfa6ff", g: "#f0e8ff" };
+export const FULL: Tone = { o: "#150f26", c: "#2a1f4c", d: "#45337c", m: "#6b4eb6", l: "#9474e4", h: "#bfa6ff", g: "#f0e8ff" };
 const FAINT: Tone = { o: "#14101f", c: "#241d37", d: "#3a3055", m: "#56487c", l: "#7565a2", h: "#9a8bc4", g: "#cfc4ec" };
 const DEAD: Tone = { o: "#131118", c: "#211e29", d: "#353141", m: "#4e495c", l: "#6c667c", h: "#918a9f", g: "#b9b2c5" };
 /** A trickle of it in a line: hardly more than a stain of light, with a grain going by. */
@@ -24,7 +24,7 @@ const BK = { o: "#0f0d16", c: "#1b1926", x: "#292637", d: "#383449", m: "#4c4760
  * One six-sided crystal standing on (x, y): `w` px across, `h` tall, its tip `lean` px off its foot. `live` 0..1 is how
  * much of its height still has light in it. `cut`: it is snapped off that many px short of its tip.
  */
-function crystal(p: Pen, r: Rng, x: number, y: number, w: number, h: number, lean: number, T: Tone, live: number, cut = 0) {
+export function crystal(p: Pen, r: Rng, x: number, y: number, w: number, h: number, lean: number, T: Tone, live: number, cut = 0) {
   const tip = Math.max(3, Math.round(w * 0.95)), top = h - cut;
   // where it snapped, each column ends at a height of its own
   const jag = Array.from({ length: w }, () => (cut ? (r() * 4) | 0 : 0));
@@ -177,6 +177,49 @@ function rackFrame(p: Pen, sag: boolean) {
   for (const x of [0, 29]) { p.r(x, 3, 3, RACK_D - 4, OK.o); p.r(x + (x ? 0 : 1), 4, 2, RACK_D - 6, OK.m); p.r(x + (x ? 0 : 1), 4, 1, RACK_D - 6, x ? OK.w : OK.l); }
   p.p(1, 15, FE.l); p.p(30, 15, FE.m); p.p(1, 24, FE.l); p.p(30, 24, FE.m);
 }
+
+/** The pit in the quarry's head: a timbered shaft under a hoist frame. Broken, its rope has rotted through and its ladder is short of rungs. */
+const quarryPit = (broken: boolean): PropArt => (_v, _alt, M) =>
+    M(58, 66, (p, r) => {
+      cast(p, 2, 62, 54, 4);
+      // the back legs of the frame and the ladder stand behind the mouth
+      const leg = (x: number, y0: number, y1: number, w: number, dx: number) => {
+        for (let y = y0; y < y1; y++) { const x0 = Math.round(x + (dx * (y - y0)) / (y1 - y0)); p.p(x0 - 1, y, OK.o); p.p(x0 + w, y, OK.o); p.r(x0, y, w, 1, OK.m); p.p(x0, y, OK.h); p.p(x0 + w - 1, y, OK.d); if (y % 9 === 4) p.p(x0 + 1, y, OK.d); }
+      };
+      leg(13, 10, 36, 3, -3); leg(42, 10, 36, 3, 3);
+      // the kerb of cut blocks round the mouth
+      p.r(2, 32, 54, 32, ST.o);
+      p.r(3, 33, 52, 5, ST.h); p.r(3, 33, 52, 1, ST.g); p.r(3, 37, 52, 1, ST.d);
+      p.r(3, 38, 6, 20, ST.l); p.r(3, 38, 1, 20, ST.h); p.r(49, 38, 6, 20, ST.d); p.r(54, 38, 1, 20, ST.x);
+      p.r(3, 56, 52, 4, ST.l); p.r(3, 56, 52, 1, ST.g); p.r(3, 60, 52, 3, ST.d); p.r(3, 62, 52, 1, ST.x);
+      for (const x of [14, 25, 35, 46]) { p.r(x, 33, 1, 5, ST.x); p.r(x + 3, 56, 1, 7, ST.x); }
+      for (const y of [44, 51]) { p.r(3, y, 6, 1, ST.x); p.r(49, y - 2, 6, 1, ST.c); }
+      // down into the dark: the far wall catches a little light, then nothing
+      p.r(9, 38, 40, 18, OUT);
+      for (let y = 38; y < 55; y++) for (let x = 10; x < 48; x++) {
+        const k = y - 38; if (k > 9) continue;
+        const c = [58, 54, 58].map((q) => Math.round(q * Math.max(0, 1 - k / 9) * (0.75 + r() * 0.3)));
+        p.p(x, y, x % 11 === 3 || k % 5 === 4 ? "#0b0910" : `rgb(${c[0]},${c[1]},${c[2]})`);
+      }
+      // the ladder, going down, a rung out
+      for (const x of [14, 20]) { p.r(x, 31, 2, 20, OK.o); p.r(x, 31, 1, 12, OK.l); p.r(x, 43, 1, 5, OK.d); }
+      for (const y of broken ? [33, 37, 45] : [33, 37, 41, 45, 49]) { p.r(15, y, 6, 1, y < 40 ? OK.h : OK.d); p.r(15, y + 1, 6, 1, OK.o); }
+      // the front legs, the head beam and the wheel
+      leg(7, 6, 60, 4, -3); leg(47, 6, 60, 4, 3);
+      p.r(2, 3, 54, 7, OK.o); p.r(3, 4, 52, 5, OK.m); p.r(3, 4, 52, 1, OK.s); p.r(3, 5, 52, 1, OK.l); p.r(3, 8, 52, 1, OK.d);
+      for (const x of [9, 48]) { p.r(x - 1, 4, 3, 5, FE.d); p.p(x, 5, FE.h); p.p(x, 7, FE.m); }
+      for (let y = 0; y < 14; y++) for (let x = 22; x < 37; x++) { const d = Math.hypot(x - 29, y - 7); if (d <= 7 && d > 6) p.p(x, y, FE.o); else if (d <= 6 && d > 4) p.p(x, y, x + y < 34 ? FE.h : x + y < 39 ? FE.m : RU.w); else if (d <= 4 && d > 3) p.p(x, y, FE.o); else if (d <= 1.6) p.p(x, y, FE.l); else if (d <= 3 && (x === 29 || y === 7)) p.p(x, y, RU.m); }
+      // the rope: over the wheel, and an arm's length below it frayed through
+      if (broken) { p.r(23, 8, 1, 14, "#9c8456"); p.r(24, 8, 1, 14, "#5e4c2c"); p.p(22, 22, "#b89e6c"); p.p(24, 22, "#b89e6c"); p.p(23, 23, "#9c8456"); p.p(21, 24, "#7c683e"); p.p(25, 24, "#7c683e"); }
+      // the rest of the coil where it fell, and dust
+      if (broken) { p.r(36, 57, 9, 3, "#3a2f1c"); p.r(37, 57, 7, 1, "#b89e6c"); p.r(37, 58, 7, 1, "#7c683e"); p.r(39, 58, 3, 1, "#3a2f1c"); }
+      else {
+        // new rope, down into the dark, with a hook on it
+        for (let y = 8; y < 47; y++) { p.p(23, y, y % 3 ? "#b89e6c" : "#7c683e"); p.p(24, y, y % 3 ? "#7c683e" : "#5e4c2c"); }
+        p.r(22, 47, 4, 2, FE.d); p.p(22, 49, FE.h); p.p(22, 50, FE.m); p.p(23, 51, FE.m); p.p(24, 51, FE.l); p.p(25, 50, FE.l);
+      }
+      stoneChip(p, 27, 57, 6, 5); stoneChip(p, 5, 58, 5, 5);
+    });
 
 export const SANCTUM_PROP_ART: Record<string, PropArt> = {
   collector: collectorArt(false), collector_broken: collectorArt(true),
@@ -369,41 +412,6 @@ export const SANCTUM_PROP_ART: Record<string, PropArt> = {
       else { cap(2, 3, 7, 12); cap(9, 6, 6, 12); p.line(5, 11, 8, 12, "#5f5444"); }
     }),
 
-  // ---- the head of the quarry: a timbered shaft under a hoist frame, its rope rotted through
-  quarrypit: (_v, _alt, M) =>
-    M(58, 66, (p, r) => {
-      cast(p, 2, 62, 54, 4);
-      // the back legs of the frame and the ladder stand behind the mouth
-      const leg = (x: number, y0: number, y1: number, w: number, dx: number) => {
-        for (let y = y0; y < y1; y++) { const x0 = Math.round(x + (dx * (y - y0)) / (y1 - y0)); p.p(x0 - 1, y, OK.o); p.p(x0 + w, y, OK.o); p.r(x0, y, w, 1, OK.m); p.p(x0, y, OK.h); p.p(x0 + w - 1, y, OK.d); if (y % 9 === 4) p.p(x0 + 1, y, OK.d); }
-      };
-      leg(13, 10, 36, 3, -3); leg(42, 10, 36, 3, 3);
-      // the kerb of cut blocks round the mouth
-      p.r(2, 32, 54, 32, ST.o);
-      p.r(3, 33, 52, 5, ST.h); p.r(3, 33, 52, 1, ST.g); p.r(3, 37, 52, 1, ST.d);
-      p.r(3, 38, 6, 20, ST.l); p.r(3, 38, 1, 20, ST.h); p.r(49, 38, 6, 20, ST.d); p.r(54, 38, 1, 20, ST.x);
-      p.r(3, 56, 52, 4, ST.l); p.r(3, 56, 52, 1, ST.g); p.r(3, 60, 52, 3, ST.d); p.r(3, 62, 52, 1, ST.x);
-      for (const x of [14, 25, 35, 46]) { p.r(x, 33, 1, 5, ST.x); p.r(x + 3, 56, 1, 7, ST.x); }
-      for (const y of [44, 51]) { p.r(3, y, 6, 1, ST.x); p.r(49, y - 2, 6, 1, ST.c); }
-      // down into the dark: the far wall catches a little light, then nothing
-      p.r(9, 38, 40, 18, OUT);
-      for (let y = 38; y < 55; y++) for (let x = 10; x < 48; x++) {
-        const k = y - 38; if (k > 9) continue;
-        const c = [58, 54, 58].map((q) => Math.round(q * Math.max(0, 1 - k / 9) * (0.75 + r() * 0.3)));
-        p.p(x, y, x % 11 === 3 || k % 5 === 4 ? "#0b0910" : `rgb(${c[0]},${c[1]},${c[2]})`);
-      }
-      // the ladder, going down, a rung out
-      for (const x of [14, 20]) { p.r(x, 31, 2, 20, OK.o); p.r(x, 31, 1, 12, OK.l); p.r(x, 43, 1, 5, OK.d); }
-      for (const y of [33, 37, 45]) { p.r(15, y, 6, 1, y < 40 ? OK.h : OK.d); p.r(15, y + 1, 6, 1, OK.o); }
-      // the front legs, the head beam and the wheel
-      leg(7, 6, 60, 4, -3); leg(47, 6, 60, 4, 3);
-      p.r(2, 3, 54, 7, OK.o); p.r(3, 4, 52, 5, OK.m); p.r(3, 4, 52, 1, OK.s); p.r(3, 5, 52, 1, OK.l); p.r(3, 8, 52, 1, OK.d);
-      for (const x of [9, 48]) { p.r(x - 1, 4, 3, 5, FE.d); p.p(x, 5, FE.h); p.p(x, 7, FE.m); }
-      for (let y = 0; y < 14; y++) for (let x = 22; x < 37; x++) { const d = Math.hypot(x - 29, y - 7); if (d <= 7 && d > 6) p.p(x, y, FE.o); else if (d <= 6 && d > 4) p.p(x, y, x + y < 34 ? FE.h : x + y < 39 ? FE.m : RU.w); else if (d <= 4 && d > 3) p.p(x, y, FE.o); else if (d <= 1.6) p.p(x, y, FE.l); else if (d <= 3 && (x === 29 || y === 7)) p.p(x, y, RU.m); }
-      // the rope: over the wheel, and an arm's length below it frayed through
-      p.r(23, 8, 1, 14, "#9c8456"); p.r(24, 8, 1, 14, "#5e4c2c"); p.p(22, 22, "#b89e6c"); p.p(24, 22, "#b89e6c"); p.p(23, 23, "#9c8456"); p.p(21, 24, "#7c683e"); p.p(25, 24, "#7c683e");
-      // the rest of the coil where it fell, and dust
-      p.r(36, 57, 9, 3, "#3a2f1c"); p.r(37, 57, 7, 1, "#b89e6c"); p.r(37, 58, 7, 1, "#7c683e"); p.r(39, 58, 3, 1, "#3a2f1c");
-      stoneChip(p, 27, 57, 6, 5); stoneChip(p, 5, 58, 5, 5);
-    }),
+  // ---- the head of the quarry: as it is mended, and as it was found
+  quarrypit: quarryPit(false), quarrypit_broken: quarryPit(true),
 };

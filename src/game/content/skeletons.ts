@@ -7,12 +7,18 @@
 // part of the place and never touch them. They have one pace, a shamble, whatever they are doing: they never hurry,
 // and an attack does not stop them coming.
 import { fromHalls } from "./geography";
+import { UNDER2_ID, underHalls } from "./levels";
 import type { SightDef } from "./reactions";
 
-/** Where each skeleton is first found: a tile of the dungeon, on open floor, away from where the golem wakes (given below in the halls' own tiles: map.ts). */
-export interface SkeletonRow { id: string; tx: number; ty: number }
+/**
+ * Where each skeleton is first found: a tile of the area it is in, on open floor. Those of the halls stand away from where
+ * the golem wakes (given below in the halls' own tiles: map.ts); those of the old quarry are the people who worked it (given
+ * in the dungeon's tiles, as all of the quarry is: deep.ts).
+ */
+export interface SkeletonRow { id: string; area: string; tx: number; ty: number }
 
-const row = (n: number, hx: number, hy: number): SkeletonRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `skeleton.${n}`, tx, ty }; };
+const row = (n: number, hx: number, hy: number): SkeletonRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `skeleton.${n}`, area: "dungeon", tx, ty }; };
+const below = (n: number, x: number, y: number): SkeletonRow => { const at = underHalls(x, y); return { id: `skeleton.${n}`, area: UNDER2_ID, tx: at.x, ty: at.y }; };
 
 export const SKELETONS: SkeletonRow[] = [
   row(1, 30, 7), // throne hall, west of the dais
@@ -27,6 +33,10 @@ export const SKELETONS: SkeletonRow[] = [
   row(10, 62, 33), // gaol
   row(11, 58, 47), // kitchen
   row(12, 66, 6), // armory
+  below(13, 34, -11), // the quarry: the great cut, between the pillars
+  below(14, 48, -7), // the great cut, by the way to the iron
+  below(15, 9, -12), below(16, 6, -9), // the two shut in the cave
+  below(17, 62, -8), // the iron gallery, at its end
 ];
 
 export const SKELETON = {

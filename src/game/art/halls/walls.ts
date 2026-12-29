@@ -307,6 +307,7 @@ const LOOKS: Record<number, WallLook> = {
   [HW.LARDER]: { cap: [120, 110, 95], plinth: [62, 55, 47], joint: [36, 31, 27], body: larder, damp: 0.4, spall: 0.4, moss: 0.15 },
   [HW.GROTTO]: { cap: [90, 98, 84], plinth: [46, 50, 38], joint: [27, 30, 25], body: grotto, damp: 1, spall: 0.1, moss: 0.9 },
   [HW.QUARRIED]: { cap: [112, 107, 106], plinth: [58, 54, 55], joint: [34, 31, 32], body: quarried, damp: 0.4, spall: 0.15, moss: 0.1 },
+  [HW.CUT]: { cap: [104, 98, 99], plinth: [62, 58, 59], joint: [38, 34, 37], body: quarried, damp: 0.55, spall: 0.35, moss: 0.12 },
 };
 const look = (ws: number) => LOOKS[ws] ?? LOOKS[HW.ROUGH];
 

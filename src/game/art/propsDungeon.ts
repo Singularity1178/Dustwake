@@ -6,6 +6,7 @@ import { MARKET_ART } from "./market";
 import { STONE_PROP_ART } from "./propsDungeonStone";
 import { FURN_PROP_ART } from "./propsDungeonFurn";
 import { SANCTUM_PROP_ART } from "./propsSanctum";
+import { QUARRY_PROP_ART } from "./propsQuarry";
 import { OK, ST, AS, FE, RU, AU, PA, TC, cast, woodTop, ironBand, stoneChip, web } from "./propsDungeonPal";
 
 const WORKSHOP_ARMORY_ART: Record<string, PropArt> = {
@@ -535,6 +536,7 @@ export const DUNGEON_PROP_ART: Record<string, PropArt> = {
   ...STONE_PROP_ART,
   ...FURN_PROP_ART,
   ...SANCTUM_PROP_ART,
+  ...QUARRY_PROP_ART,
   ...WORKSHOP_ARMORY_ART,
   barrel: MARKET_ART.barrel,
   crate: MARKET_ART.crate,

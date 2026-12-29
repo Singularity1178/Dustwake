@@ -11,6 +11,7 @@ import { mulberry } from "./core/rng";
 import { TS, T } from "./content/tiles";
 import { propDef } from "./content/props";
 import { HF, HW, HALL_WALL_OF } from "./content/halls";
+import { PIT_LEFT, WAY } from "./content/quarry";
 import type { AreaData, PropDef } from "./map";
 
 type At = readonly [number, number];
@@ -85,7 +86,7 @@ const LINES: readonly (readonly At[])[] = [
  * The works to the north, the reserve and the garden's collectors with them, are parted from both long corridors as
  * well, so the circle runs on the collectors of the halls: the two sides of them are joined across the great hall.
  */
-const PARTED: readonly Worn[] = [
+export const PARTED: readonly Worn[] = [
   [20, 5, 0.05], [21, 5, 0.05], [22, 5, 0.05], [22, 6, 0.05], [23, 6, 0.05], [23, 7, 0.05], [11, 9, 0.15], [12, 14, 0.1],
   [17, 7, 0.1], [17, 14, 0.1], [22, 10, 0.1], [12, 10, 0.15],
   [21, 36, 0.15], [21, 41, 0.1], [21, 49, 0.15], [21, 50, 0.1], [21, 57, 0.15], [21, 63, 0.1], [18, 60, 0.15], [19, 45, 0.1],
@@ -133,7 +134,7 @@ const LEFT_IN = { whole: 150, split: 18 } as const;
  * the north, and the middle one by three lanes in from the south, between the crystals of the front two rows. Mind the
  * lanes when moving one (tests/manaWorks.test.ts tries them all).
  */
-const CLUSTER: readonly Worn[] = [
+export const CLUSTER: readonly Worn[] = [
   [14.95, 8, 0.1], [17, 7.9, 0.35], [18.9, 7.95, 0.05],
   [13.9, 8.9, 0.35], [16.05, 8.9, 1], [18, 8.85, 1], [20, 8.9, 0.35],
   [13, 10, 0.15], [15, 9.95, 1], [17.05, 10, 1], [19, 9.95, 0.35], [20.95, 10, 0.05],
@@ -308,8 +309,10 @@ export function addWorks(d: AreaData, seed: number): AreaData {
   // ---- Head of the quarry, sunk with the first room: the place was built of its own stone, and is mended with it. It has a
   // door of its own on the gallery, a few steps from the stores: blocks came up on a hoist over the shaft and were rolled
   // straight there (the ruts are worn into the floor), and the dust got no nearer to where people ate and slept than that.
-  // The way down is here and no more: the hoist is rotten, and what lies below is an area of its own, not made yet.
-  P("quarrypit", 35.5, 17);
+  // What it goes down to is the floor below, straight under here (deep.ts). Nobody goes down it as it is: the hoist rope has
+  // rotted through and the ladder wants rungs. Mended, it is a way like any other.
+  P("quarrypit", 35.5, 17, { startHp: PIT_LEFT });
+  (d.portals ??= []).push(WAY.pitDown);
   F("h_ruts", 35.35, 12.0, 0, 21, 44); F("h_ruts", 36.1, 9.95, 0, 78, 15);
   P("stonestack", 33, 13); P("stonestack", 33, 14.1); P("cart", 38.3, 13.2); P("rockpile", 39, 18, { v: 1 }); P("rockpile", 33.4, 18, { v: 2 });
   P("toolboard", 33, 11); P("torch", 34, 11); P("torch", 37, 11, { startHp: 0.5 });

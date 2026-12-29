@@ -10,7 +10,7 @@ Skeletons formed of themselves, out of the corpses left to rot in the dungeon's 
 
 ## Behaviour
 
-- **Where**: twelve fixed spots on open dungeon floor (`SKELETONS`), scattered through the halls and away from where the golem wakes.
+- **Where**: twelve fixed spots on open dungeon floor (`SKELETONS`), scattered through the halls and away from where the golem wakes, and five in [the old quarry](../world/quarry.md), who worked there. A row says which area it is in, and its skeletons are set down when that area is first entered.
 - **One pace**: a skeleton shambles at `SKELETON.speed` (14 px/s) and at nothing else. Wandering, going to look where something was and coming after a quarry are all that speed: it never hurries when it sees something, and an attack neither stops nor quickens it. That is slower than any grown townsperson walks (17 and up), under a third of the golem's walk (48) and an eighth of its sprint (110), so whatever keeps moving gets away, and whatever stands to work is walked down.
 - **Idle**: they stand a while, then drift off with no aim, never far from where they were found (`SKELETON.range`; past it a wander turns for home).
 - **Seeing**: a skeleton notices only what is **moving**, within `SKELETON.sight` (range, cone down the way its skull faces, a short all-round `near`, no wall between; `sim/senses.ts`). Still things are not seen.

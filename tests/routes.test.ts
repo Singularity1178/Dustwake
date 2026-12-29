@@ -11,6 +11,9 @@ import assert from "node:assert/strict";
 import { RUNE_NODES, runeDestinations } from "../src/game/content/runes";
 import { ENTRANCES } from "../src/game/content/geography";
 import { AREAS } from "../src/game/world/areas";
+import { UNDER2_ID } from "../src/game/content/levels";
+import { T } from "../src/game/content/tiles";
+import { PIT } from "../src/game/content/quarry";
 import { HOMES } from "../src/game/content/homes";
 import { actorById, currentArea, enterArea, getArea, hasFlag, makeActor, player, type World } from "../src/game/world/world";
 import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
@@ -204,6 +207,8 @@ test("every road, door and stair can be stood in by a worker's body and walked t
   const w = newWorld(), ids = Object.keys(AREAS).filter((id) => !id.startsWith("debug_"));
   getArea(w, "surface");
   openStair(w);
+  getArea(w, "dungeon").setWear(PIT.prop, 0); // (and the quarry's ladder mended, and every fall down there cleared: tests/quarry.test.ts)
+  for (const id of ["dungeon", UNDER2_ID]) { const a = getArea(w, id); for (let i = 0; i < a.grid.length; i++) if (a.grid[i] === T.RUBBLE) a.setTile(i % a.w, Math.floor(i / a.w), T.FLOOR); }
   let n = 0;
   for (const id of ids) {
     const area = getArea(w, id), a = makeActor(`t.${id}`, "worker_golem", id, area.start.x, area.start.y);
@@ -218,7 +223,7 @@ test("every road, door and stair can be stood in by a worker's body and walked t
       assert.ok(portalsOf(getArea(w, p.to.area)).some((q) => q.id === p.to.portal), `${id}.${p.id}: its far side exists`);
     }
   }
-  assert.equal(n, 20 + 2 * Object.keys(HOMES).length, "the stair, six shops, three workshops and everybody's front door, both ways");
+  assert.equal(n, 24 + 2 * Object.keys(HOMES).length, "the stair, the pit, the sinkhole, six shops, three workshops and everybody's front door, both ways");
   // a box that is blocked whole has nowhere to stand
   assert.equal(portalStand(portalsOf(getArea(w, "surface"))[0], () => false), null);
 });

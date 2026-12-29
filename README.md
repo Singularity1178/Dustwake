@@ -92,7 +92,7 @@ Debug keys (testing only): `Ctrl+1` toggle iron arm, `Ctrl+2` core + chisel + sc
 
 ## Iron, tools and the way in
 
-The halls lie one floor deep under the wood, and there is no other floor. All that ever stood above them was a gate court round the head of the stair. It is gone under the grass, and only what was warded is left up there: a glyph cut in the lintel of the old stair. That stair is the way in, and it is buried. To open it:
+The halls lie one floor deep under the wood. All that ever stood above them was a gate court round the head of the stair. It is gone under the grass, and only what was warded is left up there: a glyph cut in the lintel of the old stair. That stair is the way in, and it is buried. To open it:
 
 1. **Learn to smelt.** In the artificery, study the smelter (`Z`, then `E`). Study the anvil too.
 2. **Find iron.** Twelve rust-veined rocks stand on the surface, mostly in the rocky ground. Punch them: two blows a piece, three pieces each. They do not grow back.
@@ -112,14 +112,23 @@ Rock and stair preview: `node scripts/rockPreview.mjs` renders a labelled sheet 
 
 ## The sanctum: a base that keeps itself going
 
-The dungeon is one floor, planned as a base that needs nothing from outside. Four rooms across the north kept it going, and all of them have had twenty years without anyone to mend them:
+The dungeon was planned as a base that needs nothing from outside. Four rooms across the north kept it going, and all of them have had twenty years without anyone to mend them:
 
 - **The mana reserve**: a large cluster of crystals that stores the base's mana. Most of it is damaged or broken, and every line out of it has parted.
-- **The quarry's head**: the way down to where the base cut its own stone. Only the entrance is there for now.
+- **The quarry's head**: the way down to where the base cut its own stone. The hoist and the ladder are broken. Repaired (right-click, **Repair**, for free), they lead to the old quarry on the floor below.
 - **The stores**: looted.
 - **The fungus garden**: food, and the spring the base drew its water from. Half of it is flooded, half has dried out.
 
 Falls of stone shut them off. A pick head breaks those up, so they are for when the golem comes home with iron from the surface.
+
+## Under the dungeon: levels, the old quarry and mining
+
+The world is in floors, stacked tile for tile: the surface, the dungeon under it (underground floor 1), and under both, as wide as the whole land, underground floor 2. Whatever is under a place is really under it, so a tunnel dug a hundred tiles west comes up a hundred tiles west.
+
+- **Walls can be mined.** Underground, hit a wall with a pick head on your arm. Rock gives stone. Seams and crystals in it give iron ore, mana crystals, quartz, agate, garnet, amethyst, sapphire, emerald or diamond. Point at one to see what it is.
+- **The old quarry** lies straight under its head. It was left twenty years ago in the middle of a day's work, and parts of it are shut behind falls.
+- **There is more than one way in.** A chamber at the far end of the quarry has fallen in to the open sky, in the woods north of the ruins. And you can build a **LADDER DOWN** or **LADDER UP** anywhere (6 wood, 2 stone), once you have studied the quarry's ladder: the other end opens on the same tile of the next floor.
+- **Gems make golem cores** at the core bench: two of a common stone, or one of a rare one. A **mana crystal** can be absorbed like slime gel, for twice the energy.
 
 Mana is in everything, a little of it. **Collectors** (small crystals on stands, set up where there is most) draw it out of the air, and **lines** laid along the floors carry it to whatever uses it, and what is left over to the reserve. It works like a power grid: what is made on a line is shared by what uses it. The rune circle needs 1 mana a second, and a whole collector makes 0.5, so the golem has to repair some of them, and the lines between, before it can leave. All of these are repaired like anything else, for free: stand beside one, right-click it and choose **Repair**. **Inspect** says what it makes, uses or stores. New ones can be built too, but nothing in play teaches the plans yet: to try it, switch on `know.mana` under FLAGS in the debug menu (`Ctrl+0`).
 
@@ -298,6 +307,7 @@ src/
                      NPC definitions, townsfolk (archetypes, traits, routines, census), dialogue scripts + beats, inner-monologue lines,
                      cutscene scripts (data)
     map.ts           dungeon area builder: the twelve old halls, set down on the longer map
+    deep.ts          underground floor 2: the ground under the whole land, and the old quarry in it (sinkhole.ts is its hole in the woods)
     works.ts         the rest of the dungeon: the mana reserve, the quarry's head, the stores, the fungus garden, the mana lines and collectors
     surface.ts       surface area builder (ruins above the buried dungeon; the hunters' camp)
     town.ts          Westwake area builder (streets, buildings, street light, yards, standing places)

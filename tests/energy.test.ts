@@ -65,8 +65,8 @@ test("the golem starts with no energy, gains only a very weak trickle, and only 
   assert.ok(manaOf(p2) > before && manaOf(p2) < 0.05, "a second of play");
 });
 
-test("slime gel is magical, and the only magical item so far", () => {
-  assert.deepEqual(ITEM_IDS.filter((id) => ITEMS[id].mana), ["slime_gel"]);
+test("slime gel is magical, and so is the mana crystal out of the deep; nothing else is", () => {
+  assert.deepEqual(ITEM_IDS.filter((id) => ITEMS[id].mana), ["slime_gel", "mana_crystal"]);
   assert.ok(ITEMS.slime_gel.tags.includes("magic"));
   assert.ok(effectLines("slime_gel").some((l) => l.includes(`+${GEL} ENERGY`)));
   // a small boost: a whole gel is less than a rune of Swift
@@ -233,7 +233,7 @@ test("a rune is carved with energy from the core: the plan says how much, the go
   const swiftR = CRAFT_RECIPES.find((r) => r.id === "rune_swift")!, glowR = CRAFT_RECIPES.find((r) => r.id === "rune_glow")!;
   assert.equal(swiftR.energy, 25); assert.equal(glowR.energy, 40);
   for (const r of CRAFT_RECIPES) assert.ok(r.energy === undefined || (Number.isFinite(r.energy) && r.energy > 0), r.id);
-  assert.deepEqual(CRAFT_RECIPES.filter((r) => r.energy).map((r) => r.id), ["rune_swift", "rune_glow", "ruby_core"], "carving runes and cores, and nothing else, takes energy");
+  assert.deepEqual(CRAFT_RECIPES.filter((r) => r.energy).map((r) => r.id), ["rune_swift", "rune_glow", ...CRAFT_RECIPES.filter((r) => r.station === "cores").map((r) => r.id)], "carving runes and cores, and nothing else, takes energy");
   addItems(w, pl, "cut_stone", 2);
   assert.equal(swift(w, pl).status, "energy");
   assert.deepEqual(swift(w, pl).energy, { need: 25, have: manaOf(pl) });

@@ -11,7 +11,7 @@ Slimes form from leftover magical energy that turns into an ooze, and the ooze h
 
 ## Behaviour
 
-- **Where**: plant slimes at twelve fixed spots among the trees, nine in the wood round the ruins and three along the old road (`SLIMES`). Rock slimes at six fixed spots in the dungeon, near its fallen stone (`ROCK_SLIMES`).
+- **Where**: plant slimes at twelve fixed spots among the trees, nine in the wood round the ruins and three along the old road (`SLIMES`). Rock slimes at six fixed spots in the dungeon, near its fallen stone, and four in [the old quarry](../world/quarry.md) (`ROCK_SLIMES`; a row says which area).
 - **Ids**: the plant slime's actor definition is `slime` (it predates the other kinds and is in saves); the rock slime's is `rock_slime`.
 - **Movement**: both sit, then hop to free ground within `SLIME.range` px of home. Neutral: they never attack or flee.
 - **Collision**: soft, like townsfolk. They block nothing.

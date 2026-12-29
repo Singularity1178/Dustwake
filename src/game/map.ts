@@ -90,6 +90,8 @@ export interface Portal {
   door?: boolean;
   /** A world flag that must be set before anyone can pass (an entrance that has to be opened first: content/geography.ts). */
   flag?: string;
+  /** Things that have to be standing, and not broken, for anyone to pass: the ladder it is climbed by (content/durability.ts), at both its ends. */
+  needs?: readonly { area: string; prop: string }[];
   /** Shown as a note when someone arrives through this portal: the name of the place they are now in. */
   label?: string;
 }

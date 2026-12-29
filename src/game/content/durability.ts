@@ -31,7 +31,7 @@ export interface Durability {
 }
 
 /**
- * By prop kind. Every kind a recipe builds (content/build.ts) is here, and the mana charger, which none builds yet. The
+ * By prop kind. Every kind a recipe builds (content/build.ts) is here, and the mana charger and the quarry's pit, which none builds. The
  * golem's first arm takes about 4 blows to put out a wall torch, 11 to break a workbench, 31 an anvil (which is to say
  * that nobody does it by accident); a chair is matchwood in 4.
  */
@@ -57,6 +57,10 @@ export const DURABILITY: Record<string, Durability> = {
   manacrystal: { hp: 80, end: "breaks", brokenArt: "manacrystal_broken" },
   conduit: { hp: 40, end: "breaks", brokenArt: "conduit_broken" },
   manacharger: { hp: 150, end: "breaks" },
+  // ---- the ways between levels: broken, nobody goes up or down by it (sim/portals.ts)
+  quarrypit: { hp: 200, end: "breaks", brokenArt: "quarrypit_broken" },
+  shaftdown: { hp: 80, end: "breaks" },
+  shaftup: { hp: 80, end: "breaks" },
 };
 
 /** A thing that `breaks` is broken while it has less than this share of its hit points. */

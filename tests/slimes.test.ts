@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ROCK_SLIMES, SLIME, SLIMES } from "../src/game/content/slimes";
+import { isUnderground } from "../src/game/content/levels";
 import { ATTACKS, BODIES } from "../src/game/content/combat";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { FS, TS } from "../src/game/content/tiles";
@@ -13,6 +14,8 @@ import { golemHp } from "../src/game/sim/combat";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 
 const slimes = (w: World) => w.actors.filter((a) => a.slime && a.definition === "slime");
+/** The halls' own. (The old quarry's are set down when somebody first goes there.) */
+const HALLS = ROCK_SLIMES.filter((r) => r.area === "dungeon");
 const rocks = (w: World) => w.actors.filter((a) => a.definition === "rock_slime");
 const run = (w: World, s: number, attack = false) => {
   for (let t = 0; t < s * 60; t++) { stepPlayer(w, 1 / 60, { ix: 0, iy: 0, use: false, attack: attack && t === 0 }); stepWorld(w, 1 / 60); }
@@ -97,17 +100,17 @@ test("a save from before slimes gains them", () => {
   assert.equal(slimes(deserialize(old)).length, SLIMES.length);
 });
 
-test("rock slimes start on free dungeon floor, and only there", () => {
-  const w = createWorld(7), area = getArea(w, "dungeon");
-  assert.equal(rocks(w).length, ROCK_SLIMES.length);
+test("rock slimes start on free floor under the ground, in the halls and the old quarry, and only there", () => {
+  const w = createWorld(7);
+  assert.equal(rocks(w).length, HALLS.length);
   for (const row of ROCK_SLIMES) {
-    const a = rocks(w).find((x) => x.id === row.id)!;
-    assert.equal(a.area, "dungeon");
+    const area = getArea(w, row.area), a = rocks(w).find((x) => x.id === row.id)!;
+    assert.equal(a.area, row.area);
     assert.ok(Math.hypot(a.x - (row.tx * TS + 8), a.y - (row.ty * TS + 11)) < TS, `${row.id} is at its authored spot`);
     assert.ok(boxFree(area, a.x, a.y), row.id);
   }
   getArea(w, OVERWORLD_ID);
-  assert.ok(rocks(w).every((a) => a.area === "dungeon"));
+  assert.equal(rocks(w).length, ROCK_SLIMES.length); assert.ok(rocks(w).every((a) => isUnderground(a.area)));
 });
 
 test("a rock slime hops about near home and never hurts the golem", () => {
@@ -131,8 +134,8 @@ test("a slain rock slime stays dead, and a save from before them gains them", ()
   const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 39;
   old.actors = old.actors.filter((a: { definition: string }) => a.definition !== "rock_slime");
-  assert.equal(rocks(deserialize(old)).length, ROCK_SLIMES.length);
+  assert.equal(rocks(deserialize(old)).length, HALLS.length);
   w.flags.add(slainFlag(ROCK_SLIMES[0].id));
   w.actors = w.actors.filter((a) => a.id !== ROCK_SLIMES[0].id);
-  assert.equal(rocks(deserialize(JSON.parse(JSON.stringify(serialize(w))))).length, ROCK_SLIMES.length - 1);
+  assert.equal(rocks(deserialize(JSON.parse(JSON.stringify(serialize(w))))).length, HALLS.length - 1);
 });

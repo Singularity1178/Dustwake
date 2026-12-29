@@ -19,6 +19,8 @@ import { propArt } from "../art/damage";
 import { eelRipple, hiveFlight, livelyLook } from "../art/propsVillage";
 import { manaLook } from "./manaLook";
 import { crackedSprite, pillarSprite, doorSprite, barsSprite } from "../art/tiles";
+import { rockCrackSprite } from "../art/deep";
+import { mined } from "../sim/mining";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon } from "../art/items";
 import { Pen, Sprite, hash2, clamp, lerp } from "../util";
@@ -340,6 +342,11 @@ export class WorldRenderer {
         const t = area.grid[ty * AW + tx];
         if (t === T.WATER && hash2(tx, ty, 994) < 0.055 && area.tile(tx - 1, ty) === T.WATER && area.tile(tx + 1, ty) === T.WATER) {
           eelRipple(sc, tx * TS + 8 - camX, ty * TS + 8 - camY, this.g.envT, tx + ty);
+        }
+        // a wall somebody has begun to dig through (sim/mining.ts)
+        if (t === T.WALL && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
+          const k = mined(area, tx, ty);
+          if (k > 0) sc.drawImage(rockCrackSprite(k < 0.4 ? 1 : k < 0.7 ? 2 : 3, Math.floor(hash2(tx, ty, 7) * 8)), tx * TS - camX, ty * TS - camY);
         }
         const x = tx * TS + 8, y = ty * TS + 16;
         // (the fall on the stair keeps its own heaps; the others are shaped by how deep in a heap the tile lies)

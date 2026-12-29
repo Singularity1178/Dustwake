@@ -36,7 +36,7 @@ import { buildStrip } from "../overworld";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
 import { GUARDIAN_FLAGS } from "../content/dialogue";
 import { buildFromSpec, attachLinks, type AreaSpec } from "./areaSpec";
-import { rleEncode, rleDecode } from "./rle";
+import { differing, rleEncode, rleDecode } from "./rle";
 
 /**
  * v1: inventory was ItemId[] on the actor; scheduled effects had no area.
@@ -1451,8 +1451,7 @@ export const wholeGridPast = (tiles: number) => Math.max(RLE_MIN_TILES, tiles >>
 
 function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   const base = a.base;
-  let tiles: [number, number][] = [];
-  for (let i = 0; i < a.grid.length; i++) if (a.grid[i] !== base.grid[i]) tiles.push([i, a.grid[i]]);
+  let tiles: [number, number][] = differing(a.grid, base.grid).map((i) => [i, a.grid[i]]);
   const gridRle = spec?.store === "grid" || tiles.length > wholeGridPast(a.grid.length) ? rleEncode(a.grid) : undefined;
   if (gridRle) tiles = [];
   const props: AreaSave["props"] = {};
@@ -1492,7 +1491,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     for (let i = 0; i < g.length; i++) if (g[i] !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), g[i]);
   }
   for (const [i, t] of d.tiles ?? []) a.setTile(i % a.w, Math.floor(i / a.w), t);
-  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE) a.damageTile(i % a.w, Math.floor(i / a.w), n);
+  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE || a.grid[i] === T.WALL) a.damageTile(i % a.w, Math.floor(i / a.w), n);
   a.lastTicked = typeof d.lastTicked === "number" ? d.lastTicked : time;
   for (const [pid, st] of Object.entries(d.props)) {
     a.setPropState(pid, st);

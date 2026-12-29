@@ -4,8 +4,8 @@ export const GROUPS = {
   // saves, areas, travel, the town and the wild
   world: [
     "analysisMigration", "areaSpec", "coreSocket", "crossing", "discovery", "discoveryFog", "dungeonAudit", "entrance",
-    "drops", "entranceHost", "foundation", "foundationEdges", "kingdom", "overworld", "regrowth", "rollout", "routes", "rubble", "runeHost", "runePower",
-    "runeTransit", "runes", "saveStore", "surface", "terrain", "town", "townHost", "townWall", "wild", "works", "zoning",
+    "drops", "entranceHost", "foundation", "foundationEdges", "kingdom", "levels", "mining", "overworld", "quarry", "regrowth", "rollout", "routes", "rubble", "runeHost", "runePower",
+    "runeTransit", "runes", "saveStore", "shafts", "surface", "terrain", "town", "townHost", "townWall", "wild", "works", "zoning",
   ],
   // townsfolk, the watch, shops, workers and other actors
   folk: [

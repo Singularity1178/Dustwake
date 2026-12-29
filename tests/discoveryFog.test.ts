@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { newWorld } from "./helpers";
 import { currentArea, player, type World } from "../src/game/world/world";
 import { exploreFrom } from "../src/game/sim/explore";
-import { hiddenAt, fogArea, Sight, CELL } from "../src/game/view/discoveryFog";
+import { hiddenAt, fogArea, Sight, CELL, SURE } from "../src/game/view/discoveryFog";
 import { deserialize, serialize } from "../src/game/world/save";
 import { TS, T } from "../src/game/content/tiles";
 
@@ -50,6 +50,7 @@ test("what was seen is saved, and only the halls are ever fogged", () => {
   const back = deserialize(JSON.parse(JSON.stringify(serialize(w))));
   assert.deepEqual(back.explored.get("dungeon"), w.explored.get("dungeon"));
   assert.equal(fogArea("dungeon"), true);
+  assert.equal(fogArea("under2"), true, "the floor under the halls is as dark");
   assert.equal(fogArea("surface"), false);
 });
 
@@ -125,4 +126,39 @@ test("painted a change at a time, the picture is the one painted whole, with a v
   let same = 0;
   for (let x = 4 * TS; x < 6 * TS; x++) if (a[(9 * TS * W + x) * 4 + 3] === a[(9 * TS * W + x + 1) * 4 + 3]) same++;
   assert.ok(same < 6, `${same} pairs alike`);
+});
+
+/** A stretch of caves, half of it seen, and a window of it cut out: the deep is far too wide to be worked out whole. */
+function caves(w: number, h: number) {
+  const grid = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    grid[y * w + x] = Math.sin(x * 0.55) + Math.cos(y * 0.6 + x * 0.13) > 0.1 ? T.FLOOR : T.WALL;
+    seen[y * w + x] = Math.sin(x * 0.21 + y * 0.17) > 0 ? 1 : 0;
+  }
+  const cut = (g: Uint8Array, x0: number, y0: number, cw: number, ch: number) => { const out = new Uint8Array(cw * ch); for (let y = 0; y < ch; y++) out.set(g.subarray((y + y0) * w + x0, (y + y0) * w + x0 + cw), y * cw); return out; };
+  return { grid, seen, cut };
+}
+
+test("a window of a wide level shows what the whole would, everywhere but near its own edges", () => {
+  const w = 72, h = 64, { grid, seen, cut } = caves(w, h), whole = new Sight(w, h, grid, seen), P = TS / CELL;
+  const x0 = 8, y0 = 6, cw = 50, ch = 48, part = new Sight(cw, ch, cut(grid, x0, y0, cw, ch), cut(seen, x0, y0, cw, ch));
+  let most = 0, n = 0;
+  for (let y = SURE * P; y < part.ch - SURE * P; y++) for (let x = SURE * P; x < part.cw - SURE * P; x++) { n++; most = Math.max(most, Math.abs(part.now[y * part.cw + x] - whole.now[(y + y0 * P) * whole.cw + x + x0 * P])); }
+  assert.ok(n > 4000); assert.ok(most < 0.01, `it is ${most} out at worst`);
+});
+
+test("the next window goes on from where the last had got to: what was easing in goes on easing, with no jump and no end missed", () => {
+  const w = 90, h = 50, { grid, seen, cut } = caves(w, h), all = seen.slice().fill(1), P = TS / CELL, cw = 60;
+  const a = new Sight(cw, h, cut(grid, 0, 0, cw, h), cut(seen, 0, 0, cw, h));
+  for (let i = 0; i < 14; i++) a.update(cut(grid, 0, 0, cw, h), cut(all, 0, 0, cw, h), 1 / 60, 25 * TS, 25 * TS);
+  const b = new Sight(cw, h, cut(grid, 20, 0, cw, h), cut(all, 20, 0, cw, h)), at = (s: Sight, x: number, y: number) => s.now[y * s.cw + x];
+  b.takeOver(a, -20 * P, 0, SURE * P);
+  let moving = 0;
+  for (let y = SURE * P; y < b.ch - SURE * P; y++) for (let x = 0; x < (40 - SURE) * P; x++) if (x + 20 * P >= SURE * P) { assert.equal(at(b, x, y), at(a, x + 20 * P, y)); if (at(b, x, y) > 0.02 && at(b, x, y) < 0.98) moving++; }
+  assert.ok(moving > 100, "some of it was half way");
+  for (let i = 0; i < 500; i++) b.update(cut(grid, 20, 0, cw, h), cut(all, 20, 0, cw, h), 1 / 60, 10 * TS, 25 * TS);
+  const done = new Sight(cw, h, cut(grid, 20, 0, cw, h), cut(all, 20, 0, cw, h));
+  let most = 0;
+  for (let y = SURE * P; y < b.ch - SURE * P; y++) for (let x = SURE * P; x < b.cw - SURE * P; x++) most = Math.max(most, Math.abs(at(b, x, y) - at(done, x, y)));
+  assert.ok(most < 0.02, `it comes to what is there: ${most}`);
 });

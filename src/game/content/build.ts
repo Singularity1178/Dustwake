@@ -173,6 +173,18 @@ export const RECIPES: Record<string, Recipe> = {
     desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
     cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], analysis: "wall_banner",
   },
+  // ---- ways between the world's levels (sim/shafts.ts): each stands on its tile, and the other end of it on the very same
+  // tile a floor away, dug through as it is finished. Both plans are read off the quarry's own ladder, or its pit.
+  shaft_down: {
+    name: "LADDER DOWN", category: "craft", order: 5, prop: "shaftdown", dur: 5,
+    desc: ["DIGS A SHAFT TO THE FLOOR BELOW", "AND SETS A LADDER IN IT. COMES", "OUT STRAIGHT UNDER WHERE IT IS."],
+    cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], analysis: "shaft_down", learnFrom: [{ kind: "quarryladder", name: "QUARRY LADDER" }, { kind: "quarrypit", name: "QUARRY PIT" }],
+  },
+  shaft_up: {
+    name: "LADDER UP", category: "craft", order: 6, prop: "shaftup", dur: 5,
+    desc: ["DIGS UP TO THE FLOOR ABOVE. IT", "HAS TO COME OUT ON OPEN GROUND,", "STRAIGHT OVER WHERE IT STANDS."],
+    cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], analysis: "shaft_up", learnFrom: [{ kind: "quarryladder", name: "QUARRY LADDER" }, { kind: "quarrypit", name: "QUARRY PIT" }],
+  },
   // ---- the mana works (content/mana.ts, docs/sim/mana.md). Ready to be built, and left out of the menu
   // until the golem knows how mana is led (FLAGS.knowMana): nothing teaches it yet. They have no plan to scan, so golem
   // vision passes over them. Costs are a first guess.

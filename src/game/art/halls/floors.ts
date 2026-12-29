@@ -2,6 +2,7 @@
 // of content/halls.ts HF). Each room is paved its own way, and all of them have
 // had twenty years: dust has settled in drifts, slabs have split, and where
 // water gets in the stone is stained and the wood is rotten. Presentation only.
+import { dugFloorPix } from "../deep";
 import { hash2 } from "../../util";
 import { HF, HALL_ANCHORS as A } from "../../content/halls";
 import { type C3, add, course, cobbles, mix, mod, slabCrack, vn } from "./noise";
@@ -389,7 +390,7 @@ const FLOORS: Record<number, (wx: number, wy: number, n: number) => C3> = {
   [HF.THRONE]: throne, [HF.COURT]: court, [HF.SLATE]: slate, [HF.PLANK]: plank, [HF.WORKS]: works,
   [HF.CHAPEL]: chapel, [HF.ROSE]: rose, [HF.VAULT]: vault, [HF.SETTS]: setts, [HF.BOARDS]: boards,
   [HF.CELL]: cell, [HF.QUARRY]: quarry, [HF.PASSAGE]: passage,
-  [HF.BASALT]: basalt, [HF.STORE]: store, [HF.PATH]: path, [HF.BED]: bed, [HF.HEWN]: hewn,
+  [HF.BASALT]: basalt, [HF.STORE]: store, [HF.PATH]: path, [HF.BED]: bed, [HF.HEWN]: hewn, [HF.DUG]: dugFloorPix,
 };
 
 export function hallFloorPix(style: number, wx: number, wy: number, n: number): C3 {

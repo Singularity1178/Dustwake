@@ -26,6 +26,7 @@ import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
 import { folkPresent } from "./folk";
 import { keeperPresent } from "./shops";
+import { isUnderground } from "../content/levels";
 
 /**
  * A conversation with answers to pick from, for trying the dialogue window (debug menu, WORLD): nothing in the game gives
@@ -230,7 +231,7 @@ const TOWN_OF: Record<string, string> = Object.fromEntries(
 const zoneFolder = (zone: string | undefined) => (zone && SETTLED[zone]) || (zone && PLOT_OF.has(zone) ? EMPIRE : COUNTRY);
 /** The folder a point of an area belongs in (`base`: the area's definition, for the overworld's zones). */
 function placeFolder(id: string, base: AreaData | undefined, x: number, y: number): string {
-  if (id === "dungeon") return "DUNGEON";
+  if (isUnderground(id)) return "DUNGEON";
   if (id === OVERWORLD_ID) return zoneFolder(base && zoneAt(base, x, y)?.id);
   const zone = HOMES[id]?.zone ?? TOWN_OF[id];
   return zone ? zoneFolder(zone) : OTHER;

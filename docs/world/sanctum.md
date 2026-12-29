@@ -2,7 +2,7 @@
 
 > Index: [docs/index.md](../index.md). Code: `src/game/works.ts` (the works, the mana lines, the collectors), `src/game/map.ts` (the halls), `content/geography.ts` (where the halls lie on the map). Tests: `tests/works.test.ts`, `tests/manaWorks.test.ts`, `tests/dungeonAudit.test.ts`. Related: [mana](mana.md), [the mana works in the game](../sim/mana.md), [the entrance](entrance.md), [fallen stone](fallen-stone.md).
 
-The dungeon is the Sanctum of Veyrhold. It was planned and built as a base that could go on without help from outside: it gathers its own mana, cuts its own stone, keeps its own stores, and grows its own food where its own water rises. It is one floor under a wood, and that is all of it.
+The dungeon is the Sanctum of Veyrhold. It was planned and built as a base that could go on without help from outside: it gathers its own mana, cuts its own stone, keeps its own stores, and grows its own food where its own water rises. It is one floor under a wood. Under that floor is the quarry it was cut from.
 
 It has been left to itself for twenty years. Everything that kept it going is still there, and hardly any of it works as it should.
 
@@ -10,9 +10,9 @@ It has been left to itself for twenty years. Everything that kept it going is st
 
 These hold for anything added to the place, in the game or in its lore.
 
-1. **One floor.** There is no tower, no upper ward and no cellar, and nothing should mention or show one. That goes for pictures too: the plan, and the cutaway behind the main menu. All that ever stood above ground was the gate court round the head of the stair.
+1. **The sanctum is one floor.** There is no tower, no upper ward and no cellar, and nothing should mention or show one. Below it is [the old quarry](quarry.md), on the next [level](levels.md) of the world, which is a working and not a part of the house. That goes for pictures too: the plan, and the cutaway behind the main menu. All that ever stood above ground was the gate court round the head of the stair.
 2. **The works were planned with the base.** The mana reserve, the quarry, the stores and the garden are as old as the throne hall, and are built like it. In particular the **quarry** is a planned part of a base that feeds itself. Prisoners did not make it, and it has nothing to do with the gaol.
-3. **The quarry is not near the entrance, the kitchen, or where people lived.** What is on this map is only the way in. The quarry itself will be an area of its own that you go down into.
+3. **The quarry is not near the entrance, the kitchen, or where people lived.** What is on this map is only the way in: the pit. The quarry lies straight under it ([the old quarry](quarry.md)).
 4. **Players never manage water.** No cistern, no pumps, no thirst. The spring in the garden is there because a base needs one, and to be looked at.
 5. **Mana lines run in the open.** They lie on the floor, along corridors and through doors. None is ever built through stone.
 6. **Everything is twenty years old and shows it.** Passages are choked by falls that have to be mined, the stores were looted, the reserve is broken, the garden has run wild on one side and dried out on the other. New rooms get their own damage: `startHp` on what can be built ([durability](../sim/durability.md)).
@@ -20,7 +20,7 @@ These hold for anything added to the place, in the game or in its lore.
 8. **What will be played with later is made of what the game already has.** Props, tiles, recipes and falls, so that building, mending, saving and labour golems work on it from the start.
 9. **The first rune jump needs repairs, and only ones that can be made without leaving.** The circle runs on mana, so the golem has to repair collectors and lines to go up. The pick and the iron come from the surface, so nothing the first jump needs may lie behind a fall, or cost anything.
 10. **The reserve starts cut off from the lines.** Otherwise what is left in it could run the circle for a while, with nothing repaired.
-11. **Iron comes only from the surface.** The quarry gives stone. There is always a reason to go up.
+11. **The first iron comes from the surface.** The quarry has iron, crystal and gems as well as stone, but it is behind falls, and those need a pick, and the pick needs iron. So the golem has to go up before it can mine. *(Until the quarry was made this rule read "Iron comes only from the surface".)*
 
 ## The plan
 
@@ -41,7 +41,7 @@ The works lie in one row across the north. The rooms people lived and worked in 
 | Room | What it is for | Why it is there | What twenty years did |
 |---|---|---|---|
 | **13 Mana reserve** | Keeps the base's mana, in one clump of crystals on a cradle, with a ring of line round it, a gauge and a desk to set new lines from | At the head of the corridor to the translocation circle, which draws the most. The stores, the garden and the quarry are all reached by the other corridor, so few people had cause to come through it | The vault fell on the north-east side. Of 18 crystals 4 are whole. The ring has parted, and so has every line out of the room |
-| **14 Quarry head** | The way down to the quarry: a pit with a hoist, cut blocks waiting, a cart | Off the gallery between the reserve and the stores | The gallery's fall blocks its door. The rope has rotted, and the ladder ends in the dark |
+| **14 Quarry head** | The way down to the quarry: a pit with a hoist, cut blocks waiting, a cart | Off the gallery between the reserve and the stores | The gallery's fall blocks its door. The rope has rotted through and half the ladder has gone after it. Repaired, it is the way down |
 | **15 Stores** | Stone, timber, food and gear | Between the quarry and the garden, on the corridor to the kitchen, and dry | Looted to the shelves, and some of those are down |
 | **16 Fungus garden** | Food, and the base's fresh water | Beside the stores. Mushrooms want damp and dark, and the spring gives both | West beds flooded and run wild; east beds dried out, partly under a fall |
 
@@ -79,7 +79,6 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 
 - **Planting.** The garden's beds are a floor style of their own (`HF.BED`), 64 tiles in four beds. A crop is a prop on one of those tiles; "may I plant here" is a check of the tile's style.
 - **Harvesting fungus.** The mushrooms are ordinary props (`mushrooms`, `bigcap`; dead ones are `fungushusk`). A row in `content/harvest.ts` would make one harvestable, and [regrowth](regrowth.md) is the pattern for having it come back.
-- **The quarry.** The room has its pit (`quarrypit`) and an exit marked QUARRY on the plan, and no portal. A quarry is an area with a portal back to this room ([adding an area](../howto/add-a-room.md)).
 - **The charger.** It is damaged but works, and repaired it holds twice as much ([the charger](../sim/mana.md#the-charger)).
 - **The reserve.** It works: joined up again, it stores what is left over and gives it back ([the mana works](../sim/mana.md#the-reserve)). The plans for new parts are hidden until something teaches them. The gauge (`managauge`) is where a screen for running it belongs.
 

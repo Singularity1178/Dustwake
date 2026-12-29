@@ -20,6 +20,8 @@ import { golemHp } from "../src/game/sim/combat";
 import { GOLEM_MAX_HP } from "../src/game/content/combat";
 
 const DT = 1 / 60;
+/** The halls' own. (The old quarry's are set down when somebody first goes there.) */
+const HALLS = SKELETONS.filter((r) => r.area === "dungeon"), DEEP = SKELETONS.filter((r) => r.area !== "dungeon");
 const skeletons = (w: World) => w.actors.filter((a) => a.skeleton);
 const dungeon = () => {
   const w = createWorld(7), area = getArea(w, "dungeon");
@@ -38,17 +40,18 @@ const run = (w: World, s: number, attack = false) => {
   for (let t = 0; t < s * 60; t++) { stepPlayer(w, DT, { ix: 0, iy: 0, use: false, attack: attack && t === 0 }); stepWorld(w, DT); }
 };
 
-test("skeletons start on free dungeon floor, and only there", () => {
-  const { w, area } = dungeon();
-  assert.equal(skeletons(w).length, SKELETONS.length);
+test("skeletons start on free floor, in the halls and in the old quarry under them, and only there", () => {
+  const { w } = dungeon();
+  assert.equal(skeletons(w).length, HALLS.length);
   for (const row of SKELETONS) {
-    const a = byId(w, Number(row.id.split(".")[1]));
-    assert.equal(a.area, "dungeon");
+    const area = getArea(w, row.area), a = byId(w, Number(row.id.split(".")[1]));
+    assert.equal(a.area, row.area);
     assert.equal(a.definition, "skeleton");
     assert.ok(Math.hypot(a.x - (row.tx * TS + 8), a.y - (row.ty * TS + 11)) < TS, `${row.id} is at its authored spot`);
     assert.ok(boxFree(area, a.x, a.y), row.id);
   }
-  assert.ok(skeletons(w).every((a) => Math.hypot(a.x - player(w).x, a.y - player(w).y) > 160), "none wakes the golem");
+  assert.ok(DEEP.length > 0); assert.equal(skeletons(w).length, SKELETONS.length, "every area they are in has been looked into, and no other has any");
+  assert.ok(skeletons(w).every((a) => a.area !== "dungeon" || Math.hypot(a.x - player(w).x, a.y - player(w).y) > 160), "none wakes the golem");
 });
 
 test("they carry no weapons, wear no clothing and have no pack", () => {
@@ -245,7 +248,7 @@ test("bone breaks under the slam: two or three blows, nothing left behind, and i
   assert.ok(w.flags.has(slainFlag(a.id)));
   assert.equal(loose(), before, "it dropped nothing");
   const back = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(skeletons(back).length, SKELETONS.length - 1);
+  assert.equal(skeletons(back).length, HALLS.length - 1);
 });
 
 test("a skeleton mid-chase is saved and resumes", () => {
@@ -266,7 +269,7 @@ test("a save from before skeletons gains them", () => {
   old.version = 40;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "skeleton");
   assert.equal((migrate(old) as { version: number }).version, 59);
-  assert.equal(skeletons(deserialize(old)).length, SKELETONS.length);
+  assert.equal(skeletons(deserialize(old)).length, HALLS.length);
 });
 
 test("a skeleton rounds a long table between it and a stationary quarry", () => {

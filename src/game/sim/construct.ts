@@ -23,7 +23,8 @@ import { areaOf, emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
 import { solidActors } from "../world/presence";
 import { actorBox, actorBoxes, boxFree } from "./collision";
-import { overlaps, propTile } from "./build";
+import { BLOCK_TEXT, overlaps, propTile } from "./build";
+import { SHAFTS, isShaft, openShaft, shaftBlock, shaftId } from "./shafts";
 import { countItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
 import { actorSpeed, harvestPower, powered } from "./actorStats";
 import { lineOfSight } from "./navigation";
@@ -88,6 +89,8 @@ export function applyConstruct(w: World, a: Actor, area: Area, target?: Target):
   const c = lacking(p).find((x) => countItem(a, x.item) > 0);
   if (!c) return no(needText(p));
   if (inFootprint(w, area, p).length) return no(CONSTRUCT_TEXT.inWay);
+  // (a shaft is dug through before anything goes into it: what is at the other end may have changed since it was planned)
+  if (isShaft(r.prop)) { const t = propTile(p), shut = shaftBlock(w, area, SHAFTS[r.prop], t.tx, t.ty); if (shut) return no(BLOCK_TEXT[shut]); }
 
   removeItems(a, c.item, 1);
   const placed = (p.placed ?? []).map((x) => ({ ...x })), row = placed.find((x) => x.item === c.item);
@@ -102,7 +105,9 @@ export function applyConstruct(w: World, a: Actor, area: Area, target?: Target):
 function finish(w: World, a: Actor, area: Area, p: PropInst, r: Recipe) {
   stopConstructing(a);
   area.removeProp(p.id);
-  const made = area.addProp(r.prop, p.x, p.y, { recipe: p.recipe, refund: p.placed!.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) });
+  const t = propTile(p), id = isShaft(r.prop) ? shaftId(SHAFTS[r.prop], t.tx, t.ty) : undefined;
+  const made = area.addProp(r.prop, p.x, p.y, { recipe: p.recipe, refund: p.placed!.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) }, id);
+  if (id) openShaft(w, area, made);
   emit(w, { t: "built", actor: a.id, prop: made.id, from: p.id, recipe: p.recipe!, x: made.x, y: made.y });
 }
 

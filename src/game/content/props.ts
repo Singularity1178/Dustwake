@@ -256,8 +256,26 @@ const SANCTUM_PROPS: Record<string, PropKindDef> = {
   gardenspring: { title: "SPRING", box: [44, 14], examine: "WATER RISES HERE OUT OF THE ROCK, COLD AND CLEAN. IT IS DRAWN AT THE BASIN, BEFORE IT RUNS DOWN PAST THE BEDS." },
   bigcap: { title: "GREAT MUSHROOM", box: [6, 4], light: { dx: 0, dy: -10, rad: 60, col: [0.35, 0.95, 0.8], int: 0.6, flick: 0.04, when: "always" } },
   fungushusk: { title: "DEAD MUSHROOM" },
-  // ---- the head of the quarry: only the way in. What lies below is an area of its own, still to be made.
-  quarrypit: { title: "QUARRY PIT", box: [50, 30], examine: "THE QUARRY THAT GAVE THIS PLACE ITS STONE. THE HOIST ROPE HAS ROTTED THROUGH, AND THE LADDER ENDS IN THE DARK." },
+  // ---- the head of the quarry: the pit, and the way down it once it is mended (content/quarry.ts)
+  quarrypit: { title: "QUARRY PIT", box: [50, 30], use: "climb", examineBroken: "THE QUARRY THAT GAVE THIS PLACE ITS STONE. THE HOIST ROPE HAS ROTTED THROUGH, AND HALF THE LADDER'S RUNGS ARE GONE." },
+};
+
+/**
+ * What stands in the old quarry (deep.ts), and the ladders that join the world's levels, its own and those the golem digs
+ * (sim/shafts.ts). Art: art/propsQuarry.ts.
+ */
+const QUARRY_PROPS: Record<string, PropKindDef> = {
+  quarryladder: { title: "QUARRY LADDER", box: [30, 9], use: "climb" },
+  shaftdown: { title: "LADDER DOWN", box: [20, 13], use: "climb" },
+  shaftup: { title: "LADDER UP", box: [14, 6], use: "climb" },
+  /** The hole in the wood, and the heap under it: walked into, like the edge of a slope. */
+  sinkhole: { title: "SINKHOLE", box: [96, 52] },
+  sinkslope: { title: "FALLEN EARTH", box: [70, 34] },
+  blocksledge: { title: "STONE SLEDGE", box: [34, 12], examine: "A SLEDGE FOR DRAGGING BLOCKS TO THE SHAFT. THE ROPES ARE STILL TIED, IN KNOTS NOBODY IS COMING BACK TO UNDO." },
+  cutblock: { title: "HALF-CUT BLOCK", box: [28, 14], examine: "A BLOCK, HALF CUT OUT OF THE FLOOR. THE WEDGES ARE STILL IN THE LINE. ONE MORE DAY AND IT WOULD HAVE COME AWAY." },
+  pitprop: { title: "PIT PROP", box: [8, 4] },
+  quarrytally: { title: "TALLY", wallMounted: true, examine: "BLOCKS, COUNTED BY THE DAY, CUT INTO THE ROCK. THE LAST ROW STOPS HALF WAY THROUGH A BUNDLE." },
+  crystalspur: { title: "MANA CRYSTAL", box: [16, 7], light: { dx: 0, dy: -10, rad: 62, col: MANA_COL, int: 0.5, flick: 0.04, when: "always" } },
 };
 
 export const PROPS: Record<string, PropKindDef> = {
@@ -310,6 +328,7 @@ export const PROPS: Record<string, PropKindDef> = {
   },
   mushrooms: { light: { dx: 0, dy: -3, rad: 44, col: [0.35, 0.95, 0.8], int: 0.55, flick: 0.04, when: "always" } },
   ...SANCTUM_PROPS,
+  ...QUARRY_PROPS,
   banner: { wallMounted: true },
   // ---- surface
   tree: { box: [10, 6], alt: "taken", sway: true },

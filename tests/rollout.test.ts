@@ -47,7 +47,7 @@ import { Game } from "../src/game/game";
 import { CIRCLE_FEED, answerTutorial, pickNewGame, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, repairAt, takeApart } from "./helpers";
 
 const WORKER = ARTIFICERY_WORKER.id;
-const GATED = ["anvil", "barricade", "brazier", "chair", "craftbench", "smelter", "storage_chest", "table", "torch_post", "wall_banner", "wall_torch"];
+const GATED = ["anvil", "barricade", "brazier", "chair", "craftbench", "shaft_down", "shaft_up", "smelter", "storage_chest", "table", "torch_post", "wall_banner", "wall_torch"];
 const thoughts = (evs: SimEvent[]) => evs.filter((e) => e.t === "thought").map((e) => (e as { line: string }).line);
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 900) frame(w); };
 

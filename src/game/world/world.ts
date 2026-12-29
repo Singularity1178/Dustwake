@@ -22,6 +22,7 @@ import type { Slot } from "../content/inventory";
 export type { Slot } from "../content/inventory";
 import { START_HOUR, type DayPhase } from "../content/daycycle";
 import type { ChatIcon } from "../content/folk";
+import type { LodeId } from "../content/geology";
 import type { FolkMood } from "../content/talk";
 import { populateFolk, type Person, type Life } from "../sim/folk";
 import type { ReactionState, Recall } from "../sim/reactions";
@@ -127,6 +128,8 @@ export type SimEvent =
   | { t: "withstood"; actor: string; x: number; y: number; tx?: number; ty?: number }
   /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
+  /** A pick head bit into a wall underground (sim/mining.ts); `cleared`: it gave, and the tile is floor. `lode`: what was in it (content/geology.ts). */
+  | { t: "rockHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean; lode?: LodeId }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
   | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean; rock: boolean }
   /** `actor`'s blow landed on the skeleton `skeleton` at (x, y); `dead`: that broke it. */
@@ -184,6 +187,8 @@ export type SimEvent =
    * The player came into zone `zone` of `area` (world/zones.ts). `walked`: across the zone's edge, on foot, within the
    * same area (then `from` is the zone left, or null for open country); else they arrived in the area there.
    */
+  /** Underground, `actor` has come to be under something that has a name (world/overhead.ts). */
+  | { t: "cameUnder"; actor: string; name: string }
   | { t: "zoneEntered"; actor: string; area: string; zone: string; from: string | null; walked: boolean }
   /** `actor` walked through portal `from` of `fromArea` (a road, a doorway) and came out of `to` in `toArea`. */
   | { t: "portal"; actor: string; fromArea: string; from: string; toArea: string; to: string }
@@ -310,7 +315,7 @@ export interface World {
   /** The adventurers' guild's board, and the papers taken off it (sim/guild.ts). Saved (v50). */
   guild: GuildState;
   /** Where the player was last tick: the area and the zone of it (sim/step.ts emits `zoneEntered` on a change). Transient, never saved. */
-  focus?: { area: string; zone: string | null };
+  focus?: { area: string; zone: string | null; over?: string | null };
 }
 
 export function createWorld(seed: number): World {

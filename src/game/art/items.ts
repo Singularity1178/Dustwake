@@ -1,7 +1,6 @@
 // Item icons: the ITEM_ART registry (item id -> 16x16 draw function) and the
 // cached icon lookup. Presentation only.
 import type { ItemId } from "../content/items";
-import { POWER_CORES } from "../content/power";
 import { makeSprite, makeCanvas, Sprite, Pen } from "../util";
 import { IR, GD } from "./palette";
 import { TOOL_TYPE_IDS, type ToolItemId, type ToolType } from "../content/tools";
@@ -270,8 +269,166 @@ function coreIcon(p: Pen, gem: string) {
   ], { ...STEEL, B: BRASS.B, Y: BRASS.Y, b: BRASS.b, d: "#232a34" }, LINE);
   p.r(6, 4, 4, 8, gem); p.r(5, 5, 6, 6, gem); p.r(4, 6, 8, 4, gem);
 }
-/** A placeholder core (content/power.ts): the collar round a flat dome in the core's own colour. */
-const flatCore = (id: ItemId): ItemArt => (p) => coreIcon(p, POWER_CORES[id]!.look.color);
+/**
+ * The stones the deep gives (content/geology.ts), as ramps: line, shade, body, lit, bright, shine. The rough gem and the
+ * core cut from it are painted from the same one, so that they are plainly the same stone.
+ */
+const GEMS = {
+  quartz: { o: "#2c3040", d: "#6c748c", m: "#a4acc0", l: "#d4dae8", h: "#f2f5fc", s: "#ffffff" },
+  garnet: { o: "#260806", d: "#561009", m: "#8c2412", l: "#c43a18", h: "#ec7a50", s: "#ffd0b0" },
+  amethyst: { o: "#1c0c2e", d: "#46207a", m: "#7434b8", l: "#a050f0", h: "#cc96ff", s: "#f2e0ff" },
+  agate: { o: "#30180a", d: "#74401c", m: "#b46a2c", l: "#e09040", h: "#f4c488", s: "#fff0d4" },
+  sapphire: { o: "#081236", d: "#122a7c", m: "#1c44c0", l: "#2c60ff", h: "#7ca4ff", s: "#dce8ff" },
+  emerald: { o: "#04261a", d: "#0a5230", m: "#129048", l: "#20d068", h: "#7cf0a8", s: "#dcffe8" },
+  diamond: { o: "#1c3c4c", d: "#4c94ac", m: "#7cc8dc", l: "#a8ecfc", h: "#dcfaff", s: "#ffffff" },
+} as const;
+type Gem = keyof typeof GEMS;
+/** A core cut from one of them: the ruby core's collar and rune, the dome in the stone's own colours, lit from inside. */
+const cutCore = (gem: Gem): ItemArt => (p) => {
+  const g = GEMS[gem];
+  coreIcon(p, g.m);
+  p.r(6, 4, 3, 1, g.h); p.r(5, 5, 2, 1, g.h); p.r(4, 6, 1, 2, g.l); p.p(5, 6, g.s);
+  p.r(11, 7, 1, 3, g.d); p.r(10, 10, 1, 1, g.d); p.r(7, 11, 3, 1, g.d);
+  p.g(7, 6, 1, 5, g.h); p.g(8, 7, 1, 1, g.s); p.g(9, 8, 1, 1, g.s); p.g(8, 9, 1, 1, g.h);
+  p.gp(5, 6, g.s);
+};
+const rough = (gem: Gem, rows: string[]) => { const g = GEMS[gem]; return art(rows, { ...ROCK, d: g.d, m: g.m, l: g.l, h: g.h, s: g.s }, g.o); };
+/** The gems as they come out of the rock: crystals still on their bed, nodules broken open, and rare ones loose and whole. */
+const ROUGH_GEMS: Record<Gem, ItemArt> = {
+  // a stand of clear points on their bed
+  quartz: rough("quartz", [
+    "................",
+    ".......s........",
+    "......shl.......",
+    "......shld......",
+    "..s...shmd......",
+    ".shl..shmd..s...",
+    ".shmd.shmd.shl..",
+    ".shmd.slmd.shmd.",
+    "..hmd.hlmd.hmd..",
+    "..hlmdhlmdhlmd..",
+    "...lmdhlmdlmd...",
+    "..44lmhlmdmd32..",
+    ".4333llmmmd3221.",
+    "..322332232211..",
+    "................",
+    "................",
+  ]),
+  // the same habit, violet, paling to its foot
+  amethyst: rough("amethyst", [
+    "................",
+    "..........s.....",
+    "....s....shl....",
+    "...shl...shmd...",
+    "...shmd..slmd...",
+    "...slmd..hlmd...",
+    "...hlmdd.hlmd.s.",
+    ".s.hlmmd.hlmdshl",
+    "shlhllmdhhlmdhmd",
+    "hmdhhlmdhhlmdhmd",
+    ".hmdhllmhhllmmd.",
+    "..4hhhllhhhllm2.",
+    ".433hh3hh33h3221",
+    "..32232233222211",
+    "................",
+    "................",
+  ]),
+  // a nodule, broken across: bands round a hollow
+  agate: rough("agate", [
+    "................",
+    "................",
+    ".....44443......",
+    "...444hhhh43....",
+    "..44hhllllhh3...",
+    ".44hllmmmmllh3..",
+    ".4hhlmddddmlhh2.",
+    ".4hlmdhsshdmlh2.",
+    ".4hlmdhshhdmlh2.",
+    ".3hhlmddddmlhh2.",
+    ".33hllmmmmllh21.",
+    "..32hhllllhh21..",
+    "...322hhhh221...",
+    ".....222211.....",
+    "................",
+    "................",
+  ]),
+  // round dark stones, still set in a broken piece of their rock
+  garnet: rough("garnet", [
+    "................",
+    "................",
+    ".......4443.....",
+    ".....44hhl432...",
+    "...443hslmd322..",
+    "..4433hllmd3322.",
+    "..433llmmd33222.",
+    ".4hhl3ddd33hl21.",
+    ".hsllm3333hslm1.",
+    ".hllmmd33hllmd1.",
+    ".llmmdd32llmdd..",
+    ".3mddd3222ddd1..",
+    "..33322222211...",
+    "....2222111.....",
+    "................",
+    "................",
+  ]),
+  // a barrel of blue, stepped where it grew
+  sapphire: rough("sapphire", [
+    "................",
+    "................",
+    "......hhhl......",
+    ".....hsshlm.....",
+    "....hlllllmm....",
+    "....slllllmd....",
+    "...hhlllllmmd...",
+    "...slllllmmmd...",
+    "...sllllmmmdd...",
+    "...hllllmmmdd...",
+    "....llllmmdd....",
+    "....lllmmmdd....",
+    ".....mmmddd.....",
+    "......mddd......",
+    "................",
+    "................",
+  ]),
+  // a six-sided column, snapped at the foot
+  emerald: rough("emerald", [
+    "................",
+    ".......hhhhl....",
+    "......hssshlm...",
+    "......lhhhlmd...",
+    ".....hslllmmd...",
+    ".....hsllmmd....",
+    "....hsllmmmd....",
+    "....hsllmmd.....",
+    "...hsllmmmd.....",
+    "...hsllmmd......",
+    "..hsllmmmd......",
+    "..hlllmmd.......",
+    "..4llmmd2.......",
+    ".4334d3221......",
+    "................",
+    "................",
+  ]),
+  // eight faces, as it grew
+  diamond: rough("diamond", [
+    "................",
+    ".......ss.......",
+    "......shlm......",
+    ".....sshlmm.....",
+    "....sshhlmmm....",
+    "...sshhhllmmm...",
+    "..sshhhhlllmmm..",
+    ".hhhhhhlllmmmmm.",
+    ".ddllllmmmmddddd",
+    "..ddlllmmmmddd..",
+    "...ddllmmmddd...",
+    "....ddlmmddd....",
+    ".....ddmddd.....",
+    "......dddd......",
+    ".......dd.......",
+    "................",
+  ]),
+};
 
 // ---------------------------------------------------------------- what people wear
 // In the colours they are worn in (folkArt.ts). Cloth: c d dark, C base, L light.
@@ -615,14 +772,31 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     p.g(7, 6, 1, 5, "#ff5068"); p.g(8, 7, 1, 1, "#ff8090"); p.g(9, 8, 1, 1, "#ff8090"); p.g(8, 9, 1, 1, "#ff5068");
     p.gp(5, 6, "#ffd0d8");
   },
-  // placeholder cores: flat until they get art of their own
-  quartz_core: flatCore("quartz_core"),
-  garnet_core: flatCore("garnet_core"),
-  amethyst_core: flatCore("amethyst_core"),
-  agate_core: flatCore("agate_core"),
-  sapphire_core: flatCore("sapphire_core"),
-  emerald_core: flatCore("emerald_core"),
-  diamond_core: flatCore("diamond_core"),
+  quartz_core: cutCore("quartz"), garnet_core: cutCore("garnet"), amethyst_core: cutCore("amethyst"), agate_core: cutCore("agate"),
+  sapphire_core: cutCore("sapphire"), emerald_core: cutCore("emerald"), diamond_core: cutCore("diamond"),
+  ...ROUGH_GEMS,
+  // Three shards of set mana, broken off together, their light still in them.
+  mana_crystal: (p) => {
+    stamp(p, [
+      "................",
+      "........s.......",
+      ".......shl......",
+      ".......shm......",
+      "......shlmd.....",
+      "..s...shlmd.....",
+      ".shl..shlmd.s...",
+      ".shm.shllmd.sl..",
+      ".hlmdshllmdshmd.",
+      "..hlmhhlmmdhlmd.",
+      "..hlmdhlmddhmd..",
+      "...lmdhlmdhlmd..",
+      "...4lmlmmdlmd2..",
+      "..43344dd33222..",
+      "...3222222221...",
+      "................",
+    ], { ...ROCK, d: "#4a2d86", m: "#7a4cd0", l: "#a57cf0", h: "#cdb0ff", s: "#f4ecff" }, "#1c1036");
+    p.g(8, 3, 1, 7, "#b48cff"); p.g(7, 5, 1, 4, "#8d5fe0"); p.gp(8, 2, "#f4ecff"); p.g(2, 7, 1, 3, "#8d5fe0"); p.g(12, 8, 1, 3, "#8d5fe0"); p.gp(2, 6, "#e0ccff"); p.gp(12, 7, "#e0ccff");
+  },
   // A slim carving chisel on the diagonal: turned wooden grip, brass ferrules, a bevelled blade with one lit nick.
   chisel: (p) => {
     stamp(p, [

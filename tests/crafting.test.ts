@@ -52,7 +52,7 @@ test("crafting data: planks and cut stone from raw materials, two runes carved f
   // golem cores are made at a bench of their own, which makes nothing else, and every one takes energy to fill it
   for (const r of CRAFT_RECIPES) assert.equal(r.station === "cores", r.output.item in POWER_CORES, r.id);
   const cores = CRAFT_RECIPES.filter((r) => r.station === "cores");
-  assert.deepEqual(cores.map((r) => r.id), ["ruby_core"]);
+  assert.deepEqual(cores.map((r) => r.output.item).sort(), Object.keys(POWER_CORES).sort(), "one row for every core there is");
   for (const r of cores) assert.ok(r.energy! > 0 && r.energy! <= ENERGY.max, `${r.id}: more than nothing, and no more than a golem can hold`);
   assert.deepEqual(by.planks.inputs.map((c) => c.item), ["wood"]); assert.equal(by.planks.output.item, "planks");
   assert.deepEqual(by.cut_stone.inputs.map((c) => c.item), ["stone"]); assert.equal(by.cut_stone.output.item, "cut_stone");

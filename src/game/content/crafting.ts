@@ -116,6 +116,13 @@ export const STATION_REQUIRES: Record<string, Requirement | undefined> = Object.
 
 export const CRAFT_DUR = 1.2;
 
+/** A golem core cut from a rough gem at the core bench. */
+const gemCore = (gem: "quartz" | "agate" | "garnet" | "amethyst" | "sapphire" | "emerald" | "diamond", n: number, energy: number, dur: number): CraftRecipe => ({
+  id: `${gem}_core`, name: `${gem.toUpperCase()} GOLEM CORE`, station: "cores", dur,
+  desc: [`CUT ROUGH ${gem.toUpperCase()} AND FILL IT`, n > 1 ? "WITH ENERGY. IT RUNS A WORKER." : "WITH ENERGY. A STRONG CORE.", "NEEDS THE RUNE CHISEL."],
+  inputs: [{ item: gem, n }], tools: ["chisel"], energy, output: { item: `${gem}_core`, n: 1 },
+});
+
 export const CRAFT_RECIPES: CraftRecipe[] = [
   {
     id: "planks", name: "PLANKS", station: "crafting", dur: 1.0,
@@ -149,6 +156,10 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
     desc: ["CARVE THE HIGH-GRADE RUBY AND", "FILL IT WITH ENERGY AS IT IS", "CUT. NEEDS THE RUNE CHISEL."],
     inputs: [{ item: "large_ruby", n: 1 }], tools: ["chisel"], energy: 75, output: { item: "ruby_core", n: 1 },
   },
+  // The stones out of the deep (content/geology.ts). A common one makes a core that will run a worker, for two of the
+  // stones and less energy; a rare one makes as strong a core as the ruby.
+  ...(["quartz", "agate", "garnet", "amethyst"] as const).map((gem) => gemCore(gem, 2, 40, 2.4)),
+  ...(["sapphire", "emerald", "diamond"] as const).map((gem) => gemCore(gem, 1, 75, 3.2)),
   // ---- inverse rows: names stay distinct (and within the list's 20 characters) so each reads on its own.
   {
     id: "unmake_crown", mode: "deconstruct", name: "UNMAKE BROKEN CROWN", station: "crafting", dur: 1.6,

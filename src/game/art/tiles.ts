@@ -17,7 +17,9 @@ import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
 import { isRoomWS, roomPix } from "./rooms";
-import { isHallFS, isHallWS, HALL_WALL_OF, HW } from "../content/halls";
+import { isHallFS, isHallWS, HALL_WALL_OF, HF, HW } from "../content/halls";
+import { lodeAt } from "../content/geology";
+import { isRockWS, lodePix, rockFacePix, rockTopPix } from "./deep";
 import { hallFloorPix } from "./halls/floors";
 import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
 
@@ -34,6 +36,8 @@ function floorPix(style: number, tx: number, ty: number, lx: number, ly: number)
   if (isGroundFS(style)) return groundPix(style, tx, ty, wx, wy, n);
   // the old halls' paving (art/halls/floors.ts)
   if (isHallFS(style)) return hallFloorPix(style, wx, wy, n);
+  // where a wall was mined away: the tile keeps the wall's style, and is what the pick left of it (sim/mining.ts)
+  if (isHallWS(style)) return hallFloorPix(HF.DUG, wx, wy, n);
   // the market town's pavings and floors (art/tilesTown.ts)
   if (style >= FS.SETT) { const c = townFloorPix(style, tx, ty, lx, ly, n); if (c) return c; }
   if (style === FS.MARBLE) {
@@ -353,6 +357,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       // Match the masonry directly above/below the breach without changing the floor it reveals.
       const flank = t === T.CRACKED ? (m.grid[index - MW] === T.WALL ? index - MW : index + MW) : index;
       const hw = wall ? hallWall(m.style[flank]) || hallWall(st) : 0;
+      const lode = hw && t === T.WALL ? lodeAt(m.tvar?.[index]) : undefined;
       // (the edge of the map casts no shadow: where ground runs to it, the tiles simply end)
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
       // (a house's painting brings its own shade down its sides: art/houses)
@@ -388,7 +393,12 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
           else if (room && (c = roomPix(m, tx, ty, lx, ly) ?? wallTopPix(m, tx, ty, lx, ly))) { /* a room's own shell */ }
           else if (under) c = underTown ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly);
-          else if (wall && hw) c = face ? hallFacePix(hw, tx - ax, ty - ay, lx, ly, !isWall(m, tx - 1, ty), !isWall(m, tx + 1, ty)) : hallTopPix(hw, tx - ax, ty - ay, lx, ly, hallTopOpen(m, tx, ty));
+          else if (wall && hw) {
+            const X = tx - ax, Y = ty - ay, L = face && !isWall(m, tx - 1, ty), R = face && !isWall(m, tx + 1, ty);
+            c = face ? (hw === HW.ROCK ? rockFacePix(X, Y, lx, ly, L, R) : hallFacePix(hw, X, Y, lx, ly, L, R))
+              : isRockWS(hw) ? rockTopPix(X, Y, lx, ly, hallTopOpen(m, tx, ty)) : hallTopPix(hw, X, Y, lx, ly, hallTopOpen(m, tx, ty));
+            if (lode) c = lodePix(lode, face, X, Y, lx, ly, hallTopOpen(m, tx, ty), c);
+          }
           else if (wall) c = face ? (st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx - ax, ty - ay, lx, ly);

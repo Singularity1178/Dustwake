@@ -2,13 +2,14 @@
 // fades smoothly into it. It is the absence of sight, not a thing in the room: no colour, no texture, no motion of its
 // own. Presentation only; docs/sim/vision.md#discovery-fog has the rules it keeps to.
 import { TS } from "../content/tiles";
+import { isUnderground } from "../content/levels";
 import { BAYER } from "../light";
 import { blocksSight } from "../sim/explore";
 import type { World } from "../world/world";
 import type { Area } from "../world/area";
 
-/** Where discovery applies. Everywhere else is drawn as usual, whatever the setting. */
-export const fogArea = (area: string) => area === "dungeon";
+/** Where discovery applies: under the ground, on any level of it. Everywhere else is drawn as usual, whatever the setting. */
+export const fogArea = isUnderground;
 
 /** Is the px point under the fog? (Only meaningful while the setting is on.) */
 export function hiddenAt(w: World, area: Area, x: number, y: number): boolean {
@@ -148,16 +149,37 @@ export class Sight {
   /** The cells still easing. */
   private busy: Box | null = null;
 
-  constructor(readonly w: number, readonly h: number, grid: ArrayLike<number>, seen: Uint8Array | undefined) {
+  /** `later`: nothing is worked out yet, and `settle` is to be run before it is looked at. */
+  constructor(readonly w: number, readonly h: number, grid: ArrayLike<number>, seen: Uint8Array | undefined, later = false) {
     this.cw = w * PER; this.ch = h * PER;
     const n = this.cw * this.ch;
     this.to = new Float32Array(n); this.now = new Float32Array(n); this.mid = new Float32Array(n);
     this.ground = new Float64Array(n); this.moved = new Uint8Array(n).fill(1);
     this.seen = new Uint8Array(w * h); this.solid = new Uint8Array(w * h);
     this.take(grid, seen);
+    if (!later) for (const run = this.settle(); !run.next().done;);
+  }
+
+  /** Work all of it out from nothing, in steps, and show it as it is: nothing eases in. */
+  *settle(): Generator<void> {
     const all = { x0: 0, y0: 0, x1: this.cw, y1: this.ch };
-    for (const run = this.work(all, all); !run.next().done;);
+    yield* this.work(all, all);
     this.now.set(this.to); this.mid.set(this.to);
+  }
+
+  /**
+   * Go on from where another sight of the same area had got to, where the two overlap: whatever was still easing in goes on
+   * easing in. (dx, dy): the other's first cell, in this one's cells. `edge`: cells in from the other's sides that it could not be sure of.
+   */
+  takeOver(o: Sight, dx: number, dy: number, edge: number) {
+    const b: Box = { x0: this.cw, y0: this.ch, x1: 0, y1: 0 };
+    for (let y = Math.max(0, dy + edge); y < Math.min(this.ch, dy + o.ch - edge); y++) for (let x = Math.max(0, dx + edge); x < Math.min(this.cw, dx + o.cw - edge); x++) {
+      const i = y * this.cw + x, j = (y - dy) * o.cw + x - dx;
+      if (this.now[i] === o.now[j] && this.mid[i] === o.mid[j] && this.to[i] === o.to[j]) continue;
+      this.now[i] = o.now[j]; this.mid[i] = o.mid[j]; this.to[i] = o.to[j]; this.moved[i] = 1;
+      if (x < b.x0) b.x0 = x; if (x >= b.x1) b.x1 = x + 1; if (y < b.y0) b.y0 = y; b.y1 = y + 1;
+    }
+    this.busy = b.x1 > b.x0 ? b : null;
   }
 
   /** Note what has been seen and what is solid; the box of tiles that changed. */
@@ -292,27 +314,81 @@ export class Sight {
   }
 }
 
-/** The dark over the area the golem is in, kept from frame to frame: a still one costs one drawImage. */
-let kept: { area: Area; sight: Sight; ctx: CanvasRenderingContext2D; img: ImageData; t: number } | null = null;
+/**
+ * The dark over the ground round the view, kept from frame to frame: a still one costs one drawImage. The halls are small
+ * enough to be worked out whole. The deep (deep.ts) is as wide as the world, so there it is a PANE of it, which the view
+ * moves about in: near its edge the next pane is made ready behind it, a step a frame, and takes its place.
+ */
+interface Pane { x: number; y: number; w: number; h: number; sight: Sight; ctx: CanvasRenderingContext2D; img: ImageData }
+let kept: { area: Area; pane: Pane; next: { pane: Pane; run: Generator<void> } | null; spare?: Pane; t: number } | null = null;
+
+/** An area of no more tiles than this is one pane. */
+const WHOLE = 96 * 96;
+/**
+ * Tiles past the edge of the view. What lies beyond a pane is not counted in it, so within SURE of its edge it is not
+ * to be trusted (STEPS and REACH together); the next one is begun at BEGIN, and is laid out with ROOM all round.
+ */
+export const SURE = Math.ceil((STEPS + REACH) / PER);
+const BEGIN = SURE + 6, ROOM = SURE + 21;
+
+/** Does a pane hold the view (tiles) with so much to spare on every side that is not the area's own edge? */
+const holds = (p: Pane, a: Area, v: Box, spare: number) =>
+  (p.x === 0 || v.x0 - p.x >= spare) && (p.y === 0 || v.y0 - p.y >= spare) && (p.x + p.w === a.w || p.x + p.w - v.x1 >= spare) && (p.y + p.h === a.h || p.y + p.h - v.y1 >= spare);
+
+/** A pane's own piece of a grid of the whole area. */
+function piece(src: Uint8Array | undefined, a: Area, p: { x: number; y: number; w: number; h: number }): Uint8Array | undefined {
+  if (!src || (p.w === a.w && p.h === a.h)) return src;
+  const out = new Uint8Array(p.w * p.h);
+  for (let y = 0; y < p.h; y++) out.set(src.subarray((p.y + y) * a.w + p.x, (p.y + y) * a.w + p.x + p.w), y * p.w);
+  return out;
+}
+
+/** A pane for the view, not worked out yet. `spare`: one that is done with, whose picture can be painted over. */
+function lay(a: Area, seen: Uint8Array | undefined, v: Box, spare?: Pane): Pane {
+  const all = a.w * a.h <= WHOLE, w = all ? a.w : Math.min(a.w, v.x1 - v.x0 + ROOM * 2), h = all ? a.h : Math.min(a.h, v.y1 - v.y0 + ROOM * 2);
+  const at = { x: Math.max(0, Math.min(a.w - w, v.x0 - ROOM)), y: Math.max(0, Math.min(a.h - h, v.y0 - ROOM)), w, h }, sight = new Sight(w, h, piece(a.grid, a, at)!, piece(seen, a, at), true);
+  if (spare && spare.w === w && spare.h === h) return { ...at, sight, ctx: spare.ctx, img: spare.img };
+  const c = document.createElement("canvas");
+  c.width = w * TS; c.height = h * TS;
+  // (never read back, so it is left where the browser draws fastest: only what changes is sent there)
+  const ctx = c.getContext("2d")!;
+  return { ...at, sight, ctx, img: ctx.createImageData(w * TS, h * TS) };
+}
+
+/** Rows of cells painted at a time while a pane is made ready. */
+const STRIP = 40;
+/** Work a pane out and paint it, in steps. */
+function* ready(p: Pane): Generator<void> {
+  yield* p.sight.settle();
+  for (let y0 = 0; y0 < p.sight.ch; y0 += STRIP) { show(p, { x0: 0, y0, x1: p.sight.cw, y1: Math.min(p.sight.ch, y0 + STRIP) }); yield; }
+}
+function show(p: Pane, box: Box) {
+  const r = p.sight.paint(p.img.data, box);
+  p.ctx.putImageData(p.img, 0, 0, r.x, r.y, r.w, r.h);
+}
 
 /** The fog over the view. `t`: a clock (s) to ease by; (gx, gy): the golem, px. */
 export function drawDiscoveryFog(ctx: CanvasRenderingContext2D, w: World, area: Area, camX: number, camY: number, vw: number, vh: number, t: number, gx: number, gy: number) {
   if (!fogArea(area.id)) { kept = null; return; }
   const seen = w.explored.get(area.id);
-  let box: Box | null;
+  const v: Box = { x0: Math.floor(camX / TS), y0: Math.floor(camY / TS), x1: Math.ceil((camX + vw) / TS), y1: Math.ceil((camY + vh) / TS) };
   // (coming into the area, or turning the setting on, shows what is already known at once: only a discovery eases in)
-  if (kept?.area !== area) {
-    const sight = new Sight(area.w, area.h, area.grid, seen), c = document.createElement("canvas");
-    c.width = area.w * TS; c.height = area.h * TS;
-    // (never read back, so it is left where the browser draws fastest: only what changes is sent there)
-    const own = c.getContext("2d")!;
-    kept = { area, sight, ctx: own, img: own.createImageData(area.w * TS, area.h * TS), t };
-    box = { x0: 0, y0: 0, x1: sight.cw, y1: sight.ch };
-  } else box = kept.sight.update(area.grid, seen, Math.min(0.1, Math.max(0, t - kept.t)), gx, gy);
-  kept.t = t;
-  if (box) {
-    const p = kept.sight.paint(kept.img.data, box);
-    kept.ctx.putImageData(kept.img, 0, 0, p.x, p.y, p.w, p.h);
+  if (kept?.area !== area || !holds(kept.pane, area, v, Math.min(SURE, 4))) {
+    const pane = lay(area, seen, v);
+    for (const run = ready(pane); !run.next().done;);
+    kept = { area, pane, next: null, t };
+  } else {
+    // the next pane, if the view is getting near the edge of this one. (One the view has left behind already is begun again.)
+    if (kept.next && !holds(kept.next.pane, area, v, SURE)) kept.next = null;
+    if (!kept.next && !holds(kept.pane, area, v, BEGIN)) { const pane = lay(area, seen, v, kept.spare); kept.spare = undefined; kept.next = { pane, run: ready(pane) }; }
+    if (kept.next?.run.next().done) {
+      const { pane } = kept.next, old = kept.pane;
+      pane.sight.takeOver(old.sight, (old.x - pane.x) * PER, (old.y - pane.y) * PER, SURE * PER);
+      kept.pane = pane; kept.spare = old; kept.next = null;
+    }
+    const p = kept.pane, box = p.sight.update(piece(area.grid, area, p)!, piece(seen, area, p), Math.min(0.1, Math.max(0, t - kept.t)), gx - p.x * TS, gy - p.y * TS);
+    if (box) show(p, box);
+    kept.t = t;
   }
-  ctx.drawImage(kept.ctx.canvas, camX, camY, vw, vh, 0, 0, vw, vh);
+  ctx.drawImage(kept.pane.ctx.canvas, camX - kept.pane.x * TS, camY - kept.pane.y * TS, vw, vh, 0, 0, vw, vh);
 }

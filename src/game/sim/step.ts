@@ -41,6 +41,8 @@ import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./l
 import { zoneAt, zoneById, zoneGap, inZone } from "../world/zones";
 import { tickKeepers } from "./shops";
 import { discover } from "../world/discovery";
+import { levelOf } from "../content/levels";
+import { overhead } from "../world/overhead";
 import { golemDead } from "./combat";
 import { tickEnergy } from "./energy";
 import { inWay, leanOn, pressOn, tickBodies, yieldingWorker } from "./bodies";
@@ -180,7 +182,7 @@ export function stepWorld(w: World, dt: number) {
   const lod = w.lod, pl = w.actors.find((a) => a.id === w.playerId);
   const here = pl && w.areas.get(pl.area);
   if (lod) { if (pl && here) wakeZones(w, pl, here); focusTick(w, dt, here, CATCH_UP); }
-  if (pl && here) trackZone(w, pl, here);
+  if (pl && here) { trackZone(w, pl, here); trackOverhead(w, pl, here); }
   const { list: order, bare, fresh } = orderedActors(w);
   for (let i = 0; i < order.length; i++) {
     const a = order[i];
@@ -254,9 +256,23 @@ function trackZone(w: World, pl: Actor, area: Area) {
     const old = zoneById(area, prev.zone);
     if (!z && old) { const g = zoneGap(old, pl.x, pl.y); if (g.dx < b && g.dy < b) return; }
   }
-  w.focus = { area: area.id, zone: z?.id ?? null };
+  w.focus = { area: area.id, zone: z?.id ?? null, ...(same ? { over: prev.over } : {}) };
   discover(w, area.id, z?.id);
   if (z) emit(w, { t: "zoneEntered", actor: pl.id, area: area.id, zone: z.id, from: same ? prev.zone : null, walked: same });
+}
+
+/**
+ * Underground, follow what stands over the player, and say when that is somewhere else that has a name: `cameUnder`. What it
+ * was on coming down is only noted. The same edge rule as a zone's: well under it, not brushing its border.
+ */
+function trackOverhead(w: World, pl: Actor, area: Area) {
+  const f = w.focus!;
+  if ((levelOf(area.id)?.depth ?? 0) < 2) return;
+  const name = overhead(w, area, pl.x, pl.y);
+  if (f.over === undefined) { f.over = name; return; }
+  if (name === f.over || [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([x, y]) => overhead(w, area, pl.x + x * ZONE_EDGE, pl.y + y * ZONE_EDGE) !== name)) return;
+  f.over = name;
+  if (name) emit(w, { t: "cameUnder", actor: pl.id, name });
 }
 
 /**

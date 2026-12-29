@@ -37,7 +37,7 @@ export const GATE_PASSAGE = { x: GATE_CORRIDOR.x, y: GATE_CORRIDOR.y, w: GATE_CO
 /** Its north end: a short flagged hall from the Vestibule to the foot of the stair, earth still trodden along it. */
 export const GATE_HALL = { x: GATE_PASSAGE.x, y: GATE_PASSAGE.y, w: GATE_PASSAGE.w, h: 2 } as const;
 /**
- * The stair itself: the rest of the passage. The base is one floor, all of it
+ * The stair itself: the rest of the passage. The sanctum is one floor, all of it
  * underground; this flight climbs south to the surface, from the hall's end to
  * the exit row, between two cheek walls that end in a newel post each.
  */
@@ -102,7 +102,7 @@ export const SURFACE_GATE_ZONE = {
 
 /** What the order screens call an area (bitmap font text). Areas without a row read as their id, uppercased. */
 export const AREA_NAMES: Record<string, string> = {
-  dungeon: "DUNGEON", surface: "SURFACE",
+  dungeon: "DUNGEON", surface: "SURFACE", under2: "UNDERGROUND 2",
   // The rooms behind Westwake's doors (content/town.ts). Westwake itself is a zone of the surface (world/zones.ts) and is named there.
   town_smithy: "BLACK ANVIL", town_armory: "GILDED BUCKLER", town_jeweler: "BRIGHT FACET",
   town_tailor: "SILVER NEEDLE", town_tavern: "SUNKEN CROWN", town_guild: "GUILD HALL",

@@ -32,19 +32,19 @@ The **aether core** is something else. It wakes a teleportation circle and does 
 
 | Core | Tier | How to get it |
 |---|---|---|
-| Quartz, garnet, amethyst, agate | 1 | Debug menu only (placeholder) |
+| Quartz, garnet, amethyst, agate | 1 | Two of the stone and 40 energy, at the core bench |
 | Ruby | 2 | Carved from the crown's ruby |
-| Sapphire, emerald, diamond | 2 | Debug menu only (placeholder) |
+| Sapphire, emerald, diamond | 2 | One of the stone and 75 energy, at the core bench |
 
 A body has a tier too (`content/actors.ts: power`) and runs on any core of its tier or above. A worker golem needs tier 1, so every core runs it. The Treasury Guardian needs tier 3, and no core reaches that yet.
 
-**Placeholder cores** are for testing the socket. They have a flat colour and no effects of their own, and no recipe, reward or place in the world gives one. To try them, open the debug menu (Ctrl+0), search the ITEMS tab for CORE and give yourself some. Then face the worker and press C, or pick one under MODIFY on its screen.
+**The stones are mined**, in [the old quarry](quarry.md) and anywhere else under the ground ([mining](../sim/mining.md)). All but the ruby: there is one of those, and it is in the crown. Cutting any core needs the chisel. The seven cut from mined stones have no effects of their own yet. To fit one, face the worker and press C, or pick one under MODIFY on its screen.
 
 **The core is a part of its own.** The worker's body knows nothing about which core it holds. The hatch window, the glow through the back vent, the sparks and the light on the floor all come from the `look` on the core's row (`content/power.ts: CoreLook`). A core that is taken out keeps its colour while its glow dies. Town haulers have no core item, so they are drawn with the default look, the ruby's red.
 
-### Adding a core, or finishing a placeholder
+### Adding a core
 
 1. **Item**: an id in `ItemId` and a row in `ITEMS` (`content/items.ts`), tagged `power`.
 2. **Core**: a row in `POWER_CORES` (`content/power.ts`) with its family, tier and `look`. One `color` is enough: `workerArt.ts: coreRamp` works out the rest. `hot`, `unlit`, `dark`, `sparks` and `light` are there to paint it by hand, as the ruby is. `effects` can add speed or harvest power.
-3. **Icon**: an entry in `ITEM_ART` (`art/items.ts`). `coreIcon` draws the collar and a flat dome; paint the cut over it.
-4. **A way to get it**: a recipe, a shop or a find. A recipe goes on station `cores` and must have an `energy` (`tests/crafting.test.ts` checks both). For a placeholder, also drop its `placeholder` mark and update `tests/powerCores.test.ts`.
+3. **Icon**: an entry in `ITEM_ART` (`art/items.ts`). `cutCore` draws the collar and the cut stone from the gem's colours (`GEMS`).
+4. **A way to get it**: a recipe, a shop or a find. A recipe goes on station `cores` and must have an `energy` (`tests/crafting.test.ts` checks both). If its stone is to be mined, give it a [lode](../sim/mining.md#lodes) too: `tests/powerCores.test.ts` holds that every cut core's stone can be dug up.

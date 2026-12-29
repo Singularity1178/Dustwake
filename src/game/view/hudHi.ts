@@ -40,6 +40,9 @@ import { actorDef } from "../content/actors";
 import { animalGone, type AnimalState } from "../sim/wildlife";
 import type { SkeletonState } from "../sim/skeletons";
 import { restSpot } from "./toss";
+import { LODES } from "../content/geology";
+import { TS } from "../content/tiles";
+import { atFace, mined, rockAt } from "../sim/mining";
 
 const ANIMAL_DOING: Record<AnimalState, string> = {
   idle: "standing", walk: "wandering", graze: "grazing", alert: "watching", rest: "lying down", shy: "moving off", flee: "fleeing",
@@ -257,6 +260,10 @@ export class HiHud {
     if (hit && !overUi && !this.drag?.moved) {
       const lines = [this.label(hit), this.status(hit), this.isTarget(hit) ? "Shift-click to use (E)" : hit.kind === "actor" ? "Shift-click to select, right-click for more" : "Right-click for more"].filter(Boolean);
       this.tooltip(lines, inp.mx, inp.my);
+    } else if (!hit && !overUi && !this.drag?.moved && !g.fogged(wp.x, wp.y)) {
+      // what is in the rock under the pointer, where it holds anything (content/geology.ts)
+      const tx = Math.floor(wp.x / TS), ty = Math.floor(wp.y / TS), lode = rockAt(g.area, tx, ty)?.lode, done = mined(g.area, tx, ty);
+      if (lode && atFace(g.area, tx, ty)) this.tooltip([titled(LODES[lode].name), done ? `${Math.floor(done * 100)}% dug` : "A pick will have it out"], inp.mx, inp.my);
     }
   }
 

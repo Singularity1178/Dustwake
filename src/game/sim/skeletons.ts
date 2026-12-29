@@ -108,10 +108,9 @@ const roll = (w: World, a: Actor, k: number) => hash01(`${w.seed}:${a.id}:${a.sk
 const between = ([lo, hi]: number[], r: number) => lo + (hi - lo) * r;
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Make the skeletons when the dungeon is first instantiated (or for a save from before them). Idempotent. */
+/** Make an area's skeletons when it is first instantiated (or for a save from before them). Idempotent. */
 export function populateSkeletons(w: World, areaId: string) {
-  if (areaId !== "dungeon") return;
-  for (const row of SKELETONS) make(w, areaId, row.id, row.tx, row.ty);
+  for (const row of SKELETONS) if (row.area === areaId) make(w, areaId, row.id, row.tx, row.ty);
 }
 
 function make(w: World, areaId: string, id: string, tx: number, ty: number) {

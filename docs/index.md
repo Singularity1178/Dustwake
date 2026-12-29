@@ -8,6 +8,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 
 ### Overview
 
+- [What the game is: the vision, and what it asks of a new feature](overview/vision.md)
 - [Layers and boundaries](overview/layers.md)
 
 ### Engine
@@ -24,7 +25,9 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [The Aligarch Empire in rough: the atlas on the ground, scale, the plots and how to build one (v46)](world/kingdom.md)
 - [Wild sites: goblin camps, and how far apart places in the country stand (v51)](world/wild-sites.md)
 - [The Aligarch region: borders, neighbours and walks from Westwake to Bracken, Dale and Marsh End](world/aligarch-region.md)
-- [Golem cores: which gems drive which golems, the placeholder cores, and adding one](world/golem-cores.md)
+- [Golem cores: which gems drive which golems, how each is made, and adding one](world/golem-cores.md)
+- [Levels: the surface, the dungeon and the deep, stacked one to one, and ladders between them](world/levels.md)
+- [The old quarry: underground floor 2, its ways in, what is in it](world/quarry.md)
 - [The sanctum: the dungeon as one floor that keeps itself going, its rooms and its rules (v54)](world/sanctum.md)
 - [Mana: what it is, the reserve, collectors and lines (lore)](world/mana.md)
 - [The dungeon audit](world/dungeon-audit.md)
@@ -71,6 +74,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Schedules (v30)](sim/schedules.md)
 - [Shops, keepers, talk and the board (v19)](sim/shops.md)
 - [Storage and shared crafting](sim/storage.md)
+- [Mining walls: what rock is, what is in it, and digging through it](sim/mining.md)
 - [Tasks, effects and the attack](sim/tasks.md)
 - [Vision and analysis](sim/vision.md)
 - [Auto-Work and work priorities (v26)](sim/work-priorities.md)

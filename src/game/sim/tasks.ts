@@ -39,6 +39,8 @@ import { powered } from "./actorStats";
 import { harvestReach, harvestStep } from "./harvesting";
 import { clearGrowth, growthReach } from "./regrowth";
 import { rubbleReach, strikeRubble } from "./rubble";
+import { mineWall, pickWork, wallAhead } from "./mining";
+import { portalBy, walkThrough } from "./portals";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
 import { packRef, storageRef, transferItems } from "./storage";
@@ -355,6 +357,10 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
     case "openCharger":
       if (target?.propId && working(area.prop(target.propId))) emit(w, { t: "openCharger", actor: a.id, prop: target.propId });
       break;
+    case "climb": {
+      const way = target?.propId ? portalBy(area, target.propId) : undefined;
+      return !!way && walkThrough(w, a, area, way);
+    }
     case "think":
       return think(w, a, e.line, { target });
     case "folkTalk":
@@ -381,7 +387,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
 /**
  * A blow of the attack landing at `p`: everything within `radius` of the fist (not of the actor) takes it. Targets
  * are looked up now, in the world as it is at impact: slammable tiles, fallen stone, slimes, skeletons, animals, people, and
- * every harvestable (tree, rock, log, stump) in reach, one blow of work each. A buildable takes damage (sim/durability.ts):
+ * every harvestable (tree, rock, log, stump) in reach, one blow of work each. Underground, a blow that meets none of these
+ * goes into the wall before it (sim/mining.ts). A buildable takes damage (sim/durability.ts):
  * a slam does it to all it reaches, a punch to the one nearest, and to none if it met a body first. Harvest reach is looked up before any
  * tree is felled, so the blow that fells one leaves its stump standing. `announce` emits the blow's own event.
  *
@@ -410,7 +417,10 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const met = slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0;
   const things = met && !slamming(a) ? [] : buildablesHit(area, a, p, radius, slamming(a)).slice(0, slamming(a) ? Infinity : 1);
   const landed = things.length > 0 || hits.length > 0 || harvestables.length > 0 || saplings.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
-  announce(landed);
+  // underground, a blow that met nothing else goes into the rock in front of it (sim/mining.ts)
+  const rock = landed ? null : wallAhead(area, a, p, radius);
+  announce(landed || (!!rock && pickWork(a) > 0));
+  if (rock) mineWall(w, a, area, rock);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);
   for (const s of slimes) strikeSlime(w, a, s);

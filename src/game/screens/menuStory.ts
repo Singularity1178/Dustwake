@@ -2,6 +2,7 @@
 // building its world (that would take as long as loading it). A save it cannot make sense of simply says less.
 import { FLAGS } from "../content/flags";
 import { RUNE_NODES } from "../content/runes";
+import { isUnderground } from "../content/levels";
 import { OVERWORLD_ID } from "../content/places";
 import { powered } from "../sim/actorStats";
 import { parseRecord, type SaveStore, type SlotMeta } from "../world/saveStore";
@@ -29,7 +30,7 @@ export function readStory(store: SaveStore): MenuStory | null {
   if (!text) return null;
   const area = meta.area, story: MenuStory = {
     meta, hour: meta.hour, above: area === OVERWORLD_ID, workers: 0, circle: false, arm: false, eye: false,
-    place: area === OVERWORLD_ID ? "Above ground" : area === "dungeon" ? "In the halls" : "Indoors",
+    place: area === OVERWORLD_ID ? "Above ground" : area === "dungeon" ? "In the halls" : isUnderground(area) ? "Under the halls" : "Indoors",
   };
   try {
     const w = JSON.parse(parseRecord(text, meta.slot).data) as { flags?: string[]; playerId?: string; actors?: Actor[] };

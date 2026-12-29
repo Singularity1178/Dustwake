@@ -18,6 +18,7 @@ store (`ActorDef.energy`); a worker golem has none, and carves runes for nothing
 | Trickle | 0.02 a second (`ENERGY.passive`), one point per 50 s: deliberately weak |
 | Mending | 1 energy per point of health (`ENERGY.healCost`), spent at 1 energy a second (`ENERGY.healRate`): 1 health a second |
 | Slime gel | `ItemDef.mana = { rate: 0.5, secs: 60 }`: +0.5 a second for 60 s per unit = 30 energy |
+| Mana crystal | `{ rate: 1, secs: 60 }`: +1 a second for 60 s per unit = 60 energy. Mined under the mana reserve and under breaks in the mana lines ([the old quarry](../world/quarry.md)) |
 | Rune of Swift / Glow | 25 / 40 energy (`CraftRecipe.energy`) |
 | Ruby Golem Core | 75 energy (the same field): every core recipe costs some |
 | Mana charger | holds 400, gains 0.40 a second; the damaged one in the artificery half of that until it is repaired ([the charger](mana.md#the-charger)) |

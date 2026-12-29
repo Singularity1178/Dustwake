@@ -1,4 +1,4 @@
-// The works (src/game/works.ts): the row of rooms across the north that keeps the base going. That the place is one floor,
+// The works (src/game/works.ts): the row of rooms across the north that keeps the base going. That the halls are one floor,
 // how the works are shut off as it is found and come open, that the quarry is a planned part of them, and that the old
 // halls below are as they always were; and saves from before, whose halls lay at the top of the map (save v54).
 // What the mana parts do is tests/manaWorks.test.ts. docs/world/sanctum.md.
@@ -8,6 +8,8 @@ import { buildDungeon, buildHalls, HALLS_H, HALLS_W } from "../src/game/map";
 import { WORKS, WORKS_FALLS } from "../src/game/works";
 import { AREAS } from "../src/game/world/areas";
 import { GATE_EXIT, HALLS_AT, fromHalls } from "../src/game/content/geography";
+import { UNDER2_ID } from "../src/game/content/levels";
+import { OVERWORLD_ID } from "../src/game/content/places";
 import { HF } from "../src/game/content/halls";
 import { isDamaged } from "../src/game/content/durability";
 import { propDef } from "../src/game/content/props";
@@ -39,7 +41,7 @@ function walk(cleared: (x: number, y: number) => boolean) {
   return { seen, rooms: ROOMS.filter((r) => at(r) > 0).map((r) => r.name) };
 }
 
-test("the base is one floor: sixteen rooms on one map, the works across the north of the halls, and the ways out are the stair and the quarry", () => {
+test("the halls are one floor: sixteen rooms on one map, the works across the north of the halls, and the ways out are the stair and the quarry", () => {
   assert.deepEqual(d.rooms.map((r) => r.num).sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i + 1));
   for (const r of d.rooms) {
     assert.ok(r.x > 0 && r.y > 0 && r.x + r.w < d.w && r.y + r.h <= d.h, r.name);
@@ -47,7 +49,7 @@ test("the base is one floor: sixteen rooms on one map, the works across the nort
     for (const o of d.rooms) assert.ok(o === r || o.x >= r.x + r.w || r.x >= o.x + o.w || o.y >= r.y + r.h || r.y >= o.y + o.h, `${r.name} and ${o.name} lie apart`);
   }
   assert.deepEqual(d.exits.map((e) => e.label), ["SURFACE STAIR", "QUARRY"]);
-  assert.deepEqual(d.portals!.map((p) => p.id), ["stair_up"], "and only the stair leads anywhere yet");
+  assert.deepEqual(d.portals!.map((p) => [p.id, p.to.area]), [["stair_up", OVERWORLD_ID], ["pit", UNDER2_ID]], "one up, one down");
 });
 
 test("the old halls are set down as they were: their own ground, rooms and things, each under its old id, twenty rows further down", () => {
@@ -90,8 +92,8 @@ test("the quarry is a planned part of the works: its one door is on the gallery 
   assert.ok(GATE_EXIT.y - (Q.y + Q.h) > 50, "at the other end of the place from the stair");
   const gaol = d.rooms.find((r) => r.name === "GAOL")!;
   assert.ok(gaol.y - (Q.y + Q.h) > 20);
-  // only the way in is there: what lies below is still to be made
-  assert.ok(!Object.keys(AREAS).some((id) => /quarry/.test(id)));
+  // the way in is broken as it is found, and what lies below is the floor under this one (tests/quarry.test.ts)
+  assert.ok((pit.startHp ?? 1) < 0.2 && AREAS[UNDER2_ID]);
 });
 
 test("twenty years on, each room of the works has its damage: crystals broken, shelves down and looted bare, beds dried out", () => {

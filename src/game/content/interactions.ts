@@ -84,6 +84,8 @@ export const RULES: Record<string, Rule[]> = {
   station: [{ task: { kind: "reach", dur: 0.35, effect: { op: "useStation" } } }],
   /** A mana charger: fill the core out of it, or put energy by in it (sim/charger.ts). */
   charger: [{ task: { kind: "reach", dur: 0.35, effect: { op: "openCharger" } } }],
+  /** A ladder, or anything else that is climbed from one level of the world to the next (sim/portals.ts: portalBy). */
+  climb: [{ task: { kind: "reach", dur: 0.45, effect: { op: "climb" } } }],
   /** A dead body: stoop, and go through what is on it. */
   corpse: [{ task: { kind: "reach", dur: 0.45, effect: { op: "lootBody" } } }],
   storage: [{ task: { kind: "reach", dur: 0.35, effect: { op: "useStorage" } } }],

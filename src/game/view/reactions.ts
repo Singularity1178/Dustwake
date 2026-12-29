@@ -35,6 +35,7 @@ import { sayTime } from "../sim/folk";
 import { type DayPhase } from "../content/daycycle";
 import type { Game } from "../game";
 import { propDef } from "../content/props";
+import { LODES } from "../content/geology";
 import { kindName } from "./buildUi";
 import { hitFrom } from "./hitFx";
 
@@ -515,6 +516,20 @@ export class EventReactions {
           this.g.spawn({ x: e.x + (Math.random() - 0.5) * 18, y: e.y + 4, z: Math.random() * 8, vx: (Math.random() - 0.5) * 24, vy: Math.random() * 8, vz: 2 + Math.random() * 6, life: 1 + Math.random(), kind: "dust", col: "#8a8478", g: 6, size: Math.random() < 0.4 ? 2 : 1 });
         break;
       }
+      case "rockHit": {
+        // The pick goes into the wall: it rings, and chips fly out of the face towards whoever swings; then the rock lets go all at once.
+        const a = actorById(this.g.world, e.actor), dx = a ? Math.sign(Math.round((a.x - e.x) / 10)) : 0, dy = a ? Math.sign(Math.round((a.y - e.y) / 10)) : 1;
+        const look = e.lode ? LODES[e.lode].look : null, stone = ["#8b858c", "#6a6470", "#a49da6"];
+        this.g.sfx.clink();
+        if (e.cleared) { this.g.sfx.thud(); if (e.lode && e.lode !== "iron") this.g.sfx.tone(1180, 0.5, "sine", 0.05); }
+        this.g.shake(e.cleared ? 0.35 : 0.12, e.cleared ? 2.2 : 1);
+        for (let i = 0; i < (e.cleared ? 26 : 9); i++)
+          this.g.spawn({ x: e.x + dx * 7 + (Math.random() - 0.5) * 12, y: e.y + dy * 7 + (Math.random() - 0.5) * 8, z: 3 + Math.random() * 12, vx: dx * 22 + (Math.random() - 0.5) * 56, vy: dy * 14 + (Math.random() - 0.5) * 26, vz: 12 + Math.random() * 38, life: 0.7 + Math.random() * 0.6, kind: "debris", col: look && Math.random() < 0.45 ? look[1 + (i % 2)] : stone[i % 3] });
+        for (let i = 0; i < (e.cleared ? 14 : 4); i++)
+          this.g.spawn({ x: e.x + dx * 8 + (Math.random() - 0.5) * 16, y: e.y + dy * 8 + 2, z: Math.random() * 8, vx: dx * 8 + (Math.random() - 0.5) * 20, vy: Math.random() * 8, vz: 2 + Math.random() * 6, life: 1 + Math.random(), kind: "dust", col: "#8a848c" });
+        break;
+      }
+      case "cameUnder": if (e.actor === this.g.world.playerId) this.g.say(`YOU ARE UNDER ${e.name}`); break;
       case "withstood": {
         // The debris takes the blow and holds: a heavy impact, a smaller shake than a break, chips and
         // dust off its face, and the debris itself jolts. Nothing in the world changes.

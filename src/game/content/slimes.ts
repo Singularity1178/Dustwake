@@ -4,6 +4,7 @@
 // slam hurts them, and a slain one leaves slime gel on the ground. They do not come back. sim/slimes.ts runs them
 // and slimeArt.ts draws them.
 import { fromHalls } from "./geography";
+import { UNDER2_ID, underHalls } from "./levels";
 import type { ItemId } from "./items";
 import type { SiteId } from "./places";
 
@@ -21,10 +22,14 @@ export const SLIMES: SlimeRow[] = [
   row(10, "oldroad", 31, 33), row(11, "oldroad", 35, 38), row(12, "oldroad", 13, 63),
 ];
 
-/** Where each rock slime lives: a tile of the dungeon, on open floor near its fallen stone (given below in the halls' own tiles: map.ts). */
-export interface RockSlimeRow { id: string; tx: number; ty: number }
+/**
+ * Where each rock slime lives: a tile of the area it is in, on open floor near fallen stone (the halls' are given below in
+ * the halls' own tiles: map.ts; the old quarry's in the dungeon's: deep.ts).
+ */
+export interface RockSlimeRow { id: string; area: string; tx: number; ty: number }
 
-const rock = (n: number, hx: number, hy: number): RockSlimeRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `rockslime.${n}`, tx, ty }; };
+const rock = (n: number, hx: number, hy: number): RockSlimeRow => { const { x: tx, y: ty } = fromHalls(hx, hy); return { id: `rockslime.${n}`, area: "dungeon", tx, ty }; };
+const below = (n: number, x: number, y: number): RockSlimeRow => { const at = underHalls(x, y); return { id: `rockslime.${n}`, area: UNDER2_ID, tx: at.x, ty: at.y }; };
 
 export const ROCK_SLIMES: RockSlimeRow[] = [
   rock(1, 35, 11), // throne hall, under the hole in the roof
@@ -33,6 +38,9 @@ export const ROCK_SLIMES: RockSlimeRow[] = [
   rock(4, 57, 20), // barracks
   rock(5, 56, 37), // gaol
   rock(6, 62, 47), // kitchen
+  below(7, 43, 1), // the quarry: under the pillar that went
+  below(8, 57, 8), below(9, 67, 13), // the wet drift, by the water
+  below(10, 58, -22), // the long drift, behind its fall
 ];
 
 export const SLIME = {

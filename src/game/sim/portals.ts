@@ -10,16 +10,29 @@ import type { Facing } from "../golem";
 import { actorDef, capable } from "../content/actors";
 import { emit, enterArea, getArea, hasFlag, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
+import { isBroken } from "../content/durability";
 import { actorBoxes, nearestFree } from "./collision";
+import { shaftPortals } from "./shafts";
 
 const PUSH: Record<Portal["dir"], readonly [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const AWAY: Record<Portal["dir"], Facing> = { up: "down", down: "up", left: "right", right: "left" };
 
-export const portalsOf = (area: Area): readonly Portal[] => area.base.portals ?? [];
+/** The ways out an area was built with, and those that have been dug since (sim/shafts.ts). */
+export function portalsOf(area: Area): readonly Portal[] {
+  const own = area.base.portals ?? [], dug = shaftPortals(area);
+  return dug.length ? [...own, ...dug] : own;
+}
 export const portalById = (area: Area, id: string): Portal | undefined => portalsOf(area).find((p) => p.id === id);
 
-/** Is a portal passable? One with a `flag` (a stair that has to be dug out first) only once that world flag is set. */
-export const portalOpen = (w: World, p: Portal) => !p.flag || hasFlag(w, p.flag);
+/**
+ * Is a portal passable? One with a `flag` (a stair that has to be dug out first) only once that world flag is set; one that
+ * `needs` something (a ladder) only while it stands and is not broken.
+ */
+export const portalOpen = (w: World, p: Portal) => (!p.flag || hasFlag(w, p.flag)) && (!p.needs || p.needs.every((n) => sound(w, n)));
+/** (Where nobody has been yet nothing has happened to it: the far end is as it was built, and is not made just to be asked about.) */
+const sound = (w: World, n: { area: string; prop: string }) => { const a = w.areas.get(n.area); if (!a) return true; const p = a.prop(n.prop); return !!p && !isBroken(p); };
+/** The portal a thing is climbed by: the one that needs it. */
+export const portalBy = (area: Area, propId: string): Portal | undefined => portalsOf(area).find((p) => p.needs?.some((n) => n.area === area.id && n.prop === propId));
 
 /** Are feet at (x, y) inside a portal's box? */
 export const inPortal = (p: Portal, x: number, y: number) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;

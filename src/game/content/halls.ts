@@ -45,6 +45,8 @@ export const HF = {
   BED: 56,
   /** Quarry head: the living rock, cut level and dressed with the pick. */
   HEWN: 57,
+  /** Bare rock as a pick leaves it: what a mined wall opens onto, and the floor of the workings and caves below (deep.ts). */
+  DUG: 58,
 } as const;
 
 /** Walls. The style of a WALL tile picks its face and the coping seen from above. */
@@ -83,6 +85,10 @@ export const HW = {
   GROTTO: 75,
   /** Quarry head: a cut face, scored by picks. */
   QUARRIED: 76,
+  /** Rock nobody has worked: the ground itself, all of the deep but the old quarry's faces. */
+  ROCK: 77,
+  /** The same rock where the quarrymen worked it: a cut face, under a broken top (deep.ts; QUARRIED is the one with a coping, in the halls). */
+  CUT: 78,
 } as const;
 
 export const isHallFS = (s: number) => s >= 40 && s < 60;
@@ -94,7 +100,7 @@ export const HALL_WALL_OF: Record<number, number> = {
   [HF.WORKS]: HW.FORGE, [HF.CHAPEL]: HW.NICHE, [HF.ROSE]: HW.FRIEZE, [HF.VAULT]: HW.STRONG,
   [HF.SETTS]: HW.PEGRAIL, [HF.BOARDS]: HW.BILLET, [HF.CELL]: HW.DUNGEON, [HF.QUARRY]: HW.SCULLERY,
   [HF.PASSAGE]: HW.ROUGH, [HF.BASALT]: HW.RIBBED, [HF.STORE]: HW.LARDER, [HF.PATH]: HW.GROTTO, [HF.BED]: HW.GROTTO,
-  [HF.HEWN]: HW.QUARRIED,
+  [HF.HEWN]: HW.QUARRIED, [HF.DUG]: HW.ROCK,
 };
 
 /** Fixed points the halls' paving is set out from, in the halls' own px (AreaData.artAt). Their builder places the things they are named for here. */

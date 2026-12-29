@@ -16,7 +16,7 @@ Highlight priorities, colours and each category's hologram effect (`radiant`, `w
 Actor drawing was extracted into `view/actors.ts` to keep these hooks from growing the host. It picks a painter by the ActorDef's art key: `NPC_ART` (guardian-shaped poses), `BODY_ART` (`workerArt.ts`: bodies whose pose carries power, activity, walking and task motion; the worker golem), the golem, or the test-only human fixture. Every path draws both passes, here and when vision retraces actors each frame into its scratch canvas. The old scaled-golem variant and `ActorDef.art.scale` are gone. The golem and guardian goldens are unchanged.
 
 ## Discovery fog
-Settings > Game > **Dungeon discovery fog** (`discoveryFog`, on by default). In the halls only (`view/discoveryFog.ts: fogArea`), the layout is hidden until it is explored: a room cannot be made out until the golem has had a line of sight into it. Seen places are drawn as usual from then on, with whatever is happening on them.
+Settings > Game > **Underground discovery fog** (`discoveryFog`, on by default). Under the ground only, in the halls and on [every level below them](../world/levels.md) (`view/discoveryFog.ts: fogArea`), the layout is hidden until it is explored: a room cannot be made out until the golem has had a line of sight into it. Seen places are drawn as usual from then on, with whatever is happening on them.
 
 What the dark must look like:
 - **It means "you cannot see this", not weather.** A smooth blur into pure black, as smooth as the lighting on Epic. No haze, colour, texture or drift.
@@ -26,7 +26,7 @@ What the dark must look like:
 - **Discoveries ease in**, from the golem outward, over roughly a second. What is already known when the halls are entered is there at once.
 - **No mixels.** The fade is worked out for every world pixel, and dithered lightly with the light bands' own pattern.
 
-`Sight` works out how well each 4 px cell is seen, only round what has changed, and `paint` reads between the cells for each pixel.
+`Sight` works out how well each 4 px cell is seen, only round what has changed, and `paint` reads between the cells for each pixel. The halls are worked out whole. The deep is as wide as the world, so there it is a window round the view (`Pane`): near its edge the next one is made ready a step a frame, and takes over with whatever was still easing in.
 
 A tile is seen when it is on screen, or within five tiles of its edge (`SIGHT_PAST`, so what scrolls into view has already come out of the dark), and there is a clear line to it from the golem (`sim/explore.ts`). The screen is the limit, not the golem's light, so zooming out can show more. Walls, shut doors, cracked walls and fallen stone stop the line; pillars do not. A wall is seen along with the open tile it borders.
 

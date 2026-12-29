@@ -4,7 +4,7 @@
 import { FLAGS } from "./flags";
 import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, LANTERN_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
 import { TOOL_TYPES, TOOL_TYPE_IDS, TOOL_BONUS, type ToolDef, type ToolItemId, type ToolRune } from "./tools";
-import { SLIME_GEL_MANA, type ManaDef } from "./energy";
+import { MANA_CRYSTAL_MANA, SLIME_GEL_MANA, type ManaDef } from "./energy";
 
 export type { GearKind, GearSlot } from "./gear";
 export { GEAR_SLOTS } from "./gear";
@@ -14,9 +14,10 @@ export type ItemId =
   | "schematic" | "crown" | "goblet" | "coin"
   | "wood" | "stone" | "planks" | "cut_stone" | "basket"
   | "rune_swift" | "rune_glow" | "ruby_core" | "large_ruby"
-  // placeholder golem cores: debug menu only (content/power.ts)
+  // golem cores of the stones the deep gives (content/power.ts), and those stones as they come out of the rock
   | "quartz_core" | "garnet_core" | "amethyst_core" | "agate_core" | "sapphire_core" | "emerald_core" | "diamond_core"
-  | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel"
+  | "quartz" | "garnet" | "amethyst" | "agate" | "sapphire" | "emerald" | "diamond"
+  | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel" | "mana_crystal"
   // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
   | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
   | "felt_hat" | "homespun_tunic" | "homespun_trousers"
@@ -76,11 +77,13 @@ export interface ItemDef {
   opensOnPickup?: boolean;
 }
 
-/** A stand-in golem core (content/power.ts: `placeholder`). */
-const placeholderCore = (stone: string, kind: "COMMON" | "RARE"): ItemDef => ({
+/** A golem core cut from a stone of the deep (content/power.ts says of what tier). */
+const gemCore = (stone: string, kind: "COMMON" | "RARE"): ItemDef => ({
   name: `${stone} GOLEM CORE`, tags: ["power"],
-  desc: [`A TEST CORE OF A ${kind} STONE.`, "FACE A GOLEM AND PRESS C TO SLOT", "IT IN OR OUT."],
+  desc: [`A CORE CUT FROM A ${kind} STONE.`, "FACE A GOLEM AND PRESS C TO SLOT", "IT IN OR OUT."],
 });
+/** A gem as it comes out of the rock (content/geology.ts), rough: the core bench cuts it. */
+const rawGem = (stone: string, ...desc: string[]): ItemDef => ({ name: `RAW ${stone}`, tags: ["material"], stack: 20, desc });
 
 /** What each rune does while worn. One row per rune, read by the rune item and by a tool head with that rune set in it. */
 const RUNE_WORN: Record<ToolRune, WornEffects> = {
@@ -134,14 +137,14 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   // The ruby chain: the crown's gem, carved at a bench into a golem core. A ruby is a rare stone (tier 2) and a worker
   // needs only tier 1, so it is a waste of a ruby, but it is the stone at hand and it wakes the dormant worker.
   ruby_core: { name: "RUBY GOLEM CORE", tags: ["power"], desc: ["A RARE CORE, MORE THAN ENOUGH TO", "RUN A WORKER. FACE A GOLEM AND", "PRESS C TO SLOT IT IN OR OUT."] },
-  // Placeholder cores for testing the socket: no recipe, no loot, no shop. The debug menu's ITEMS tab lists every item.
-  quartz_core: placeholderCore("QUARTZ", "COMMON"),
-  garnet_core: placeholderCore("GARNET", "COMMON"),
-  amethyst_core: placeholderCore("AMETHYST", "COMMON"),
-  agate_core: placeholderCore("AGATE", "COMMON"),
-  sapphire_core: placeholderCore("SAPPHIRE", "RARE"),
-  emerald_core: placeholderCore("EMERALD", "RARE"),
-  diamond_core: placeholderCore("DIAMOND", "RARE"),
+  // The stones of the deep, cut at the same bench (content/crafting.ts).
+  quartz_core: gemCore("QUARTZ", "COMMON"),
+  garnet_core: gemCore("GARNET", "COMMON"),
+  amethyst_core: gemCore("AMETHYST", "COMMON"),
+  agate_core: gemCore("AGATE", "COMMON"),
+  sapphire_core: gemCore("SAPPHIRE", "RARE"),
+  emerald_core: gemCore("EMERALD", "RARE"),
+  diamond_core: gemCore("DIAMOND", "RARE"),
   large_ruby: { name: "HIGH-GRADE RUBY", tags: ["material"], stack: 10, desc: ["A LARGE RUBY, CUT CLEAN AND", "DEEP RED. FINE ENOUGH TO", "CARVE INTO A GOLEM CORE."] },
   schematic: { name: "SCHEMATIC", tags: ["document"], keyItem: true, showOnProp: false, desc: ["THE PLAN OF THE CIRCLE.", "E TO STUDY IT AGAIN."], opens: "schematic", opensOnPickup: true },
   crown: { name: "BROKEN CROWN", tags: ["relic"], desc: ["A BROKEN CROWN. NO ONE", "RULES HERE ANY MORE."] },
@@ -155,10 +158,20 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   // The iron chain: ore from the surface (content/harvest.ts), ingots from a smelter, tools from an anvil (content/crafting.ts).
   iron_ore: { name: "IRON ORE", tags: ["material"], stack: 20, desc: ["RUST-RED ORE. A SMELTER TURNS", "IT INTO IRON INGOTS."] },
   iron_ingot: { name: "IRON INGOT", tags: ["material"], stack: 20, desc: ["A BAR OF SMELTED IRON, READY", "FOR THE ANVIL."] },
+  // The gems in the rock under the world (content/geology.ts): four common, three rare.
+  quartz: rawGem("QUARTZ", "CLEAR CRYSTAL, COMMON IN DEEP", "ROCK. A CORE BENCH CAN CUT IT", "INTO A GOLEM CORE."),
+  garnet: rawGem("GARNET", "A DARK RED STONE, COMMON IN DEEP", "ROCK. A CORE BENCH CAN CUT IT", "INTO A GOLEM CORE."),
+  amethyst: rawGem("AMETHYST", "VIOLET CRYSTAL, COMMON IN DEEP", "ROCK. A CORE BENCH CAN CUT IT", "INTO A GOLEM CORE."),
+  agate: rawGem("AGATE", "A BANDED STONE, COMMON IN DEEP", "ROCK. A CORE BENCH CAN CUT IT", "INTO A GOLEM CORE."),
+  sapphire: rawGem("SAPPHIRE", "A RARE BLUE STONE. A CORE BENCH", "CAN CUT IT INTO A STRONG GOLEM", "CORE."),
+  emerald: rawGem("EMERALD", "A RARE GREEN STONE. A CORE BENCH", "CAN CUT IT INTO A STRONG GOLEM", "CORE."),
+  diamond: rawGem("DIAMOND", "THE RAREST STONE THERE IS, AND", "THE HARDEST. A CORE BENCH CAN", "CUT IT INTO A STRONG GOLEM CORE."),
   // What digging earth yields (content/digging.ts).
   dirt: { name: "DIRT", tags: ["material"], stack: 20, desc: ["LOOSE EARTH. NO USE FOR IT", "YET."] },
   // Faintly magical: the golem can absorb it for a small boost of energy (the pack's CORE tab).
   slime_gel: { name: "SLIME GEL", tags: ["material", "magic"], stack: 20, mana: SLIME_GEL_MANA, desc: ["A WOBBLING LUMP OF SLIME GEL.", "FAINTLY MAGICAL: A GOLEM CAN", "ABSORB IT FOR ENERGY."] },
+  // Grows where mana soaks down into the rock (docs/world/quarry.md).
+  mana_crystal: { name: "MANA CRYSTAL", tags: ["material", "magic"], stack: 20, mana: MANA_CRYSTAL_MANA, desc: ["MANA THAT SANK INTO THE ROCK AND", "SET THERE. A GOLEM CAN ABSORB IT", "FOR ENERGY."] },
   ...toolRows(),
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.

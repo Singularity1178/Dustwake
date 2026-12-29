@@ -430,7 +430,8 @@ test("a line finds its own shape, and shows what runs in it; a crystal stands ta
 
 // Everything the works brought, drawn as it is (a trace of the drawing calls: tests/support/fakeCanvas.ts). Change a sprite
 // on purpose, look at it, and set the new hash.
-const GOLDEN = "ee991165";
+// (was "ee991165": the quarry's pit got a mended look, and its old one became `quarrypit_broken`. Every other kind is the same.)
+const GOLDEN = "b9eaf5cf";
 test("the works' sprites are pixel-identical", () => {
   const kinds = Object.keys(SANCTUM_PROP_ART);
   for (const k of kinds) assert.ok(propSprite(k, 0, false), k);

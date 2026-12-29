@@ -1,5 +1,4 @@
-// Golem cores as a modular part (content/power.ts): the tiers, the placeholder cores that only the debug menu gives
-// out, and the worker golem taking its core's look (hatch window, back vent, sparks, floor light) from whichever core
+// Golem cores as a modular part (content/power.ts): the tiers, the cores cut from stones out of the deep, and the worker golem taking its core's look (hatch window, back vent, sparks, floor light) from whichever core
 // is in it. How the socket itself works is in actorsStorage and rollout.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,6 +7,7 @@ installFakeCanvas();
 import { ACTORS } from "../src/game/content/actors";
 import { CRAFT_RECIPES } from "../src/game/content/crafting";
 import { ITEMS, ITEM_IDS, type ItemId } from "../src/game/content/items";
+import { LODES } from "../src/game/content/geology";
 import { POWER_CORES, coreLook } from "../src/game/content/power";
 import { QUESTS } from "../src/game/content/quests";
 import { ITEM_ART } from "../src/game/art/items";
@@ -30,7 +30,8 @@ import { RCanvas } from "./support/uiSnapshot";
 import { fixture, beside } from "./support/workerFixture";
 
 const CORES = Object.keys(POWER_CORES) as ItemId[];
-const PLACEHOLDERS = CORES.filter((id) => POWER_CORES[id]!.placeholder);
+/** Every core but the ruby's: cut from a stone that is mined (content/geology.ts). */
+const CUT: ItemId[] = CORES.filter((id) => id !== "ruby_core");
 const FACINGS = ["down", "left", "up", "right"] as const;
 
 /** One pass of a worker holding `core`, as pixels. */
@@ -57,19 +58,28 @@ test("tiers: common stones 1, rare ones 2 (the ruby with them); every core runs 
   }
 });
 
-test("placeholder cores come from the debug menu only: no recipe, reward, kit or place in a new world has one", () => {
-  assert.equal(PLACEHOLDERS.length, CORES.length - 1); assert.ok(!PLACEHOLDERS.includes("ruby_core"));
-  const isOne = (id: string | null | undefined) => PLACEHOLDERS.includes(id as ItemId);
-  for (const r of CRAFT_RECIPES) assert.ok(!isOne(r.output.item) && !r.inputs.some((i) => isOne(i.item)), r.id);
+test("the cores of the deep are earned: each is cut from its own stone, every stone is in the rock, and nothing hands one out", () => {
+  assert.equal(CUT.length, CORES.length - 1);
+  const isOne = (id: string | null | undefined) => CUT.includes(id as ItemId);
+  for (const id of CUT) {
+    const rows = CRAFT_RECIPES.filter((r) => r.output.item === id), gem = id.replace("_core", "") as ItemId;
+    assert.equal(rows.length, 1, id);
+    assert.deepEqual([rows[0].station, rows[0].inputs.map((i) => i.item), rows[0].tools], ["cores", [gem], ["chisel"]], id);
+    assert.ok(Object.values(LODES).some((l) => l.gives.item === gem), `${gem} can be dug out of the rock`);
+  }
+  // a rare stone is a whole core on its own; a common one is not, but asks less of the golem
+  const row = (id: ItemId) => CRAFT_RECIPES.find((r) => r.output.item === id)!;
+  for (const id of CUT) assert.deepEqual([row(id).inputs[0].n, row(id).energy], POWER_CORES[id]!.tier === 2 ? [1, 75] : [2, 40], id);
+  for (const r of CRAFT_RECIPES) assert.ok(!r.inputs.some((i) => isOne(i.item)), r.id);
   for (const q of QUESTS) assert.ok(!q.reward.items?.some((r) => isOne(r.item)), q.id);
   const w = newWorld(), saved = JSON.stringify(serialize(w));
-  for (const id of PLACEHOLDERS) assert.ok(!saved.includes(id), `${id} is nowhere in a new world`);
+  for (const id of CUT) assert.ok(!saved.includes(id), `${id} is nowhere in a new world`);
   const pl = player(w);
   grantStoryKit(w, pl); grantBuildKit(w, pl); fillMaterials(w, pl);
-  for (const id of PLACEHOLDERS) assert.equal(countItem(pl, id), 0, `${id}: no kit gives it`);
+  for (const id of CUT) assert.equal(countItem(pl, id), 0, `${id}: no kit gives it`);
   const w2 = newWorld(), sh = screenHost(w2), ui = new DebugUi(sh.host);
   Object.assign(sh.host, { has: () => false }); ui.toggle();
-  for (const id of PLACEHOLDERS) {
+  for (const id of CUT) {
     assert.ok(ui.select("item", id), `${id} is in the ITEMS tab`); sh.press("e");
     assert.equal(countItem(player(w2), id), 1, id);
   }
@@ -118,17 +128,19 @@ test("one colour is enough for a core's look; the ruby's hand-picked colours are
   assert.deepEqual([plain.c, plain.hot, plain.unlit], [[0, 128, 255], [153, 204, 255], "#003366"]);
   assert.ok(plain.light.every((v) => v >= 0.3 && v <= 1)); assert.equal(plain.sparks.length, 3);
   assert.throws(() => coreRamp({ color: "blue" }), /#rgb/);
-  for (const id of PLACEHOLDERS) assert.deepEqual(Object.keys(POWER_CORES[id]!.look), ["color"], `${id}: a flat colour and nothing else`);
+  for (const id of CUT) assert.deepEqual(Object.keys(POWER_CORES[id]!.look), ["color"], `${id}: a flat colour and nothing else`);
 });
 
-test("placeholder icons: the ruby core's collar round one flat colour, with no glow", () => {
+test("the icons of the cut cores: each its own stone in the ruby core's collar, and lit in the dark", () => {
   const icon = (id: ItemId, emit: boolean) => { const c = new RCanvas(16, 16); ITEM_ART[id](new Pen(c.getContext() as unknown as CanvasRenderingContext2D, emit)); return c.data; };
   const ruby = icon("ruby_core", false);
-  for (const id of PLACEHOLDERS) {
-    const px = icon(id, false), diff = changed(px, ruby), hex = (i: number) => "#" + [0, 1, 2].map((k) => px[i * 4 + k].toString(16).padStart(2, "0")).join("");
-    assert.ok(diff.length > 40, `${id}: the whole dome`);
-    assert.deepEqual([...new Set(diff.map(hex))], [POWER_CORES[id]!.look.color], id);
-    assert.ok(icon(id, true).every((v, i) => i % 4 === 3 || v === 0), `${id}: nothing glows`);
+  const seen = new Set<string>([ruby.join()]);
+  for (const id of CUT) {
+    const px = icon(id, false), diff = changed(px, ruby);
+    assert.ok(diff.length > 20, `${id}: the stone is its own`);
+    assert.ok([0, 15, 240, 255].every((i) => px[i * 4 + 3] === ruby[i * 4 + 3]), `${id}: the same outline`);
+    assert.ok(icon(id, true).some((v, i) => i % 4 !== 3 && v > 0), `${id}: something of it glows`);
+    seen.add(px.join());
     assert.ok(ITEM_IDS.includes(id) && ITEMS[id].tags.includes("power"));
   }
 });

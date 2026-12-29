@@ -32,11 +32,10 @@ export interface PowerCoreDef {
   tier: number;
   look: CoreLook;
   effects?: { speed?: number; harvest?: number };
-  /** A stand-in for testing: flat-coloured, and only the debug menu gives it out. */
-  placeholder?: true;
 }
 
-const placeholder = (tier: number, color: string): PowerCoreDef => ({ family: "golem", tier, look: { color }, placeholder: true });
+/** A core cut from a stone of the deep (content/geology.ts): one colour is enough for its look. */
+const cut = (tier: number, color: string): PowerCoreDef => ({ family: "golem", tier, look: { color } });
 
 export const POWER_CORES: Partial<Record<ItemId, PowerCoreDef>> = {
   ruby_core: {
@@ -44,14 +43,14 @@ export const POWER_CORES: Partial<Record<ItemId, PowerCoreDef>> = {
     look: { color: "#ff2442", hot: "#ffa0aa", unlit: "#640f26", dark: "#3a0c16", sparks: ["#ff5a70", "#ffc0c8", "#8a3040"], light: [1, 0.38, 0.34] },
   },
   // common stones
-  quartz_core: placeholder(1, "#e6e8f0"),
-  garnet_core: placeholder(1, "#c43a18"),
-  amethyst_core: placeholder(1, "#a050f0"),
-  agate_core: placeholder(1, "#e09040"),
+  quartz_core: cut(1, "#e6e8f0"),
+  garnet_core: cut(1, "#c43a18"),
+  amethyst_core: cut(1, "#a050f0"),
+  agate_core: cut(1, "#e09040"),
   // rare stones
-  sapphire_core: placeholder(2, "#2c60ff"),
-  emerald_core: placeholder(2, "#20d068"),
-  diamond_core: placeholder(2, "#80f0ff"),
+  sapphire_core: cut(2, "#2c60ff"),
+  emerald_core: cut(2, "#20d068"),
+  diamond_core: cut(2, "#80f0ff"),
 };
 
 /** The look of the core in a socket (undefined: the socket is empty). */

@@ -34,3 +34,5 @@ export interface ManaDef {
 
 /** What each unit of slime gel is worth: a common item, so a small boost (25x the passive trickle, 30 energy in all). */
 export const SLIME_GEL_MANA: ManaDef = { rate: 0.5, secs: 60 };
+/** And each mana crystal, broken out of the rock where mana has soaked in (content/geology.ts): twice a gel, in the same time. */
+export const MANA_CRYSTAL_MANA: ManaDef = { rate: 1, secs: 60 };

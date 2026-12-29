@@ -20,8 +20,9 @@ import { witness } from "./reactions";
 import { capable } from "../content/actors";
 import { powered } from "./actorStats";
 import { ROOM_HANG } from "../content/town";
+import { SHAFTS, closeShaft, isShaft, shaftBlock, type ShaftBlock } from "./shafts";
 
-export type BuildBlock = "unknown" | "cost" | "solid" | "occupied" | "noWall" | "wallFace";
+export type BuildBlock = "unknown" | "cost" | "solid" | "occupied" | "noWall" | "wallFace" | ShaftBlock;
 export type Placement = { ok: true } | { ok: false; reason: BuildBlock };
 
 export const BLOCK_TEXT: Record<BuildBlock, string> = {
@@ -31,6 +32,9 @@ export const BLOCK_TEXT: Record<BuildBlock, string> = {
   occupied: "SOMETHING IS IN THE WAY",
   noWall: "MUST HANG ON A WALL",
   wallFace: "ONLY ON A WALL FACE WITH FLOOR BELOW",
+  noBelow: "THERE IS NO WAY DOWN FROM HERE",
+  noAbove: "NO WAY UP: IT WOULD NOT COME OUT ON OPEN GROUND",
+  noStep: "LEAVE ROOM IN FRONT OF IT TO CLIMB",
 };
 
 /** Does `a` know how to build it: all it takes to set down a blueprint, wherever that goes. */
@@ -140,7 +144,10 @@ function wallSite(area: Area, tx: number, ty: number): Placement {
 export function siteFor(w: World, area: Area, recipe: string, tx: number, ty: number): Placement {
   const r = RECIPES[recipe];
   if (!r) return { ok: false, reason: "unknown" };
-  return placeRule(r) === "wall" ? wallSite(area, tx, ty) : floorSite(w, area, r, tx, ty);
+  const site = placeRule(r) === "wall" ? wallSite(area, tx, ty) : floorSite(w, area, r, tx, ty);
+  // a ladder to another level has to have somewhere to come out (sim/shafts.ts)
+  const shut = site.ok && isShaft(r.prop) ? shaftBlock(w, area, SHAFTS[r.prop], tx, ty) : null;
+  return shut ? { ok: false, reason: shut } : site;
 }
 
 /**
@@ -261,6 +268,7 @@ export function applyDeconstruct(w: World, a: Actor, area: Area, propId: string 
   const held = p.item && !p.taken ? p.item : undefined;
   const contents = p.inventory?.flatMap((s) => s ? [{ ...s }] : []) ?? [];
   area.removeProp(p.id);
+  if (isShaft(p.kind)) closeShaft(w, area.id, p);
   for (const s of contents) {
     const spot = dropSpot(area, a, actorBoxes(w, area.id, a.id)) ?? a;
     spawnLoose(area, s.item, s.n, spot.x, spot.y, tossFrom(w, p));

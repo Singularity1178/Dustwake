@@ -44,6 +44,8 @@ export const HARVEST: Record<string, HarvestDef> = {
    * blows for each piece of ore, three pieces in all. A pickaxe head gets one a blow.
    */
   ironore: { hp: 6, perHit: { item: "iron_ore", n: 0.5 }, clearBox: true, tool: "pickaxe" },
+  /** Mana that has set into crystal on open floor, down in the quarry (docs/world/quarry.md): two shards to a stand of it. */
+  crystalspur: { hp: 6, perHit: { item: "mana_crystal", n: 1 / 3 }, clearBox: true, tool: "pickaxe" },
 };
 
 /** The row a prop is worked by as it stands now. Undefined: there is nothing (left) to harvest. */

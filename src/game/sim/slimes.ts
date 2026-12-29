@@ -51,9 +51,8 @@ export function populateSlimes(w: World, areaId: string) {
       const o = SITE_AT[row.site];
       make(w, areaId, row.id, SLIME_DEF, o.x + row.tx, o.y + row.ty);
     }
-  } else if (areaId === "dungeon") {
-    for (const row of ROCK_SLIMES) make(w, areaId, row.id, ROCK_SLIME_DEF, row.tx, row.ty);
   }
+  for (const row of ROCK_SLIMES) if (row.area === areaId) make(w, areaId, row.id, ROCK_SLIME_DEF, row.tx, row.ty);
 }
 
 function make(w: World, areaId: string, id: string, def: string, tx: number, ty: number) {
