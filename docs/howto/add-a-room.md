@@ -4,7 +4,7 @@
 
 **An authored room** (a shop interior, a hall): write a deterministic builder returning `AreaData` (`townInteriors.ts` shows the pattern: `areaKit(w, h)`, a floor rect, walls, props with `Pt`, spots, a portal pair) and add it to `AREAS` in `world/areas.ts`. The area must be at least the widest view (40 x 22.5 tiles) so the camera never runs off its edge. Declare portals in pairs: the room's door and the street's door point at each other. Keep ids stable: saves diff against the builder.
 
-**A room in the dungeon**: read [the sanctum's rules](../world/sanctum.md#rules) first (one floor, no water to manage, lines never through stone, twenty years of damage). Carve it in `works.ts: addWorks`, in the map's own tiles, and give everything an id that begins `w.`. The map's size and `HALLS_AT` are in `content/geography.ts`. Moving the halls again would move every saved position, so grow the map only if you must, with a migration like v54's.
+**A room in the dungeon**: read [the sanctum's rules](../world/sanctum.md#rules) first (one floor, no water to manage, lines never through stone, twenty years of damage). Carve it in `works.ts: addWorks`, in the tiles of the dungeon's drawing, and give everything an id that begins `w.`. The map's size and `HALLS_AT` are in `content/geography.ts`. Moving the halls again would move every saved position, so grow the map only if you must, with a migration like v54's.
 
 **Something underground, away from the halls**: the ground is there already ([levels](../world/levels.md)). Lay it out in `deep.ts`, in the tiles of whatever is over it, and use `content/levels.ts` for the arithmetic.
 

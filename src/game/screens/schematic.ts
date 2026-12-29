@@ -5,7 +5,10 @@ import type { Screen } from "../ui/screens";
 import type { UiHost } from "../ui/kit";
 import { FLAGS } from "../content/flags";
 import { TS } from "../content/tiles";
-import { getArea, hasFlag, setFlag, type World } from "../world/world";
+import { DUNGEON_AT } from "../content/geography";
+import { inDungeon } from "../content/levels";
+import { buildDungeon } from "../map";
+import { hasFlag, setFlag, type World } from "../world/world";
 import { buildSchematic, PLAN_X, PLAN_Y, PLAN_S } from "../schematic";
 import { BASE_W as W, BASE_H as H } from "../view/zoom";
 import { clamp } from "../util";
@@ -19,11 +22,8 @@ export class SchematicUi {
     this.screen = { id: "schem", opaque: false, t: 0, update: () => this.update(), render: () => this.render() };
   }
 
-  /** New session: draw the plan of this world's dungeon. */
-  reset(world: World) {
-    const dg = getArea(world, "dungeon");
-    this.canvas = dg.ritual ? buildSchematic(dg.base) : null;
-  }
+  /** New session. The plan is the drawing the place was built from, whatever has become of it since. */
+  reset(_world: World) { this.canvas ??= buildSchematic(buildDungeon()); }
 
   open() {
     const g = this.g;
@@ -55,9 +55,9 @@ export class SchematicUi {
     const x = Math.round((W - w) / 2);
     ctx.drawImage(this.canvas, x, 0, w, H, x, 0, w, H);
     if (w < W) { ctx.fillStyle = "#d0d8e8"; ctx.fillRect(x - 3, 0, 3, H); ctx.fillRect(x + w, 0, 3, H); }
-    if (k >= 1 && g.area.id === "dungeon" && Math.sin(g.t * 6) > 0) {
+    if (k >= 1 && inDungeon(g.area.id, Math.floor(g.pl.x / TS), Math.floor(g.pl.y / TS)) && Math.sin(g.t * 6) > 0) {
       const pl = g.pl;
-      const mx = Math.round(PLAN_X + (pl.x / TS) * PLAN_S), my = Math.round(PLAN_Y + (pl.y / TS) * PLAN_S);
+      const mx = Math.round(PLAN_X + (pl.x / TS - DUNGEON_AT.x) * PLAN_S), my = Math.round(PLAN_Y + (pl.y / TS - DUNGEON_AT.y) * PLAN_S);
       ctx.fillStyle = "#ffcc55"; ctx.fillRect(mx - 1, my - 1, 3, 3);
       ctx.fillStyle = "#000"; ctx.fillRect(mx, my, 1, 1);
     }

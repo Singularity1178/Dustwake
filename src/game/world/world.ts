@@ -36,7 +36,7 @@ import { populateKeepers, type KeeperState } from "../sim/shops";
 import { buildFromSpec, attachLinks, nextSpecId, type AreaSpec } from "./areaSpec";
 import type { LodState } from "../sim/lod";
 import { actorNamed, presenceChanged } from "./presence";
-import { discover, discoverAt, type Discovered } from "./discovery";
+import { discoverAt, type Discovered } from "./discovery";
 import { newZoning, type Zoning } from "./playerZones";
 import { newWorkLists, type WorkLists } from "./workLists";
 import { newSchedules, type Schedules } from "./schedules";
@@ -329,7 +329,7 @@ export function createWorld(seed: number): World {
   };
   const dungeon = getArea(w, "dungeon");
   // the golem wakes here: the one place it knows
-  discover(w, dungeon.id);
+  discoverAt(w, dungeon, dungeon.start.x, dungeon.start.y);
   // The player first; the dungeon's NPCs were spawned by getArea.
   w.actors.unshift(makeActor("golem", "golem", dungeon.id, dungeon.start.x, dungeon.start.y));
   return w;

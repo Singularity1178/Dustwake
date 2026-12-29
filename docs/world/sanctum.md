@@ -84,7 +84,7 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 
 ## Changing the map
 
-- `buildDungeon()` sets the halls down at `HALLS_AT` (0, 20) on a map of 72 x 76, then `addWorks` adds the rest. `buildHalls()` still works in the halls' own tiles. **A position in the halls is 20 rows further down the map than in `buildHalls`**: use `fromHalls(x, y)`.
+- `buildDungeon()` draws the place on a sheet of 72 x 76 tiles: the halls at `HALLS_DRAWN_AT` (0, 20), then `addWorks` adds the rest. `underOne.ts` sets the sheet down in the world, on [underground floor 1](levels.md). `buildHalls()` still works in the halls' own tiles. **Anything outside the builders uses world tiles**: `fromHalls(x, y)` for a hall tile, `underHalls(x, y)` for a tile of the drawing.
 - Everything the works add has an id beginning `w.`, so it can never clash with the halls' ids. As everywhere, an id is what a save knows a thing by: when you move something, pass its old id.
 - The builder throws if a mana line would run into stone.
 - The crystals stand a golem's width apart on purpose. `tests/manaWorks.test.ts` checks that each can still be reached.

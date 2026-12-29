@@ -26,12 +26,14 @@ import { RCanvas, png } from "./uiSnapshot";
 import { installDom } from "./daySnapshot";
 import { auditArea } from "./townAudit";
 import { Game } from "../../src/game/game";
-import { createWorld, getArea, player, setFlag, type World } from "../../src/game/world/world";
+import { createWorld, player, setFlag, type World } from "../../src/game/world/world";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
 import { TS } from "../../src/game/content/tiles";
 import { drawText } from "../../src/game/font";
+import { MH, MW } from "../../src/game/map";
+import { PX, PY } from "./dungeon";
 
 export type Mode = "lit" | "dim" | "flat";
 const DT = 1 / 60;
@@ -47,7 +49,7 @@ const mk = (w: number, h: number): RCanvas => {
 function host(tx: number, ty: number, hour: number): { g: Game; w: World } {
   const g = new Game(mk(320, 180) as unknown as HTMLCanvasElement, mk(320, 180) as unknown as HTMLCanvasElement), w = createWorld(7);
   setFlag(w, FLAGS.golemArm);
-  if (!teleportTo(w, player(w), AREA, tx * TS + 8, ty * TS + 8)) throw new Error(`no room for the golem at ${tx},${ty}`);
+  if (!teleportTo(w, player(w), AREA, PX + tx * TS + 8, PY + ty * TS + 8)) throw new Error(`no room for the golem at ${tx},${ty}`);
   g.resume(w);
   advanceDayTo(w, hour);
   for (let i = 0; i < 90; i++) g.update(DT);
@@ -74,13 +76,12 @@ function crop(src: RCanvas, x: number, y: number, w: number, h: number): RCanvas
   return c;
 }
 
-/** The whole dungeon in one frame, with nobody in it. */
+/** The whole dungeon in one frame, with nobody in it. (Tiles here are those of its drawing.) */
 export function mapShot(mode: Mode, hour = 1): RCanvas {
-  const { g, w } = host(9, 58, hour), a = getArea(w, AREA);
-  const W = a.w * TS, H = a.h * TS;
+  const { g } = host(9, 58, hour), W = MW * TS, H = MH * TS;
   (g as any).hideGolem = true;
   g.setZoom(Math.ceil(Math.max(W / 320, H / 180)));
-  (g as any).cam.x = 0; (g as any).cam.y = 0;
+  (g as any).cam.x = PX; (g as any).cam.y = PY;
   relight(g, mode);
   return crop(frame(g), 0, 0, W, H);
 }

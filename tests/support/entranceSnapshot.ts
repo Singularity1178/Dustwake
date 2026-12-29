@@ -20,6 +20,7 @@ import { TS } from "../../src/game/content/tiles";
 import { ITEM_IDS, ITEMS, type ItemId } from "../../src/game/content/items";
 import { propSprite } from "../../src/game/art/props";
 import { itemIcon } from "../../src/game/art/items";
+import { PX, PY } from "./dungeon";
 
 const DT = 1 / 60, GATE = "buriedgate@48,61";
 
@@ -62,14 +63,14 @@ export function run(dir = ".preview/entrance"): number {
 
   // ---- the two station screens
   const give = (items: [ItemId, number][]) => { for (const [id, n] of items) addItems(w, pl, id, n); };
-  enterArea(w, pl, "dungeon", 96, 941); pl.facing = "up";
+  enterArea(w, pl, "dungeon", PX + 96, PY + 941); pl.facing = "up";
   give([["iron_ore", 7], ["wood", 3]]);
   run(30);
   const cu = (g as any).craftUi;
   cu.open("smelting", "forge@5.5,37"); cu.focus = "button";
   save("screen-smelter", both(), 3);
   (g as any).screens.popToBase();
-  pl.x = 104; pl.y = 987;
+  pl.x = PX + 104; pl.y = PY + 987;
   give([["iron_ingot", 6], ["head_shovel_rusted", 1], ["head_pickaxe", 1], ["head_axe_fine", 1], ["rune_glow", 1]]);
   run(30);
   cu.open("smithing", "anvil@6,40"); cu.cursor = 1;

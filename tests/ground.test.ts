@@ -17,9 +17,10 @@ const WIDE = [UNDER1_ID, UNDER2_ID];
 
 test("nothing is laid until somebody digs, and then only the ground round them", () => {
   const a = new Area(AREAS[UNDER1_ID]()), g = a.base.ground!;
-  assert.equal(g.laid.size, 0);
+  const built = g.laid.size;
+  assert.ok(built > 0 && built < 20, `the ground the dungeon stands in, and no more: ${built} blocks`);
   a.setTile(1000, 1000, T.FLOOR);
-  assert.ok(g.laid.size >= 4 && g.laid.size <= 9, `${g.laid.size} blocks of ${g.across * g.down}`);
+  assert.ok(g.laid.size - built >= 4 && g.laid.size - built <= 9, `${g.laid.size - built} blocks of ${g.across * g.down}`);
   let lodes = 0;
   for (let y = 960; y < 1040; y++) for (let x = 960; x < 1040; x++) { const i = y * a.w + x; if (x !== 1000 || y !== 1000) assert.equal(a.grid[i], T.WALL); assert.equal(a.style[i], HW.ROCK); if (lodeAt(a.tvar[i])) lodes++; }
   assert.ok(lodes > 60, `${lodes} tiles of it hold something`);

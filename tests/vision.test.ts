@@ -16,6 +16,7 @@ import { newWorld } from "./helpers";
 import { findScanTarget, findTargetIn, scanTargets } from "../src/game/sim/interact";
 import { beginTask } from "../src/game/sim/tasks";
 import type { VisionCue } from "../src/game/view/vision";
+import { PX, PY } from "./support/dungeon";
 
 test("vision targets carry analysis state: pending until every plan is read, absent when there is nothing to read", () => {
   const w = newWorld(), area = currentArea(w);
@@ -50,7 +51,7 @@ function hostAt(x: number, y: number, facing: "down" | "up") {
   const g = new Game(canvas(), canvas());
   const w = newWorld();
   g.resume(w);
-  const pl = player(w); pl.x = x; pl.y = y; pl.facing = facing;
+  const pl = player(w); pl.x = PX + x; pl.y = PY + y; pl.facing = facing;
   const cues: VisionCue["t"][] = [];
   const host = g as unknown as { onVisionCue(c: VisionCue): void };
   const orig = host.onVisionCue.bind(g);

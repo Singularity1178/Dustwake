@@ -7,11 +7,11 @@
 //
 //   which walls   any on a level under the ground (content/levels.ts), dressed or not. Never the surface's or a house's.
 //   which tile    the first wall on the line of the blow, so a tunnel goes where it is pointed and its sides are left be.
-//   what holds    the rim of the map, the halls' outer wall from the rock round them, and a wall with something hung on it.
+//   what holds    the rim of the map, and a wall with something hung on it.
 //   what comes    all of a tile's worth at once, on the floor it leaves, to be picked up or fetched like anything else.
 import { TS, T } from "../content/tiles";
 import { isHallWS, HW } from "../content/halls";
-import { inHalls, isRockLevel, levelOf } from "../content/levels";
+import { inDungeon, levelOf } from "../content/levels";
 import { LODES, ROCK, lodeAt, type LodeId } from "../content/geology";
 import { SLAM_WORK, slamming } from "../content/combat";
 import { propDef } from "../content/props";
@@ -23,7 +23,6 @@ import { toolBonuses } from "./tools";
 
 export const MINE_TEXT = {
   edge: "THE ROCK HERE TURNS THE PICK. THERE IS NO GOING ON THIS WAY",
-  halls: "THIS IS THE OUTER WALL OF THE HALLS. IT TURNS THE PICK",
   hung: "SOMETHING HANGS ON THAT WALL. TAKE IT DOWN FIRST",
 } as const;
 
@@ -45,7 +44,6 @@ export function rockAt(area: Area, tx: number, ty: number): { lode?: LodeId; wor
 /** Why a wall that is rock will not give, if it will not. */
 export function rockHolds(area: Area, tx: number, ty: number): keyof typeof MINE_TEXT | null {
   if (tx < RIM || ty < RIM || tx >= area.w - RIM || ty >= area.h - RIM) return "edge";
-  if (inHalls(area.id, tx, ty)) return "halls";
   const x = tx * TS + 8, y = (ty + 1) * TS;
   return area.propsIn(x - 14, y - 14, x + 14, y + 2).some((p) => propDef(p.kind).wallMounted && Math.floor(p.x / TS) === tx && Math.floor((p.y - 1) / TS) === ty) ? "hung" : null;
 }
@@ -84,7 +82,7 @@ export function mineWall(w: World, a: Actor, area: Area, at: { tx: number; ty: n
   const { tx, ty } = at, rock = rockAt(area, tx, ty), work = pickWork(a), x = tx * TS + 8, y = ty * TS + 8;
   if (!rock) return false;
   if (!work) {
-    if (!isMasonry(area.style[ty * area.w + tx]) && isRockLevel(area.id)) emit(w, { t: "withstood", actor: a.id, x, y, tx, ty });
+    if (!isMasonry(area.style[ty * area.w + tx]) && !inDungeon(area.id, tx, ty)) emit(w, { t: "withstood", actor: a.id, x, y, tx, ty });
     return false;
   }
   const holds = rockHolds(area, tx, ty);

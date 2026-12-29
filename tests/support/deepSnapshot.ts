@@ -1,9 +1,9 @@
 // Developer tool (not a test): renders the old quarry and the ground round it, the ways down to it, and any other stretch of a
 // level, to PNG without a browser. It drives the real host, as dungeonSnapshot.ts does, and takes the same modes (lit, dim,
-// flat). Tiles of the quarry are given in the halls' own (deep.ts), so what is under what reads straight off.
+// flat). Tiles of the quarry and the dungeon are given as on the dungeon's drawing (deep.ts), so what is under what reads straight off.
 //
 //   node scripts/deepPreview.mjs                               -> .preview/deep/*.png
-//   node scripts/deepPreview.mjs name=area:x,y,w,h[,scale[,mode[,hour]]] ...     a region of an area, in its own tiles (`quarry:` = the halls' tiles)
+//   node scripts/deepPreview.mjs name=area:x,y,w,h[,scale[,mode[,hour]]] ...     a region of an area, in its own tiles (`quarry:` and `dungeon:` = those of the dungeon's drawing)
 //   node scripts/deepPreview.mjs name=area@x,y[,scale[,mode[,hour]]] ...         a close-up with the golem standing there
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
@@ -14,7 +14,7 @@ import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
 import { TS } from "../../src/game/content/tiles";
-import { UNDER2_ID, underHalls } from "../../src/game/content/levels";
+import { UNDER1_ID, UNDER2_ID, underHalls } from "../../src/game/content/levels";
 import { drawText } from "../../src/game/font";
 
 type Mode = "lit" | "dim" | "flat";
@@ -40,8 +40,8 @@ const crop = (src: RCanvas, x: number, y: number, w: number, h: number) => { con
 
 /** A stretch of an area in one frame, nobody in it, tile numbers along its edges (less `ox`, `oy`). */
 function region(area: string, x: number, y: number, w: number, h: number, mode: Mode, hour: number, ox = 0, oy = 0): RCanvas {
-  const stand = area === UNDER2_ID ? underHalls(35, 19) : underHalls(36, 60);
-  const { g } = host(area, ...(area === "dungeon" ? [36, 19] as const : [stand.x, stand.y] as const), hour);
+  const stand = area === UNDER2_ID || area === UNDER1_ID ? underHalls(36, 19) : underHalls(36, 60);
+  const { g } = host(area, stand.x, stand.y, hour);
   (g as any).hideGolem = true;
   // (what is hidden from the player is not hidden from whoever is laying it out)
   g.settings.set("discoveryFog", false);
@@ -73,7 +73,7 @@ export function run(dir = ".preview/deep", args: string[] = []): number {
   for (const arg of args.length ? args : DEFAULTS) {
     const [name, spec] = arg.split("="), m = /^(\w+)([:@])(.*)$/.exec(spec ?? "");
     if (!m) throw new Error(`expected name=area:x,y,w,h or name=area@x,y, got "${arg}"`);
-    const quarry = m[1] === "quarry", area = quarry ? UNDER2_ID : m[1], o = quarry ? underHalls(0, 0) : { x: 0, y: 0 }, close = m[2] === "@", p = m[3].split(","), n = close ? 2 : 4;
+    const quarry = m[1] === "quarry", area = quarry ? UNDER2_ID : m[1], o = quarry || area === UNDER1_ID ? underHalls(0, 0) : { x: 0, y: 0 }, close = m[2] === "@", p = m[3].split(","), n = close ? 2 : 4;
     const x = Number(p[0]) + o.x, y = Number(p[1]) + o.y, scale = Number(p[n] ?? 2), mode = (p[n + 1] ?? "dim") as Mode, hour = Number(p[n + 2] ?? 1);
     const t = Date.now(), c = close ? view(area, x, y, mode, hour) : region(area, x, y, Number(p[2]), Number(p[3]), mode, hour, o.x, o.y);
     writeFileSync(`${dir}/${name}.png`, png(c, scale)); console.log(`${dir}/${name}.png  ${c.width * scale}x${c.height * scale}  ${Date.now() - t} ms`);

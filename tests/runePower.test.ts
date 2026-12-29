@@ -11,7 +11,7 @@ import { reactToEvents } from "../src/game/sim/monologue";
 import { THOUGHTS } from "../src/game/content/monologue";
 import { circleLight, circleLines, circleMotes } from "../src/game/view/circleGlow";
 import { currentArea, hasFlag, player, type World } from "../src/game/world/world";
-import { deserialize, migrate, serialize } from "../src/game/world/save";
+import { asV60Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import { CIRCLE_FEED, events, feedCircle, find, frame, frames, lightCircle, newWorld, starveCircle, useOn } from "./helpers";
 
 const FLAG = RUNE_NODES.dungeon.flag, json = <V>(v: V): V => JSON.parse(JSON.stringify(v));
@@ -94,7 +94,7 @@ test("save v57: the glyphs are gone from packs, chests, the ground, corpses and 
   assert.ok(!ITEM_IDS.some((id) => id.startsWith("glyph")));
   const w = newWorld(), pl = player(w);
   addItems(w, pl, "wood", 3); addItems(w, pl, "key", 1);
-  const s = json(serialize(w)) as any, d = s.areas.dungeon, me = s.actors.find((a: any) => a.id === s.playerId);
+  const s = asV60Layout(json(serialize(w))), d = s.areas.dungeon, me = s.actors.find((a: any) => a.id === s.playerId);
   s.version = 57;
   me.inventory[4] = { item: "glyph2", n: 1 };
   me.task = { kind: "reach", t: 0, dur: 1, effect: { op: "takeGlyph" }, target: { kind: "socket", x: 0, y: 0, socket: 1 } };
@@ -121,7 +121,7 @@ test("save v57: the glyphs are gone from packs, chests, the ground, corpses and 
 
 test("save v57: a circle that was lit stays lit, on five collectors and their lines that are whole now; one that was not has it all to do", () => {
   const w = newWorld(), a = currentArea(w);
-  const s = json(serialize(w)) as any;
+  const s = asV60Layout(json(serialize(w)));
   s.version = 57; s.flags.push(FLAG);
   s.areas.dungeon.props["w.conduit@21,33"] = { dmg: 40 }; // (a piece broken since)
   s.areas.dungeon.ritual = old({ core: true, seated: true, carved: true, active: true, actT: 9 }, [2, 0, 3, 1]);
@@ -138,7 +138,7 @@ test("save v57: a circle that was lit stays lit, on five collectors and their li
 
 test("save v58: a circle lit on two collectors stays lit, though it draws what five make now; a dark one is left as it was", () => {
   const w = newWorld(), a = currentArea(w);
-  const s = json(serialize(w)) as any;
+  const s = asV60Layout(json(serialize(w)));
   s.version = 58; s.flags.push(FLAG);
   for (const id of ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.conduit_broken@19,45", "w.conduit_broken@21,41", "w.conduit_broken@21,36"]) s.areas.dungeon.props[id] = { dmg: 0 };
   s.areas.dungeon.props["w.conduit@21,33"] = { dmg: 40 }; // (a piece broken since)

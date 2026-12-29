@@ -1,6 +1,6 @@
 // Area registry: area id -> deterministic builder. Saves store only per-area
 // diffs against these builders, so builders must be deterministic.
-import { buildDungeon, type AreaData } from "../map";
+import type { AreaData } from "../map";
 import { buildOverworld } from "../overworld";
 import { OVERWORLD_ID } from "../content/places";
 import { UNDER1_ID, UNDER2_ID } from "../content/levels";
@@ -10,11 +10,10 @@ import { INTERIOR_BUILDERS } from "../townInteriors";
 import { HOME_BUILDERS } from "../homeInteriors";
 
 export const AREAS: Record<string, () => AreaData> = {
-  dungeon: buildDungeon,
   // The overworld: one continuous surface made of sites (overworld.ts): Westwake, the old road, the ruins.
   // Westwake is a zone of it (world/zones.ts), not an area of its own.
   [OVERWORLD_ID]: buildOverworld,
-  // The dungeon's own floor wherever the dungeon is not: rock to be mined (underOne.ts).
+  // The floor under it, with the dungeon in it, and rock to be mined all round (underOne.ts).
   [UNDER1_ID]: buildUnderOne,
   // The floor under that, tile for tile (content/levels.ts): the old quarry, and rock to be mined.
   [UNDER2_ID]: buildDeep,

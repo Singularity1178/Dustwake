@@ -25,6 +25,10 @@ import { buildDungeon } from "../src/game/map";
 import { GATE_HALL, GATE_STAIR, STAIR_CHEEK, GATE_PASSAGE, inGateFall, ENTRANCES } from "../src/game/content/geography";
 import { gateRubbleSprite, gateEarthSprite, GATE_RUBBLE_VARIANTS, HEAD_ROCKS, CLEARED, stairRow, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../src/game/art/fall";
 import { SAVE_VERSION } from "../src/game/world/save";
+import { drawn, dt } from "./support/dungeon";
+
+/** The way up, on the dungeon's drawing. */
+const PLAN_STAIR = drawn(GATE_STAIR), PLAN_HALL = drawn(GATE_HALL);
 
 // stair: moved deliberately when the stair below was redrawn with depth (docs/art/stair-depth.md: "The stair below, with
 // depth"): the list it hashes lost `stairfoot` (the three steps that stood out in the Vestibule are gone) and gained
@@ -73,7 +77,7 @@ test("the retextured sprites are pixel-stable", () => {
 });
 
 test("art only: sizes, footprints and what is harvested are as they were, and nothing saved changed", () => {
-  assert.equal(SAVE_VERSION, 60, "the retexture changed no saved field (v20 is dynamic areas: tests/areaSpec.test.ts; v15 is the stair's cheek walls, v16 raises its newel posts: tests/entrance.test.ts; v17 is routes: tests/routes.test.ts; v18 is townsfolk: tests/folk.test.ts)");
+  assert.equal(SAVE_VERSION, 61, "the retexture changed no saved field (v20 is dynamic areas: tests/areaSpec.test.ts; v15 is the stair's cheek walls, v16 raises its newel posts: tests/entrance.test.ts; v17 is routes: tests/routes.test.ts; v18 is townsfolk: tests/folk.test.ts)");
   assert.deepEqual(ROCK_SIZE, { rock: [22, 18], ironore: [22, 18], boulder: [28, 22], outcrop: [48, 32] });
   for (const k of KINDS) {
     const s = propSprite(k, 0, false)!;
@@ -256,8 +260,8 @@ test("one stair in the halls: a baked run is the flight's own pixels, nothing of
   // and the halls' stair is such a run: stair tiles from wall to wall, choked (rubble) as built, at the end of a
   // flagged hall; no step is drawn anywhere else (the three that stood out in the Vestibule are gone)
   const d = buildDungeon();
-  for (let y = GATE_STAIR.y; y < GATE_STAIR.y + GATE_STAIR.h; y++) for (let x = GATE_STAIR.x; x < GATE_STAIR.x + GATE_STAIR.w; x++) assert.equal(d.style[y * d.w + x], FS.STAIR);
-  for (let y = GATE_HALL.y; y < GATE_HALL.y + GATE_HALL.h; y++) for (let x = GATE_HALL.x; x < GATE_HALL.x + GATE_HALL.w; x++) assert.equal(d.style[y * d.w + x], FS.FLAG);
+  for (let y = PLAN_STAIR.y; y < PLAN_STAIR.y + PLAN_STAIR.h; y++) for (let x = PLAN_STAIR.x; x < PLAN_STAIR.x + PLAN_STAIR.w; x++) assert.equal(d.style[y * d.w + x], FS.STAIR);
+  for (let y = PLAN_HALL.y; y < PLAN_HALL.y + PLAN_HALL.h; y++) for (let x = PLAN_HALL.x; x < PLAN_HALL.x + PLAN_HALL.w; x++) assert.equal(d.style[y * d.w + x], FS.FLAG);
   assert.equal(GATE_STAIR.h * TS, 64, "the length the flight's nine steps are laid out for");
   assert.ok(!("stairfoot" in PROP_ART) && !d.props.some((p) => p.kind === "stairfoot"));
   // the newel posts: the stair's stone, standing (a lit top over a darker south face); the whole one fills its
@@ -335,13 +339,13 @@ test("the head goes down into the dark; the fill sinks to it and is cleared from
 });
 
 test("the fall below is rock bedded in earth, and only the stair's own rubble is drawn that way", () => {
-  const d = buildDungeon(), P = GATE_PASSAGE, clear = ENTRANCES.surface_stair.below.clear;
+  const d = buildDungeon(), P = drawn(GATE_PASSAGE), clear = drawn(ENTRANCES.surface_stair.below.clear);
   let gate = 0, other = 0;
   for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
     if (d.grid[y * d.w + x] !== T.RUBBLE) continue;
     const inside = x >= P.x && x < P.x + P.w && y >= clear.y && y < clear.y + clear.h;
-    if (inside) assert.ok(inGateFall(x, y), `${x},${y} is under the fall`);
-    if (inGateFall(x, y)) gate++; else other++;
+    if (inside) assert.ok(inGateFall(...dt(x, y)), `${x},${y} is under the fall`);
+    if (inGateFall(...dt(x, y))) gate++; else other++;
   }
   assert.equal(gate, P.w * P.h + 2, "the passage and the two tiles at its mouth");
   assert.ok(other > 0, "the halls' other falls keep their rubble");

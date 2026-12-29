@@ -62,7 +62,7 @@ import { blockNow, blockText, dayRuns, hourLabel, scheduleOfActor } from "../sim
 import type { Schedule } from "../world/schedules";
 import { worldHour } from "../sim/daytime";
 import {
-  AMOUNTS, areaName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
+  AMOUNTS, areaName, placeName, canTake, gatherRefusal, gatherResources, gatherSources, gatherTargets, jobView, playerZoneName, powerState,
   walkOptions, walkZones, workerStatus, type Tone,
 } from "../sim/orders";
 import { craftChoices, craftZones, kindOf, workstationChoices } from "../sim/stations";
@@ -381,7 +381,7 @@ export class ManageUi {
     const s = spots[st.where];
     const note = (x: (typeof spots)[number]) => x.playerZone !== undefined
       ? ["IT WALKS INTO THE ZONE AND STANDS NEAR ITS MIDDLE.", `IN ${areaName(x.area)}.`]
-      : ["IT WALKS THERE, BY ROAD, STAIR OR RUNE, AND STANDS.", `${areaName(x.area)} AT ${Math.round(x.x)},${Math.round(x.y)}.`];
+      : ["IT WALKS THERE, BY ROAD, STAIR OR RUNE, AND STANDS.", `${placeName(x.area, x.x, x.y)} AT ${Math.round(x.x)},${Math.round(x.y)}.`];
     return [
       choice("WHERE", spots, st.where, (i) => { st.where = i; }, (x) => ({ label: x.label, tag: x.playerZone !== undefined ? "ZONE" : undefined, note: note(x) }), s ? note(s) : ["THERE IS NOWHERE FOR IT TO GO."]),
       { label: "ISSUE ORDER", ok: !!s, note: [s ? `SEND IT TO ${s.label}.` : "THERE IS NOWHERE FOR IT TO GO."], act: () => this.issue(s!.playerZone !== undefined ? zoneWalkOrder(s!.playerZone, s!.area, s!) : walkOrder(s!.area, s!.x, s!.y)) },
@@ -611,7 +611,7 @@ export class ManageUi {
     // state, beside it
     const x = LX + 52, tw = 94, pw = powerState(a), v = jobView(w, a);
     label(ctx, clipText(`POWER: ${pw.text}`, tw), x, 20, TONE[pw.tone]);
-    label(ctx, clipText(`At: ${titled(areaName(a.area))}`, tw), x, 29, UI.mid);
+    label(ctx, clipText(`At: ${titled(placeName(a.area, a.x, a.y))}`, tw), x, 29, UI.mid);
     if (v) {
       label(ctx, clipText(`${v.title}${v.progress ? ` ${v.progress}` : ""}`, tw), x, 38, UI.text);
       label(ctx, clipText(`PHASE: ${v.phase}`, tw), x, 47, UI.mid);

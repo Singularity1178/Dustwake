@@ -6,31 +6,32 @@
 // goes by the few functions here. Nobody writes an offset by hand. docs/world/levels.md.
 //
 // Only areas with a row are levels. A room behind a door is not one: it is under a roof, not under the ground.
-import { DUNGEON_TO_SURFACE } from "./geography";
-import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT } from "./places";
+import { DUNGEON_AT } from "./geography";
+import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W } from "./places";
 import { TS } from "./tiles";
 
-/** Underground floor 1, wherever the halls are not: the rock on the dungeon's own floor (underOne.ts). */
-export const UNDER1_ID = "under1";
+/**
+ * Underground floor 1: the ground under the whole land with the dungeon in it, all one map (underOne.ts). It keeps the id it
+ * had when it was the dungeon and nothing else, as the overworld kept `surface`: saves, runes and stairs name it.
+ */
+export const UNDER1_ID = "dungeon";
 /** Underground floor 2: the ground under the whole land (deep.ts). */
 export const UNDER2_ID = "under2";
 
 export interface Level {
-  /** Floors below the open air: 0 the surface, 1 the dungeon and the rock round it, 2 the deep. */
+  /** Floors below the open air: 0 the surface, 1 the dungeon's floor, 2 the quarry's. */
   depth: number;
   /** The world tile its own (0, 0) lies at, and its size in tiles. */
   x: number; y: number; w: number; h: number;
 }
 
-/** The dungeon's map, in tiles (map.ts: MW, MH. A test holds the two together). */
-const HALLS = { w: 72, h: 76 } as const;
+/** The ground the dungeon was drawn on, in world tiles (map.ts: MW, MH. A test holds the two together). */
+export const DUNGEON_RECT = { ...DUNGEON_AT, w: 72, h: 76 } as const;
 
 export const LEVELS: Readonly<Record<string, Level>> = {
   [OVERWORLD_ID]: { depth: 0, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
-  dungeon: { depth: 1, x: SITE_AT.ruins.x + DUNGEON_TO_SURFACE.dx, y: SITE_AT.ruins.y + DUNGEON_TO_SURFACE.dy, ...HALLS },
-  // the same floor everywhere else. (Two maps of one floor: the halls' row comes first, and has its own ground)
-  [UNDER1_ID]: { depth: 1, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
   // as wide as the land, tile for tile, so that there is ground under every place there is or will be
+  [UNDER1_ID]: { depth: 1, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
   [UNDER2_ID]: { depth: 2, x: 0, y: 0, w: OVERWORLD_W, h: OVERWORLD_H },
 };
 
@@ -38,10 +39,9 @@ export const levelOf = (area: string): Level | undefined => LEVELS[area];
 /** Is there rock over this area's head, that can be dug into? */
 export const isUnderground = (area: string) => (LEVELS[area]?.depth ?? 0) > 0;
 
-/** Is it bare rock, and not the halls' masonry, that this level is made of? */
-export const isRockLevel = (area: string) => isUnderground(area) && area !== "dungeon";
-/** Does this tile of floor 1's rock lie where the halls are? That ground is theirs: their own map has it. */
-export const inHalls = (area: string, tx: number, ty: number) => area === UNDER1_ID && !!fromWorld("dungeon", tx, ty);
+/** Is this tile on the ground the dungeon was drawn on? Everywhere else on floor 1 is rock, and what has been dug in it. */
+export const inDungeon = (area: string, tx: number, ty: number) =>
+  area === UNDER1_ID && tx >= DUNGEON_RECT.x && ty >= DUNGEON_RECT.y && tx < DUNGEON_RECT.x + DUNGEON_RECT.w && ty < DUNGEON_RECT.y + DUNGEON_RECT.h;
 
 /** A tile of a level, in world tiles. */
 export const toWorld = (area: string, tx: number, ty: number) => { const l = LEVELS[area]; return { x: tx + l.x, y: ty + l.y }; };
@@ -50,13 +50,12 @@ export function fromWorld(area: string, wx: number, wy: number): { tx: number; t
   const l = LEVELS[area], tx = wx - l.x, ty = wy - l.y;
   return tx >= 0 && ty >= 0 && tx < l.w && ty < l.h ? { tx, ty } : null;
 }
-/** The dungeon's tiles in the deep's: for whatever is laid out down there by what stands over it. */
-export const underHalls = (x: number, y: number) => ({ x: x + LEVELS.dungeon.x, y: y + LEVELS.dungeon.y });
+/** A tile of the dungeon's drawing, in world tiles: for whatever is laid out by it, on its own floor or under it. */
+export const underHalls = (x: number, y: number) => ({ x: x + DUNGEON_AT.x, y: y + DUNGEON_AT.y });
 
 export interface LevelTile { area: string; tx: number; ty: number }
 /**
  * The tile straight above (or below) one: ONE floor up or down, always, never two. The surface, then floor 1, then floor 2.
- * On floor 1 that is the halls where the halls are, and the rock round them everywhere else (LEVELS lists the halls first).
  */
 function next(area: string, tx: number, ty: number, dir: 1 | -1): LevelTile | null {
   const from = LEVELS[area];

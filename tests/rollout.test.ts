@@ -45,6 +45,7 @@ import { actorActive } from "../src/game/view/actors";
 import { workerState, BODY_ART } from "../src/game/workerArt";
 import { Game } from "../src/game/game";
 import { CIRCLE_FEED, answerTutorial, pickNewGame, events, find, frame, frames, newWorld, propItem, ironPunchAt, standAt, useOn, guardianIt, talkThrough, GUARDIAN, build, repairAt, takeApart } from "./helpers";
+import { DX, DY, PX, PY, dpx } from "./support/dungeon";
 
 const WORKER = ARTIFICERY_WORKER.id;
 const GATED = ["anvil", "barricade", "brazier", "chair", "craftbench", "shaft_down", "shaft_up", "smelter", "storage_chest", "table", "torch_post", "wall_banner", "wall_torch"];
@@ -231,7 +232,7 @@ test("the dormant worker golem: placed by the builder with a stable id, a worker
 });
 
 test("the worker keeps every route open: cradle, forge, workbench, start and the exit, from both of its spots", () => {
-  for (const spot of [ARTIFICERY_WORKER, { x: 5 * TS + 8, y: 63 * TS + 12 }]) {
+  for (const spot of [ARTIFICERY_WORKER, dpx(5, 63, 8, 12)]) {
     const w = newWorld(), a = getArea(w, "dungeon"), wk = actorById(w, WORKER)!;
     wk.x = spot.x; wk.y = spot.y;
     const withW = reachable(a, boxes(w, "dungeon"), a.base.start), without = reachable(a, boxes(w, "dungeon", WORKER), a.base.start);
@@ -242,7 +243,7 @@ test("the worker keeps every route open: cradle, forge, workbench, start and the
       assert.ok(fx + 5 > wb[0] && fx - 5 < wb[2] && fy > wb[1] && fy - 5 < wb[3], `the worker at ${spot.x},${spot.y} cuts off ${tx},${ty}`);
     }
     for (const [tx, ty, what] of [[9, 58, "start / cradle"], [5, 58, "forge"], [13, 58, "workbench"], [17, 60, "exit"], [21, 60, "corridor"]] as const)
-      assert.equal(withW[ty * a.w + tx], 1, `${what} reachable`);
+      assert.equal(withW[(ty + DY) * a.w + tx + DX], 1, `${what} reachable`);
     const it = npcInteractables(w, a).find((i) => i.actorId === WORKER)!;
     assert.ok(nearReached(a, withW, it.x, it.y + it.r / 2, 0), "somewhere to stand to reach it");
     const s = a.base.start;
@@ -387,7 +388,7 @@ test("a fresh game reaches it all with no debug tools: scans, a storage chest, t
   useOn(w, propItem(w, "workbench@13.5,37"));
   useOn(w, propItem(w, "limbrack@65.5,3"));
   for (const x of [48, 47, 46]) {
-    pl.x = (x + 1) * TS + 6; pl.y = 30 * TS + 12; pl.facing = "left";
+    pl.x = PX + (x + 1) * TS + 6; pl.y = PY + 30 * TS + 12; pl.facing = "left";
     ironPunchAt(w);
     if (x > 46) assert.ok(!canReach(crown.x, crown.y), "the next layer still seals the hall");
   }
@@ -468,11 +469,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 60);
+  assert.equal(SAVE_VERSION, 61);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 60);
+    assert.equal((migrate(raw) as { version: number }).version, 61);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");
@@ -497,9 +498,9 @@ test("v4 saves pass both worker migrations (MIGRATIONS[4] loops the live spawns)
 test("a migrated player standing where the worker goes: the worker takes its second spot, never overlapping a body", () => {
   const raw = preRollout(11, true);
   const p = raw.actors.find((a: any) => a.id === raw.playerId);
-  p.x = ARTIFICERY_WORKER.x + 2; p.y = ARTIFICERY_WORKER.y - 20 * TS + 1; // (on the map of the time: the halls have moved since)
+  p.x = ARTIFICERY_WORKER.x - PX + 2; p.y = ARTIFICERY_WORKER.y - PY - 20 * TS + 1; // (on the map of the time: the halls have moved since)
   const w = deserialize(raw), wk = actorById(w, WORKER)!, pl = player(w);
-  assert.deepEqual([wk.x, wk.y], [5 * TS + 8, 63 * TS + 12]);
+  assert.deepEqual([wk.x, wk.y], [PX + 5 * TS + 8, PY + 63 * TS + 12]);
   const a = actorBox(wk)!, b = actorBox(pl)!;
   assert.ok(!(a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]), "no overlap");
   frames(w, 30, { ix: 1, iy: 0, use: false });

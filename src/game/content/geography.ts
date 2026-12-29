@@ -1,26 +1,30 @@
-// How the areas sit on top of each other (data). The surface is laid over the
-// buried dungeon with a fixed tile offset: dungeon tile (x, y) lies under
-// surface tile (x + dx, y + dy). Both builders read this one constant, so the
-// surface's buried entrance and the dungeon's choked SURFACE GATE corridor
-// always agree. Pure; no DOM.
-import type { StripSiteId } from "./places";
+// How the dungeon and the surface sit on top of each other (data). The dungeon is a place on underground floor 1, which is
+// tile for tile under the surface (content/levels.ts), so a tile of one lies under the same tile of the other. The ruins'
+// buried entrance and the dungeon's choked SURFACE GATE corridor both come from the constants here. Pure; no DOM.
+import { SITE_AT, type StripSiteId } from "./places";
 
 /**
- * Where the old halls lie in the dungeon's own map (tiles). They were laid out first, in coordinates of their own (72 by
- * 56: map.ts, buildHalls), and still are; the works to the north (works.ts) were drawn later, so the halls begin this far
- * down. Whatever is authored in hall tiles adds this; everything else, and everything below, is in dungeon tiles.
+ * Where the halls lie on the dungeon's drawing (tiles). They were laid out first, in coordinates of their own (72 by 56:
+ * map.ts, buildHalls); the works to the north (works.ts) were drawn later, so the halls begin this far down the sheet.
  */
-export const HALLS_AT = { x: 0, y: 20 } as const;
-/** Hall tile -> dungeon tile. */
+export const HALLS_DRAWN_AT = { x: 0, y: 20 } as const;
+/**
+ * Where the halls lie in the world (tiles of floor 1, which are the surface's): under the ruins, whose ground took its shape
+ * from them (surface.ts). Whatever is authored in hall tiles adds this.
+ */
+export const HALLS_AT = { x: SITE_AT.ruins.x + 12, y: SITE_AT.ruins.y + 6 } as const;
+/** The corner of the dungeon's drawing (map.ts: buildDungeon) in the world. */
+export const DUNGEON_AT = { x: HALLS_AT.x - HALLS_DRAWN_AT.x, y: HALLS_AT.y - HALLS_DRAWN_AT.y } as const;
+/** Hall tile -> world tile. */
 export const fromHalls = (x: number, y: number) => ({ x: x + HALLS_AT.x, y: y + HALLS_AT.y });
 
-/** Dungeon tile -> surface tile offset. */
+/** World tile -> the ruins' own tile (surface.ts is laid out in those). */
 export const DUNGEON_TO_SURFACE = { dx: 12 - HALLS_AT.x, dy: 6 - HALLS_AT.y } as const;
 
 export const dungeonToSurface = (x: number, y: number) => ({ x: x + DUNGEON_TO_SURFACE.dx, y: y + DUNGEON_TO_SURFACE.dy });
 
 /**
- * The way up to the surface, in dungeon tiles: the south corridor out of the
+ * The way up to the surface, in world tiles: the south corridor out of the
  * Vestibule (choked with rock until it is dug out from above) and the exit tile
  * marked on the schematic. It was first called the surface gate, and the names
  * keep that; it is a stair (GATE_STAIR below).
@@ -29,7 +33,7 @@ export const GATE_CORRIDOR = { ...fromHalls(34, 50), w: 4, h: 5 } as const;
 export const GATE_EXIT = fromHalls(36, 55);
 
 /**
- * The whole way up, in dungeon tiles: the corridor plus the exit row. This is
+ * The whole way up, in world tiles: the corridor plus the exit row. This is
  * what the fall filled (earth and fallen vault, to the roof) and what digging
  * the stair out from above clears.
  */
@@ -43,7 +47,7 @@ export const GATE_HALL = { x: GATE_PASSAGE.x, y: GATE_PASSAGE.y, w: GATE_PASSAGE
  */
 export const GATE_STAIR = { x: GATE_PASSAGE.x, y: GATE_HALL.y + GATE_HALL.h, w: GATE_PASSAGE.w, h: GATE_PASSAGE.h - GATE_HALL.h } as const;
 /**
- * Is dungeon tile (x, y) part of the fall that buries the stair: the passage, and the two tiles it spilled onto
+ * Is tile (x, y) of floor 1 part of the fall that buries the stair: the passage, and the two tiles it spilled onto
  * at its mouth? Rubble there is drawn as rock bedded in earth (art/fall.ts), not as the halls' other rubble.
  */
 export function inGateFall(x: number, y: number) {
@@ -87,7 +91,7 @@ export const ENTRANCES: Record<string, EntranceDef> = {
   },
 };
 
-/** The same entrance in surface tiles (where the arch lies buried). */
+/** The same entrance in the ruins' own tiles (where the arch lies buried). */
 export const SURFACE_GATE = dungeonToSurface(GATE_EXIT.x, GATE_EXIT.y);
 /** Surface footprint of the buried corridor (tiles), including its walls (x-1 .. x+w). */
 export const SURFACE_GATE_CORRIDOR = { ...dungeonToSurface(GATE_CORRIDOR.x, GATE_CORRIDOR.y), w: GATE_CORRIDOR.w, h: GATE_CORRIDOR.h };
@@ -102,7 +106,7 @@ export const SURFACE_GATE_ZONE = {
 
 /** What the order screens call an area (bitmap font text). Areas without a row read as their id, uppercased. */
 export const AREA_NAMES: Record<string, string> = {
-  dungeon: "DUNGEON", surface: "SURFACE", under1: "UNDERGROUND 1", under2: "UNDERGROUND 2",
+  dungeon: "UNDERGROUND 1", surface: "SURFACE", under2: "UNDERGROUND 2",
   // The rooms behind Westwake's doors (content/town.ts). Westwake itself is a zone of the surface (world/zones.ts) and is named there.
   town_smithy: "BLACK ANVIL", town_armory: "GILDED BUCKLER", town_jeweler: "BRIGHT FACET",
   town_tailor: "SILVER NEEDLE", town_tavern: "SUNKEN CROWN", town_guild: "GUILD HALL",

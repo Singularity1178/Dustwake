@@ -7,23 +7,25 @@ import { exploreFrom } from "../src/game/sim/explore";
 import { hiddenAt, fogArea, Sight, CELL, SURE } from "../src/game/view/discoveryFog";
 import { deserialize, serialize } from "../src/game/world/save";
 import { TS, T } from "../src/game/content/tiles";
+import { DX, DY, dpx, dt } from "./support/dungeon";
 
 /** Look from the middle of tile (tx, ty) with a screen of 640 x 360 px (the widest zoom) round it. */
 function look(w: World, tx: number, ty: number) {
-  const x = tx * TS + 8, y = ty * TS + 8;
+  const { x, y } = dpx(tx, ty);
   exploreFrom(w, currentArea(w), x, y, x - 320, y - 180, x + 320, y + 180);
 }
-const hidden = (w: World, tx: number, ty: number) => hiddenAt(w, currentArea(w), tx * TS + 8, ty * TS + 8);
+/** (Tiles here are those of the dungeon's drawing.) */
+const hidden = (w: World, tx: number, ty: number) => { const p = dpx(tx, ty); return hiddenAt(w, currentArea(w), p.x, p.y); };
 /** Is every floor tile of the box in sight's memory, or (all: false) every one hidden? */
 function floorIs(w: World, [x0, y0, x1, y1]: number[], shown: boolean) {
   const a = currentArea(w);
-  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (a.tile(x, y) === T.FLOOR) assert.equal(!hidden(w, x, y), shown, `tile ${x},${y}`);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (a.tile(...dt(x, y)) === T.FLOOR) assert.equal(!hidden(w, x, y), shown, `tile ${x},${y}`);
 }
 const ARTIFICERY = [5, 56, 17, 65], CHAPEL = [21, 67, 30, 73];
 
 test("a new game shows the room the golem wakes in, and not the rooms it has no line to", () => {
   const w = newWorld(), p = player(w);
-  look(w, Math.floor(p.x / TS), Math.floor((p.y - 3) / TS));
+  look(w, Math.floor(p.x / TS) - DX, Math.floor((p.y - 3) / TS) - DY);
   floorIs(w, ARTIFICERY, true);
   floorIs(w, CHAPEL, false);
 });
@@ -38,7 +40,7 @@ test("a room once seen stays seen after the golem has gone elsewhere", () => {
 });
 
 test("sight stops at the edge of the screen", () => {
-  const w = newWorld(), x = 10 * TS + 8, y = 58 * TS + 8;
+  const w = newWorld(), { x, y } = dpx(10, 58);
   exploreFrom(w, currentArea(w), x, y, x - 32, y - 32, x + 32, y + 32);
   assert.equal(hidden(w, 10, 58), false);
   assert.equal(hidden(w, 15, 58), true);

@@ -4,17 +4,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LODES, LODE_IDS, ROCK, lodeAt } from "../src/game/content/geology";
 import { HW } from "../src/game/content/halls";
-import { UNDER2_ID } from "../src/game/content/levels";
+import { UNDER1_ID, UNDER2_ID, inDungeon } from "../src/game/content/levels";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { ITEMS, type ItemId } from "../src/game/content/items";
 import { T, TS } from "../src/game/content/tiles";
 import { MINE_TEXT, isMasonry, mined, rockAt } from "../src/game/sim/mining";
 import { teleportTo } from "../src/game/sim/debug";
+import { findPath } from "../src/game/sim/navigation";
+import { zoneAt } from "../src/game/world/zones";
 import { deserialize, serialize } from "../src/game/world/save";
 import { getArea, player, type World } from "../src/game/world/world";
 import { countItem } from "../src/game/sim/inventory";
 import { events, newWorld, onGround, punchAt } from "./helpers";
 import { TOWN_AT } from "./support/places";
+import { DX, DY, dt, dungeonTiles } from "./support/dungeon";
 
 const HEAD = "head_pickaxe", FINE = "head_pickaxe_fine";
 /** A golem alone in a closed cell of plain rock, five tiles by three, a long way from anything: `at` is its middle tile. */
@@ -117,13 +120,50 @@ test("the rim of the map never gives, and neither does a wall with something hun
 test("only the ground can be mined: the halls' walls are rock and harder for being dressed, a house's or a town's are neither", () => {
   const w = newWorld(), dg = getArea(w, "dungeon"), top = getArea(w, OVERWORLD_ID);
   let dressed = 0, walls = 0;
-  for (let i = 0; i < dg.grid.length; i++) if (dg.grid[i] === T.WALL) {
-    const r = rockAt(dg, i % dg.w, Math.floor(i / dg.w))!; walls++;
-    if (isMasonry(dg.style[i])) { dressed++; assert.equal(r.work, ROCK.masonry); }
+  for (const { x, y } of dungeonTiles()) if (dg.tile(x, y) === T.WALL) {
+    const r = rockAt(dg, x, y)!; walls++;
+    if (isMasonry(dg.style[y * dg.w + x])) { dressed++; assert.equal(r.work, ROCK.masonry); }
   }
   assert.ok(dressed > walls / 4, "most of what faces a room was laid by hand");
   const x0 = TOWN_AT.x / TS, y0 = TOWN_AT.y / TS;
   for (let y = y0; y < y0 + 60; y++) for (let x = x0; x < x0 + 90; x++) assert.equal(rockAt(top, x, y), null);
+});
+
+test("the dungeon is part of its floor: out through a wall of it, on through the rock, and back in through another, on foot all the way", () => {
+  const w = newWorld(), pl = player(w), a = getArea(w, UNDER1_ID), start = { x: pl.x, y: pl.y };
+  w.actors = [pl];
+  pl.gear = { ...pl.gear, armR: FINE as never, armL: undefined as never };
+  /** Dig from where the golem is to a tile, along a row or a column, walking into each one as it opens. */
+  const tunnel = (dx: number, dy: number, tx: number, ty: number) => {
+    let x = Math.floor(pl.x / TS), y = Math.floor((pl.y - 1) / TS), dug = 0;
+    while (x !== tx || y !== ty) {
+      x += dx; y += dy;
+      for (let n = 0; a.tile(x, y) === T.WALL; n++) {
+        assert.ok(n < 40, `${x - DX},${y - DY} does not give`);
+        pl.vx = pl.vy = 0; pl.facing = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down";
+        punchAt(w);
+        if (a.tile(x, y) !== T.WALL) dug++;
+      }
+      assert.equal(a.tile(x, y), T.FLOOR, `${x - DX},${y - DY}`);
+      Object.assign(pl, { x: x * TS + 8, y: y * TS + 12 });
+    }
+    return dug;
+  };
+  // out of the artificery, where the golem wakes, by its west wall, and off the ground the dungeon stands on
+  const [wx, wy] = dt(5, 60);
+  assert.equal(a.tile(wx, wy), T.FLOOR);
+  Object.assign(pl, { x: wx * TS + 8, y: wy * TS + 12 });
+  assert.ok(tunnel(-1, 0, DX - 6, wy) >= 10);
+  assert.ok(!inDungeon(UNDER1_ID, Math.floor(pl.x / TS), wy)); assert.equal(zoneAt(a, pl.x, pl.y), null);
+  assert.equal(pl.area, UNDER1_ID, "it never left the floor");
+  // round by the south, and up into the chapel through its south wall
+  tunnel(0, 1, DX - 6, DY + 80); tunnel(1, 0, DX + 25, DY + 80); tunnel(0, -1, DX + 25, DY + 73);
+  assert.equal(zoneAt(a, pl.x, pl.y)?.id, "dungeon");
+  // a way like any other: from out in the rock to the bench the golem woke on, for whoever walks
+  Object.assign(pl, { x: (DX - 6) * TS + 8, y: (DY + 70) * TS + 12 });
+  assert.ok(findPath(w, pl, { ...start, range: 12 }, false)?.length);
+  const b = deserialize(JSON.parse(JSON.stringify(serialize(w))));
+  assert.equal(Buffer.compare(Buffer.from(getArea(b, UNDER1_ID).grid), Buffer.from(a.grid)), 0, "and it is all there after a save");
 });
 
 test("a wall is the last thing a blow counts for: a rock in the way takes it, and the wall behind is not touched", () => {

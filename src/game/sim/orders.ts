@@ -6,6 +6,8 @@
 // commands.ts: giveWorkerOrder. (What a craft order may name: sim/stations.ts.)
 import { actorDef, capable } from "../content/actors";
 import { AREA_NAMES } from "../content/geography";
+import { inDungeon } from "../content/levels";
+import { TS } from "../content/tiles";
 import { HOMES, isHome } from "../content/homes";
 import { HARVEST, harvestDefOf } from "../content/harvest";
 import { ITEM_NAMES, type ItemId } from "../content/items";
@@ -32,6 +34,8 @@ import { workListOr } from "../world/workLists";
 import { zoneHolds, zoneLabel, zoneMiddle, zoneWithId } from "./places";
 
 export const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? id.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+/** What the ground at a px point is called: its area, but in the dungeon the dungeon, which is one place on a floor as wide as the land. */
+export const placeName = (id: string, x: number, y: number) => (inDungeon(id, Math.floor(x / TS), Math.floor(y / TS)) ? "DUNGEON" : areaName(id));
 
 /** Does this body have what an order kind needs (JOB_KINDS capabilities)? */
 export const canTake = (a: Actor, kind: string) => !!JOB_KINDS[kind] && JOB_KINDS[kind].capabilities.every((c) => capable(a, c));
@@ -89,7 +93,7 @@ function kindIndex(area: Area, p: PropInst): { n: number; of: number } {
  */
 export function defaultPropName(area: Area, p: PropInst): string {
   const { n, of } = kindIndex(area, p);
-  return `${areaName(area.id)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${of > 1 ? ` ${n}` : ""}`;
+  return `${placeName(area.id, p.x, p.y)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${of > 1 ? ` ${n}` : ""}`;
 }
 
 /** A prop's name: the one the player gave it, else its default. The one name the storage screen and the orders both use. */
@@ -228,15 +232,15 @@ export function walkOptions(w: World, a: Actor): WalkOption[] {
       // Known but not loaded (the far end of a door nobody has been through): only where one comes in, read from
       // its builder. Listing it instantiates nothing; the area comes into being when someone walks in.
       const s = areaBase(id)?.start;
-      if (s) out.push({ label: `${areaName(id)} START`, area: id, x: s.x, y: s.y });
+      if (s) out.push({ label: `${placeName(id, s.x, s.y)} START`, area: id, x: s.x, y: s.y });
       continue;
     }
     if (!w.discovered.has(id)) {
       // Known by its door, and loaded only because someone else has been in: still only where one comes in.
-      add(`${areaName(id)} START`, area, area.start.x, area.start.y);
+      add(`${placeName(id, area.start.x, area.start.y)} START`, area, area.start.x, area.start.y);
       continue;
     }
-    if (knownAt(w, area, area.start.x, area.start.y)) add(`${areaName(id)} START`, area, area.start.x, area.start.y);
+    if (knownAt(w, area, area.start.x, area.start.y)) add(`${placeName(id, area.start.x, area.start.y)} START`, area, area.start.x, area.start.y);
     // each place of an area made of zones (world/zones.ts) the golem has walked into: where one arrives in it (the East Gate, the middle of the road)
     for (const z of zonesOf(area)) if (zoneDiscovered(w, id, z.id) && Math.hypot(z.anchor.x - area.start.x, z.anchor.y - area.start.y) > 1) add(`${z.name} START`, area, z.anchor.x, z.anchor.y);
     for (const o of props) {
@@ -246,7 +250,7 @@ export function walkOptions(w: World, a: Actor): WalkOption[] {
     }
     for (const n of Object.values(RUNE_NODES).filter((n) => n.area === id).sort((p, q) => (p.id < q.id ? -1 : 1))) {
       const p = area.prop(n.prop);
-      if (p && knownAt(w, area, p.x, p.y)) add(`${areaName(id)} RUNE`, area, p.x + n.arrive.dx, p.y + n.arrive.dy);
+      if (p && knownAt(w, area, p.x, p.y)) add(`${placeName(id, p.x, p.y)} RUNE`, area, p.x + n.arrive.dx, p.y + n.arrive.dy);
     }
   }
   return out;
@@ -284,7 +288,7 @@ export function refLabel(w: World, ref: PropRef): string {
   const p = w.areas.get(ref.area)?.prop(ref.prop);
   if (!p) return "MISSING";
   const same = (w.areas.get(ref.area)?.props ?? []).filter((q) => q.kind === p.kind).sort((q, r) => (q.id < r.id ? -1 : 1));
-  return `${areaName(ref.area)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${same.length > 1 ? ` ${same.indexOf(p) + 1}` : ""}`;
+  return `${placeName(ref.area, p.x, p.y)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${same.length > 1 ? ` ${same.indexOf(p) + 1}` : ""}`;
 }
 
 const amountText = (j: Job) => (j.args.repeat === true ? `${j.completed} DONE (REPEAT)` : `${j.completed}/${j.args.amount}`);
@@ -326,7 +330,7 @@ export function jobView(w: World, a: Actor): JobView | null {
     const to = w.areas.get(String(j.args.area)), tz = to ? zoneAt(to, Number(j.args.x), Number(j.args.y)) : null;
     if (j.args.playerZone !== undefined) { title = `GO TO ${namedZone(w, j.args.playerZone) ?? "MISSING ZONE"}`; lines = [areaName(String(j.args.area))]; }
     else {
-      title = `GO TO ${tz?.kind === "settlement" ? tz.name : areaName(String(j.args.area))}`;
+      title = `GO TO ${tz?.kind === "settlement" ? tz.name : placeName(String(j.args.area), Number(j.args.x), Number(j.args.y))}`;
       lines = [`${Math.round(Number(j.args.x))},${Math.round(Number(j.args.y))}`];
     }
   } else if (j.kind === "follow") {

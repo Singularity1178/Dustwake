@@ -22,6 +22,7 @@ import { runeModel, carvingVisible, underPen, obstaclesAt, blockedBy, STROKES, P
 import { SurfaceRuneArt } from "../src/game/surfaceRune";
 import { propSprite } from "../src/game/art/props";
 import { events, find, frames, newWorld, useOn } from "./helpers";
+import { DX, DY, drawn } from "./support/dungeon";
 
 /** The ruins' own map, standalone (a site of the overworld, audited in its own tiles), or the live overworld of a world. */
 const surfaceOf = (w?: World) => (w ? getArea(w, "surface") : new Area(buildSurface()));
@@ -108,10 +109,9 @@ test("nothing from the wild overlaps the rune circle's footprint", () => {
 
 // ------------------------------------------------------------------ entrance
 test("one shared offset maps the dungeon's SURFACE STAIR onto the surface", () => {
-  assert.deepEqual(DUNGEON_TO_SURFACE, { dx: 12, dy: -14 });
   const d = buildDungeon();
   const ex = d.exits.find((e) => e.label === "SURFACE STAIR")!;
-  assert.deepEqual({ x: ex.x, y: ex.y }, GATE_EXIT, "schematic exit marker");
+  assert.deepEqual({ x: ex.x, y: ex.y }, drawn(GATE_EXIT), "schematic exit marker");
   assert.deepEqual(dungeonToSurface(GATE_EXIT.x, GATE_EXIT.y), { x: 48, y: 61 });
   assert.deepEqual(SURFACE_GATE, { x: 48, y: 61 });
   // the corridor's walls (x-1 and x+w) bound the surface entrance zone
@@ -164,7 +164,7 @@ test("in the dungeon, the SURFACE GATE corridor is solid rock and can't be enter
   for (const x of [C.x - 1, C.x, C.x + C.w - 1, C.x + C.w]) assert.equal(d.tile(x, C.y - 1), T.RUBBLE, `rubble at ${x},${C.y - 1}`);
   assert.equal(r[(C.y - 1) * d.w + C.x + 1], 1, "the corridor mouth in the Vestibule is reachable");
   // the Vestibule itself is still walkable
-  assert.equal(r[46 * d.w + 33], 1);
+  assert.equal(r[(46 + DY) * d.w + 33 + DX], 1);
 });
 
 // ------------------------------------------------------------------ rune

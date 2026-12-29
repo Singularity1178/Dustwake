@@ -16,6 +16,7 @@ import { HI_W, HI_H } from "../../src/game/ui/scale";
 import { GRAPHICS_PRESETS } from "../../src/game/ui/settings";
 import { Lighting } from "../../src/game/light";
 import { ShadowPass } from "../../src/game/view/shadows";
+import { DX, DY } from "./dungeon";
 
 /** Time spent in the lighting and shadow passes (the typed-array work this tool is for), by method. */
 const spent = new Map<string, number>();
@@ -56,6 +57,7 @@ export function run(frames = 20, only = "", detail = false) {
   for (const [scene, site, tx0, ty0, hour] of SCENES) {
     if (only && !scene.includes(only)) continue;
     let area = site, tx = tx0, ty = ty0;
+    if (site === "dungeon") { tx += DX; ty += DY; }
     if (site === "westwake") { area = OVERWORLD_ID; tx += SITE_AT.westwake.x; ty += SITE_AT.westwake.y; }
     const line: string[] = [scene.padEnd(14)];
     for (const p of GRAPHICS_PRESETS) {

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEEP_SEED, QUARRY_FALLS, QUARRY_RECT, buildDeep } from "../src/game/deep";
 import { LODES, LODE_IDS, lodeAt, type LodeId } from "../src/game/content/geology";
-import { LEVELS, UNDER2_ID, underHalls } from "../src/game/content/levels";
+import { UNDER2_ID, underHalls } from "../src/game/content/levels";
 import { blocksIn } from "../src/game/core/blocks";
 import { PIT } from "../src/game/content/quarry";
 import { hpLeft, isBroken } from "../src/game/content/durability";
@@ -21,7 +21,7 @@ import { countItem } from "../src/game/sim/inventory";
 import { teleportTo } from "../src/game/sim/debug";
 import { events, finishWork, frame, newWorld, propItem, punchAt, repairAt, standAt } from "./helpers";
 
-const d = buildDeep(), O = LEVELS.dungeon, Q = QUARRY_RECT;
+const d = buildDeep(), O = underHalls(0, 0), Q = QUARRY_RECT;
 const at = (x: number, y: number) => (y + O.y) * d.w + x + O.x;
 const quarryTiles = () => { const out: [number, number][] = []; for (let y = Q.y; y < Q.y + Q.h; y++) for (let x = Q.x; x < Q.x + Q.w; x++) out.push([x, y]); return out; };
 const FALLEN = new Set(QUARRY_FALLS.map(([x, y]) => at(x, y)));
@@ -36,7 +36,7 @@ function walk(cleared: (x: number, y: number) => boolean) {
 function down(w: World) {
   const pl = player(w);
   // (in the quarry's head already: getting there is the works' business, tests/works.test.ts)
-  setFlag(w, FLAGS.golemArm); assert.ok(teleportTo(w, pl, "dungeon", 36 * TS, 19 * TS));
+  setFlag(w, FLAGS.golemArm); assert.ok(teleportTo(w, pl, "dungeon", (36 + O.x) * TS, (19 + O.y) * TS));
   repairAt(w, PIT.prop); events(w);
   standAt(w, propItem(w, PIT.prop));
   frame(w, { ix: 0, iy: 0, use: true }); finishWork(w);
@@ -133,7 +133,7 @@ test("the pit is found broken, and shut; mended, it is a way down and up on one 
   p2.x = p.x; p2.y = p.y + 10;
   for (let i = 0; i < 90 && where() !== "dungeon"; i++) frame(w2, { ix: 0, iy: -1, use: false });
   assert.equal(where(), "dungeon");
-  assert.ok(Math.hypot(p2.x - PIT.at.x, p2.y - PIT.at.y) < 24);
+  assert.ok(Math.hypot(p2.x - O.x * TS - PIT.at.x, p2.y - O.y * TS - PIT.at.y) < 24);
 });
 
 test("the quarry is all rock and workings: no woods, no daylight, and no way out of it but its ladder", () => {

@@ -123,7 +123,7 @@ Falls of stone shut them off. A pick head breaks those up, so they are for when 
 
 ## Under the dungeon: levels, the old quarry and mining
 
-The world is in floors, stacked tile for tile: the surface, the dungeon's floor under it (underground floor 1), and the quarry's floor under that (underground floor 2). Both go on under the whole land, as rock that is generated as you dig into it. Whatever is under a place is really under it, so a tunnel dug a hundred tiles west comes up a hundred tiles west.
+The world is in floors, stacked tile for tile: the surface, underground floor 1 with the dungeon in it, and underground floor 2 with the old quarry in it. Both go on under the whole land, as rock that is generated as you dig into it. The dungeon is a place on its floor like any other: dig out through any wall of it, or tunnel in from outside. Whatever is under a place is really under it, so a tunnel dug a hundred tiles west comes up a hundred tiles west.
 
 - **Walls can be mined.** Underground, hit a wall with a pick head on your arm. Rock gives stone. Seams and crystals in it give iron ore, mana crystals, quartz, agate, garnet, amethyst, sapphire, emerald or diamond. Point at one to see what it is.
 - **The old quarry** lies straight under its head. It was left twenty years ago in the middle of a day's work, and parts of it are shut behind falls.
@@ -306,8 +306,8 @@ src/
                      inventory tiers, gear slots, rune network, harvest yields, tools, dig sites and entrances, build + station recipes,
                      NPC definitions, townsfolk (archetypes, traits, routines, census), dialogue scripts + beats, inner-monologue lines,
                      cutscene scripts (data)
-    map.ts           dungeon area builder: the twelve old halls, set down on the longer map
-    underOne.ts      underground floor 1 wherever the halls are not: rock
+    map.ts           the dungeon as it is drawn, on a sheet of its own: the twelve old halls, and the works added to them
+    underOne.ts      underground floor 1: rock under the whole land, and the dungeon set down in it
     deep.ts          underground floor 2: the ground under the whole land, and the old quarry in it
     ground.ts        the rock of both, laid a block at a time as somebody digs
     works.ts         the rest of the dungeon: the mana reserve, the quarry's head, the stores, the fungus garden, the mana lines and collectors

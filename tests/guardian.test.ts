@@ -19,6 +19,7 @@ import { reachable, nearReached, type Box } from "../src/game/sim/reach";
 import { asV53Layout, serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import type { ItemId } from "../src/game/content/items";
 import { events, frames, newWorld, useOn, guardianIt, talkThrough, GUARDIAN, find } from "./helpers";
+import { DX, DY, dt } from "./support/dungeon";
 
 const G = GUARDIAN;
 const corePresent = (w: World) => {
@@ -39,7 +40,7 @@ test("the guardian is an NPC actor, dormant in the treasury, with an empty pack"
   assert.equal(g.npc, "guardian");
   assert.equal(g.area, "dungeon");
   assert.deepEqual(g.inventory, []);
-  const tx = Math.floor(g.x / TS), ty = Math.floor(g.y / TS);
+  const tx = Math.floor(g.x / TS) - DX, ty = Math.floor(g.y / TS) - DY;
   assert.ok(tx >= 52 && tx <= 59 && ty >= 23 && ty <= 28, `in the treasury (${tx},${ty})`);
   assert.equal(isAwake(w, G), false);
   frames(w, 120);
@@ -174,14 +175,14 @@ test("the treasury chest is looted: open, empty, not a container", () => {
 
 test("the treasury and the guardian are reachable; the guardian blocks nothing", () => {
   const w = newWorld(), a = getArea(w, "dungeon");
-  a.setTile(51, 25, T.FLOOR); // the door, once unlocked
-  for (const x of [46, 47, 48]) a.setTile(x, 30, T.FLOOR); // the cracked wall, once broken
+  a.setTile(...dt(51, 25), T.FLOOR); // the door, once unlocked
+  for (const x of [46, 47, 48]) a.setTile(...dt(x, 30), T.FLOOR); // the cracked wall, once broken
   const withG = reachable(a, boxesOf(w), a.base.start);
   const without = reachable(a, boxesOf(w, false), a.base.start);
   const g = actorById(w, G)!, gb = actorBox(g)!;
   // the doorway and the treasury floor in front of the guardian are reachable
-  assert.equal(withG[25 * a.w + 51], 1, "doorway");
-  assert.equal(withG[26 * a.w + 55], 1, "treasury floor");
+  assert.equal(withG[(25 + DY) * a.w + 51 + DX], 1, "doorway");
+  assert.equal(withG[(26 + DY) * a.w + 55 + DX], 1, "treasury floor");
   const it = guardianIt(w);
   assert.ok(nearReached(a, withG, it.x, it.y + it.r / 2, 0), "a spot to talk from");
   // every cell reachable without the guardian is still reachable, unless the golem would overlap its body
@@ -256,7 +257,7 @@ function asV4(w: World, chestOpened: boolean) {
 }
 
 test("v4 -> v5: a save without the core gets a dormant guardian who still gives it", () => {
-  assert.equal(SAVE_VERSION, 60); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 61); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   const w0 = newWorld(11), pl0 = player(w0);
   addItems(w0, pl0, "chisel", 1);
   pl0.x = 56 * TS; pl0.y = 27 * TS;

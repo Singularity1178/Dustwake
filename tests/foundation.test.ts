@@ -13,6 +13,7 @@ import { T } from "../src/game/content/tiles";
 import { FLAGS } from "../src/game/content/flags";
 import type { AreaData } from "../src/game/map";
 import { events, find, frame, frames, newWorld, propItem, standAt, useOn, ironPunchAt } from "./helpers";
+import { DX, DY, dt } from "./support/dungeon";
 
 test("tile changes publish padded dirty rects and invalidate derived data", () => {
   const w = newWorld();
@@ -21,12 +22,12 @@ test("tile changes publish padded dirty rects and invalidate derived data", () =
   const off = a.onChange((r) => rects.push(r));
   const before = interactables(a);
   assert.equal(interactables(a), before, "cached while unchanged");
-  a.setTile(51, 25, T.FLOOR);
-  assert.deepEqual(rects, [{ x0: 49, y0: 23, x1: 53, y1: 27 }]);
+  a.setTile(...dt(51, 25), T.FLOOR);
+  assert.deepEqual(rects, [{ x0: DX + 49, y0: DY + 23, x1: DX + 53, y1: DY + 27 }]);
   assert.notEqual(interactables(a), before);
   assert.ok(!interactables(a).some((i) => i.kind === "door"));
   off();
-  a.setTile(0, 0, T.FLOOR);
+  a.setTile(...dt(0, 0), T.FLOOR);
   assert.equal(rects.length, 1, "unsubscribed");
 });
 
@@ -53,9 +54,9 @@ test("save/load round-trips world changes, pending schedule and in-progress work
   const w2 = deserialize(JSON.parse(json));
   assert.deepEqual(serialize(w2), serialize(w));
   const a2 = currentArea(w2);
-  assert.equal(a2.tile(51, 25), T.FLOOR);
-  assert.equal(a2.tile(46, 30), T.FLOOR);
-  assert.equal(a2.tile(47, 30), T.CRACKED);
+  assert.equal(a2.tile(...dt(51, 25)), T.FLOOR);
+  assert.equal(a2.tile(...dt(46, 30)), T.FLOOR);
+  assert.equal(a2.tile(...dt(47, 30)), T.CRACKED);
   assert.ok(hasFlag(w2, FLAGS.golemArm));
   assert.ok(player(w2).task, "task in progress survives");
   assert.equal(w2.scheduled.length, 1);

@@ -11,23 +11,23 @@ import { interactables } from "../src/game/sim/interact";
 import { runePower } from "../src/game/sim/ritual";
 import { CIRCLE_FEED, events, find, frame, frames, newWorld, propItem, repairAt, useOn, punchAt, ironPunchAt, guardianIt, talkThrough } from "./helpers";
 import { countItem } from "../src/game/sim/inventory";
+import { PX, PY, dt } from "./support/dungeon";
 
 test("start state matches the authored dungeon", () => {
   const w = newWorld();
   const a = currentArea(w), pl = player(w);
   assert.equal(a.id, "dungeon");
-  assert.equal(a.w, 72); assert.equal(a.h, 76);
-  assert.deepEqual([pl.x, pl.y], [9 * TS + 8, 58 * TS + 14]);
-  assert.equal(a.tile(51, 25), T.LOCKED);
-  assert.equal(a.tile(46, 30), T.CRACKED);
+  assert.deepEqual([pl.x, pl.y], [PX + 9 * TS + 8, PY + 58 * TS + 14]);
+  assert.equal(a.tile(...dt(51, 25)), T.LOCKED);
+  assert.equal(a.tile(...dt(46, 30)), T.CRACKED);
   const kinds = interactables(a).map((i) => i.kind);
   assert.equal(kinds.filter((k) => k === "door").length, 1);
   assert.equal(kinds.filter((k) => k === "cracked").length, 6, "each cracked block is independent");
   assert.deepEqual(kinds.filter((k) => k === "center" || k === "gap").sort(), ["center", "gap"]);
   const door = find(w, (i) => i.kind === "door");
-  assert.deepEqual([door.x, door.y, door.r], [51 * TS - 2, 25 * TS + 10, 18]);
+  assert.deepEqual([door.x, door.y, door.r], [PX + 51 * TS - 2, PY + 25 * TS + 10, 18]);
   const crack = find(w, (i) => i.kind === "cracked");
-  assert.deepEqual([crack.x, crack.y, crack.r], [46 * TS + 8, 30 * TS + 8, 22]);
+  assert.deepEqual([crack.x, crack.y, crack.r], [PX + 46 * TS + 8, PY + 30 * TS + 8, 22]);
 });
 
 test("walking moves the golem, limps, and collides with walls", () => {
@@ -39,7 +39,7 @@ test("walking moves the golem, limps, and collides with walls", () => {
   assert.equal(pl.facing, "right");
   assert.ok(events(w).some((e) => e.t === "step"));
   frames(w, 600, { ix: -1, iy: 0, use: false });
-  assert.ok(pl.x > 4 * TS && pl.x < 6 * TS, "stopped at the artificery's west wall");
+  assert.ok(pl.x > PX + 4 * TS && pl.x < PX + 6 * TS, "stopped at the artificery's west wall");
 });
 
 test("full tutorial playthrough", () => {
@@ -49,12 +49,12 @@ test("full tutorial playthrough", () => {
   // Without the arm the slam (Space) lands but the cracked wall holds; E only shudders it, with a hint.
   punchAt(w, find(w, (i) => i.kind === "cracked"));
   assert.ok(events(w).some((e) => e.t === "withstood"));
-  assert.equal(area.tile(46, 30), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED);
   useOn(w, find(w, (i) => i.kind === "cracked"));
   const pushed = events(w);
   assert.ok(pushed.some((e) => e.t === "cue" && e.cue === "push"));
   assert.ok(pushed.some((e) => e.t === "message" && /LEFT CLICK/.test(e.text)));
-  assert.equal(area.tile(46, 30), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED);
 
   // Arm: taken from the rack and attached, not stored.
   useOn(w, propItem(w, "limbrack@65.5,3"));
@@ -66,11 +66,11 @@ test("full tutorial playthrough", () => {
 
   // E still does not break it; a punch from the iron arm does: one block opens and leaves debris.
   useOn(w, find(w, (i) => i.kind === "cracked"));
-  assert.equal(area.tile(46, 30), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED);
   const decals0 = area.decals.length, rev0 = area.revision;
   ironPunchAt(w, find(w, (i) => i.kind === "cracked"));
-  assert.equal(area.tile(46, 30), T.FLOOR);
-  assert.equal(area.tile(46, 31), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.FLOOR);
+  assert.equal(area.tile(...dt(46, 31)), T.CRACKED);
   assert.equal(area.decals.length, decals0 + 5);
   assert.ok(area.revision > rev0);
   assert.equal(interactables(area).filter((i) => i.kind === "cracked").length, 5);
@@ -81,7 +81,7 @@ test("full tutorial playthrough", () => {
   useOn(w, propItem(w, "skeleton@66,32"));
   assert.ok(hasItem(pl, "key"));
   useOn(w, find(w, (i) => i.kind === "door"));
-  assert.equal(area.tile(51, 25), T.FLOOR);
+  assert.equal(area.tile(...dt(51, 25)), T.FLOOR);
   assert.ok(!hasItem(pl, "key"), "key consumed");
   assert.equal(area.decals[area.decals.length - 1].kind, "door_open");
 

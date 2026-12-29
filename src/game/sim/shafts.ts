@@ -134,9 +134,10 @@ export function rejoinShafts(w: World) {
   const top = w.areas.get(OVERWORLD_ID), deep = w.areas.get(UNDER2_ID);
   for (const end of [...(top?.propsOfKind(KIND.down) ?? [])]) {
     const { tx, ty } = tileOf(end), old = deep?.prop(shaftId("up", tx, ty));
-    if (below(OVERWORLD_ID, tx, ty)?.area !== UNDER1_ID) continue;
+    const mid = getArea(w, UNDER1_ID);
+    if (mid.prop(shaftId("up", tx, ty))) continue;
     openShaft(w, top!, end);
-    const mid = getArea(w, UNDER1_ID), fits = (a: Area, x: number) => clearAt(a, x, ty, true) && clearAt(a, x, ty + 1, true);
+    const fits = (a: Area, x: number) => clearAt(a, x, ty, true) && clearAt(a, x, ty + 1, true);
     const step = old && [2, -2, 3, -3].find((d) => fits(mid, tx + d) && fits(deep!, tx + d));
     if (!old || !step) continue;
     const x = tx + step, at = anchor(x, ty), open = (a: Area, i: number, j: number) => { if (a.tile(i, j) === T.WALL) a.setTile(i, j, T.FLOOR); };

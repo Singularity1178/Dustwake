@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { buildDungeon, buildHalls, HALLS_H, HALLS_W } from "../src/game/map";
 import { WORKS, WORKS_FALLS } from "../src/game/works";
 import { AREAS } from "../src/game/world/areas";
-import { GATE_EXIT, HALLS_AT, fromHalls } from "../src/game/content/geography";
+import { GATE_EXIT, HALLS_DRAWN_AT as HALLS_AT, fromHalls } from "../src/game/content/geography";
 import { UNDER2_ID } from "../src/game/content/levels";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { HF } from "../src/game/content/halls";
@@ -24,6 +24,7 @@ import { manaWorks } from "../src/game/sim/mana";
 import { paintZone, tileBox } from "../src/game/sim/zoning";
 import { kindName } from "../src/game/view/buildUi";
 import { events, frame, newWorld } from "./helpers";
+import { DX, DY, PX, PY, dpx, drawn, dt } from "./support/dungeon";
 
 const d = buildDungeon();
 const collectors = (a: Parameters<typeof manaWorks>[0]) => [...manaWorks(a).parts.values()].filter((p) => p.prop.kind === "collector").length;
@@ -75,7 +76,7 @@ test("as the place is found nobody can get to the works; each long corridor open
   assert.deepEqual(walk((x, y) => east(x, y) || gallery(x, y)).rooms, ["MANA RESERVE", "QUARRY HEAD", "STORES", "FUNGUS GARDEN"]);
   // and none of it is out of a pick's reach, nor is any ground left over once it is all cleared
   const w = newWorld(), a = getArea(w, "dungeon"), all = walk(() => true).seen;
-  for (const [x, y] of WORKS_FALLS) assert.ok(d.grid[y * d.w + x] === T.RUBBLE && !isDeepFall(a, x, y), `${x},${y}`);
+  for (const [x, y] of WORKS_FALLS) assert.ok(d.grid[y * d.w + x] === T.RUBBLE && !isDeepFall(a, ...dt(x, y)), `${x},${y}`);
   for (let y = 0; y < HALLS_AT.y; y++) for (let x = 0; x < d.w; x++) if (d.grid[y * d.w + x] === T.FLOOR) assert.ok(all.has(y * d.w + x), `${x},${y} cannot be got to`);
 });
 
@@ -89,7 +90,7 @@ test("the quarry is a planned part of the works: its one door is on the gallery 
   }
   assert.deepEqual(doors, ["35,11", "36,11"]);
   assert.ok(WORKS.reserve.x + WORKS.reserve.w <= Q.x && Q.x + Q.w <= WORKS.stores.x, "between the reserve and the stores");
-  assert.ok(GATE_EXIT.y - (Q.y + Q.h) > 50, "at the other end of the place from the stair");
+  assert.ok(drawn(GATE_EXIT).y - (Q.y + Q.h) > 50, "at the other end of the place from the stair");
   const gaol = d.rooms.find((r) => r.name === "GAOL")!;
   assert.ok(gaol.y - (Q.y + Q.h) > 20);
   // the way in is broken as it is found, and what lies below is the floor under this one (tests/quarry.test.ts)
@@ -98,14 +99,14 @@ test("the quarry is a planned part of the works: its one door is on the gallery 
 
 test("twenty years on, each room of the works has its damage: crystals broken, shelves down and looted bare, beds dried out", () => {
   const w = newWorld(), a = getArea(w, "dungeon");
-  const things = (r: (typeof ROOMS)[number]) => a.props.filter((p) => inside(r, Math.floor(p.x / TS), Math.floor((p.y - 1) / TS)));
+  const things = (r: (typeof ROOMS)[number]) => a.props.filter((p) => inside(r, Math.floor(p.x / TS) - DX, Math.floor((p.y - 1) / TS) - DY));
   for (const r of ROOMS) assert.ok(WORKS_FALLS.some(([x, y]) => inside(r, x, y) || (r === WORKS.quarry && x >= 35 && x <= 36 && y === 11)), `${r.name}: part of the vault is down`);
   const reserve = things(WORKS.reserve).filter((p) => p.kind === "manacrystal");
   assert.ok(reserve.length >= 15 && reserve.filter(isDamaged).length > reserve.length / 2);
   assert.ok(things(WORKS.stores).filter((p) => p.kind === "storerack_fallen").length >= 3);
   // looted: nothing in any of them holds a thing or can be opened for one, and what lies about is scrap
   for (const r of ROOMS) for (const p of things(r)) assert.ok(!p.item && !p.container && !p.inventory?.some(Boolean) && !propDef(p.kind).storage, `${p.id} holds something`);
-  assert.deepEqual(a.loose.filter((l) => l.y < HALLS_AT.y * TS).map((l) => l.item).sort(), ["cut_stone", "planks"]);
+  assert.deepEqual(a.loose.filter((l) => l.y < PY + HALLS_AT.y * TS).map((l) => l.item).sort(), ["cut_stone", "planks"]);
   const beds = things(WORKS.garden);
   assert.ok(beds.some((p) => p.kind === "bigcap") && beds.filter((p) => p.kind === "fungushusk").length >= 5, "half the garden is overgrown, and half is dead");
 });
@@ -122,7 +123,7 @@ test("the garden's beds are ground of their own, tile by tile, that something ca
   for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (d.style[y * d.w + x] === HF.BED) beds.push([x, y]);
   assert.equal(beds.length, 64);
   for (const [x, y] of beds) { assert.ok(inside(G, x, y)); assert.ok(d.grid[y * d.w + x] === T.FLOOR || WORKS_FALLS.some(([i, j]) => i === x && j === y), `${x},${y}`); }
-  const free = beds.filter(([x, y]) => siteFor(w, a, "chair", x, y).ok);
+  const free = beds.filter(([x, y]) => siteFor(w, a, "chair", ...dt(x, y)).ok);
   assert.ok(free.length > 20, `${free.length} of them stand empty`);
 });
 
@@ -137,13 +138,13 @@ test("save v53: the halls and all that was done in them move twenty rows down th
   const fall = fromHalls(56, 35);
   a.setTile(fall.x, fall.y, T.FLOOR);
   a.damageTile(fall.x, fall.y + 1, 2);
-  spawnLoose(a, "planks", 3, 33 * TS + 8, 50 * TS + 11);
-  const built = a.addProp("chest", 35 * TS + 8, 52 * TS + 14);
-  a.addDecal?.({ kind: "scorch", x: 500, y: 1000 } as never);
+  spawnLoose(a, "planks", 3, PX + 33 * TS + 8, PY + 50 * TS + 11);
+  const built = a.addProp("chest", PX + 35 * TS + 8, PY + 52 * TS + 14);
+  a.addDecal?.({ kind: "scorch", x: PX + 500, y: PY + 1000 } as never);
   const slime = w.actors.find((b) => b.definition === "rock_slime")!;
   leaveBody(w, slime);
-  paintZone(w, "dungeon", 33, 50, tileBox(33, 50, 36, 52));
-  Object.assign(pl, { x: 36 * TS + 8, y: 71 * TS + 11 });
+  paintZone(w, "dungeon", ...dt(33, 50), tileBox(...dt(33, 50), ...dt(36, 52)));
+  Object.assign(pl, dpx(36, 71, 8, 11));
   events(w);
 
   const now = json(serialize(w)), old = before(w);
@@ -156,17 +157,17 @@ test("save v53: the halls and all that was done in them move twenty rows down th
   assert.deepEqual(was.tileDmg, [[36 * 72 + 56, 2]]);
   assert.deepEqual([was.looseAdded[0].x, was.looseAdded[0].y], [33 * TS + 8, 30 * TS + 11]);
   assert.deepEqual([was.propsAdded[0].id, was.propsAdded[0].y], [built.id, 32 * TS + 14]);
-  assert.equal(old.corpses[0].y, now.corpses[0].y - 20 * TS);
+  assert.equal(old.corpses[0].y, now.corpses[0].y - PY - 20 * TS);
   assert.deepEqual(old.zoning.zones[0].runs.slice(0, 2), [30, 33]);
   // and as it is now
   const { version: _v, ...rest } = migrate(old) as any, { version: _w, ...today } = now;
   assert.deepEqual(rest, today);
   const up = deserialize(migrate(before(w))), b = getArea(up, "dungeon");
   assert.equal(b.tile(fall.x, fall.y), T.FLOOR);
-  assert.equal(b.prop(built.id)?.y, 52 * TS + 14);
+  assert.equal(b.prop(built.id)?.y, PY + 52 * TS + 14);
   // with the works there to be found, as in a new game
   assert.equal(collectors(b), 8);
-  assert.equal(b.tile(21, 20), a.tile(21, 20));
+  assert.equal(b.tile(...dt(21, 20)), a.tile(...dt(21, 20)));
 });
 
 test("save v53: a body where a collector stands now is set down beside it in the same room; one anywhere else is only moved with the halls", () => {
@@ -176,7 +177,7 @@ test("save v53: a body where a collector stands now is set down beside it in the
   assert.ok(me.x + 5 <= box[0] || me.x - 5 >= box[2] || me.y <= box[1] || me.y - 5 >= box[3], `${me.x},${me.y} is clear of it`);
   assert.ok(Math.hypot(me.x - at.x, me.y - at.y) <= 40);
   const room = d.rooms.find((r) => r.num === 3)!;
-  assert.ok(inside(room, Math.floor(me.x / TS), Math.floor((me.y - 1) / TS)), "and still in the translocation room");
+  assert.ok(inside(room, Math.floor(me.x / TS) - DX, Math.floor((me.y - 1) / TS) - DY), "and still in the translocation room");
   Object.assign(pl, { x: at.x - 60, y: at.y });
   const on = player(deserialize(migrate(before(w))));
   assert.deepEqual([on.x, on.y], [at.x - 60, at.y]);

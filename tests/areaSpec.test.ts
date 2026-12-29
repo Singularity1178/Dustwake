@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld, player, getArea, enterArea, createArea, hasArea } from "../src/game/world/world";
-import { serialize, deserialize, SAVE_VERSION, RLE_MIN_TILES } from "../src/game/world/save";
+import { serialize, deserialize, SAVE_VERSION, wholeGridPast } from "../src/game/world/save";
 import { buildFromSpec, linkPortalId, type AreaSpec } from "../src/game/world/areaSpec";
 import { rleEncode, rleDecode } from "../src/game/world/rle";
 import { simTick } from "../src/game/sim/replay";
@@ -64,13 +64,12 @@ test("player-built areas keep their whole grid run-length coded; a big edit swit
   const s1 = serialize(w);
   assert.ok(s1.areas[built.id].gridRle && s1.areas[built.id].tiles.length === 0);
   const d = getArea(w, "dungeon");
-  let n = 0;
-  for (let i = 0; i < d.grid.length && n <= RLE_MIN_TILES; i++) if (d.grid[i] === T.WALL) { d.setTile(i % d.w, Math.floor(i / d.w), T.RUBBLE); n++; }
+  for (let n = 0; n <= wholeGridPast(d.grid.length); n++) d.setTile(1000 + n % 128, 1000 + Math.floor(n / 128), T.RUBBLE);
   const s2 = serialize(w);
   assert.ok(s2.areas.dungeon.gridRle, "large edits are saved as the grid");
   assert.ok(s2.areas.dungeon.gridRle!.length < 4000, `compressed to ${s2.areas.dungeon.gridRle!.length} chars`);
   const w2 = deserialize(JSON.parse(JSON.stringify(s2)));
-  assert.deepEqual([...w2.areas.get("dungeon")!.grid], [...d.grid]);
+  assert.equal(Buffer.compare(Buffer.from(w2.areas.get("dungeon")!.grid), Buffer.from(d.grid)), 0);
   assert.deepEqual([...w2.areas.get(built.id)!.grid], [...built.grid]);
   assert.equal(JSON.stringify(serialize(w2)), JSON.stringify(s2));
 });

@@ -35,6 +35,8 @@ import type { ItemId } from "../content/items";
 import { Area, type RitualState } from "./area";
 import { AREAS } from "./areas";
 import { buildStrip } from "../overworld";
+import { buildDungeon } from "../map";
+import { OVERWORLD_H, OVERWORLD_W } from "../content/places";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
 import { GUARDIAN_FLAGS } from "../content/dialogue";
 import { buildFromSpec, attachLinks, type AreaSpec } from "./areaSpec";
@@ -257,12 +259,14 @@ import { differing, rleEncode, rleDecode } from "./rle";
  *      circle that was lit the mana to stay so: the two collectors nearest to it, and the line from them, are repaired.
  * v59: the two sides of the halls' mana lines are joined across the great hall, and the circle draws more than twice what
  *      it did. MIGRATIONS[58] (toGreatHall) repairs five collectors and their lines for a circle that was lit.
- * v60: a ladder goes one floor and never two. The rock on the dungeon's floor is an area (`under1`), and a ladder from open
- *      country that went straight to floor 2 is led through it (sim/shafts.ts: rejoinShafts, on loading). The quarry's
- *      fallen chamber and the hole over it are gone: whoever or whatever was in it is set down in the long drift. Floors 1
- *      and 2 are laid as they are dug (ground.ts), and an area saves which blocks play has laid (`laid`).
+ * v60: a ladder goes one floor and never two; the quarry's fallen chamber and the hole over it are gone. Floors 1 and 2 are
+ *      laid as they are dug (ground.ts), and an area saves which blocks play has laid (`laid`).
+ * v61: the dungeon is a place on floor 1, which is one map as wide as the land and still the area `dungeon`. MIGRATIONS[60]
+ *      (toOneFloor) moves everything in it to where it lies under the ruins, and brings what v60 kept of the rock round it
+ *      (the area `under1`) into the same map. On loading, ladders of before v60 that went two floors are led through floor 1
+ *      (sim/shafts.ts: rejoinShafts), and whoever was in the fallen chamber is set down in the long drift.
  */
-export const SAVE_VERSION = 60;
+export const SAVE_VERSION = 61;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -294,7 +298,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 60;
+  version: 61;
   seed: number;
   rng: number;
   time: number;
@@ -652,6 +656,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   58: (s) => toGreatHall(s),
   // The floors under the land line up one by one (what that takes needs the areas: `deserialize`).
   59: (s) => ({ ...s, version: 60 }),
+  // The dungeon and the rock round it are one map.
+  60: (s) => toOneFloor(s),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -809,6 +815,8 @@ const V46 = { area: "surface", dx: 0, dy: 0, oldW: 2575, oldH: 2326, newW: 3136,
  * dungeon was ever saved as a whole grid: its tiles only change by being cleared, and the halls had some 120 to clear.
  */
 const V54 = { area: "dungeon", dx: 0, dy: 20, oldW: 72, oldH: 56, newW: 72, version: 54 };
+/** v61: the dungeon's map becomes the whole of floor 1, and it lies in it under the ruins (frozen likewise). */
+const V61 = { area: "dungeon", dx: 2046, dy: 1112, oldW: 72, oldH: 76, newW: 3136, version: 61 };
 
 /**
  * Moves every position in one area by `dir` times the shift (1: forward, -1: back; tests use the back to make a
@@ -851,6 +859,11 @@ function toWiderLand(s: any, dir: 1 | -1, V: typeof V36): any {
     if (gridRle && dir === 1 && V.version === 46) {
       const g = rleDecode(gridRle, V.oldW * V.oldH), base = AREAS[V.area]().grid, held = new Set(tiles.map(([j]) => j));
       for (let i = 0; i < g.length; i++) if (g[i] !== T.THICKET && g[i] !== base[reindex(i)!] && !held.has(reindex(i)!)) add(i, g[i]);
+    }
+    // (a dungeon mined through and through)
+    if (gridRle && dir === 1 && V.version === 61) {
+      const g = rleDecode(gridRle, V.oldW * V.oldH), base = buildDungeon().grid;
+      for (let i = 0; i < g.length; i++) if (g[i] !== base[i]) add(i, g[i]);
     }
     const dmg: [number, number][] = [];
     for (const [i, n] of d.tileDmg ?? []) { const j = reindex(i); if (j !== null) dmg.push([j, n]); }
@@ -1030,9 +1043,49 @@ function toGreatHall(s: any): any {
   return { ...s, version: 59, areas: { ...s.areas, dungeon: { ...d, props } } };
 }
 
-/** A v54 save written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
+/**
+ * v61: the dungeon's map becomes the whole of floor 1. What was in it moves to where it lies in the world; v60's map of the
+ * rock round it (`under1`) was already laid out in those tiles, and is added to it.
+ */
+function toOneFloor(old: any): any {
+  const s = toWiderLand(old, 1, V61), areas = { ...s.areas }, d = areas.dungeon, rock = areas.under1;
+  delete areas.under1;
+  // (an end of a ladder is known by its tile)
+  if (d) d.propsAdded = d.propsAdded.map((p: any) => {
+    const at = /^(shaft(?:up|down))@(\d+),(\d+)$/.exec(p.id);
+    return at ? { ...p, id: `${at[1]}@${Number(at[2]) + V61.dx},${Number(at[3]) + V61.dy}` } : p;
+  });
+  if (rock) {
+    // (things made in play are numbered by area, so the rock's get names of their own)
+    const own = (o: any) => (/^shaft/.test(o.id) ? o : { ...o, id: `under1/${o.id}` });
+    const to = d ?? { tiles: [], props: {}, looseTaken: [], looseAdded: [], looseSeq: 0, propsAdded: [], propSeq: 0, propsRemoved: [], decalsAdded: [], ritual: { core: false, carved: false, active: false, actT: 0 } };
+    const seen = new Set(to.tiles.map(([i]: [number, number]) => i));
+    areas.dungeon = {
+      ...to, tiles: [...to.tiles, ...rock.tiles.filter(([i]: [number, number]) => !seen.has(i))].sort((p, q) => p[0] - q[0]),
+      propsAdded: [...to.propsAdded, ...rock.propsAdded.map(own)], looseAdded: [...to.looseAdded, ...rock.looseAdded.map(own)], decalsAdded: [...to.decalsAdded, ...rock.decalsAdded],
+      ...(rock.tileDmg || to.tileDmg ? { tileDmg: [...(to.tileDmg ?? []), ...(rock.tileDmg ?? [])] } : {}), ...(rock.laid ? { laid: rock.laid } : {}),
+    };
+  }
+  const here = (o: any): any => Array.isArray(o) ? o.map(here) : o && typeof o === "object" ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, (k === "area" || k === "fromArea") && v === "under1" ? "dungeon" : here(v)])) : o;
+  const { under1: _u, ...explored } = s.explored ?? {}, was = explored.dungeon, discovered = { ...s.discovered };
+  if (was?.n === V61.oldW * V61.oldH) {
+    const g = rleDecode(was.rle, was.n), wide = new Uint8Array(OVERWORLD_W * OVERWORLD_H);
+    for (let y = 0; y < V61.oldH; y++) wide.set(g.subarray(y * V61.oldW, (y + 1) * V61.oldW), (y + V61.dy) * V61.newW + V61.dx);
+    explored.dungeon = { n: wide.length, rle: rleEncode(wide) };
+  }
+  delete discovered.under1;
+  if (discovered.dungeon) discovered.dungeon = ["dungeon"];
+  return { ...s, areas, explored, ...(s.discovered ? { discovered } : {}), actors: here(s.actors), scheduled: here(s.scheduled), ...(s.corpses ? { corpses: here(s.corpses) } : {}), ...(s.zoning ? { zoning: here(s.zoning) } : {}) };
+}
+
+/** A save of today written in v60's layout (for tests): the dungeon and everything in it moved back to a map of its own. */
+export function asV60Layout(s: any): any {
+  return toWiderLand(s, -1, V61);
+}
+
+/** A save of today written in v53's layout (for tests): the halls and everything in them moved back to the top of the map. */
 export function asV53Layout(s: any): any {
-  return toWiderLand(s, -1, V54);
+  return toWiderLand(asV60Layout(s), -1, V54);
 }
 
 /** A v36 save written in v35's layout (for tests): the surface's ground and everything on it moved back to where the strip lay. */
@@ -1416,7 +1469,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
   if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
   if (((raw as { version?: number }).version ?? version) < 51) toRebuiltRooms(w, [], V51_CAMPS);
-  if (((raw as { version?: number }).version ?? version) < 60) { rejoinShafts(w); outOfTheFall(w); }
+  if (((raw as { version?: number }).version ?? version) < 61) { rejoinShafts(w); outOfTheFall(w); }
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
   else for (const a of w.actors) {

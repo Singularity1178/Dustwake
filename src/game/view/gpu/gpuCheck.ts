@@ -15,6 +15,7 @@ import { teleportTo } from "../../sim/debug";
 import { advanceDayTo } from "../../sim/daytime";
 import { FLAGS } from "../../content/flags";
 import { TS } from "../../content/tiles";
+import { DUNGEON_AT } from "../../content/geography";
 import { OVERWORLD_ID, SITE_AT } from "../../content/places";
 import { GRAPHICS_PRESETS, GRAPHICS_PRESET_KEYS, type SettingValue } from "../../ui/settings";
 
@@ -72,6 +73,7 @@ export function gpuCheck(g: Game, o: GpuCheckOptions = {}): GpuCheckRow[] {
     for (const [scene, site, tx0, ty0, hour] of GPU_SCENES) {
       if (o.scenes && !scene.includes(o.scenes)) continue;
       let area = site, tx = tx0, ty = ty0;
+      if (site === "dungeon") { tx += DUNGEON_AT.x; ty += DUNGEON_AT.y; }
       if (site === "westwake") { area = OVERWORLD_ID; tx += SITE_AT.westwake.x; ty += SITE_AT.westwake.y; }
       for (const p of GRAPHICS_PRESETS) {
         if (o.presets && !p.id.includes(o.presets)) continue;

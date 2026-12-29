@@ -26,11 +26,13 @@ import { lacking, workReach, workSpot } from "../src/game/sim/construct";
 import { addItems } from "../src/game/sim/inventory";
 import { hurtBuildable, orderRepair } from "../src/game/sim/durability";
 import { findPath, reachable as canReach } from "../src/game/sim/navigation";
+import { buildDungeon } from "../src/game/map";
 import { isDeepFall } from "../src/game/sim/rubble";
 import { currentArea, player, setFlag, type World } from "../src/game/world/world";
 import { deserialize, serialize } from "../src/game/world/save";
 import type { Area, PropInst } from "../src/game/world/area";
 import { CIRCLE_FEED, finishWork, frame, newWorld, takeApart } from "./helpers";
+import { DX, DY, PX, PY, dpx, dt, dungeonTiles } from "./support/dungeon";
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 const roundTrip = (w: World) => deserialize(JSON.parse(JSON.stringify(serialize(w))));
@@ -44,7 +46,7 @@ function knowing() {
 }
 /** Every fall a pick can clear, cleared, and the two ways that open some other way, open: all of the dungeon can be walked. */
 function clear(a: Area) {
-  for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+  for (const { x, y } of dungeonTiles()) {
     const t = a.tile(x, y);
     if ((t === T.RUBBLE && !isDeepFall(a, x, y)) || t === T.CRACKED || t === T.LOCKED) a.setTile(x, y, T.FLOOR);
   }
@@ -58,7 +60,7 @@ const collectors = (a: Area) => [...manaWorks(a).parts.values()].filter((p) => p
 const crystals = (a: Area) => [...manaWorks(a).parts.values()].filter((p) => isStore(p.prop.kind));
 /** The network the reserve is on. */
 const reserve = (a: Area) => crystals(a)[0].net!;
-const lineAt = (a: Area, tx: number, ty: number) => [...manaWorks(a).lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === tx && t.ty === ty; })!;
+const lineAt = (a: Area, tx: number, ty: number) => [...manaWorks(a).lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === tx + DX && t.ty === ty + DY; })!;
 const total = (list: ManaPart[], of: "makes" | "draws" | "holds") => list.reduce((n, p) => n + p[of], 0);
 const stored = (a: Area) => crystals(a).reduce((n, c) => n + (c.prop.mana ?? 0), 0);
 /** The same thing done at once, for tests about what comes of it. */
@@ -108,7 +110,7 @@ test("the reserve stays cut off from the circle with every fall cleared and ever
   const a = currentArea(newWorld());
   clear(a);
   const ways: [number, number][] = [[17, 7], [17, 14], [22, 10], [12, 10]];
-  for (const p of worn(a)) { const t = propTile(p); if (!ways.some(([x, y]) => t.tx === x && t.ty === y)) a.setWear(p.id, 0); }
+  for (const p of worn(a)) { const t = propTile(p); if (!ways.some(([x, y]) => t.tx === x + DX && t.ty === y + DY)) a.setWear(p.id, 0); }
   const rune = () => manaWorks(a).parts.get(RUNE)!.net!;
   assert.equal(rune().makers.length, 8, "all of the rest is one works");
   assert.deepEqual([rune().stores, reserve(a).makers], [[], []]);
@@ -126,7 +128,7 @@ test("the works to the north, the reserve and the garden's collectors, are parte
   clear(a);
   for (const p of worn(a)) if (!top.includes(p.id)) a.setWear(p.id, 0);
   const rune = () => manaWorks(a).parts.get(RUNE)!.net!, north = () => lineAt(a, 23, 10).net!;
-  assert.deepEqual(rune().makers.map((m) => propTile(m.prop).ty > 21), [true, true, true, true, true, true]);
+  assert.deepEqual(rune().makers.map((m) => propTile(m.prop).ty > DY + 21), [true, true, true, true, true, true]);
   assert.deepEqual(north().makers.map((m) => m.prop.id).sort(), ["w.collector_broken@66,8", "w.collector_cracked@58,8"]);
   assert.ok(north() !== rune() && reserve(a) === north(), "the reserve feeds the north, and nothing else");
   for (const id of top) {
@@ -139,7 +141,7 @@ test("the works to the north, the reserve and the garden's collectors, are parte
 
 // ------------------------------------------------------------------ what goes round
 test("a new kind of thing is on the works by its row alone: a maker feeds its line, a user takes its share, a tank fills and keeps, a store gives back", () => {
-  const a = currentArea(newWorld()), y = 57, at = (x: number) => ({ x: x * TS + 8, y: y * TS + 14 });
+  const a = currentArea(newWorld()), y = 57, at = (x: number) => dpx(x, y, 8, 14);
   // (on the plan, over whatever is there: only the tiles count here)
   const put = (kind: string, x: number) => a.addProp(kind, at(x).x, at(x).y);
   for (let x = 40; x <= 47; x++) a.setTile(x, y, T.FLOOR);
@@ -199,7 +201,7 @@ test("with the charger's line joined on and the charger empty, any five whole co
   const HALLS = ["w.collector_cracked@19,32", "w.collector_broken@17,43", "w.collector_broken@16,58", "w.collector_broken@19,67", "w.collector_cracked@59,25", "w.collector_broken@68,30"];
   for (const out of HALLS) {
     const a = currentArea(newWorld());
-    for (const p of worn(a)) if (propTile(p).ty > 21) a.setWear(p.id, 0);
+    for (const p of worn(a)) if (propTile(p).ty > DY + 21) a.setWear(p.id, 0);
     a.setWear(CHARGER, 0); a.setMana(CHARGER, 0);
     a.setWear(out, 60);
     const net = manaWorks(a).parts.get(RUNE)!.net!;
@@ -214,7 +216,7 @@ test("with the charger's line joined on and the charger empty, any five whole co
 
 test("a full charger on the circle's line gives none of its mana back to it", () => {
   const a = currentArea(newWorld());
-  for (const p of worn(a)) if (isManaLine(p.kind) && propTile(p).tx <= 21 && propTile(p).ty > 21) a.setWear(p.id, 0);
+  for (const p of worn(a)) if (isManaLine(p.kind) && propTile(p).tx <= DX + 21 && propTile(p).ty > DY + 21) a.setWear(p.id, 0);
   for (const id of ["w.collector_cracked@19,32", "w.collector_broken@16,58"]) a.setWear(id, 60);
   a.setMana(CHARGER, 200);
   assert.equal(manaWorks(a).parts.get(RUNE)!.net, manaWorks(a).parts.get(CHARGER)!.net);
@@ -223,11 +225,11 @@ test("a full charger on the circle's line gives none of its mana back to it", ()
 });
 
 test("every line is laid on floor, from piece to piece and door to door: none runs through stone", () => {
-  const a = currentArea(newWorld()), net = manaWorks(a);
+  const a = currentArea(newWorld()), net = manaWorks(a), d = buildDungeon();
   assert.ok(net.lines.size > 150);
   for (const { prop, ways } of net.lines.values()) {
-    const { tx, ty } = propTile(prop), i = ty * a.w + tx;
-    assert.ok(a.base.plan[i] === T.FLOOR || a.base.plan[i] === T.LOCKED, `${prop.id} was laid in stone`);
+    const { tx, ty } = propTile(prop), i = (ty - DY) * d.w + tx - DX;
+    assert.ok(d.plan[i] === T.FLOOR || d.plan[i] === T.LOCKED, `${prop.id} was laid in stone`);
     assert.ok(([T.FLOOR, T.RUBBLE, T.LOCKED] as number[]).includes(a.tile(tx, ty)), `${prop.id} lies in the open, or under a fall`);
     assert.ok(ways, `${prop.id} joins nothing`);
   }
@@ -278,7 +280,7 @@ test("a fall on a line buries it without stopping it", () => {
   clear(a);
   mendAll(a);
   const full = reserve(a).made;
-  for (const [x, y] of [[21, 23], [50, 22], [35, 9], [36, 9]]) a.setTile(x, y, T.RUBBLE);
+  for (const [x, y] of [[21, 23], [50, 22], [35, 9], [36, 9]]) a.setTile(...dt(x, y), T.RUBBLE);
   assert.ok(near(reserve(a).made, full));
 });
 
@@ -291,7 +293,7 @@ test("until the golem knows how mana is led there is no sign of it in the build 
   assert.ok(!catalogEntries(w, pl).some((e) => ids.includes(e.id)));
   const seen = visionTargets(w, a).filter((t) => KINDS.includes(a.prop(t.id)?.kind ?? ""));
   assert.ok(seen.every((t) => t.analysis !== "pending"), "nothing to scan that would teach nothing");
-  const o = orderBlueprint(w, pl, "conduit", 9, 16);
+  const o = orderBlueprint(w, pl, "conduit", ...dt(9, 16));
   assert.ok(!o.ok && o.reason === "unknown", "no plan for one");
   // told of it, the menu has all three
   setFlag(w, FLAGS.knowMana);
@@ -358,11 +360,11 @@ test("damage tells at once: a line stops as it breaks, a crystal holds less with
 
 test("the plan of a line is drawn the way the line will run: joined to what is beside it, plans for more of it included", () => {
   const { w, pl, a } = knowing();
-  assert.equal(planLook(a, "conduit", 21, 36), 1 | 4, "across a break in a line that runs north and south");
-  assert.equal(planLook(a, "conduit", 9, 16), undefined, "alone, it is drawn as the build menu shows it");
-  for (const tx of [9, 10]) { const o = orderBlueprint(w, pl, "conduit", tx, 16); assert.ok(o.ok, `a plan at ${tx},16: ${!o.ok && o.reason}`); }
-  assert.deepEqual([planLook(a, "conduit", 9, 16), planLook(a, "conduit", 10, 16)], [2, 8], "two plans side by side join each other");
-  assert.equal(planLook(a, "collector", 21, 36), undefined, "and only lines turn");
+  assert.equal(planLook(a, "conduit", ...dt(21, 36)), 1 | 4, "across a break in a line that runs north and south");
+  assert.equal(planLook(a, "conduit", ...dt(9, 16)), undefined, "alone, it is drawn as the build menu shows it");
+  for (const tx of [9, 10]) { const o = orderBlueprint(w, pl, "conduit", ...dt(tx, 16)); assert.ok(o.ok, `a plan at ${tx},16: ${!o.ok && o.reason}`); }
+  assert.deepEqual([planLook(a, "conduit", ...dt(9, 16)), planLook(a, "conduit", ...dt(10, 16))], [2, 8], "two plans side by side join each other");
+  assert.equal(planLook(a, "collector", ...dt(21, 36)), undefined, "and only lines turn");
 });
 
 // ------------------------------------------------------------------ building new ones
@@ -372,7 +374,7 @@ test("a collector built beside a line raises what the works make; one off the li
   clear(a);
   mendAll(a);
   const made = () => reserve(a).made, before = made(), one = ONE;
-  const set = (recipe: string, tx: number, ty: number) => { const o = orderBlueprint(w, pl, recipe, tx, ty); assert.ok(o.ok, `${recipe} at ${tx},${ty}: ${!o.ok && o.reason}`); workOn(w, o.prop); };
+  const set = (recipe: string, tx: number, ty: number) => { const o = orderBlueprint(w, pl, recipe, ...dt(tx, ty)); assert.ok(o.ok, `${recipe} at ${tx},${ty}: ${!o.ok && o.reason}`); workOn(w, o.prop); };
   // in the gallery, by its line, and in the stores by the one that goes south
   set("collector", 39, 10);
   assert.ok(near(made(), before + one));
@@ -384,7 +386,7 @@ test("a collector built beside a line raises what the works make; one off the li
   set("conduit", 49, 15);
   assert.ok(near(made(), before + 3 * one), "a piece of line between them");
   // what was built can be taken apart again, for all it cost
-  const mine = a.props.find((p) => p.dyn && p.kind === "collector" && propTile(p).tx === 39)!;
+  const mine = a.props.find((p) => p.dyn && p.kind === "collector" && propTile(p).tx === DX + 39)!;
   assert.deepEqual(salvageOf(mine), RECIPES.collector.cost);
   takeApart(w, mine.id);
   assert.ok(near(made(), before + 2 * one));
@@ -396,14 +398,14 @@ test("lines are laid in a row by dragging, never on stone, and a new crystal joi
   const { w, pl, a } = knowing();
   clear(a);
   assert.ok(RECIPES.conduit.row, "a drag lays them (screens/build.ts)");
-  assert.deepEqual(placement(w, pl, a, "conduit", 3, 10), { ok: false, reason: "solid" });
+  assert.deepEqual(placement(w, pl, a, "conduit", ...dt(3, 10)), { ok: false, reason: "solid" });
   const n = crystals(a).length, holds = total(reserve(a).stores, "holds");
-  a.addProp("manacrystal", 21 * TS + 8, 12 * TS + 14); // on the cradle, in an empty socket
+  a.addProp("manacrystal", PX + 21 * TS + 8, PY + 12 * TS + 14); // on the cradle, in an empty socket
   const c = crystals(a).find((x) => x.prop.dyn)!;
   assert.equal(crystals(a).length, n + 1);
   assert.ok(c.net === reserve(a) && c.near > 0, "in the clump");
   assert.ok(near(total(reserve(a).stores, "holds"), holds + WHOLE));
-  const lone = a.addProp("manacrystal", 60 * TS + 8, 60 * TS + 14); // off on its own, with no line to it
+  const lone = a.addProp("manacrystal", PX + 60 * TS + 8, PY + 60 * TS + 14); // off on its own, with no line to it
   assert.equal(manaReading(a, lone.id)!.net, null);
   assert.equal(reserve(a).stores.length, n + 1, "one that no line comes to is no part of the reserve");
 });

@@ -28,6 +28,7 @@ import { TS, T } from "../src/game/content/tiles";
 import { AreaView } from "../src/game/view/areaView";
 import { newWorld, frame, frames, events, useOn, propItem, build, dismantle, takeApart } from "./helpers";
 import { learnAllPlans } from "../src/game/sim/debug";
+import { DX, DY, PX, PY, dt } from "./support/dungeon";
 
 // ------------------------------------------------------------------ fixtures
 const finish = (w: World) => { let g = 0; while (player(w).task && g++ < 600) frame(w); };
@@ -41,10 +42,10 @@ const kit = (w: World, wood = 30, stone = 30, planks = 30, cut = 30) => {
 function atWallFace(w: World) {
   const a = currentArea(w), pl = player(w);
   frame(w);
-  for (let tx = 9; tx <= 13; tx++) {
-    if (a.tile(tx, 22) === T.WALL && a.tile(tx, 23) === T.FLOOR && a.tile(tx, 24) === T.FLOOR && siteFor(w, a, "wall_torch", tx, 22).ok) {
-      pl.x = tx * TS + 8; pl.y = 24 * TS + 12; pl.facing = "up";
-      return { a, pl, tx, ty: 22 };
+  for (let tx = DX + 9; tx <= DX + 13; tx++) {
+    if (a.tile(tx, DY + 22) === T.WALL && a.tile(tx, DY + 23) === T.FLOOR && a.tile(tx, DY + 24) === T.FLOOR && siteFor(w, a, "wall_torch", tx, DY + 22).ok) {
+      pl.x = tx * TS + 8; pl.y = PY + 24 * TS + 12; pl.facing = "up";
+      return { a, pl, tx, ty: DY + 22 };
     }
   }
   throw new Error("no free wall face in the translocation room");
@@ -103,17 +104,17 @@ test("wall torch: valid only on a plain wall face with floor below; failing case
   assert.equal(a.tile(tx, ty - 1), T.WALL);
   assert.deepEqual(siteFor(w, a, "wall_torch", tx, ty - 1), { ok: false, reason: "wallFace" });
   // the authored torch's face is taken (pl stands below it)
-  pl.x = 7 * TS + 8;
-  assert.deepEqual(placement(w, pl, a, "wall_torch", 7, 22), { ok: false, reason: "occupied" });
+  pl.x = PX + 7 * TS + 8;
+  assert.deepEqual(placement(w, pl, a, "wall_torch", ...dt(7, 22)), { ok: false, reason: "occupied" });
   // how far off the golem stands does not matter: a blueprint goes wherever the thing fits
-  pl.x = tx * TS + 8; pl.y = 28 * TS + 12;
+  pl.x = tx * TS + 8; pl.y = PY + 28 * TS + 12;
   assert.deepEqual(placement(w, pl, a, "wall_torch", tx, ty), { ok: true });
   // the tutorial's cracked wall (and doors, pillars, rubble) never count as walls
   const ca = currentArea(w);
-  assert.equal(ca.tile(47, 30), T.CRACKED);
-  assert.deepEqual(siteFor(w, ca, "wall_torch", 47, 30), { ok: false, reason: "noWall" });
+  assert.equal(ca.tile(...dt(47, 30)), T.CRACKED);
+  assert.deepEqual(siteFor(w, ca, "wall_torch", ...dt(47, 30)), { ok: false, reason: "noWall" });
   // the floor torch post is the opposite: never on a wall
-  pl.y = 24 * TS + 12;
+  pl.y = PY + 24 * TS + 12;
   assert.deepEqual(placement(w, pl, a, "torch_post", tx, ty), { ok: false, reason: "solid" });
   // the ruins have no masonry walls at all: no site anywhere for a wall torch (Westwake, west along the road, has)
   const { a: sa } = inClearing(w);
@@ -394,9 +395,9 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   const view = new AreaView(a); view.flush();
   assert.ok(view.lights.has("area" + li));
   const interBefore = interactables(a).map((i) => `${i.kind}:${i.propId ?? i.looseId ?? i.tx}`);
-  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12; pl.facing = "up";
+  pl.x = PX + 7 * TS + 8; pl.y = PY + 24 * TS + 12; pl.facing = "up";
   assert.deepEqual(salvageOf(torch), RECIPES.wall_torch.cost);
-  assert.equal(deconTargetAt(a, 7, 22)?.id, id);
+  assert.equal(deconTargetAt(a, ...dt(7, 22))?.id, id);
   takeApart(w, id);
   assert.equal(a.prop(id), undefined);
   assert.equal(countItem(pl, "cut_stone"), 1); assert.equal(countItem(pl, "wood"), 1);
@@ -414,7 +415,7 @@ test("deconstructing the dungeon's authored wall torch: full wall-torch refund, 
   assert.ok(!v2.lights.has("area" + li));
   // and a built wall torch can go back on the same face
   learnAllPlans(w2);
-  assert.deepEqual(placement(w2, player(w2), a2, "wall_torch", 7, 22), { ok: true });
+  assert.deepEqual(placement(w2, player(w2), a2, "wall_torch", ...dt(7, 22)), { ok: true });
 });
 
 test("refund overflow lands on the ground when the pack is full; nothing is deleted", () => {
@@ -422,7 +423,7 @@ test("refund overflow lands on the ground when the pack is full; nothing is dele
   const a = currentArea(w), pl = player(w);
   addItems(w, pl, "coin", capacity(w, pl));
   assert.ok(pl.inventory.every((s) => s));
-  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12;
+  pl.x = PX + 7 * TS + 8; pl.y = PY + 24 * TS + 12;
   events(w);
   takeApart(w, "torch@7,2");
   const ev = events(w);
@@ -449,9 +450,9 @@ test("deconstruction is refused on authored props that haven't opted in, and re-
   }
   assert.ok(events(w).some((e) => e.t === "message" && e.text === "THAT CAN'T BE TAKEN APART"));
   // begun in reach, then the golem is moved away before the blow lands
-  pl.x = 7 * TS + 8; pl.y = 24 * TS + 12;
+  pl.x = PX + 7 * TS + 8; pl.y = PY + 24 * TS + 12;
   dismantle(w, "torch@7,2");
-  pl.x = 30 * TS; pl.y = 50 * TS;
+  pl.x = PX + 30 * TS; pl.y = PY + 50 * TS;
   finish(w);
   assert.ok(a.prop("torch@7,2"), "re-validated: too far away when it fired");
   assert.equal(countItem(pl, "cut_stone"), 0);

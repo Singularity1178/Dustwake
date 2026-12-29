@@ -21,9 +21,10 @@ import { findPath } from "../src/game/sim/navigation";
 import { findTarget } from "../src/game/sim/interact";
 import { CHARGE_BUTTONS, CHARGE_STEP, ChargerUi } from "../src/game/screens/charger";
 import { currentArea, makeActor, player, type World } from "../src/game/world/world";
-import { deserialize, migrate, serialize } from "../src/game/world/save";
+import { asV60Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import { events, finishWork, frame, frames, giveEnergy, newWorld } from "./helpers";
 import { captureText, screenHost } from "./support/screenHost";
+import { DX, DY, PX, PY } from "./support/dungeon";
 
 const CHARGER = "w.manacharger_cracked@10,65", BENCH = "w.corebench@12.5,65", COLLECTOR = "w.collector_broken@16,58";
 const near = (a: number, b: number, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
@@ -110,7 +111,7 @@ test("the artificery's collector is on the line to the charger, and makes more t
   assert.ok(c.makes >= MANA.manacharger.draws!, "one collector keeps up with a whole charger");
   assert.ok(isBroken(a.prop("w.conduit_broken@18,60")!));
   // follow the light from the tee under the collector: it ends at the charger
-  const at = (x: number, y: number) => [...manaWorks(a).lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === x && t.ty === y; })!;
+  const at = (x: number, y: number) => [...manaWorks(a).lines.values()].find((l) => { const t = propTile(l.prop); return t.tx === x + DX && t.ty === y + DY; })!;
   let x = 16, y = 60;
   for (let i = 0; i < 20 && !(x === 10 && y === 65); i++) {
     const l = at(x, y);
@@ -130,7 +131,7 @@ test("it runs on what its line gives it: cut off it gains nothing and keeps what
   a.setWear(COLLECTOR, 60 * 0.7); // (30% of it left: 0.15 a second, for a charger that wants 0.2)
   near(chargerState(a, a.prop(CHARGER))!.rate, 0.15);
   a.setWear(COLLECTOR, 0);
-  const piece = [...manaWorks(a).lines.values()].find((l) => propTile(l.prop).tx === 10 && propTile(l.prop).ty === 62)!.prop, max = 40;
+  const piece = [...manaWorks(a).lines.values()].find((l) => propTile(l.prop).tx === 10 + DX && propTile(l.prop).ty === 62 + DY)!.prop, max = 40;
   a.setWear(piece.id, max);
   assert.ok(isBroken(piece));
   assert.equal(chargerState(a, a.prop(CHARGER))!.rate, 0);
@@ -214,7 +215,7 @@ test("repaired, the charger holds and draws twice as much, with no energy given 
 
 // ------------------------------------------------------------------ saves
 /** A save of today as v54 wrote it: neither thing was there to be known of, and the collector stood broken. */
-const v54 = (w: World) => ({ ...json(serialize(w)), version: 54 }) as any;
+const v54 = (w: World) => ({ ...asV60Layout(json(serialize(w))), version: 54 }) as any;
 
 test("save v54: the charger is there and full; a golem standing where it or the bench now is steps aside, within the room", () => {
   for (const id of [CHARGER, BENCH]) {
@@ -222,7 +223,7 @@ test("save v54: the charger is there and full; a golem standing where it or the 
     Object.assign(pl, { x: (box[0] + box[2]) / 2, y: box[3] - 2 });
     const up = deserialize(migrate(v54(w))), me = player(up);
     assert.ok(me.x + 5 <= box[0] || me.x - 5 >= box[2] || me.y <= box[1] || me.y - 5 >= box[3], `${me.x},${me.y} is clear of ${id}`);
-    assert.ok(me.x > 64 && me.x < 272 && me.y > 896 && me.y <= 1056, "in the workshop still");
+    assert.ok(me.x > PX + 64 && me.x < PX + 272 && me.y > PY + 896 && me.y <= PY + 1056, "in the workshop still");
     assert.equal(chargerState(currentArea(up), currentArea(up).prop(CHARGER))!.mana, 200);
   }
   const w = newWorld(), pl = player(w), at = [pl.x, pl.y];
@@ -246,7 +247,7 @@ test("save v54: what the player built there stays and the new thing is left out;
 });
 
 test("save v57: a charger that had been used has in it what it had gained by then; one that had not is full for what is left of it", () => {
-  const s = (over: object) => { const w = newWorld(); w.time = 100; const o = json(serialize(w)) as any; o.version = 57; o.areas.dungeon.props[CHARGER] = over; const up = deserialize(migrate(o)), a = currentArea(up); return chargerState(a, a.prop(CHARGER))!; };
+  const s = (over: object) => { const w = newWorld(); w.time = 100; const o = asV60Layout(json(serialize(w))); o.version = 57; o.areas.dungeon.props[CHARGER] = over; const up = deserialize(migrate(o)), a = currentArea(up); return chargerState(a, a.prop(CHARGER))!; };
   near(s({ charge: { mana: 50, at: 60 } }).mana, 50 + 0.2 * 40);
   near(s({ charge: { mana: 190, at: 0 } }).mana, 200);
   near(s({ dmg: 0 }).mana, 400);

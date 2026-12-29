@@ -11,7 +11,7 @@ import type { ItemId } from "./content/items";
 import type { Slot } from "./content/inventory";
 import { propDef } from "./content/props";
 import { HF, HW, HALL_WALL_OF } from "./content/halls";
-import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, HALLS_AT, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
+import { GATE_CORRIDOR, GATE_EXIT, GATE_HALL, GATE_PASSAGE, GATE_STAIR, HALLS_AT, HALLS_DRAWN_AT, STAIR_CHEEK, STAIR_CHEEK_TOP, ENTRANCES } from "./content/geography";
 import { addWorks } from "./works";
 
 export { TS, T, FS, isSolidT, isOpaqueT } from "./content/tiles";
@@ -20,7 +20,7 @@ export type { ItemId } from "./content/items";
 /** The dungeon's dimensions. Only its builders use them; everything else reads area.w / area.h. */
 export const MW = 72;
 export const MH = 76;
-/** The old halls' own dimensions: what `buildHalls` lays out, set down in the dungeon at HALLS_AT (content/geography.ts). */
+/** The old halls' own dimensions: what `buildHalls` lays out, set down on the dungeon's drawing at HALLS_DRAWN_AT (content/geography.ts). */
 export const HALLS_W = 72;
 export const HALLS_H = 56;
 export const DUNGEON_SEED = 1337;
@@ -246,9 +246,9 @@ export const HALL_FALLS: readonly (readonly [number, number])[] = [
   [22, 30], [49, 30], [33, 49], [38, 49],
 ];
 
-/** The dungeon: the old halls set down on its map, and the works to the north of them. */
+/** The dungeon as it was drawn, on a sheet of its own (MW x MH): the old halls, and the works to the north. underOne.ts sets it in the world. */
 export function buildDungeon(): AreaData {
-  return addWorks(setDown(buildHalls(), MW, MH, HALLS_AT), DUNGEON_SEED);
+  return addWorks(setDown(buildHalls(), MW, MH, HALLS_DRAWN_AT), DUNGEON_SEED);
 }
 
 /** `d` on a wider map of solid rock, its own (0, 0) at tile `at`: everything it made moves with it, and keeps its id. */
@@ -277,7 +277,7 @@ function setDown(d: AreaData, w: number, h: number, at: { x: number; y: number }
  */
 export function buildHalls(seed = DUNGEON_SEED): AreaData {
   const MW = HALLS_W, MH = HALLS_H;
-  // the way up to the surface, which geography.ts gives in the dungeon's tiles
+  // the way up to the surface, which geography.ts gives in world tiles
   const own = <R extends { x: number; y: number }>(r: R) => ({ ...r, x: r.x - HALLS_AT.x, y: r.y - HALLS_AT.y });
   const CORRIDOR = own(GATE_CORRIDOR), EXIT = own(GATE_EXIT), PASSAGE = own(GATE_PASSAGE), HALL = own(GATE_HALL), STAIR = own(GATE_STAIR);
   const rng = mulberry(seed);

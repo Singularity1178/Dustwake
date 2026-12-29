@@ -5,7 +5,7 @@ import { type AreaData, T, TS } from "./map";
 import { drawText, textWidth } from "./font";
 import { makeCanvas, hash2 } from "./util";
 import { HF } from "./content/halls";
-import { HALLS_AT } from "./content/geography";
+import { HALLS_DRAWN_AT } from "./content/geography";
 import { isManaLine, isStore, manaRole } from "./content/mana";
 
 const BG = "#173465";
@@ -142,7 +142,7 @@ export function buildSchematic(m: AreaData): HTMLCanvasElement {
   circlePx(ctx, rcx, rcy, 4, INK2);
   ctx.fillStyle = INK; ctx.fillRect(Math.round(rcx), Math.round(rcy), 1, 1);
   // what stands in the rooms: the throne and the carpet up to it, the garden's beds, the crystals of the reserve
-  const hx = PLAN_X + HALLS_AT.x * PLAN_S, hy = PLAN_Y + HALLS_AT.y * PLAN_S;
+  const hx = PLAN_X + HALLS_DRAWN_AT.x * PLAN_S, hy = PLAN_Y + HALLS_DRAWN_AT.y * PLAN_S;
   ctx.fillStyle = INK; ctx.fillRect(hx + 69, hy + 6, 5, 3); ctx.fillStyle = BG; ctx.fillRect(hx + 70, hy + 7, 3, 1);
   lineD(ctx, hx + 72, hy + 10, hx + 72, hy + 82, INK2, 2);
   ctx.fillStyle = INK2;

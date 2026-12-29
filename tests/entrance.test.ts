@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { player, currentArea, hasFlag, getArea, enterArea, actorById, type World } from "../src/game/world/world";
 import { DIG_SITES, DIG_MATERIALS, GROUND_COLUMN, digLayerAt, digStage, digOpenStage, digTotal, propLook } from "../src/game/content/digging";
-import { ENTRANCES, GATE_CORRIDOR, GATE_HALL, GATE_PASSAGE, GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, SURFACE_GATE, SURFACE_GATE_ZONE } from "../src/game/content/geography";
+import { ENTRANCES, GATE_CORRIDOR, GATE_HALL, GATE_PASSAGE, GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP, SURFACE_GATE, SURFACE_GATE_ZONE, dungeonToSurface } from "../src/game/content/geography";
 import { FS, T, TS } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { PROP_ART, propSprite } from "../src/game/art/props";
@@ -26,6 +26,10 @@ import { buildSurface } from "../src/game/surface";
 import { flightSteps, flightStepAt } from "../src/game/art/stairs";
 import { newWorld, frame, frames, events, find, useOn } from "./helpers";
 import { slow } from "./support/slow";
+import { PX, PY, drawn } from "./support/dungeon";
+
+/** The way up, on the dungeon's drawing. */
+const PLAN_STAIR = drawn(GATE_STAIR), PLAN_HALL = drawn(GATE_HALL), PLAN_PASSAGE = drawn(GATE_PASSAGE);
 
 const GATE = "buriedgate@48,61", SITE = DIG_SITES.buriedgate;
 const wear = (w: World, id: ItemId) => { const pl = player(w); addItems(w, pl, id, 1); return wearFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === id)); };
@@ -216,25 +220,25 @@ test("both ends read as a stair: below, a hall to steps climbing south, under a 
   const d = buildDungeon(), s = buildSurface();
   // below: the halls are the whole of the place, one floor, and this is the stair up out of them
   assert.ok(d.exits.some((e) => e.label === "SURFACE STAIR" && e.dir === "s"));
-  for (let y = GATE_STAIR.y; y < GATE_STAIR.y + GATE_STAIR.h; y++) for (let x = GATE_STAIR.x; x < GATE_STAIR.x + GATE_STAIR.w; x++) {
+  for (let y = PLAN_STAIR.y; y < PLAN_STAIR.y + PLAN_STAIR.h; y++) for (let x = PLAN_STAIR.x; x < PLAN_STAIR.x + PLAN_STAIR.w; x++) {
     assert.equal(d.style[y * d.w + x], FS.STAIR, "steps under the fall");
     assert.equal(d.plan[y * d.w + x], T.FLOOR, "as built, an open flight");
   }
   // the passage is a hall, then the flight: together they are what the fall filled, and nothing else is a step
-  assert.deepEqual([GATE_HALL.y, GATE_HALL.h, GATE_STAIR.y, GATE_STAIR.h], [GATE_PASSAGE.y, 2, GATE_PASSAGE.y + 2, GATE_PASSAGE.h - 2]);
+  assert.deepEqual([PLAN_HALL.y, PLAN_HALL.h, PLAN_STAIR.y, PLAN_STAIR.h], [PLAN_PASSAGE.y, 2, PLAN_PASSAGE.y + 2, PLAN_PASSAGE.h - 2]);
   assert.equal(ENTRANCES.surface_stair.below.clear, GATE_PASSAGE);
-  for (let y = GATE_HALL.y; y < GATE_HALL.y + GATE_HALL.h; y++) for (let x = GATE_HALL.x; x < GATE_HALL.x + GATE_HALL.w; x++) {
+  for (let y = PLAN_HALL.y; y < PLAN_HALL.y + PLAN_HALL.h; y++) for (let x = PLAN_HALL.x; x < PLAN_HALL.x + PLAN_HALL.w; x++) {
     assert.equal(d.style[y * d.w + x], FS.FLAG, "flags under the fall"); assert.equal(d.plan[y * d.w + x], T.FLOOR); assert.equal(d.grid[y * d.w + x], T.RUBBLE);
   }
-  assert.equal(d.style.filter((st) => st === FS.STAIR).length, GATE_STAIR.w * GATE_STAIR.h, "no step anywhere but in the flight");
+  assert.equal(d.style.filter((st) => st === FS.STAIR).length, PLAN_STAIR.w * PLAN_STAIR.h, "no step anywhere but in the flight");
   // no steps stand out in the Vestibule any more: where the hall opens there is earth, and it runs on along the hall
   assert.ok(!d.props.some((p) => p.kind === "stairfoot") && !("stairfoot" in PROP_ART));
-  const mouth = { x: (GATE_PASSAGE.x + GATE_PASSAGE.w / 2) * TS, y: GATE_PASSAGE.y * TS }, earth = d.decals.filter((dc) => dc.kind === "earthspill");
+  const mouth = { x: (PLAN_PASSAGE.x + PLAN_PASSAGE.w / 2) * TS, y: PLAN_PASSAGE.y * TS }, earth = d.decals.filter((dc) => dc.kind === "earthspill");
   assert.ok(earth.some((dc) => Math.abs(dc.x - mouth.x) < 8 && dc.y < mouth.y && dc.y > mouth.y - TS && dc.w! >= 36), "earth where the foot used to stand");
-  assert.ok(earth.some((dc) => dc.y > mouth.y && dc.y < GATE_STAIR.y * TS), "and in the hall, between the Vestibule and the first step");
-  assert.ok(!earth.some((dc) => dc.y - (dc.h! >> 1) > GATE_STAIR.y * TS), "none of it out on the flight");
+  assert.ok(earth.some((dc) => dc.y > mouth.y && dc.y < PLAN_STAIR.y * TS), "and in the hall, between the Vestibule and the first step");
+  assert.ok(!earth.some((dc) => dc.y - (dc.h! >> 1) > PLAN_STAIR.y * TS), "none of it out on the flight");
   // the flight stands between two cheek walls, each ending in a newel post at its foot, against the passage's walls
-  const sy = GATE_STAIR.y * TS, x0 = GATE_STAIR.x * TS, x1 = (GATE_STAIR.x + GATE_STAIR.w) * TS, at = (id: string) => { const q = d.props.find((p) => p.id === id)!; return [q.kind, q.x, q.y]; };
+  const sy = PLAN_STAIR.y * TS, x0 = PLAN_STAIR.x * TS, x1 = (PLAN_STAIR.x + PLAN_STAIR.w) * TS, at = (id: string) => { const q = d.props.find((p) => p.id === id)!; return [q.kind, q.x, q.y]; };
   assert.deepEqual(at("stairpost.w"), ["stairpost", x0 + STAIR_CHEEK.post.w / 2, sy + STAIR_CHEEK_TOP]);
   assert.deepEqual(at("stairpost.e"), ["stairpost", x1 - STAIR_CHEEK.post.w / 2, sy + STAIR_CHEEK_TOP]);
   // a post's feet stand on the flight's north edge or north of it, in the hall: its base never clips into the first step
@@ -242,9 +246,9 @@ test("both ends read as a stair: below, a hall to steps climbing south, under a 
   assert.equal(STAIR_CHEEK_TOP, STAIR_CHEEK.post.d - STAIR_CHEEK.post.lift);
   for (const id of ["stairpost.w", "stairpost.e"]) assert.ok(at(id)[2] as number <= sy, `${id}: feet off the first step`);
   assert.ok(STAIR_CHEEK.post.lift >= 5 && STAIR_CHEEK.post.lift <= 10, "raised by a few pixels, not moved away");
-  assert.deepEqual(at("staircheek.w"), ["staircheek", x0 + STAIR_CHEEK.wall.w / 2, (GATE_STAIR.y + GATE_STAIR.h) * TS]);
-  assert.deepEqual(at("staircheek.e"), ["staircheek", x1 - STAIR_CHEEK.wall.w / 2, (GATE_STAIR.y + GATE_STAIR.h) * TS]);
-  assert.deepEqual(propDef("staircheek").box, [STAIR_CHEEK.wall.w, GATE_STAIR.h * TS - STAIR_CHEEK_TOP]);
+  assert.deepEqual(at("staircheek.w"), ["staircheek", x0 + STAIR_CHEEK.wall.w / 2, (PLAN_STAIR.y + PLAN_STAIR.h) * TS]);
+  assert.deepEqual(at("staircheek.e"), ["staircheek", x1 - STAIR_CHEEK.wall.w / 2, (PLAN_STAIR.y + PLAN_STAIR.h) * TS]);
+  assert.deepEqual(propDef("staircheek").box, [STAIR_CHEEK.wall.w, PLAN_STAIR.h * TS - STAIR_CHEEK_TOP]);
   assert.ok(propDef("staircheek").flat && !propDef("staircheek").examine && !propDef("stairpost").examine, "masonry, not things to use");
   const leak = d.lights.find((l) => l.id === "gateleak")!;
   assert.equal(leak.owner, "stairlight"); assert.ok(leak.sky, "daylight, when there is any");
@@ -260,7 +264,7 @@ test("both ends read as a stair: below, a hall to steps climbing south, under a 
   assert.equal(s.decals.filter((dc) => dc.kind === "ridge" && inZone(dc.x, dc.y)).length, 2, "the two straight banks over its side walls stay");
   const head = s.props.find((p) => p.kind === "buriedgate")!;
   assert.equal(head.id, GATE);
-  assert.equal(head.x, (GATE_STAIR.x + GATE_STAIR.w / 2 + 12) * TS, "over the middle of the flight");
+  assert.equal(head.x, (dungeonToSurface(GATE_STAIR.x, 0).x + GATE_STAIR.w / 2) * TS, "over the middle of the flight");
   assert.equal(Math.floor((head.y - 1) / TS), SURFACE_GATE.y);
   assert.deepEqual(propDef("buriedgate").openBox, [60, 44]);
 });
@@ -307,8 +311,10 @@ test("the flight stands between its cheek walls: a body keeps off the wall faces
 // ------------------------------------------------------------------ saves
 /** How much further down the dungeon's map the halls lie since v54 (px): a save from before has everything in them this far up. */
 const LATER = 20 * TS;
+/** A point of floor 1 as it was in such a save: on the halls' own map, which v61 set down in the world. */
+const then = (x: number, y: number) => ({ x: x - PX, y: y - PY - LATER });
 slow("save v15: a v14 save loads with the stair as it is now laid; a body saved in a cheek wall or a newel post is set down beside it, in the passage", () => {
-  assert.equal(SAVE_VERSION, 60);
+  assert.equal(SAVE_VERSION, 61);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 14; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };
   // v15 only: a body standing clear is not touched, nor is anything else in the save
@@ -328,11 +334,11 @@ slow("save v15: a v14 save loads with the stair as it is now laid; a body saved 
   // every footprint v15 added, as v15 placed them (frozen here: the posts have moved since, in v16): a golem saved on the
   // old stair's edge, inside one, ends beside it
   // (all of it where the halls were on the map of the time)
-  const S = GATE_STAIR, passage = [GATE_PASSAGE.x * TS, GATE_PASSAGE.y * TS - LATER, (GATE_PASSAGE.x + GATE_PASSAGE.w) * TS, (GATE_PASSAGE.y + GATE_PASSAGE.h) * TS - LATER];
+  const S = GATE_STAIR, p0 = then(GATE_PASSAGE.x * TS, GATE_PASSAGE.y * TS), passage = [p0.x, p0.y, p0.x + GATE_PASSAGE.w * TS, p0.y + GATE_PASSAGE.h * TS];
   const V15 = [[544, 833, 556, 839], [596, 833, 608, 839], [544, 839, 552, 896], [600, 839, 608, 896]];
   const inV15 = (x: number, y: number) => V15.some((b) => x + 5 > b[0] && x - 5 < b[2] && y > b[1] && y - 5 < b[3]);
   for (const [n, b] of V15.entries()) for (const fy of [0.1, 0.5, 1]) {
-    const x = b[0] < S.x * TS + 20 ? b[0] + 5 : b[2] - 5, y = b[1] + (b[3] - b[1]) * fy;
+    const x = b[0] < p0.x + 20 ? b[0] + 5 : b[2] - 5, y = b[1] + (b[3] - b[1]) * fy;
     const s = old((_s, pl) => { pl.area = "dungeon"; pl.x = x; pl.y = y; });
     const g = to15(s).actors.find((a: any) => a.id === s.playerId);
     assert.ok(inV15(x, y), `footprint ${n}: the old spot is inside it`);
@@ -350,14 +356,14 @@ slow("save v15: a v14 save loads with the stair as it is now laid; a body saved 
 });
 
 slow("save v16: a v15 save loads with the newel posts raised off the first step; a body saved where a post now stands is set down beside it, in the passage; nobody else moves", () => {
-  assert.equal(SAVE_VERSION, 60);
+  assert.equal(SAVE_VERSION, 61);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 15; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };
   // a body standing clear is not touched, nor is anything else in the save
   // (v16's own step; the steps after it are other tests': v21 moves everything on the surface, tests/overworld.test.ts)
   const to16 = (raw: unknown) => migrate(raw, MIGRATIONS, 16) as any;
   const plain = old(), m = to16(plain);
-  assert.equal(m.version, 16); assert.equal((migrate(plain) as any).version, 60);
+  assert.equal(m.version, 16); assert.equal((migrate(plain) as any).version, 61);
   assert.deepEqual(m.actors, plain.actors); assert.deepEqual(m.areas, plain.areas); assert.deepEqual(m.flags, plain.flags);
   // the dug-out stair loads as it is laid now: the posts' feet on the flight's north edge, the cheek walls running on from them
   const S = GATE_STAIR, sy = S.y * TS, w0 = deserialize(plain), d0 = getArea(w0, "dungeon");
@@ -375,7 +381,7 @@ slow("save v16: a v15 save loads with the newel posts raised off the first step;
   assert.deepEqual(fresh.props.filter((p) => p.kind === "stairpost" || p.kind === "staircheek").map((p) => p.id).sort(), solid.map((p) => p.id).sort(), "the frozen list is all of them");
   for (const p of solid) for (const fy of [0.1, 0.5, 1]) {
     const b = p.box!, x = b[0] < S.x * TS + 20 ? b[0] + 5 : b[2] - 5, y = b[1] + (b[3] - b[1]) * fy;
-    const s = old((_s, pl) => { pl.area = "dungeon"; pl.x = x; pl.y = y - LATER; });
+    const s = old((_s, pl) => { pl.area = "dungeon"; Object.assign(pl, then(x, y)); });
     const v = deserialize(s), g = player(v), a = getArea(v, "dungeon");
     assert.ok(!boxFree(a, x, y), `${p.id}: the old spot is inside it`);
     assert.ok(boxFree(a, g.x, g.y), `${p.id} ${fy}: set down on open floor (${g.x},${g.y})`);
@@ -385,13 +391,13 @@ slow("save v16: a v15 save loads with the newel posts raised off the first step;
   }
   // the case the move is for: standing in the hall's last rows against the passage wall, where a post now is, a body
   // steps back up the hall
-  const inHall = old((_s, pl) => { pl.area = "dungeon"; pl.x = S.x * TS + 6; pl.y = sy - 3 - LATER; });
+  const inHall = old((_s, pl) => { pl.area = "dungeon"; Object.assign(pl, then(S.x * TS + 6, sy - 3)); });
   const hall = (migrate(inHall) as any).actors.find((a: any) => a.id === inHall.playerId);
   assert.ok(hall.y < sy - 3 && hall.y - 5 >= GATE_HALL.y * TS, `stepped up the hall (${hall.y})`);
   // and nobody is moved who need not be: the east half of a v15 post's base is open floor now (the post stands in the hall
   // and the wall is narrower than it was), as is the whole of the hall's middle and every tread
-  for (const [x, y] of [[558, 838 + LATER], [578, sy - 3], [578, sy + 30], [S.x * TS + 20, sy + 4]]) {
-    const s = old((_s, pl) => { pl.area = "dungeon"; pl.x = x; pl.y = y - LATER; });
+  for (const [x, y] of [[PX + 558, PY + 838 + LATER], [PX + 578, sy - 3], [PX + 578, sy + 30], [S.x * TS + 20, sy + 4]]) {
+    const s = old((_s, pl) => { pl.area = "dungeon"; Object.assign(pl, then(x, y)); });
     const a = getArea(deserialize(s), "dungeon");
     assert.ok(boxFree(a, x, y), `${x},${y} is open floor in v16`);
     assert.deepEqual(to16(s).actors, s.actors, `${x},${y}: left where it stood`);
@@ -401,14 +407,14 @@ slow("save v16: a v15 save loads with the newel posts raised off the first step;
   assert.deepEqual(to16(far).actors, far.actors);
   // older saves run every step
   const v14 = old((s) => { s.version = 14; });
-  assert.equal((migrate(v14) as any).version, 60);
+  assert.equal((migrate(v14) as any).version, 61);
 });
 
 test("save v14: a v13 save loads; a body saved where the new furniture or an iron vein stands is set down beside it; nothing else moves", () => {
-  assert.equal(SAVE_VERSION, 60);
+  assert.equal(SAVE_VERSION, 61);
   const old = (edit: (s: any) => void = () => {}) => { const s = asV53Layout(JSON.parse(JSON.stringify(serialize(newWorld())))); s.version = 13; edit(s); return s; };
   const plain = old(), now = migrate(plain) as any, m = asV53Layout(now); // (the halls and all in them moved down the map later: v54)
-  assert.equal(now.version, 60);
+  assert.equal(now.version, 61);
   assert.deepEqual(m.actors, plain.actors, "a body standing clear is not touched");
   assert.deepEqual(m.areas, plain.areas); assert.deepEqual(m.flags, plain.flags);
   // the player on the spot the rune-cutter's table now takes, the worker where the slip vat stands

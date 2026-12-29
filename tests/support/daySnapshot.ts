@@ -19,6 +19,7 @@ import { RUNE_NODES } from "../../src/game/content/runes";
 import { FLAGS } from "../../src/game/content/flags";
 import { TS } from "../../src/game/content/tiles";
 import { drawTextS } from "../../src/game/font";
+import { DX, DY } from "./dungeon";
 
 /** The snapshot canvas with real pixels both ways and additive blending, which the world's lighting and glow need. */
 class DCanvas extends RCanvas {
@@ -93,6 +94,7 @@ function sheet(cols: number, frames: { label: string; img: RCanvas }[]): RCanvas
 function at(area: string, tx: number, ty: number, wide: boolean): { g: Game; w: World } {
   // "town" and "surface" name the two authored sites, in each one's own tiles; the overworld sets them down (content/places.ts)
   const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
+  if (area === "dungeon" && tx >= 0) { tx += DX; ty += DY; }
   if (site) { area = OVERWORLD_ID; if (tx >= 0) { tx += SITE_AT[site].x; ty += SITE_AT[site].y; } else if (site === "westwake") { tx = SITE_AT.westwake.x + 85; ty = SITE_AT.westwake.y + 31; } }
   const g = newGame(), w = createWorld(7);
   if (wide) setFlag(w, FLAGS.golemEye);

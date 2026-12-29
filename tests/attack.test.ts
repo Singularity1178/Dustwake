@@ -20,6 +20,7 @@ import { punchGuard } from "../src/game/sim/punch";
 import { FLAGS } from "../src/game/content/flags";
 import { T, TS } from "../src/game/content/tiles";
 import { DT, events, find, frame, frames, newWorld, standAt, useOn, punchAt, ironPunchAt, startIronPunch, onGround, slamDown, giveEnergy } from "./helpers";
+import { DX, DY, PX, PY, dt } from "./support/dungeon";
 
 const ATTACK = { ix: 0, iy: 0, use: false, attack: true };
 /** Frames to wait for a punch's blow to land, and for its arm's beat to run out (both follow the attack speed). */
@@ -184,8 +185,8 @@ test("a punch thrown by the iron arm breaks cracked debris, the moment the fist 
     }
   }
   assert.ok(Math.abs(at - PUNCH.hit) <= DT + 1e-9, `breaks at the impact (${at.toFixed(3)}s)`);
-  assert.equal(area.tile(46, 30), T.FLOOR);
-  assert.equal(area.tile(46, 31), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.FLOOR);
+  assert.equal(area.tile(...dt(46, 31)), T.CRACKED);
   assert.equal(area.decals.length, decals0 + 5, "the usual debris");
   assert.equal(interactables(area).filter((i) => i.kind === "cracked").length, 5);
 });
@@ -205,10 +206,10 @@ test("the iron arm clears one block per punch from either side, leaving the othe
     setFlag(w, FLAGS.golemArm);
     for (let n = 0; n < 3; n++) {
       const x = east ? 48 - n : 46 + n;
-      const ev = punchFrom(w, (east ? x + 1 : x) * TS + (east ? 6 : -6), row * TS + 12, east ? "left" : "right", true);
+      const ev = punchFrom(w, (east ? x + 1 : x) * TS + PX + (east ? 6 : -6), PY + row * TS + 12, east ? "left" : "right", true);
       assert.equal(ev.filter((e) => e.t === "wallBroken").length, 1);
-      assert.equal(area.tile(x, row), T.FLOOR);
-      assert.equal(area.tile(x, 61 - row), T.CRACKED);
+      assert.equal(area.tile(...dt(x, row)), T.FLOOR);
+      assert.equal(area.tile(...dt(x, 61 - row)), T.CRACKED);
       assert.equal(interactables(area).filter((i) => i.kind === "cracked").length, 5 - n);
     }
   }
@@ -222,16 +223,16 @@ test("without the arm the debris takes the hit and holds: nothing changes, and i
   const ev = events(w);
   assert.ok(ev.some((e) => e.t === "punch" && e.hit), "the punch struck it");
   const held = ev.find((e) => e.t === "withstood");
-  assert.ok(held?.t === "withstood" && held.tx === 46 && held.ty === 30, "it held (the shudder's tile)");
+  assert.ok(held?.t === "withstood" && held.tx === DX + 46 && held.ty === DY + 30, "it held (the shudder's tile)");
   assert.ok(ev.some((e) => e.t === "message" && e.text === "IT NEEDS SOMETHING STRONGER TO BREAK."));
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
-  assert.equal(area.tile(46, 30), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED);
   assert.equal(worldState(w), before, "no world change at all");
   punchAt(w, crack(w));
-  assert.equal(area.tile(46, 30), T.CRACKED, "again: still holds");
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED, "again: still holds");
   setFlag(w, FLAGS.golemArm);
   ironPunchAt(w, crack(w));
-  assert.equal(area.tile(46, 30), T.FLOOR, "the iron arm's punch breaks it");
+  assert.equal(area.tile(...dt(46, 30)), T.FLOOR, "the iron arm's punch breaks it");
 });
 
 test("with the iron arm fitted the stone arm's punch holds the debris without a word", () => {
@@ -245,7 +246,7 @@ test("with the iron arm fitted the stone arm's punch holds the debris without a 
   assert.ok(ev.some((e) => e.t === "withstood"), "it held");
   assert.ok(!ev.some((e) => e.t === "message"), "and says nothing");
   assert.ok(!ev.some((e) => e.t === "wallBroken"));
-  assert.equal(area.tile(46, 30), T.CRACKED);
+  assert.equal(area.tile(...dt(46, 30)), T.CRACKED);
 });
 
 test("an iron arm punch does 12 damage, the stone arm's 8", () => {
@@ -269,7 +270,7 @@ test("E on the cracked wall never breaks it: it shudders and hints at left click
     assert.ok(ev.some((e) => e.t === "cue" && e.cue === "push"));
     assert.ok(ev.some((e) => e.t === "message" && /\(LEFT CLICK\)/.test(e.text)));
     assert.ok(!ev.some((e) => e.t === "punch" || e.t === "wallBroken" || e.t === "withstood"));
-    assert.equal(currentArea(w).tile(46, 30), T.CRACKED);
+    assert.equal(currentArea(w).tile(...dt(46, 30)), T.CRACKED);
   }
 });
 
@@ -278,7 +279,7 @@ test("the blow re-checks its target: debris gone by the impact means the punch h
   setFlag(w, FLAGS.golemArm);
   standAt(w, crack(w));
   frame(w, ATTACK);
-  for (const x of [46, 47, 48]) for (const y of [30, 31]) area.setTile(x, y, T.FLOOR);
+  for (const x of [46, 47, 48]) for (const y of [30, 31]) area.setTile(...dt(x, y), T.FLOOR);
   const decals = area.decals.length;
   events(w);
   frames(w, HIT_FRAMES);
@@ -297,7 +298,7 @@ test("a punch in progress is plain actor data: saved mid-swing, it lands after l
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
   assert.equal(player(w2).punch?.fired, false);
   frames(w2, 15);
-  assert.equal(currentArea(w2).tile(46, 30), T.FLOOR);
+  assert.equal(currentArea(w2).tile(...dt(46, 30)), T.FLOOR);
 });
 
 // ---------------------------------------------------------------- the slam
@@ -373,9 +374,9 @@ test("the slam breaks a cracked wall, and saved mid-swing it lands after loading
   frame(w, SLAM);
   frames(w, 10);
   const w2 = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(currentArea(w2).tile(46, 30), T.CRACKED);
+  assert.equal(currentArea(w2).tile(...dt(46, 30)), T.CRACKED);
   frames(w2, 70);
-  assert.equal(currentArea(w2).tile(46, 30), T.FLOOR);
+  assert.equal(currentArea(w2).tile(...dt(46, 30)), T.FLOOR);
 });
 
 // ---------------------------------------------------------------- harvesting

@@ -3,7 +3,7 @@
 // spring, joined by a gallery. And the mana lines, which run in the open through all of the place (docs/world/sanctum.md,
 // docs/world/mana.md). Pure data builder (no DOM), and deterministic like map.ts, which calls it.
 //
-// Tiles here are the dungeon's own. The halls lie at HALLS_AT, so their tile (x, y) is (x, y + 20) here.
+// Tiles here are those of the dungeon's drawing. The halls lie at HALLS_DRAWN_AT on it, so their tile (x, y) is (x, y + 20) here.
 //
 // Everything added gets an id that begins `w.`, so it can never meet an id of the halls, which are named after the
 // halls' own tiles. As there, an id is a thing's identity in every save: move a thing, and pass its old id.
@@ -21,7 +21,7 @@ type At = readonly [number, number];
  */
 type Worn = readonly [x: number, y: number, left: number];
 
-/** The rooms of the works, west to east, in the dungeon's tiles. */
+/** The rooms of the works, west to east, in the drawing's tiles. */
 export const WORKS = {
   reserve: { num: 13, name: "MANA RESERVE", x: 4, y: 3, w: 27, h: 16 },
   quarry: { num: 14, name: "QUARRY HEAD", x: 32, y: 12, w: 8, h: 8 },

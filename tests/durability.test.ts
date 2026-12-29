@@ -18,10 +18,11 @@ import { orderCraft } from "../src/game/sim/crafting";
 import { moveStorageSlot } from "../src/game/sim/commands";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { currentArea, player, type World } from "../src/game/world/world";
-import { deserialize, migrate, serialize } from "../src/game/world/save";
+import { asV60Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import type { PropInst } from "../src/game/world/area";
 import type { Sprite } from "../src/game/util";
 import { DT, events, finishWork, frame, frames, newWorld, slamDown, useOn, propItem } from "./helpers";
+import { PX, PY } from "./support/dungeon";
 
 const json = <V>(v: V): V => JSON.parse(JSON.stringify(v));
 const reload = (w: World) => deserialize(json(serialize(w)));
@@ -219,13 +220,13 @@ test("damage and repairs are kept in a save, of what was built and of what was a
 });
 
 test("save v56: what was a cracked or broken kind is the one kind, damaged; a mend half laid is the damaged thing again, and what was brought to it lies beside it", () => {
-  const w = newWorld(), a = currentArea(w), pl = player(w), s = json(serialize(w)) as any;
+  const w = newWorld(), a = currentArea(w), pl = player(w), s = asV60Layout(json(serialize(w)));
   s.version = 56;
-  const d = s.areas.dungeon, x = pl.x + 32, y = pl.y;
+  const d = s.areas.dungeon, x = pl.x - PX + 32, y = pl.y - PY, c = a.prop("w.collector_broken@17,43")!;
   d.propsRemoved = [...(d.propsRemoved ?? []), "w.collector_broken@17,43"];
   d.propsAdded = [
     { id: "p1", kind: "collector_cracked", x, y, v: 0 },
-    { id: "p2", kind: "blueprint", recipe: "collector", over: "collector_broken", x: a.prop("w.collector_broken@17,43")!.x, y: a.prop("w.collector_broken@17,43")!.y, v: 0, placed: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 2 }] },
+    { id: "p2", kind: "blueprint", recipe: "collector", over: "collector_broken", x: c.x - PX, y: c.y - PY, v: 0, placed: [{ item: "cut_stone", n: 2 }, { item: "slime_gel", n: 2 }] },
   ];
   const b = currentArea(deserialize(migrate(s)));
   assert.deepEqual([b.prop("p1")!.kind, hpPercent(b.prop("p1")!)], ["collector", 40]);

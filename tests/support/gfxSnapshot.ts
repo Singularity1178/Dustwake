@@ -13,6 +13,7 @@ import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
 import { TS } from "../../src/game/content/tiles";
 import { HI_W, HI_H } from "../../src/game/ui/scale";
+import { DX, DY } from "./dungeon";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const DT = 1 / 60;
@@ -24,6 +25,7 @@ const mk = (w: number, h: number): RCanvas => {
 
 function at(area: string, tx: number, ty: number): { g: Game; w: World; hi: RCanvas } {
   const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
+  if (area === "dungeon" && tx >= 0) { tx += DX; ty += DY; }
   if (site) { area = OVERWORLD_ID; tx += SITE_AT[site].x; ty += SITE_AT[site].y; }
   const hi = mk(HI_W, HI_H);
   const g = new Game(mk(320, 180) as unknown as HTMLCanvasElement, mk(320, 180) as unknown as HTMLCanvasElement, hi as unknown as HTMLCanvasElement), w = createWorld(7);

@@ -13,7 +13,7 @@
 - **A voice for the golem.** Setting the flag `golem.voice` opens every answer it cannot give people today ([dialogue](sim/dialogue.md#answers-that-cannot-be-given)).
 
 ## Next up
-- **More of the world's levels.** The old quarry, the ground under the whole land and mineable walls are in ([levels](world/levels.md), [mining](sim/mining.md)). Still to do: workers that dig walls marked for them, enemies that tunnel in from below, and tunnels that break into the halls from the rock round them (the halls are a map of their own).
+- **More of the world's levels.** The old quarry, the ground under the whole land and mineable walls are in ([levels](world/levels.md), [mining](sim/mining.md)). Still to do: workers that dig walls marked for them, and enemies that tunnel in, from below or from the side.
 - **More on the mana works.** Making, storing and using mana all work, and the circle and the charger run on it. Still to do: something that teaches the plans, more things that use mana, switches, and a screen in place of reading it off **Inspect** ([what to add next](sim/mana.md#what-to-add-next)).
 - **Planting and harvesting fungus** in the garden's beds ([the sanctum](world/sanctum.md#set-up-for-later)).
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.

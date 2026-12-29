@@ -31,3 +31,5 @@
 6. **If its result depends on how busy the machine is** (a time budget, or the real host at high game speed, which drops ticks), add the file to `ALONE` in `scripts/test-groups.mjs`. See [When a time budget fails](../testing/soak.md#when-a-time-budget-fails).
 
 **Check it**: `npm test -- <file>`, then `npm run test:all` before pushing. To run one test by itself: `TEST_SLOW=1 node --test --test-name-pattern="part of its name" .test-out/tests/<file>.test.js`.
+
+**A tile in the dungeon.** The dungeon is a place on underground floor 1 ([levels](../world/levels.md)), so its tiles are world tiles. `tests/support/dungeon.ts` lets a test name them as they are on its drawing: `area.tile(...dt(9, 58))`, or `DX`, `DY`, `PX`, `PY` to add by hand. Go over them with `dungeonTiles()`. A loop over the whole floor is ten million tiles.

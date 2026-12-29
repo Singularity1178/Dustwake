@@ -87,7 +87,7 @@ test("walking west: each place is known from the moment it is announced, and wha
   assert.ok(!areaDiscovered(w, "town_guild"));
   // the record is saved, sorted, and comes back as it was
   const s = serialize(w);
-  assert.deepEqual(s.discovered, { dungeon: [], [S]: ["oldroad", "ruins", "westwake"] });
+  assert.deepEqual(s.discovered, { dungeon: ["dungeon"], [S]: ["oldroad", "ruins", "westwake"] });
   const w2 = deserialize(JSON.parse(JSON.stringify(s)));
   assert.deepEqual(serialize(w2), s);
   assert.deepEqual(labels(w2, actorById(w2, WORKER)!), labels(w, wk));
@@ -117,33 +117,33 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
 });
 
 test("save v22: a save from before discovery knows where it shows the golem has been, and what its orders already name", () => {
-  assert.equal(SAVE_VERSION, 60);
+  assert.equal(SAVE_VERSION, 61);
   /** A world of today as v21 saved it: no record of where the golem has been, and the land laid out as it was before the Throne's roads (v23). */
   const v21 = (w: World, edit: (s: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(w))); delete s.discovered; edit(s); return { ...asV22Layout(s), version: 21 }; };
   const found = (s: unknown) => (migrate(s) as { version: number; discovered: Record<string, string[]> }).discovered;
   // a save that never left the halls
-  assert.deepEqual(found(v21(newWorld())), { dungeon: [] });
+  assert.deepEqual(found(v21(newWorld())), { dungeon: ["dungeon"] });
   // at the ruins, Westwake unseen (the case that showed the fault): the ruins, and no more. What was played is what comes back.
   const base = crossed();
-  assert.deepEqual(found(v21(base.w)), { dungeon: [], [S]: ["ruins"] });
+  assert.deepEqual(found(v21(base.w)), { dungeon: ["dungeon"], [S]: ["ruins"] });
   assert.deepEqual(migrate(v21(base.w)), JSON.parse(JSON.stringify(serialize(base.w))), "the migrated save is the save a v23 game would have made");
   const loaded = deserialize(v21(base.w)), lw = actorById(loaded, WORKER)!;
   assert.ok(!labels(loaded, lw).some((l) => TOWNISH.test(l)), "and Westwake is no longer on offer in it");
   assert.deepEqual(sources(loaded, lw), ["THE RUINS"]);
   // back down in the halls after a visit to the surface: the ruins are still known (the rune and the stair come up there)
   const home = crossed(); enterArea(home.w, home.pl, "dungeon", home.pl.x, home.pl.y);
-  assert.deepEqual(found(v21(home.w)), { dungeon: [], [S]: ["ruins"] });
+  assert.deepEqual(found(v21(home.w)), { dungeon: ["dungeon"], [S]: ["ruins"] });
   // standing in Westwake: the town, and the road that is the only way to it
   const inTown = crossed(), town = zoneById(inTown.a, "westwake")!;
   stand(inTown.w, town.anchor.x, town.anchor.y);
-  assert.deepEqual(found(v21(inTown.w)), { dungeon: [], [S]: ["oldroad", "ruins", "westwake"] });
+  assert.deepEqual(found(v21(inTown.w)), { dungeon: ["dungeon"], [S]: ["oldroad", "ruins", "westwake"] });
   // been to Westwake and gone home: the thought on arriving was thought
-  assert.deepEqual(found(v21(base.w, (s) => { s.monologue.said.push("town.arrive"); })), { dungeon: [], [S]: ["oldroad", "ruins", "westwake"] });
+  assert.deepEqual(found(v21(base.w, (s) => { s.monologue.said.push("town.arrive"); })), { dungeon: ["dungeon"], [S]: ["oldroad", "ruins", "westwake"] });
   // a shop's room in the save says nothing by itself (townsfolk load rooms going about their day); the golem standing in one does
   const room = (s: any) => { s.areas.town_tavern = { ...s.areas.dungeon, props: {}, tiles: [], ritual: null, propsAdded: [] }; };
-  assert.deepEqual(found(v21(base.w, room)), { dungeon: [], [S]: ["ruins"] });
+  assert.deepEqual(found(v21(base.w, room)), { dungeon: ["dungeon"], [S]: ["ruins"] });
   const inside = found(v21(base.w, (s) => { room(s); s.actors.find((x: any) => x.id === s.playerId).area = "town_tavern"; }));
-  assert.deepEqual(inside, { dungeon: [], [S]: ["oldroad", "ruins", "westwake"], town_tavern: [] });
+  assert.deepEqual(inside, { dungeon: ["dungeon"], [S]: ["oldroad", "ruins", "westwake"], town_tavern: [] });
   // an order already given names the old road (v21 offered it unseen): the player chose it, and can choose it again
   const road = zoneById(base.a, "oldroad")!;
   assert.deepEqual(found(v21(base.w, (s) => { s.actors.find((x: any) => x.id === WORKER).job = { kind: "gatherDeposit", args: { resource: "wood", fromArea: S, fromZone: "oldroad", storage: null, amount: 5 } }; }))[S], ["oldroad", "ruins"]);

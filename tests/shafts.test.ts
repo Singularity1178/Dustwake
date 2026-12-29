@@ -2,7 +2,7 @@
 // like any stair, shut while broken, gone when taken apart, and kept in a save. docs/world/levels.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LEVELS, UNDER1_ID, UNDER2_ID, below, underHalls } from "../src/game/content/levels";
+import { UNDER1_ID, UNDER2_ID, below, inDungeon, underHalls } from "../src/game/content/levels";
 import { OVERWORLD_ID } from "../src/game/content/places";
 import { DURABILITY, isBroken } from "../src/game/content/durability";
 import { T, TS } from "../src/game/content/tiles";
@@ -12,12 +12,15 @@ import { siteFor } from "../src/game/sim/build";
 import { SHAFTS, shaftId } from "../src/game/sim/shafts";
 import { grantBuildKit, teleportTo } from "../src/game/sim/debug";
 import { getArea, player, setFlag, type World } from "../src/game/world/world";
-import { deserialize, serialize } from "../src/game/world/save";
+import { asV60Layout, deserialize, migrate, serialize } from "../src/game/world/save";
 import { FLAGS } from "../src/game/content/flags";
 import { rockHolds } from "../src/game/sim/mining";
 import { build, events, finishWork, frame, frames, newWorld, propItem, standAt, takeApart } from "./helpers";
 import { TOWN_AT } from "./support/places";
+import { DX, DY, dt } from "./support/dungeon";
 
+/** The middle of the halls. */
+const HALL = dt(36, 48);
 /** A golem with a builder's kit, standing on a tile of an area. */
 function kit(area: string, tx: number, ty: number) {
   const w = newWorld(), pl = player(w);
@@ -36,7 +39,7 @@ function site(w: World, area: string, recipe: string, cx: number, cy: number) {
 }
 
 test("a ladder down from the halls comes out on the tile straight under, through whatever rock is there, and goes both ways", () => {
-  const { w, pl, a } = kit("dungeon", 36, 48), s = site(w, "dungeon", "shaft_down", 36, 48), u = underHalls(s.x, s.y);
+  const { w, pl, a } = kit("dungeon", ...HALL), s = site(w, "dungeon", "shaft_down", ...HALL), u = s;
   const made = build(w, "shaft_down", s.x, s.y);
   assert.equal(made.id, shaftId("down", s.x, s.y));
   const deep = getArea(w, UNDER2_ID), foot = deep.prop(shaftId("up", u.x, u.y))!;
@@ -74,11 +77,11 @@ test("from open country it is one floor at a time: the surface, the dungeon's fl
   assert.equal(firstHops(w, meansOf(pl), UNDER2_ID, OVERWORLD_ID).length > 0, true, "a road like any other to whoever plans one");
 });
 
-test("over the halls a ladder from the surface comes out in the halls, and the rock round them does not let on to them", () => {
-  const w = newWorld(), h = LEVELS.dungeon, s = site(w, OVERWORLD_ID, "shaft_down", h.x + 36, h.y + 60);
-  assert.equal(below(OVERWORLD_ID, s.x, s.y)!.area, "dungeon");
+test("over the dungeon a ladder from the surface comes out in the dungeon, on the same floor as one anywhere else", () => {
+  const w = newWorld(), s = site(w, OVERWORLD_ID, "shaft_down", ...dt(36, 60));
+  assert.deepEqual(below(OVERWORLD_ID, s.x, s.y), { area: UNDER1_ID, tx: s.x, ty: s.y }); assert.ok(inDungeon(UNDER1_ID, s.x, s.y));
   const mid = getArea(w, UNDER1_ID);
-  assert.equal(rockHolds(mid, h.x, h.y + 10), "halls"); assert.equal(rockHolds(mid, h.x - 1, h.y + 10), null);
+  for (const x of [DX - 1, DX, DX + 1]) assert.equal(rockHolds(mid, x, DY + 10), null, "and its edge is rock like any other");
 });
 
 test("a save from before v60: a ladder that went two floors is led through floor 1, and both ends of it still work", () => {
@@ -89,7 +92,7 @@ test("a save from before v60: a ladder that went two floors is led through floor
   for (const y of [s.y, s.y + 1]) deep.setTile(s.x, y, T.FLOOR);
   deep.addProp("shaftup", at.x, at.y, { recipe: "shaft_up" }, shaftId("up", s.x, s.y));
   assert.ok(teleportTo(w, pl, UNDER2_ID, at.x, at.y + 10));
-  const raw = JSON.parse(JSON.stringify(serialize(w))); raw.version = 59; delete raw.areas[UNDER1_ID];
+  const raw = asV60Layout(JSON.parse(JSON.stringify(serialize(w)))); raw.version = 59;
   const b = deserialize(raw), p = player(b), foot = getArea(b, UNDER2_ID).propsOfKind("shaftup");
   assert.equal(foot.length, 1);
   climb(b, foot[0].id); assert.equal(p.area, UNDER1_ID);
@@ -98,22 +101,44 @@ test("a save from before v60: a ladder that went two floors is led through floor
   climb(b, getArea(b, UNDER1_ID).propsOfKind("shaftdown")[0].id); assert.equal(p.area, UNDER2_ID);
 });
 
+test("save v60: the dungeon and the rock round it were two maps; what was done in each is on the one floor, where it was", () => {
+  const w = newWorld(), pl = player(w), a = getArea(w, UNDER1_ID), [hx, hy] = dt(35, 47), out = { x: 1500, y: 1500 };
+  setFlag(w, FLAGS.golemArm); getArea(w, OVERWORLD_ID); getArea(w, UNDER2_ID);
+  a.setTile(hx, hy, T.FLOOR);
+  const chest = a.addProp("chest", hx * TS + 8, hy * TS + 14);
+  const old = asV60Layout(JSON.parse(JSON.stringify(serialize(w))));
+  assert.equal(old.version, 60);
+  assert.deepEqual(old.areas.dungeon.tiles, [[47 * 72 + 35, T.FLOOR]]);
+  // out in the rock, in its own map of then: a hole dug, a chest in it, and the golem
+  const i = out.y * a.w + out.x;
+  old.areas.under1 = { tiles: [[i, T.FLOOR], [i + a.w, T.FLOOR]], props: {}, looseTaken: [], looseAdded: [], looseSeq: 0, propsAdded: [{ ...old.areas.dungeon.propsAdded[0], x: out.x * TS + 8, y: out.y * TS + 14 }], propSeq: 1, propsRemoved: [], decalsAdded: [], ritual: null, laid: [23 * Math.ceil(a.w / 64) + 23] };
+  const me = old.actors.find((b: { id: string }) => b.id === old.playerId);
+  Object.assign(me, { area: "under1", x: out.x * TS + 8, y: (out.y + 1) * TS + 12 });
+  const b = deserialize(migrate(old)), c = getArea(b, UNDER1_ID), p = player(b);
+  assert.ok(!b.areas.has("under1"));
+  assert.deepEqual([p.area, p.x, p.y], [UNDER1_ID, out.x * TS + 8, (out.y + 1) * TS + 12]);
+  assert.deepEqual([c.tile(hx, hy), c.tile(out.x, out.y), c.tile(out.x, out.y + 1)], [T.FLOOR, T.FLOOR, T.FLOOR]);
+  assert.deepEqual([c.prop(chest.id)!.x, c.prop(`under1/${chest.id}`)!.x], [chest.x, out.x * TS + 8]);
+  assert.deepEqual(serialize(reload(b)).areas, serialize(b).areas);
+  assert.equal(pl.area, UNDER1_ID);
+});
+
 test("a save from before v60: somebody in the quarry's fallen chamber, which is rock now, is set down in the drift", () => {
   const w = newWorld(), u = underHalls(70, -29);
   setFlag(w, FLAGS.golemArm); getArea(w, UNDER2_ID);
-  const raw = JSON.parse(JSON.stringify(serialize(w))), me = raw.actors.find((a: { id: string }) => a.id === raw.playerId);
+  const raw = asV60Layout(JSON.parse(JSON.stringify(serialize(w)))), me = raw.actors.find((a: { id: string }) => a.id === raw.playerId);
   raw.version = 59; me.area = UNDER2_ID; me.x = u.x * TS + 8; me.y = u.y * TS + 12;
   const b = deserialize(raw), p = player(b);
   assert.equal(getArea(b, UNDER2_ID).tileAtPx(p.x, p.y - 1), T.FLOOR);
 });
 
 test("where one cannot go: up under somebody's house, down from the lowest floor, or with no room to step off", () => {
-  const { w, a } = kit("dungeon", 36, 48), deep = getArea(w, UNDER2_ID);
+  const { w, a } = kit("dungeon", ...HALL), deep = getArea(w, UNDER2_ID);
   const reason = (area: string, recipe: string, x: number, y: number) => { const r = siteFor(w, getArea(w, area), recipe, x, y); return r.ok ? "ok" : r.reason; };
   // under solid rock of the halls: up comes out in it, dug through as down is
   let wall: [number, number] | null = null;
-  for (let y = 30; y < 60 && !wall; y++) for (let x = 5; x < 65 && !wall; x++) if (a.tile(x, y) === T.WALL && a.tile(x, y + 1) === T.WALL) wall = [x, y];
-  const u = underHalls(...wall!);
+  for (let y = DY + 30; y < DY + 60 && !wall; y++) for (let x = DX + 5; x < DX + 65 && !wall; x++) if (a.tile(x, y) === T.WALL && a.tile(x, y + 1) === T.WALL) wall = [x, y];
+  const u = { x: wall![0], y: wall![1] };
   for (let y = u.y - 1; y <= u.y + 2; y++) for (let x = u.x - 1; x <= u.x + 1; x++) deep.setTile(x, y, T.FLOOR);
   assert.equal(reason(UNDER2_ID, "shaft_up", u.x, u.y), "ok");
   assert.equal(reason(UNDER2_ID, "shaft_down", u.x, u.y), "noBelow");
@@ -124,13 +149,13 @@ test("where one cannot go: up under somebody's house, down from the lowest floor
   for (let y = house![1] - 1; y <= house![1] + 2; y++) for (let x = house![0] - 1; x <= house![0] + 1; x++) mid.setTile(x, y, T.FLOOR);
   assert.equal(reason(UNDER1_ID, "shaft_up", ...house!), "noAbove");
   // a wall in front of it
-  const s = site(w, "dungeon", "shaft_down", 36, 48);
+  const s = site(w, "dungeon", "shaft_down", ...HALL);
   a.setTile(s.x, s.y + 1, T.WALL);
   assert.equal(reason("dungeon", "shaft_down", s.x, s.y), "noStep");
 });
 
 test("either end broken shuts it, and repaired it opens; taken apart, both ends are gone and no way is left", () => {
-  const { w, a } = kit("dungeon", 36, 48), s = site(w, "dungeon", "shaft_down", 36, 48), u = underHalls(s.x, s.y), made = build(w, "shaft_down", s.x, s.y);
+  const { w, a } = kit("dungeon", ...HALL), s = site(w, "dungeon", "shaft_down", ...HALL), u = s, made = build(w, "shaft_down", s.x, s.y);
   const deep = getArea(w, UNDER2_ID), foot = shaftId("up", u.x, u.y), open = () => portalOpen(w, portalsOf(a).find((p) => p.id === made.id)!);
   for (const [area, id] of [[a, made.id], [deep, foot]] as const) {
     assert.ok(open());
@@ -146,7 +171,7 @@ test("either end broken shuts it, and repaired it opens; taken apart, both ends 
 });
 
 test("a save keeps both ends and the way between them", () => {
-  const { w, pl } = kit("dungeon", 36, 48), s = site(w, "dungeon", "shaft_down", 36, 48), made = build(w, "shaft_down", s.x, s.y);
+  const { w, pl } = kit("dungeon", ...HALL), s = site(w, "dungeon", "shaft_down", ...HALL), made = build(w, "shaft_down", s.x, s.y);
   climb(w, made.id); frames(w, 10);
   const b = reload(w), p2 = player(b), u = below("dungeon", s.x, s.y)!;
   assert.equal(p2.area, pl.area);
