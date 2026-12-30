@@ -28,7 +28,7 @@
 //
 // It is all plain loops over typed arrays: no canvas transforms or blend modes, so it is the same picture in every
 // browser and in the Node snapshot canvas.
-import { TS, T, isWallMassT } from "../content/tiles";
+import { TS, T, WALL_RISE, isWallMassT, wallRises } from "../content/tiles";
 import { makeCanvas, Pen, type Sprite } from "../util";
 import type { Light } from "../light";
 import { ridgeY, roofH } from "../content/town";
@@ -322,6 +322,13 @@ export class ShadowPass {
       const v = face ? RECV.face : RECV.top;
       const x0 = Math.max(0, tx * TS - camX), x1 = Math.min(W, tx * TS + TS - camX), y0 = Math.max(0, ty * TS - camY), y1 = Math.min(H, ty * TS + TS - camY);
       for (let y = y0; y < y1; y++) cls.fill(v, y * W + x0, y * W + x1);
+    }
+    // (the top of a one-tile wall stands over the ground behind it)
+    const area = { w: aw, h: ah, grid };
+    for (let ty = Math.max(1, ty0); ty <= Math.min(ah - 1, ty1 + 1); ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      if (!wallRises(area, tx, ty)) continue;
+      const x0 = Math.max(0, tx * TS - camX), x1 = Math.min(W, tx * TS + TS - camX), y1 = Math.min(H, ty * TS - camY);
+      for (let y = Math.max(0, ty * TS - WALL_RISE - camY); y < y1; y++) cls.fill(RECV.top, y * W + x0, y * W + x1);
     }
     for (const b of houses) {
       const s = b.shape;

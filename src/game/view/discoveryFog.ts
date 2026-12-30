@@ -1,7 +1,7 @@
 // The discovery fog (Settings > Game): in the halls, what the golem has never seen is pure black, and what it has seen
 // fades smoothly into it. It is the absence of sight, not a thing in the room: no colour, no texture, no motion of its
 // own. Presentation only; docs/sim/vision.md#discovery-fog has the rules it keeps to.
-import { TS } from "../content/tiles";
+import { TS, WALL_RISE, wallRises } from "../content/tiles";
 import { isUnderground } from "../content/levels";
 import { BAYER } from "../light";
 import { blocksSight } from "../sim/explore";
@@ -138,6 +138,8 @@ export class Sight {
   private mid: Float32Array;
   private seen: Uint8Array;
   private solid: Uint8Array;
+  /** Open ground with the top of a one-tile wall over its lower part (content/tiles.ts: wallRises): that part is rock. */
+  private risen: Uint8Array;
   /** How well the ground is seen, for its own sake (0 in rock): kept, so a change is worked out only where it reaches. */
   private ground: Float64Array;
   /** Seconds since a discovery was last begun on. */
@@ -155,7 +157,7 @@ export class Sight {
     const n = this.cw * this.ch;
     this.to = new Float32Array(n); this.now = new Float32Array(n); this.mid = new Float32Array(n);
     this.ground = new Float64Array(n); this.moved = new Uint8Array(n).fill(1);
-    this.seen = new Uint8Array(w * h); this.solid = new Uint8Array(w * h);
+    this.seen = new Uint8Array(w * h); this.solid = new Uint8Array(w * h); this.risen = new Uint8Array(w * h);
     this.take(grid, seen);
     if (!later) for (const run = this.settle(); !run.next().done;);
   }
@@ -187,9 +189,9 @@ export class Sight {
     const { w, h } = this;
     let b: Box | null = null;
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
-      const s = seen?.[i] ? 1 : 0, r = blocksSight(grid[i]) ? 1 : 0;
-      if (s === this.seen[i] && r === this.solid[i]) continue;
-      this.seen[i] = s; this.solid[i] = r;
+      const s = seen?.[i] ? 1 : 0, r = blocksSight(grid[i]) ? 1 : 0, t = !r && wallRises({ w, h, grid }, x, y + 1) ? 1 : 0;
+      if (s === this.seen[i] && r === this.solid[i] && t === this.risen[i]) continue;
+      this.seen[i] = s; this.solid[i] = r; this.risen[i] = t;
       if (!b) b = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
       else { b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x + 1); b.y1 = y + 1; }
     }
@@ -236,7 +238,7 @@ export class Sight {
   /** Work out the ground over the box `gb`, then `to` over the box `b`, in steps. */
   private *work(gb: Box, b: Box): Generator<void> {
     const { cw, ch, ground } = this;
-    const solid = (cx: number, cy: number) => this.solid[Math.floor(cy / PER) * this.w + Math.floor(cx / PER)];
+    const solid = (cx: number, cy: number) => { const i = Math.floor(cy / PER) * this.w + Math.floor(cx / PER); return this.solid[i] || (this.risen[i] && cy % PER >= PER - WALL_RISE / CELL); };
     // the ground: spread over open ground alone, so a seen room is not dimmed by an unseen one through the wall
     {
       const x0 = Math.max(0, gb.x0 - STEPS), y0 = Math.max(0, gb.y0 - STEPS), w = Math.min(cw, gb.x1 + STEPS) - x0, h = Math.min(ch, gb.y1 + STEPS) - y0;

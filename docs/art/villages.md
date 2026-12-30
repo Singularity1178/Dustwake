@@ -45,7 +45,7 @@ A building was a rectangle of repeated roof over a strip of front. Now it is pai
 
 ## Rooms (`art/rooms.ts`)
 
-- A room's north wall is **two tiles** high. The row by the floor is `T.FRONT` in the room's wall style: solid, but light passes it, so a lamp lights the wall to the ceiling. The row above is `T.WALL`. The cut tops of the walls run round the rest.
+- A room's north wall is **two tiles** high. The row by the floor is `T.FRONT` in the room's wall style: solid, but light passes it, so a lamp lights the wall to the ceiling. The row above is `T.WALL`. The cut tops of the walls run round the rest. A wall one tile deep standing in the room (the end of a partition) has a face one tile high: [a wall is a solid thing](../view/rendering.md#a-wall-is-a-solid-thing-a-face-and-a-top).
 - What hangs on it hangs `ROOM_HANG` px up, and so does what the player builds there (`sim/build.ts`).
 - New wall styles: `LOGS`, `RUBBLE`, `TARRED`. New floors: `SLAB`, `PAVER`, `FENBOARD`; no shop uses the halls' flagstones any more. Boards, glazed tile and rugs were redrawn.
 - Windows (`roomwindow`) are `daylit`: their glass is as bright as the sun is up. The glass is dark in the sprite for the reason the lamps' is ([market square](market-square.md)).

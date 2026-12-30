@@ -4,8 +4,9 @@
 //
 // How the builder lays one out: the row of wall next to the floor is T.FRONT in the room's wall style (solid, but light
 // passes it, so a lamp lights the wall right up to the ceiling), the row above it is T.WALL in the same style, and a ring
-// of T.WALL in that style goes round the lot. Which part a tile is follows from its neighbours.
-import { TS, T, WS } from "../content/tiles";
+// of T.WALL in that style goes round the lot. A wall standing in the room, one tile of T.WALL with floor in front of it
+// (the end of a partition), is as high as one tile: the lower half of the same wall for its face, and its cut top behind. Which part a tile is follows from its neighbours.
+import { TS, T, WS, wallRises } from "../content/tiles";
 import { hash2 } from "../util";
 
 type C3 = [number, number, number];
@@ -123,7 +124,7 @@ export function wallPix(st: number, wx: number, y: number): C3 {
 }
 
 /** The top of a wall, cut through: what it is made of, seen from above. `d` px out from the room, `along` px down its run. */
-function cutPix(st: number, d: number, along: number): C3 {
+export function cutPix(st: number, d: number, along: number): C3 {
   if (d === 0) return INK;
   if (d > 8) { const f = Math.max(0, 1 - (d - 9) / 5); return [15 + f * 5, 12 + f * 4, 17 + f * 4]; }
   if (d === 8) return [14, 11, 13];
@@ -148,8 +149,11 @@ export function roomPix(m: RoomMap, tx: number, ty: number, lx: number, ly: numb
   if (m.grid[i] === T.FRONT) return wallPix(st, tx * TS + lx, ly + TS);
   if (m.grid[i] !== T.WALL) return null;
   if (face(tx, ty + 1)) return wallPix(st, tx * TS + lx, ly);
-  const open = (x: number, y: number) => { const j = at(x, y); return j >= 0 && (m.grid[j] === T.FLOOR || face(x, y) || (m.grid[j] === T.WALL && face(x, y + 1))); };
-  const L = open(tx - 1, ty), R = open(tx + 1, ty), U = open(tx, ty - 1), D = open(tx, ty + 1);
+  const floor = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.FLOOR; };
+  const front = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.WALL && isRoomWS(m.style[j]) && floor(x, y + 1); };
+  if (front(tx, ty)) return (lx === 0 && floor(tx - 1, ty)) || (lx === 15 && floor(tx + 1, ty)) ? INK : wallPix(st, tx * TS + lx, ly + TS);
+  const open = (x: number, y: number) => { const j = at(x, y); return j >= 0 && ((m.grid[j] === T.FLOOR && !wallRises(m, x, y + 1)) || face(x, y) || (m.grid[j] === T.WALL && face(x, y + 1))); };
+  const L = open(tx - 1, ty) || front(tx - 1, ty), R = open(tx + 1, ty) || front(tx + 1, ty), U = open(tx, ty - 1), D = open(tx, ty + 1) || front(tx, ty + 1);
   let d = 99;
   if (L) d = Math.min(d, lx); if (R) d = Math.min(d, 15 - lx); if (U) d = Math.min(d, ly); if (D) d = Math.min(d, 15 - ly);
   if (!L && !U && open(tx - 1, ty - 1)) d = Math.min(d, Math.max(lx, ly));

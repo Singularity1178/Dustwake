@@ -24,5 +24,17 @@ Two layers carry it. The colour grade (saturate / brightness / contrast) is a CS
 
 The world layer's ground is not one canvas per area. `view/areaView.ts` keeps a bounded cache of 128 px chunk canvases: `prepare` (what the camera sees, baked before the frame), `draw` (one whole-pixel copy per chunk under the camera), `idle` (one chunk a frame of a two-chunk margin, the side the camera is heading toward first). Props and lights for the frame come from spatial lookups (`Area.propsIn`, `AreaView.lightsNear`), in the same order a walk of the whole area would give, so a frame costs what is near the camera. Details and the tests that hold it pixel-identical to the old single canvas: [world/overworld.md](../world/overworld.md#the-view-at-scale-a-cache-of-chunk-canvases).
 
+## A wall is a solid thing: a face and a top
+
+**Rule: no wall is ever drawn as a flat strip.** Every wall shows a face and, behind it, its top seen from above, however thin it is and whatever it is built of, indoors and out. Walls that can be built are to follow it as they are.
+
+- Two tiles deep or more, the front tile is the face and the tile behind it is the top.
+- **One tile deep, the whole tile is the face, and the top stands up over the ground behind it**, `WALL_RISE` (12 px) of that tile. The corner where such a wall turns south rises with it. `content/tiles.ts: wallRises` says which tiles do; the bake (`art/tiles.ts: bakeRise`), the depth order, the light's classes and the discovery fog all ask it.
+- It is a picture only. The tile behind is free: it can be walked on, and 4 px of it still show, so a wall one tile deep can be told from one two deep.
+- Whoever stands behind the wall is hidden by it to the waist: the top is laid again over them in the depth order. A loose thing that lies there is drawn at the back edge of the top, in sight (`view/toss.ts: restSpot`).
+- A room's own style (`art/rooms.ts`) has a face for a one-tile wall too: the lower half of the room's wall.
+
+Tests: `tests/wallRise.test.ts`.
+
 ## Lighting and shadows
 Contact shadows, sun and lamp cast shadows, bloom and the compose: [lighting.md](lighting.md).

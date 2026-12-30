@@ -3,7 +3,7 @@
 // props (rubble, the cracked wall, pillars, the locked door, gaol bars).
 // Presentation only.
 import type { AreaData } from "../map";
-import { TS, T, FS, WS, TV, isWallMassT, isGroundFS } from "../content/tiles";
+import { TS, T, FS, WS, TV, WALL_RISE, isWallMassT, isGroundFS, wallRises } from "../content/tiles";
 import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
@@ -16,7 +16,7 @@ import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
-import { isRoomWS, roomPix } from "./rooms";
+import { cutPix, isRoomWS, roomPix } from "./rooms";
 import { isHallFS, isHallWS, HALL_WALL_OF, HF, HW } from "../content/halls";
 import { lodeAt } from "../content/geology";
 import { isRockWS, lodePix, rockFacePix, rockTopPix } from "./deep";
@@ -29,6 +29,8 @@ export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals">
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
+/** Open ground, with no wall's top standing over it from the south (wallRises). */
+const isBare = (m: BakeSource, x: number, y: number) => !isWall(m, x, y) && !wallRises(m, x, y + 1);
 
 function floorPix(style: number, tx: number, ty: number, lx: number, ly: number): C3 {
   const wx = tx * TS + lx, wy = ty * TS + ly;
@@ -262,7 +264,7 @@ let rampM: BakeSource | null = null, rampTx = -1, rampTy = -1, rampOpen = 0;
 function rampartOpen(m: BakeSource, tx: number, ty: number): number {
   if (m !== rampM || tx !== rampTx || ty !== rampTy) {
     rampM = m; rampTx = tx; rampTy = ty; rampOpen = 0;
-    RAMP_N.forEach(([dx, dy], k) => { if (!isWall(m, tx + dx, ty + dy) || isRampartFace(m, tx + dx, ty + dy)) rampOpen |= 1 << k; });
+    RAMP_N.forEach(([dx, dy], k) => { if ((dy > 0 ? !isWall(m, tx + dx, ty + dy) : isBare(m, tx + dx, ty + dy)) || isRampartFace(m, tx + dx, ty + dy)) rampOpen |= 1 << k; });
   }
   return rampOpen;
 }
@@ -270,7 +272,7 @@ function rampartOpen(m: BakeSource, tx: number, ty: number): number {
 function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: number): C3 {
   const n = hash2(tx * 16 + lx, ty * 16 + ly, 9) * 4;
   if (m.style[ty * m.w + tx] === WS.RAMPART) return rampartTopPix(tx, ty, lx, ly, rampartOpen(m, tx, ty));
-  const L = !isWall(m, tx - 1, ty), R = !isWall(m, tx + 1, ty), U = !isWall(m, tx, ty - 1);
+  const L = isBare(m, tx - 1, ty), R = isBare(m, tx + 1, ty), U = isBare(m, tx, ty - 1);
   const rim = (L && lx === 0) || (R && lx === 15) || (U && ly === 0);
   const rim2 = (L && lx === 1) || (R && lx === 14) || (U && ly === 1);
   if (rim) return [50, 45, 56];
@@ -291,13 +293,43 @@ const hallOpen: TopOpen = { l: false, r: false, u: false, d: false, ul: false, u
 function hallTopOpen(m: BakeSource, tx: number, ty: number): TopOpen {
   if (m !== hallM || tx !== hallTx || ty !== hallTy) {
     hallM = m; hallTx = tx; hallTy = ty;
-    const open = (x: number, y: number) => !isWall(m, x, y);
+    const open = (x: number, y: number) => isBare(m, x, y);
     // (south of a top is also open where the tile below shows a face: the coping above it gives the wall its depth)
     const below = (x: number, y: number) => !isWall(m, x, y) || !isWall(m, x, y + 1);
     hallOpen.l = open(tx - 1, ty); hallOpen.r = open(tx + 1, ty); hallOpen.u = open(tx, ty - 1); hallOpen.d = below(tx, ty + 1);
     hallOpen.ul = open(tx - 1, ty - 1); hallOpen.ur = open(tx + 1, ty - 1); hallOpen.dl = below(tx - 1, ty + 1); hallOpen.dr = below(tx + 1, ty + 1);
   }
   return hallOpen;
+}
+
+/** The top of a one-tile wall, over the tile north of it (wallRises): WALL_RISE rows of the same top a deeper wall has. */
+function bakeRise(ctx: CanvasRenderingContext2D, m: BakeSource, tx: number, ty: number, ox: number, oy: number) {
+  const img = ctx.createImageData(TS, WALL_RISE), i = ty * m.w + tx, face = !isWall(m, tx, ty + 1), cracked = m.grid[i] === T.CRACKED;
+  const joins = (x: number) => isWall(m, x, ty - 1) || wallRises(m, x, ty);
+  const o: TopOpen = { l: !joins(tx - 1), r: !joins(tx + 1), u: true, d: face, ul: false, ur: false, dl: false, dr: false };
+  const st = m.style[i], hw = hallWall(st), lode = hw && !cracked ? lodeAt(m.tvar?.[i]) : undefined;
+  const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0) - 1;
+  for (let r = 0; r < WALL_RISE; r++) {
+    // (both edges whole, and the middle of the tile left out; round a corner it runs on into the tile below)
+    const ly = face && r >= WALL_RISE / 2 ? r + TS - WALL_RISE : r;
+    for (let lx = 0; lx < TS; lx++) {
+      let c: C3;
+      if (hw) {
+        c = isRockWS(hw) ? rockTopPix(X, Y, lx, ly, o) : hallTopPix(hw, X, Y, lx, ly, o);
+        if (lode) c = lodePix(lode, false, X, Y, lx, ly, o, c);
+      } else if (st === WS.RAMPART) c = rampartTopPix(tx, ty - 1, lx, ly, (o.l ? 1 : 0) | (o.r ? 2 : 0) | 4 | (o.d ? 8 : 0));
+      else if (isRoomWS(st)) {
+        const side = Math.min(o.l ? lx : 99, o.r ? 15 - lx : 99), d = Math.min(side, ly, o.d ? 15 - ly : 99, 6); // (a plank all the way across: a thin wall has no dark middle)
+        c = cutPix(st, d, side < Math.min(ly, 15 - ly) ? ty * TS + r : tx * TS + lx);
+      } else {
+        const d = Math.min(o.l ? lx : 9, o.r ? 15 - lx : 9, ly, o.d ? 15 - ly : 9), n = hash2(tx * TS + lx, ty * TS + ly, 9) * 4;
+        c = d === 0 ? [50, 45, 56] : d === 1 ? [30, 26, 34] : [16 + n, 13 + n, 19 + n];
+      }
+      const k = (r * TS + lx) * 4;
+      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, tx * TS - ox, ty * TS - WALL_RISE - oy);
 }
 
 /** Ambient occlusion at the foot of a wall (rows down from it) and beside one (columns out from it). */
@@ -440,6 +472,8 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   }
   ctx.restore();
   if (bakeStyle.wallShade !== "off") bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy, !!shade.houses);
+  // the tops of one-tile walls, over the ground behind them and whatever lies on it
+  for (let ty = y0 + 1; ty <= Math.min(m.h - 1, y1 + 1); ty++) for (let tx = x0; tx <= x1; tx++) if (wallRises(m, tx, ty)) bakeRise(ctx, m, tx, ty, ox, oy);
 }
 
 /**

@@ -116,7 +116,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   if (t.source === "loose") {
     const l = area.looseItem(t.id);
     if (!l) return null;
-    const ic = looseIcon(l.item), at = restSpot(l);
+    const ic = looseIcon(l.item), at = restSpot(l, area);
     return { list: [{ src: ic.a, x: Math.round(at.x - ic.ax), y: Math.round(at.y + 2 - ic.ay) }], dynamic: false };
   }
   if (t.source === "tile") {

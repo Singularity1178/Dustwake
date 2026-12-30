@@ -189,8 +189,9 @@ export class AreaView {
    * Draw the background under the camera: the px rect (camX, camY, w, h) of the area onto `ctx` at (0, 0), one copy
    * per chunk it crosses. Whole-pixel, unscaled copies of adjoining canvases: the result is what one copy out of
    * one canvas of the whole area would be. Ground outside the area is left as it was. Call `prepare` first.
+   * (`dx`, `dy`): where on `ctx` it goes, for a piece of the view drawn over again.
    */
-  draw(ctx: CanvasRenderingContext2D, camX: number, camY: number, w: number, h: number) {
+  draw(ctx: CanvasRenderingContext2D, camX: number, camY: number, w: number, h: number, dx = 0, dy = 0) {
     const v = this.chunkRange(camX, camY, w, h);
     for (let cy = v.y0; cy <= v.y1; cy++) for (let cx = v.x0; cx <= v.x1; cx++) {
       const ch = this.chunks.get(cy * this.cw + cx);
@@ -198,7 +199,7 @@ export class AreaView {
       const px = cx * CPX, py = cy * CPX;
       const sx0 = Math.max(camX, px), sy0 = Math.max(camY, py), sx1 = Math.min(camX + w, px + CPX), sy1 = Math.min(camY + h, py + CPX);
       if (sx1 <= sx0 || sy1 <= sy0) continue;
-      ctx.drawImage(ch.c, sx0 - px, sy0 - py, sx1 - sx0, sy1 - sy0, sx0 - camX, sy0 - camY, sx1 - sx0, sy1 - sy0);
+      ctx.drawImage(ch.c, sx0 - px, sy0 - py, sx1 - sx0, sy1 - sy0, sx0 - camX + dx, sy0 - camY + dy, sx1 - sx0, sy1 - sy0);
     }
   }
 

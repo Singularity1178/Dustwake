@@ -6,7 +6,7 @@
 import { GOBLIN } from "../content/goblins";
 import { shopOfArea, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
-import { TS, T } from "../content/tiles";
+import { TS, T, WALL_RISE, wallRises } from "../content/tiles";
 import { inGateFall } from "../content/geography";
 import { ITEMS } from "../content/items";
 import { lampsHeld, runeMarks } from "../sim/gear";
@@ -319,8 +319,8 @@ export class WorldRenderer {
     for (const l of area.loose) {
       if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
       const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
-      const air = l.toss ? tossAt(l.toss, landSpot(l), this.g.world.time) : null;
-      const at = restSpot(l);
+      const air = l.toss ? tossAt(l.toss, landSpot(l, area), this.g.world.time) : null;
+      const at = restSpot(l, area);
       // (a stack that was already lying there stays while the new pieces fly in)
       if (!air || l.toss!.merged) {
         cast(spriteMask(bare), at.x, at.y + 2, 3, { ao: 0.7, under: 0.42, bw: 5 });
@@ -342,6 +342,15 @@ export class WorldRenderer {
         const t = area.grid[ty * AW + tx];
         if (t === T.WATER && hash2(tx, ty, 994) < 0.055 && area.tile(tx - 1, ty) === T.WATER && area.tile(tx + 1, ty) === T.WATER) {
           eelRipple(sc, tx * TS + 8 - camX, ty * TS + 8 - camY, this.g.envT, tx + ty);
+        }
+        // the top of a one-tile wall (baked with the ground: art/tiles.ts) stands over the ground behind it, so it is laid
+        // again over what lies there, and once more, in its turn, over whoever stands there. Before what hangs on its face.
+        if ((t === T.WALL || t === T.CRACKED) && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 && wallRises(area, tx, ty)) {
+          const X = Math.max(0, tx * TS - camX), Y = Math.max(0, ty * TS - WALL_RISE - camY), w = Math.min(W, tx * TS + TS - camX) - X, h = Math.min(H, ty * TS - camY) - Y;
+          if (w > 0 && h > 0) {
+            const top = () => { this.g.view.draw(sc, camX + X, camY + Y, w, h, X, Y); ec.fillStyle = "#000"; ec.fillRect(X, Y, w, h); };
+            floor.push({ y: Infinity, f: top }); list.push({ y: ty * TS + 1, f: top });
+          }
         }
         // a wall somebody has begun to dig through (sim/mining.ts)
         if (t === T.WALL && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
@@ -450,7 +459,7 @@ export class WorldRenderer {
         list.push({ y: p.y, f: () => { sc.fillStyle = p.col; const s = p.size; sc.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); if (p.emit === false) { ec.fillStyle = "#000"; ec.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); } } });
       }
     }
-    floor.sort((a, b) => a.y - b.y);
+    floor.sort((a, b) => (a.y === b.y ? 0 : a.y - b.y));
     for (const d of floor) d.f();
     if (fx && gpu) gpu.keepGround(this.g.scene.c);
     else if (fx) ground = sc.getImageData(0, 0, W, H).data;

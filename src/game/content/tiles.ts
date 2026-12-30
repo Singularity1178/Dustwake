@@ -105,6 +105,23 @@ export const isOpaqueT = (t: number) =>
  */
 export const isWallMassT = (t: number) => t === T.WALL || t === T.LOCKED || t === T.FRONT || t === T.CRACKED;
 
+/** How far the top of a one-tile wall stands up over the ground behind it (px). Whole cells of the discovery fog (4 px). */
+export const WALL_RISE = 12;
+/**
+ * Does the wall tile (tx, ty) show its top over the tile north of it? A wall is a solid thing: a face, and a top seen
+ * from above. Where it is two tiles deep the back one is the top. Where it is one deep its whole tile is the face, so
+ * the top stands up behind it, over the ground there. The corner where such a wall turns south rises with it.
+ * What draws it, sorts it, lights it and fogs it all ask this. It changes nothing in the sim: the tile behind is free.
+ */
+export function wallRises(m: { w: number; h: number; grid: ArrayLike<number> }, tx: number, ty: number): boolean {
+  const { w, h, grid } = m;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T.WALL : grid[y * w + x]);
+  const stands = (x: number) => x >= 0 && x < w && ty > 0 && ty < h && (at(x, ty) === T.WALL || at(x, ty) === T.CRACKED) && !isWallMassT(at(x, ty - 1)) && at(x, ty - 1) !== T.THICKET;
+  const thin = (x: number) => stands(x) && !isWallMassT(at(x, ty + 1));
+  if (!stands(tx)) return false;
+  return thin(tx) || (!isWallMassT(at(tx - 1, ty + 1)) && !isWallMassT(at(tx + 1, ty + 1)) && (thin(tx - 1) || thin(tx + 1)));
+}
+
 /**
  * Tiles the golem can interact with. Interaction anchors are offsets from the
  * tile's top-left pixel. The sim derives interactables from the grid using this

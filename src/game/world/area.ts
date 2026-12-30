@@ -48,7 +48,7 @@ type Listener = (r: TileRect) => void;
 /** How far round somebody the ground is laid (tiles): past the edge of the widest view. */
 const LAY_REACH = 48;
 /** Tiles of context re-baked around a change (AO, wall rims and decals reach this far). */
-const DIRTY_PAD = 2;
+const DIRTY_PAD = 3;
 /**
  * Side of a navigation sector, in tiles. Layout changes are recorded per sector (`sectorRev`), so path data is
  * thrown away only where the layout changed (sim/navigation.ts), however large the area.

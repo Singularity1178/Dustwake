@@ -2,6 +2,7 @@
 // bounce. Timed on world time, so it holds while the world is paused, and a drop made long ago is simply at rest.
 // Presentation only: the stack is already in the world at its landing spot.
 import { hash2 } from "../core/rng";
+import { TS, WALL_RISE, wallRises } from "../content/tiles";
 import type { LooseInst, Toss } from "../world/area";
 
 export const TOSS = { dur: 0.45, peak: 14, bounce: 0.16, hop: 3 };
@@ -29,16 +30,26 @@ const nudge = (a: number, b: number) => ({
 /**
  * Where a loose stack is drawn: a little off its true spot, so drops don't keep landing on the very same pixel. Fixed
  * for the life of the stack (its id), so it never jitters. Items placed by the map stay exactly where they were put.
+ * `m`: the area it lies in. Behind a one-tile wall it is drawn up against the back edge of the wall's top, in sight.
  */
-export function restSpot(l: LooseInst): { x: number; y: number } {
-  if (!l.dyn) return { x: l.x, y: l.y };
+export function restSpot(l: LooseInst, m?: Ground): { x: number; y: number } {
+  if (!l.dyn) return inSight({ x: l.x, y: l.y }, m);
   const { dx, dy } = nudge(Number(/\d+$/.exec(l.id)?.[0] ?? 0), 0);
-  return { x: l.x + dx, y: l.y + dy };
+  return inSight({ x: l.x + dx, y: l.y + dy }, m);
+}
+
+type Ground = Parameters<typeof wallRises>[0];
+/** The spot, or if the top of a wall stands over it (content/tiles.ts: wallRises), the nearest one that shows. */
+function inSight(at: { x: number; y: number }, m?: Ground) {
+  if (!m) return at;
+  const ty = Math.floor(at.y / TS), edge = (ty + 1) * TS - WALL_RISE;
+  // (an icon's foot is drawn 2 px under its spot)
+  return at.y + 2 > edge && wallRises(m, Math.floor(at.x / TS), ty + 1) ? { x: at.x, y: edge - 2 } : at;
 }
 
 /** Where this throw comes down: pieces joining a stack each land somewhere new (by when they were thrown). */
-export function landSpot(l: LooseInst): { x: number; y: number } {
-  if (!l.toss?.merged) return restSpot(l);
+export function landSpot(l: LooseInst, m?: Ground): { x: number; y: number } {
+  if (!l.toss?.merged) return restSpot(l, m);
   const { dx, dy } = nudge(Math.round(l.toss.at * 1000), 1);
-  return { x: l.x + dx, y: l.y + dy };
+  return inSight({ x: l.x + dx, y: l.y + dy }, m);
 }

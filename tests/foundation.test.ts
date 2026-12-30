@@ -23,7 +23,7 @@ test("tile changes publish padded dirty rects and invalidate derived data", () =
   const before = interactables(a);
   assert.equal(interactables(a), before, "cached while unchanged");
   a.setTile(...dt(51, 25), T.FLOOR);
-  assert.deepEqual(rects, [{ x0: DX + 49, y0: DY + 23, x1: DX + 53, y1: DY + 27 }]);
+  assert.deepEqual(rects, [{ x0: DX + 48, y0: DY + 22, x1: DX + 54, y1: DY + 28 }]);
   assert.notEqual(interactables(a), before);
   assert.ok(!interactables(a).some((i) => i.kind === "door"));
   off();
