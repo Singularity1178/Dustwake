@@ -5,13 +5,12 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png, composite } from "./uiSnapshot";
 import { installDom } from "./daySnapshot";
-import { OVERWORLD_ID, SITE_AT } from "../../src/game/content/places";
+import { standAt } from "./places";
 import { Game } from "../../src/game/game";
-import { createWorld, getArea, player, setFlag, type World } from "../../src/game/world/world";
+import { createWorld, player, setFlag, type World } from "../../src/game/world/world";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
-import { TS } from "../../src/game/content/tiles";
 import { HI_W, HI_H } from "../../src/game/ui/scale";
 import { DX, DY } from "./dungeon";
 
@@ -24,14 +23,12 @@ const mk = (w: number, h: number): RCanvas => {
 };
 
 function at(area: string, tx: number, ty: number): { g: Game; w: World; hi: RCanvas } {
-  const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
   if (area === "dungeon" && tx >= 0) { tx += DX; ty += DY; }
-  if (site) { area = OVERWORLD_ID; tx += SITE_AT[site].x; ty += SITE_AT[site].y; }
   const hi = mk(HI_W, HI_H);
   const g = new Game(mk(320, 180) as unknown as HTMLCanvasElement, mk(320, 180) as unknown as HTMLCanvasElement, hi as unknown as HTMLCanvasElement), w = createWorld(7);
   setFlag(w, FLAGS.golemEye); setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.tutorialDone);
-  const s = tx < 0 ? getArea(w, area).start : { x: tx * TS + 8, y: ty * TS + 8 };
-  if (!teleportTo(w, player(w), area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
+  const s = standAt(w, area, tx, ty);
+  if (!teleportTo(w, player(w), s.area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
   g.resume(w);
   return { g, w, hi };
 }
@@ -46,8 +43,8 @@ function shot(g: Game): RCanvas {
 }
 
 const SCENES: [string, string, number, number, number][] = [
-  ["square_dusk", "town", 47, 33, 18.4],
-  ["square_noon", "town", 47, 33, 10.5],
+  ["square_dusk", "town", 52, 43, 18.4],
+  ["square_noon", "town", 52, 43, 10.5],
   ["ruins_noon", "surface", 48, 37, 11],
   ["halls", "dungeon", 35, 57, 1],
 ];

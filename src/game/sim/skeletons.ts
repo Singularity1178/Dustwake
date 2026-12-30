@@ -32,12 +32,11 @@ import { TS } from "../content/tiles";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { actorsIn, actorsWho } from "../world/presence";
 import type { Facing } from "../golem";
-import type { Portal } from "../map";
 import type { Area } from "../world/area";
-import { navGrid, pursuitStep, sweptFree, type Detour } from "./navigation";
+import { pursuitStep, sweptFree, type Detour } from "./navigation";
 import { groundSpeed } from "./terrain";
-import { doorInto, doorstep } from "./doors";
-import { inPortal, portalById, portalOpen, portalStand, walkThrough } from "./portals";
+import { roomOf } from "../world/rooms";
+import { doorInto, doorstep, goThrough, inAt, wayById, wayOpen, type Way } from "./doors";
 import { recoilFrom } from "./reactions";
 import { registerListener } from "./reactors";
 import { boxFree, nearestFree } from "./collision";
@@ -45,7 +44,8 @@ import { damageGolem, damageNpc, golemDead, slainFlag } from "./combat";
 import { folkPresent } from "./folk";
 import { keeperPresent } from "./shops";
 import { animalAlive, hurtAnimal } from "./wildlife";
-import { clearLine, inSight } from "./senses";
+import { clearLine, clearReach, inSight } from "./senses";
+import { breach, type Breaker } from "./breach";
 import { lodDue, lodTier, stepIn } from "./lod";
 
 export interface Point { x: number; y: number }
@@ -135,7 +135,7 @@ function set(a: Actor, state: SkeletonState, dur = 0, to: Point | null = null) {
   // done reaching: the arms come back down by the way they went up (a new chase cuts that short)
   if (S.state === "chase" && state !== "chase") S.lower = SKELETON.raise;
   else if (state === "chase") S.lower = 0;
-  if (S.state !== state) S.detour = undefined;
+  if (S.state !== state) { S.detour = undefined; delete a.breach; }
   S.state = state; S.t = 0; S.dur = dur; S.to = to;
 }
 
@@ -231,7 +231,7 @@ function think(w: World, a: Actor) {
         return;
       }
       S.lost += SKELETON.look;
-      if (S.lost < SKELETON.grip) return;
+      if (S.lost < SKELETON.grip || a.breach?.at) return; // (at a wall after it: that is not given up for want of a sight of it)
     }
     // lost, or gone: to where it was last seen, if it was
     S.target = null;
@@ -260,7 +260,7 @@ function idle(w: World, a: Actor) {
   S.n++;
   if (S.den && S.den !== a.area) {
     // out of its own halls, with nothing left to go after: back the way it came
-    const way = doorInto(w, getArea(w, a.area), S.den);
+    const way = doorInto(w, getArea(w, a.area), roomOf(w, a), S.den);
     if (way) { S.door = way.id; set(a, "search", timeTo(a, doorstep(way)) * 1.5 + 6, doorstep(way)); } else set(a, "rest", SKELETON.rest[1]);
     return;
   }
@@ -271,24 +271,31 @@ function idle(w: World, a: Actor) {
   if (to) set(a, "wander", timeTo(a, to), to); else set(a, "rest", SKELETON.rest[0]);
 }
 
+/** How it goes at a wall (sim/breach.ts): with its bare hands, and no hurry. */
+const hands = (w: World, a: Actor, dt: number): Breaker => ({
+  pace: SKELETON.speed, work: 1, windup: SKELETON.windup, swing: SKELETON.swing, cooldown: SKELETON.cooldown,
+  walk: (to) => (dist(a, to) < 3 ? "arrived" : step(w, a, to.x - a.x, to.y - a.y, Math.min(pace(dt), dist(a, to))) ? "moving" : "stuck"),
+  face: (at) => face(a, at), show: (t) => { a.skeleton!.swing = t; },
+});
+
 /** To the door it means to go through, and through it. */
 function pass(w: World, a: Actor, dt: number) {
-  const S = a.skeleton!, area = getArea(w, a.area), p = portalById(area, S.door!);
+  const S = a.skeleton!, p = wayById(getArea(w, a.area), S.door), from = a.area;
   const stop = () => { S.door = null; set(a, "look", SKELETON.searchS); };
-  if (!p || !portalOpen(w, p) || S.t >= S.dur) { stop(); return; }
-  if (!inPortal(p, a.x, a.y)) {
-    if (go(w, a, portalStand(p, navGrid(area, a).free) ?? doorstep(p), dt, 2) && !inPortal(p, a.x, a.y)) stop();
-    return;
+  // (there is no getting in at it: then in by the wall)
+  if (p?.house && p.to === p.house.id && breach(w, a, inAt(p.house, (x, y) => boxFree(getArea(w, a.area), x, y, [], BODY)), hands(w, a, dt), dt)) { S.dur += dt; return; }
+  if (!p || !wayOpen(w, p) || S.t >= S.dur) { stop(); return; }
+  const went = goThrough(w, a, p, (to) => (go(w, a, to, dt, 2) ? "arrived" : "moving"));
+  if (went === "moving") return;
+  if (went === "through") {
+    if (a.area !== from) { if (S.den === a.area) delete S.den; else S.den ??= from; }
+    S.detour = undefined; S.look = 0;
   }
-  const from = a.area;
-  if (!walkThrough(w, a, area, p)) { stop(); return; }
-  if (S.den === a.area) delete S.den; else S.den ??= from;
-  S.detour = undefined; S.look = 0;
   stop();
 }
 
-/** The golem has gone out by `door` of `area`, from `at` (sim/step.ts): one that was after it, and saw it go, goes after it. */
-export function skeletonsFollow(w: World, area: Area, door: Portal, at: Point) {
+/** The golem has gone by `door` of `area` (into another, or in at a house or out of one), from `at` (sim/step.ts): one that was after it, and saw it go, goes after it. */
+export function skeletonsFollow(w: World, area: Area, door: Way, at: Point) {
   for (const a of actorsIn(w, area.id)) {
     const S = a.skeleton;
     if (!S || a.area !== area.id || S.state !== "chase" || S.target !== w.playerId || S.lost > SKELETON.grip) continue;
@@ -321,6 +328,9 @@ function act(w: World, a: Actor, dt: number) {
     case "chase": {
       const foe = actorsIn(w, a.area).find((b) => b.id === S.target);
       if (!foe) return; // (think lets it go on its next look)
+      if (S.swing < 0 || a.breach?.at) {
+        if (breach(w, a, S.lost > 0 && S.seen ? S.seen : foe, hands(w, a, dt), dt)) return;
+      }
       // no faster for having something in its sights: the same shamble. It closes to the gap and no nearer, whatever else it is doing.
       if (dist(a, foe) > SKELETON.gap) step(w, a, foe.x - a.x, foe.y - a.y, pace(dt)); else face(a, foe);
       return;
@@ -354,9 +364,10 @@ function wound(w: World, a: Actor, foe: Actor) {
 function swing(w: World, a: Actor, dt: number) {
   const S = a.skeleton!;
   S.cool = Math.max(0, S.cool - dt);
+  if (a.breach?.at && a.breach.swing >= 0) return; // (at a wall: act, above)
   const foe = S.state === "chase" ? actorsIn(w, a.area).find((b) => b.id === S.target) : undefined;
   if (S.swing < 0) {
-    if (!foe || S.cool > 0 || dist(a, foe) > SKELETON.start || !clearLine(getArea(w, a.area), a.x, a.y, foe.x, foe.y)) return;
+    if (!foe || S.cool > 0 || dist(a, foe) > SKELETON.start || !clearReach(getArea(w, a.area), a.x, a.y, foe.x, foe.y)) return;
     S.swing = 0; S.struck = false;
     face(a, foe);
     return;
@@ -365,7 +376,7 @@ function swing(w: World, a: Actor, dt: number) {
   if (!S.struck && S.swing >= SKELETON.windup) {
     S.struck = true;
     // it comes down where the quarry now stands: out of reach by then, it is missed
-    if (foe && foeOf(w, a, foe) && dist(a, foe) <= SKELETON.reach && clearLine(getArea(w, a.area), a.x, a.y, foe.x, foe.y)) wound(w, a, foe);
+    if (foe && foeOf(w, a, foe) && dist(a, foe) <= SKELETON.reach && clearReach(getArea(w, a.area), a.x, a.y, foe.x, foe.y)) wound(w, a, foe);
   }
   if (S.swing >= SKELETON.swing) { S.swing = -1; S.cool = SKELETON.cooldown; }
 }

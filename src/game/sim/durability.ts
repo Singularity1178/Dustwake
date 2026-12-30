@@ -76,13 +76,13 @@ export function hurtBuildable(w: World, area: Area, p: PropInst, amount: number,
   const was = isBroken(p), dmg = Math.min(def.hp, p.dmg + amount);
   wear(area, p, dmg);
   const result: HurtResult = def.end === "destroyed" && dmg >= def.hp ? "destroyed" : !was && isBroken(p) ? "broke" : "held";
-  if (result === "destroyed") destroy(w, area, p);
+  if (result === "destroyed") wreck(w, area, p);
   emit(w, { t: "buildableHurt", ...(by ? { actor: by.id } : {}), prop: p.id, kind: p.kind, x: p.x, y: p.y, result });
   return result;
 }
 
 /** It falls to pieces, and gives nothing back; but what it held is on the ground beside it, to the last item. */
-function destroy(w: World, area: Area, p: PropInst) {
+export function wreck(w: World, area: Area, p: PropInst) {
   const held = p.item && !p.taken ? [{ item: p.item, n: 1 }] : [];
   const inside = p.inventory?.flatMap((s) => (s ? [{ item: s.item, n: s.n }] : [])) ?? [];
   area.removeProp(p.id);

@@ -14,6 +14,8 @@ import { FLAGS, NPC_AWAKE, npcFlag } from "../src/game/content/flags";
 import { RUNE_NODES } from "../src/game/content/runes";
 import { TS, isSolidT } from "../src/game/content/tiles";
 import { currentArea, getArea, player, setFlag, clearFlag, hasFlag } from "../src/game/world/world";
+import { doorIn, houseById } from "../src/game/world/houses";
+import { roomOf } from "../src/game/world/rooms";
 import { countItem } from "../src/game/sim/inventory";
 import { wears } from "../src/game/sim/gear";
 import { boxFree, actorBoxes } from "../src/game/sim/collision";
@@ -119,7 +121,8 @@ test("places: every one is in a folder, no two in a folder share a name, and hou
   assert.ok(debugPlaces(w).some((p) => placeName(p) === "WESTWAKE: MARKET SQUARE"), "the overworld's places are listed before it is visited");
   const s = debugPlaces(w).find((p) => p.area === "surface")!;
   assert.ok(teleportTo(w, pl, s.area, s.x, s.y));
-  assert.ok(teleportTo(w, pl, "town_smithy", 344, 269));
+  const inside = doorIn(houseById(currentArea(w), "town_smithy")!);
+  assert.ok(teleportTo(w, pl, "surface", inside.x, inside.y)); assert.equal(roomOf(w, pl), "town_smithy");
   const places = debugPlaces(w), names = places.map((p) => `${p.sub ?? ""} ${placeName(p)}`);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], "no two alike");
   for (const p of places) {
@@ -308,7 +311,7 @@ test("TELEPORT: E on a place moves the golem and closes the menu", () => {
 });
 
 test("TELEPORT: folders open and close, searching looks through all of them, and GO BACK returns", () => {
-  const { pl, sh, ui, st } = menu();
+  const { w, pl, sh, ui, st } = menu();
   sh.press("4");
   assert.ok(ui.rows.length <= 9 && ui.rows.every((r) => r.key === "folder"), "a short list of folders to begin with");
   assert.match(ui.rows[0].value!, /HERE/, "the golem's own is marked");
@@ -325,7 +328,7 @@ test("TELEPORT: folders open and close, searching looks through all of them, and
   sh.press("backspace");
   sh.press("/"); type(sh, ..."bakery"); sh.press("enter");
   assert.deepEqual(ui.rows.map((r) => r.label), ["BAKERY"]);
-  sh.press("e"); assert.equal(pl.area, "home_westwake_bakery");
+  sh.press("e"); assert.equal(roomOf(w, pl), "home_westwake_bakery");
   ui.toggle(); sh.press("escape");
   assert.equal(ui.rows[0].key, "back");
   assert.ok(ui.select("back")); sh.press("e");

@@ -7,7 +7,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 ## Pieces
 
 - **Data (`content/reactions.ts`).** `REACTION_PROFILES`: how a kind of NPC sees, and for each stimulus a weighted list of outcomes, each a chain of steps (`stare`, `confront`, `warn`, `flee`, `report`, `attack` and the rest of `ReactionStep`; an empty chain is taking no notice). Lines, `OWNED_ZONES` and every distance and time (`REACT`) are here too. A townsperson's archetype names its profile (`ArchetypeDef.reactions`).
-- **Sight (`sim/senses.ts`).** A cone down the way the head points (`range`, `fov`) plus a small circle all round (`near`). Walls, building fronts, rock and thicket block it; trees and furniture do not.
+- **Sight (`sim/senses.ts`).** A cone down the way the head points (`range`, `fov`) plus a small circle all round (`near`). Walls, shut doors, rock and thicket block it; trees, furniture, windows and glass do not. Whether somebody can be *reached* (`clearReach`) is another question: a pane stops a blow and a word ([buildings](../world/buildings.md#what-a-building-is)). "In the room" everywhere below is `roomOf`: one house's floor, or out of doors.
 - **Hearing (`sim/reactions.ts: hear`).** A circle all round, sized by the sound and the listener's ears. See below.
 - **Looking around (`sim/awareness.ts`).** What NPCs notice of each other: a chase, a guard's shout, someone running. See below.
 - **Giving chase (`sim/pursuit.ts`).** What a hostile guard knows of where the golem is, and how they hunt for it. See below.
@@ -23,6 +23,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 | `chase` | the golem is in view with a guard giving chase within `REACT.chase` of it | yes |
 | `trespass` | the golem is in somebody's house and they see it there ([homes.md](../world/homes.md)) | yes |
 | `breakin` | the golem goes in at the door of a house, seen from the street | yes |
+| `wreck` | a blow into the wall, the door or a window of a house in a settlement ([breaking in](../world/buildings.md#breaking-in)). Charged as housebreaking | yes |
 | `harvest` | a tree or rock in an owned zone (Westwake) took a blow | yes |
 | `disturbance` | a slam with somebody within `REACT.crowd` of it | yes |
 | `slam` | a slam with nobody that close | yes |
@@ -30,7 +31,7 @@ How NPCs notice what the golem does, and what each other are doing about it. Tow
 
 **Punches and slams.** A punch that hits nothing raises none of these, not even a noise. One that lands on anything (a person, a tree, a wall, a slime) counts as a blow and is taken in as in the table, as a slam always is (`sim/tasks.ts: strike`). So where the table says a slam, read "a slam, or a punch that landed".
 
-A profile without a row for `assault` or `disturbance` answers with the next one down (`STIMULI.fallback`).
+A profile without a row for `assault`, `disturbance` or `wreck` answers with the next one down (`STIMULI.fallback`).
 
 ## Hearing
 
@@ -85,6 +86,7 @@ A hostile guard reads the golem's position only while they can see it. Otherwise
 - **Calling out.** Whoever has it in view keeps comrades within a shout who cannot see it up to date.
 - **Go** to the lead. **Follow** on the way it was heading when last seen (turned aside if something is in the way; a party splits left and right). **Search** round about, looking each way at every spot. Then they give it up and go back to their day.
 - **Searching as one** (`sim/search.ts`). Guards whose leads are within `share` px search as a team. It lays `spotsEach` spots per guard (at least `spotsMin`, at most `spotsMax`), `spacing` apart in rings round a point a little ahead of the golem's way, so more guards cover more ground. The spots are cut into wedges round that point, one to each guard, whoever is best placed for it; they are shared out again when the team changes or someone finishes early. Spots that are a long walk round are left out. A guard arriving where a team is already at work takes a share at once, only one runs on after the golem, and comrades who came on a call and are standing about join in.
+- **Through the wall.** With the golem in a house and no way in to it, or only a very long one, they break in ([buildings](../world/buildings.md#breaking-in)).
 - Found at any point, the chase is on again, with no warning.
 - **How bad it was** (`sim/memory.ts: gravityOf`): 1 a trespass on what is the town's, or a warning ignored; 2 somebody hurt; 3 somebody dead. It sets how long they search (`patience`: 38, 55, 80 s), how far past their own town they follow (`leash`: 420, 560, 960 px) and how often a search that has looked everywhere widens (`waves`: 0, 1, 2). It goes with every word passed on, rises if the golem hurts or kills somebody mid-chase, and is remembered while it is wanted.
 - **How many go** (`RESPONSE`, `REACT.grave`): a report of the golem hitting someone sends three, a chase or a trespass two, a death four, anything else one. Extra guards are those nearest the one told, within `REACT.muster`, and never a sentry off a gate. Guards already making for the spot count towards the number.

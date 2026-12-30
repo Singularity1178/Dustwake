@@ -1,21 +1,17 @@
-// A whole building, painted once from its row in content/town.ts (or content/villages.ts) and kept. Presentation only.
+// The buildings of Westwake with nobody's room in them: the gate towers, the labour golems' stands, the house going up. Each
+// is painted once from its row in content/town.ts, and kept. Presentation only. (A house with a room is a ring of walls round
+// a floor, and a picture over that while nobody looks in: shell.ts.)
 //
 // Seen the way the halls' walls are: from the south and above. The bottom 32 px of the footprint are the street front;
-// everything above is roof. The painting is a little larger than the footprint (PAD), so that eaves can overhang, a
-// gabled roof can taper away at the back, and a doorstep can stand out into the street: a house that stops dead at the
-// edge of its tiles reads as a crate. What shows of its own tiles past the roof is bare ground (tiles.ts: TV.HOUSE).
-//
-// In order: the shade it stands in, the front (walls.ts), its openings (openings.ts), its goods (goods.ts), then the roof
-// over the top of all that (roofs.ts), and whatever stands on the roof.
-import { chimneyPx, dormerPx, FRONT_H, roofH, UPWIN, WIN, type Building } from "../../content/town";
+// everything above is roof. The painting is a little larger than the footprint (PAD), so that eaves can overhang. What
+// shows of its own tiles past the roof is bare ground (tiles.ts: TV.HOUSE).
+import { FRONT_H, roofH, type Building } from "../../content/town";
 import { hash2, mulberry, shade } from "../../util";
 import { GD, IR } from "../palette";
 import { Raster } from "../raster";
 import { css, footing, mul, noise, OAK, OUT, PAD, type C3 } from "./kit";
-import { dormer, eaveDrop, eaveLine, gableRise, overhang, roofEW, roofNS, stack, stackShade } from "./roofs";
-import { doorAt, upperWindow, windowAt } from "./openings";
-import { dressWall, STONE, wallOf } from "./walls";
-import { hangGoods } from "./goods";
+import { shingleRoof } from "./roofs";
+import { ashlar, STONE } from "./walls";
 
 export { PAD } from "./kit";
 
@@ -118,8 +114,8 @@ export function paintHouse(b: Building): Raster {
   for (let i = 0; i < 5; i++) p.r(W + i, Math.round(RH * 0.45) + i * 2, 1, H - Math.round(RH * 0.45) - i, `rgba(8,6,10,${(0.4 - i * 0.075).toFixed(3)})`);
   if (b.wall === "frame") { site(p, W, H, RH); return p; }
   if (b.wall === "tower") {
-    const wall = wallOf(b, RH, RH, H, seed);
-    for (let y = RH; y < H; y++) for (let x = 0; x < W; x++) { const c = wall.at(x, y); p.dot(x, y, c[0], c[1], c[2]); }
+    const wall = ashlar(b.tint, RH, H, seed);
+    for (let y = RH; y < H; y++) for (let x = 0; x < W; x++) { const c = wall(x, y); p.dot(x, y, c[0], c[1], c[2]); }
     for (let x = 0; x < W; x++) for (let j = 0; j < 8; j++) if (noise(x, j, 9, 5, seed + 9) > 0.5 && hash2(x, j, 7) < 0.14 + j * 0.07) p.p(x, H - 8 + j, ["#3e5e2a", "#527636", "#2e4a22"][(hash2(x, j, 8) * 3) | 0]);
     towerTop(p, W, RH, seed); towerFront(p, b, W, RH);
     p.r(0, 0, 1, H, OUT); p.r(W - 1, 0, 1, H, OUT); p.r(0, 0, W, 1, OUT); p.tone(W - 4, RH + 9, 3, FRONT_H - 9, 0.8);
@@ -127,49 +123,10 @@ export function paintHouse(b: Building): Raster {
     return p;
   }
 
-  const y0 = RH, gabled = b.ridge === "ns", top = gabled ? y0 - gableRise(b, RH) - 2 : y0 - 2, door = b.door?.col ?? -9, hauler = b.door?.kind === "hauler";
-  const wide = (b.door ? { plain: 12, double: 20, hauler: 28 }[b.door.kind ?? "plain"] : 0) / 2 + 5, dx = door * 16 + (hauler ? 16 : 8);
-  /** The heads of the upper windows: thatch lifts over them. */
-  const brows = b.low ? [] : [...Array(b.w).keys()].filter((c) => b.win?.includes(c) || c === door).map((c) => c * 16 + 8 + (c === door && hauler ? 8 : 0));
-  let tone: C3 = [106, 102, 94];
-  if (b.wall === "bays") bays(p, W, RH);
-  else {
-    const wall = wallOf(b, top, y0, H, seed);
-    tone = wall.tone;
-    for (let y = top; y < H; y++) for (let x = 0; x < W; x++) { const c = wall.at(x, y); p.dot(x, y, c[0], c[1], c[2]); }
-    dressWall(p, r, b, W, top, y0, H, wall.tone, seed);
-    if (gabled) attic(p, b, W, y0, top);
-    for (const c of b.win ?? []) windowAt(p, r, b, c * 16 + 8, y0 + WIN.top, [!!b.win?.includes(c - 1), !!b.win?.includes(c + 1)]);
-    if (b.door) doorAt(p, b, dx, H);
-    // Over the door too, painted last: a stone door's head reaches up to the eave and would bury the pane the builder
-    // lights. A hauler door is as tall as both storeys, so it has no window over it.
-    for (const cx of brows) if (!(hauler && cx === dx)) upperWindow(p, b, cx, y0 + UPWIN.top);
-    hangGoods(p, r, b, W, y0, H);
-    // the corners: lit on the west, turning away on the east
-    p.tone(W - 3, y0, 3, FRONT_H, 0.8); p.tone(W - 6, y0, 3, FRONT_H, 0.92);
-    p.r(0, y0, 1, FRONT_H, OUT); p.r(W - 1, y0, 1, FRONT_H, OUT);
-  }
-  // rainwater goods, on the houses that can pay for lead
-  if (b.light === "rune" && !gabled) {
-    const y = RH + eaveDrop(b) + 1;
-    p.r(-overhang(b) + 1, y, W + overhang(b) * 2 - 2, 2, "#7a8490"); p.r(-overhang(b) + 1, y, W + overhang(b) * 2 - 2, 1, "#a8b4c0"); p.r(-overhang(b) + 1, y + 2, W + overhang(b) * 2 - 2, 1, OUT);
-    p.r(W - 6, y + 1, 5, 4, OUT); p.r(W - 5, y + 1, 3, 3, "#8c98a4"); p.r(W - 5, y + 4, 3, H - y - 6, OUT); p.r(W - 5, y + 4, 2, H - y - 7, "#6c7682"); p.r(W - 5, y + 4, 1, H - y - 7, "#a8b4c0"); for (const j of [12, 20]) p.r(W - 6, y + j, 5, 1, "#4c535c");
-  }
-  if (gabled) roofNS(p, b, W, RH, seed); else { roofEW(p, b, W, RH, seed, brows); eaveLine(p, b, W, RH, brows); }
-  if (!gabled) for (const c of b.dormers ?? []) { const d = dormerPx(b, c); dormer(p, b, d.x - b.x * 16, d.y - b.y * 16, seed + c, tone); }
-  const ch = chimneyPx(b);
-  if (ch) { const cx = ch.x - b.x * 16, ty = ch.y - b.y * 16; stackShade(p, cx, ty + 17, RH); stack(p, b, cx, ty); }
-  footing(p, r, 1, W - 1, H, b.stilts ? 0.2 : 0.34, b.door ? [[dx - wide - 1, dx + wide + 1]] : []);
-  if (b.stilts) for (let x = 2; x < W - 2; x++) if (Math.abs(x - dx) > wide + 3 && r() < 0.13) { const h = 4 + ((r() * 6) | 0); p.r(x, H - h, 1, h + 2, r() < 0.5 ? "#5c7a3a" : "#7a8a46"); p.p(x, H - h, "#a8a45a"); }
+  bays(p, W, RH);
+  shingleRoof(p, b, W, RH, seed);
+  footing(p, r, 1, W - 1, H, 0.34, []);
   return p;
-}
-
-/** What is in the point of a gable: a loft door on a barn, an owl hole in fieldstone, a small window in the rest. */
-function attic(p: Raster, b: Building, W: number, y0: number, top: number) {
-  const cx = W >> 1, y = Math.round(y0 - (y0 - top) * 0.46);
-  if (b.id === "bee_house" || b.id === "bell") return; // (they carry their sign there: goods.ts)
-  if (b.wall === "rubble" || b.wall === "log") { p.r(cx - 3, y - 2, 6, 7, OUT); p.r(cx - 2, y - 3, 4, 9, OUT); p.r(cx - 2, y - 1, 4, 5, "#0c0a0e"); p.r(cx - 3, y + 5, 6, 1, "#a8a08c"); return; }
-  upperWindow(p, b, cx, y - 2);
 }
 
 /**

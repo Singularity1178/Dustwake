@@ -5,13 +5,12 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
 import { installDom } from "./daySnapshot";
-import { OVERWORLD_ID, SITE_AT } from "../../src/game/content/places";
+import { standAt } from "./places";
 import { Game } from "../../src/game/game";
-import { createWorld, getArea, player, setFlag, type World } from "../../src/game/world/world";
+import { createWorld, player, setFlag, type World } from "../../src/game/world/world";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
-import { TS } from "../../src/game/content/tiles";
 import { DX, DY } from "./dungeon";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -23,15 +22,13 @@ const mk = (w: number, h: number): RCanvas => {
 };
 
 function at(area: string, tx: number, ty: number, wide: boolean): { g: Game; w: World } {
-  const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
   if (area === "dungeon" && tx >= 0) { tx += DX; ty += DY; }
-  if (site) { area = OVERWORLD_ID; tx += SITE_AT[site].x; ty += SITE_AT[site].y; }
   const g = new Game(mk(320, 180) as unknown as HTMLCanvasElement, mk(320, 180) as unknown as HTMLCanvasElement), w = createWorld(7);
   if (wide) setFlag(w, FLAGS.golemEye);
   setFlag(w, FLAGS.golemArm);
   if (area !== "dungeon") setFlag(w, FLAGS.tutorialDone);
-  const s = tx < 0 ? getArea(w, area).start : { x: tx * TS + 8, y: ty * TS + 8 };
-  if (!teleportTo(w, player(w), area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
+  const s = standAt(w, area, tx, ty);
+  if (!teleportTo(w, player(w), s.area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
   g.resume(w);
   return { g, w };
 }
@@ -46,12 +43,12 @@ function shot(g: Game): RCanvas {
 }
 
 const SHOTS: [string, string, number, number, boolean, number][] = [
-  ["town_square_noon", "town", 47, 33, true, 12],
-  ["town_square_morning", "town", 47, 33, true, 8],
-  ["town_square_dusk", "town", 47, 33, true, 18.4],
-  ["town_square_night", "town", 47, 33, true, 1],
-  ["town_low_noon", "town", 44, 46, true, 15],
-  ["town_low_night", "town", 44, 46, true, 23],
+  ["town_square_noon", "town", 52, 43, true, 12],
+  ["town_square_morning", "town", 52, 43, true, 8],
+  ["town_square_dusk", "town", 52, 43, true, 18.4],
+  ["town_square_night", "town", 52, 43, true, 1],
+  ["town_low_noon", "town", 44, 63, true, 15],
+  ["town_low_night", "town", 44, 63, true, 23],
   ["surface_noon", "surface", 48, 37, true, 11],
   ["surface_night", "surface", 48, 37, true, 1],
   ["dungeon_greathall", "dungeon", 35, 57, false, 1],

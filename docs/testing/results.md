@@ -20,19 +20,21 @@
 | | |
 |---|---|
 | Date | 2026-12-30 |
-| Code | `a178f7f`, "Walls one tile thick show a top as well as a face, indoors and out" |
-| What ran | Everything, slow tests too: 129 files, 1381 tests |
-| **Result** | **1380 passed, 1 failed (known, below), 0 skipped** |
+| Code | The commit "Buildings are as big inside as out: rooms on the surface, behind walls that break" (it updated this page) |
+| What ran | Everything, slow tests too: 132 files, 1418 tests |
+| **Result** | **1417 passed, 1 failed (known, below), 0 skipped** |
 | Type check | Clean (`tsc --noEmit`) |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran as two halves side by side, four files at a time each (447 s and 311 s), then `chunkView` (54 s) and `soak` (8 s) by themselves.
+It ran six files at a time, then `chunkView` and `soak` by themselves: 747 s in all. `watch` was cut off by a limit of 580 s a file put on that run, and was run again by itself with no limit: all 6 passed (390 s).
+
+Measured on the same code: the 300-actor soak at 3.2 ms a tick (the budget is 4), and the two lighting engines the same on 40 frames in a real browser ([gpu-lighting](../view/gpu-lighting.md)).
 
 ## Known failures
 
 | Test | What happens | Why |
 |---|---|---|
-| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It fails the same way on `ecdd0ab`, and **passes on both when run by itself**: |
+| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It has failed the same way since `ecdd0ab` at least, and **passes when run by itself**: |
 
 ```bash
 TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out/tests/chunkView.test.js
@@ -41,8 +43,9 @@ TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out
 ## Worth knowing
 
 - More than about eight files at a time runs a 16 GB machine short of memory, and tests then fail with the same `RangeError`. Run such a test by itself before believing it.
-- The slowest tests are the watch's (108 s and 86 s), the surface bake report (77 s) and a whole day in Westwake (72 s).
+- The slowest tests are a day in every shop (344 s with five other files running, 142 s with three), the watch's (215 s and 144 s by themselves), the two old saves of the entrance (116 s and 83 s) and a whole day in Westwake (104 s). Those that live through days in town take longer than they did before v62, when nobody in a room was stepped until the golem had been in it.
+- Give `watch` more than ten minutes if other files run beside it.
 
 ## Since then
 
-- The commit that added this page changed only words (this page, `CLAUDE.md`, links to it). Nothing was run again.
+Nothing yet.

@@ -8,8 +8,6 @@ export const OUT = "#141016";
 export const PAD = { l: 8, t: 8, r: 8, b: 12 } as const;
 
 export const OAK = { d: "#2a1c12", m: "#3e2a1a", l: "#573a22", h: "#6f4e30", g: "#8c6640" };
-export const PAINT = ["#6e2a2a", "#2e4a6a", "#3a5a3a", "#7a5e24", "#4a3266", "#2e5a5a"];
-export const LEAVES = ["#24401c", "#345a26", "#4a7632", "#6a9640", "#8ab252"];
 
 export const mul = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
 export const mix = (a: C3, b: C3, k: number): C3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -34,22 +32,6 @@ export function cushion(p: Raster, x: number, y: number, rx: number, ry: number,
     const l = -i * 0.35 - j * 0.6 + (hash2(x + i, y + j, seed + 1) - 0.5) * 1.6;
     const [r, g, b] = l > 1.2 ? [110, 126, 62] : l > 0.2 ? [84, 102, 48] : l > -0.8 ? [64, 82, 38] : [44, 60, 30];
     p.tint(x + i, y + j, r, g, b, 0.82);
-  }
-}
-
-/** Ivy up a wall from (x, foot): a stem that forks as it climbs, thick with leaves at the bottom and thin at the top. */
-export function ivy(p: Raster, r: Rng, x: number, foot: number, tall: number, spread: number, lean: number) {
-  const leaf = (lx: number, ly: number) => {
-    if (!p.has(lx, ly)) return;
-    const k = (r() * 5) | 0;
-    p.p(lx + 1, ly + 1, "#182c14"); p.p(lx, ly, LEAVES[k]);
-    if (r() < 0.6) p.p(lx + 1, ly, LEAVES[Math.max(0, k - 1)]);
-    if (r() < 0.45) p.p(lx, ly + 1, LEAVES[Math.max(0, k - 2)]);
-  };
-  for (let y = 0; y < tall; y++) {
-    const t = y / tall, wide = spread * (1 - t * 0.55) * (0.7 + noise(y, x, 5, 5, 61) * 0.7), cx = x + lean * t * tall * 0.25;
-    if (hash2(x, y, 60) < 0.7) p.p(Math.round(cx), foot - y, "#3a2a1a");
-    for (let k = 0; k < 1 + wide * 0.62; k++) leaf(Math.round(cx + (r() - 0.5) * wide * 1.7), foot - y);
   }
 }
 

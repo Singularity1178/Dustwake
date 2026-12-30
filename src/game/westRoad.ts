@@ -15,6 +15,8 @@ import { propDef } from "./content/props";
 import { WEST_PAD, WEST_ROAD } from "./content/geography";
 import { dress, verge } from "./roadKit";
 import { areaKit } from "./town";
+import { VILLAGES, villageRoad } from "./content/villages";
+import { COUNTRY_ORIGIN, SITE_AT } from "./content/places";
 import { vnoise } from "./surface";
 import type { AreaData } from "./map";
 
@@ -32,6 +34,19 @@ export function buildWestRoad(): AreaData {
   // the line of the road: straight where it meets the bar (the site's east edge), bowing two rows north at the middle
   const drift = (x: number) => -Math.round(2.2 * Math.sin(((W - 1 - x) / (W - 1)) * Math.PI));
   const isLane = (x: number, y: number) => inb(x, y) && y >= y0 + drift(x) && y <= y1 + drift(x);
+
+  // a village's lane that comes down to the road through this meadow (content/villages.ts): nothing grows on it
+  const lane = new Uint8Array(W * H), ox = SITE_AT.westroad.x - COUNTRY_ORIGIN.x, oy = SITE_AT.westroad.y - COUNTRY_ORIGIN.y;
+  for (const v of VILLAGES) {
+    const pts = villageRoad(v);
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.ceil(Math.hypot(bx - ax, by - ay));
+      for (let s = 0; s <= n; s++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = Math.round(ax + ((bx - ax) * s) / n) - ox + dx, y = Math.round(ay + ((by - ay) * s) / n) - oy + dy;
+        if (inb(x, y)) lane[I(x, y)] = 1;
+      }
+    }
+  }
 
   // ---- land: pasture and meadow by noise, the road through the middle
   grid.fill(T.FLOOR);
@@ -69,7 +84,7 @@ export function buildWestRoad(): AreaData {
   };
   const canPlace = (kind: string, px: number, py: number) => {
     const tx = Math.floor(px / TS), ty = Math.floor((py - 1) / TS);
-    if (!inb(tx, ty) || grid[I(tx, ty)] !== T.FLOOR || isLane(tx, ty)) return false;
+    if (!inb(tx, ty) || grid[I(tx, ty)] !== T.FLOOR || isLane(tx, ty) || lane[I(tx, ty)]) return false;
     const f = footprint(kind, px, py);
     if (!f) return !deco[I(tx, ty)] && !occ[I(tx, ty)] && ty >= 1;
     for (let y = f.y0 - 1; y <= f.y1 + 1; y++) for (let x = f.x0 - 1; x <= f.x1 + 1; x++) {

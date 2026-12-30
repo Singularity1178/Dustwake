@@ -12,13 +12,13 @@ import { actorById, getArea, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Area } from "../world/area";
 import { nearestFree } from "./collision";
-import { doorstep, farSide } from "./doors";
+import { roomOf } from "../world/rooms";
+import { doorstep, farSide, isRoom, wayById } from "./doors";
 import { grudge, lastSaw, wayName, type Sighting } from "./memory";
-import { portalById } from "./portals";
 import { informed, passOn, type Hunt, type Phase, type Went } from "./pursuit";
 import { natureOf, roll, sayFor, seesGolem, start } from "./reactions";
 import { REACTORS, type Gesture, type Lead } from "./reactors";
-import { clearLine, hiddenAt } from "./senses";
+import { clearReach, hiddenAt } from "./senses";
 
 type Point = { x: number; y: number };
 
@@ -52,7 +52,7 @@ function witnessNear(w: World, a: Actor, H: Hunt): Actor | null {
     // (nobody running for their life stops to talk, and one on the way to tell the watch is coming anyway)
     const step = b.reaction?.steps[0];
     if (step === "flee" || step === "hide" || step === "cower" || step === "report" || step === "answer") continue;
-    if (w.time - (b.recall?.askedAt ?? -1e9) < ASK.again || !clearLine(area, a.x, a.y, b.x, b.y)) continue;
+    if (w.time - (b.recall?.askedAt ?? -1e9) < ASK.again || !clearReach(area, a.x, a.y, b.x, b.y)) continue;
     const c = d - (freshOf(w, b, H.news) ? 56 : 0) - (r.rooted ? 40 : 0);
     if (c < cost) { cost = c; best = b; }
   }
@@ -68,10 +68,11 @@ export function askSomeone(w: World, a: Actor, H: Hunt, back: Phase): boolean {
   return true;
 }
 
-/** Having knocked at `who`'s door: they open it, and are asked on the step. False: they do not come to it. */
-export function askAt(w: World, H: Hunt, who: string): boolean {
+/** Having knocked at `who`'s door: they come and open it, and are asked in the doorway. False: they do not come to it. */
+export function askAt(w: World, a: Actor, H: Hunt, who: string): boolean {
   const b = actorById(w, who);
   if (!b || !REACTORS.get(b.kind)?.openDoor?.(w, b)) return false;
+  b.reaction!.guard = a.id;
   H.ask = { who, t: 0, asked: false, answered: false, lead: null, back: "search" };
   H.phase = "ask"; H.to = null; H.t = 0;
   return true;
@@ -91,20 +92,22 @@ export function tickQuestion(w: World, a: Actor, H: Hunt, dt: number, run: (to: 
   if (!b || !r || b.area !== a.area || !r.present(w, b) || !r.alert(w, b) || step === "flee" || step === "hide") { drop(); return; }
   Q.t += dt;
   const area = getArea(w, a.area), reach = r.rooted ? ASK.counter : ASK.reach;
+  // (footsteps on the other side of the door)
+  if (step === "open") { Q.t = 0; a.moving = false; a.vx = 0; a.vy = 0; a.life!.pose = "stand"; a.facing = "up"; return; }
   if (!Q.asked) {
     // they see who is making for them, and wait
     if (dist(a, b) <= ASK.hail && step !== "answer") {
       start(w, b, "asked", ["answer"]);
       b.reaction!.guard = a.id;
     }
-    if (dist(a, b) > reach || !clearLine(area, a.x, a.y, b.x, b.y)) {
+    if (dist(a, b) > reach || !clearReach(area, a.x, a.y, b.x, b.y)) {
       if (Q.t > ASK.approach) { drop(); return; }
       if (!H.to || dist(H.to, b) > reach + 4) H.to = beside(area, a, b, reach);
       if (run(H.to) === "moving") return;
       if (dist(a, b) > reach + 10) { drop(); return; } // no way to them
     }
     attend(a, b, "chat");
-    sayFor(w, a, area.base.interior && r.rooted ? "ask.room" : "ask", undefined, b);
+    sayFor(w, a, isRoom(area, roomOf(w, a)) && r.rooted ? "ask.room" : "ask", undefined, b);
     Q.asked = true; Q.t = 0;
     return;
   }
@@ -150,7 +153,7 @@ interface Testimony { step: string; fill?: Record<string, string>; lead: Lead | 
 
 /** What `b` has to say to one whose own news of it is `news` seconds old. Only ever what they saw. */
 export function testimony(w: World, b: Actor, news: number): Testimony {
-  const area = getArea(w, b.area), indoors = !!area.base.interior;
+  const area = getArea(w, b.area), indoors = isRoom(area, roomOf(w, b));
   const willing = grudge(w, b) >= 2 || roll(w, b, "tell") < (natureOf(b)?.helpful ?? 0.6);
   const now = seesGolem(w, b), s = now ? lastSaw(w, b) ?? null : freshOf(w, b, news);
   if (!s) {
@@ -161,9 +164,9 @@ export function testimony(w: World, b: Actor, news: number): Testimony {
   if (!willing) return { step: "tell.wont", lead: null, pose: "shake" };
   if (now) return { step: "tell.here", lead: { x: s.x, y: s.y, dx: s.dx, dy: s.dy, v: s.v }, look: s, pose: "point" };
   if (s.door) {
-    const p = portalById(area, s.door), at = p ? doorstep(p) : s;
+    const p = wayById(area, s.door), at = p ? doorstep(p) : s;
     const lead = { x: at.x, y: at.y, door: s.door };
-    const place = p && farSide(w, p)?.label;
+    const place = p && (p.house ? p.label : farSide(w, p)?.label);
     return indoors || !place ? { step: indoors ? "tell.out" : "tell.spot", lead, look: at, pose: "point" }
       : { step: "tell.door", fill: { PLACE: place }, lead, look: at, pose: "point" };
   }
@@ -195,7 +198,7 @@ export function callAfter(w: World, guard: Actor, people: readonly Actor[]) {
     const r = REACTORS.get(b.kind);
     if (b === guard || b.area !== guard.area || !r || natureOf(b)?.authority || dist(b, guard) > ASK.call) continue;
     if (!FREE.has(b.reaction?.steps[0]) || w.time - (b.recall?.calledAt ?? -1e9) < ASK.callEvery) continue;
-    if (!r.present(w, b) || !r.alert(w, b) || !(r.live?.(w, b) ?? true) || !clearLine(area, b.x, b.y, guard.x, guard.y)) continue;
+    if (!r.present(w, b) || !r.alert(w, b) || !(r.live?.(w, b) ?? true) || !clearReach(area, b.x, b.y, guard.x, guard.y)) continue;
     const s = freshOf(w, b, H.news);
     if (!s || (w.time - s.t > ASK.callFresh && !s.door)) continue;
     b.recall = { ...b.recall, calledAt: w.time };

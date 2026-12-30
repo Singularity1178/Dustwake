@@ -4,12 +4,13 @@
 // Within it, a tile is seen if there is a clear line from the golem to some part of it. Walls, shut doors, cracked
 // walls and fallen stone stop the line. Pillars do not: they are thin enough to look round, and would leave black
 // wedges all over a room the golem is standing in.
-import { T, TS } from "../content/tiles";
+import { HOLE_SHOWS, SEE_THROUGH, T, TS } from "../content/tiles";
 import { exploredGrid } from "../world/explored";
+import { houseOn, isRing, ringOf, type House } from "../world/houses";
 import type { World } from "../world/world";
 import type { Area } from "../world/area";
 
-export const blocksSight = (t: number) => t === T.WALL || t === T.LOCKED || t === T.CRACKED || t === T.RUBBLE || t === T.THICKET;
+export const blocksSight = (t: number) => t === T.WALL || t === T.LOCKED || t === T.CRACKED || t === T.RUBBLE || t === T.THICKET || t === T.DOOR;
 
 /** Points of a tile a line is tried to (px from its corner): the middle, then near each corner. */
 const AT = [[8, 8], [2, 2], [14, 2], [2, 14], [14, 14]] as const;
@@ -49,4 +50,44 @@ export function exploreFrom(w: World, area: Area, x: number, y: number, x0: numb
         if (seen[j] && !blocksSight(area.grid[j])) { seen[i] = 1; break; }
       }
   }
+}
+
+/**
+ * What of a house's floor somebody out of doors at (x, y) can see: 1 for each tile of its footprint (rows of `h.w`) that
+ * a clear line comes to through a gap in its walls, a window or a stretch of glass, each no further off than it shows
+ * things from (content/tiles.ts: SEE_THROUGH, HOLE_SHOWS). A door never does it, open or shut: it opens and shuts with
+ * whoever goes through. Null: nothing. The tiles of the wall behind a floor tile that is seen are for the view to add.
+ */
+export function seenInto(area: Area, h: House, x: number, y: number): Uint8Array | null {
+  // the openings near enough to look through
+  const near: [number, number][] = [];
+  for (const [tx, ty] of ringOf(h)) {
+    const reach = opens(area.grid[ty * area.w + tx]);
+    if (reach && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) <= reach * TS) near.push([tx, ty]);
+  }
+  if (!near.length) return null;
+  let out: Uint8Array | null = null;
+  for (let ty = h.y + 1; ty < h.y + h.h - 1; ty++) for (let tx = h.x + 1; tx < h.x + h.w - 1; tx++)
+    if (!blocksSight(area.grid[ty * area.w + tx]) && AT.some(([ax, ay]) => lineInto(area, x, y, tx * TS + ax, ty * TS + ay))) (out ??= new Uint8Array(h.w * h.h))[(ty - h.y) * h.w + tx - h.x] = 1;
+  return out;
+}
+/** From how near (tiles) a wall tile that has been broken through, or that is glass, shows what is behind it. 0: it does not. */
+const opens = (t: number) => (t === T.FLOOR ? HOLE_SHOWS : SEE_THROUGH[t] ?? 0);
+
+/** `clearLine`, where every pane on the way has to be near enough to (x, y) to be looked through, and no doorway is. */
+function lineInto(area: Area, x: number, y: number, px: number, py: number): boolean {
+  let tx = Math.floor(x / TS), ty = Math.floor(y / TS);
+  const ex = Math.floor(px / TS), ey = Math.floor(py / TS), dx = px - x, dy = py - y;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, stepX = dx ? TS / Math.abs(dx) : Infinity, stepY = dy ? TS / Math.abs(dy) : Infinity;
+  let nextX = dx ? ((dx > 0 ? tx + 1 : tx) * TS - x) / dx : Infinity, nextY = dy ? ((dy > 0 ? ty + 1 : ty) * TS - y) / dy : Infinity;
+  for (let n = Math.abs(ex - tx) + Math.abs(ey - ty); n > 0; n--) {
+    if (nextX < nextY) { tx += sx; nextX += stepX; } else { ty += sy; nextY += stepY; }
+    if (tx === ex && ty === ey) return true;
+    const t = area.grid[ty * area.w + tx];
+    if (blocksSight(t) || t === T.DOORWAY) return false;
+    const reach = SEE_THROUGH[t];
+    if (reach !== undefined && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) > reach * TS) return false;
+    if (t === T.FLOOR && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) > HOLE_SHOWS * TS) { const o = houseOn(area, tx, ty); if (o && isRing(o, tx, ty)) return false; }
+  }
+  return true;
 }

@@ -18,6 +18,8 @@ import { teleportTo } from "../src/game/sim/debug";
 import { enableLod } from "../src/game/sim/lod";
 import { OVER, townStart } from "./support/places";
 import { boxFree } from "../src/game/sim/collision";
+import { roomOf } from "../src/game/world/rooms";
+import { spotIn } from "../src/game/world/zones";
 import { createWorld, enterArea, getArea, player, type Actor } from "../src/game/world/world";
 
 const NONE = { ix: 0, iy: 0, use: false };
@@ -238,7 +240,8 @@ test("the door is mended so many times, with a last warning; then they open it a
   assert.ok(JUSTICE_LINES.last.watch.some((l) => lines.includes(l)) && JUSTICE_LINES.storm.watch.some((l) => lines.includes(l)), lines.join("|"));
   assert.ok(door(t).open && jailer.life!.fight && !jailer.life!.fight.arrest && isResisting(t.w, "westwake"));
   assert.equal(t.w.renown.westwake.record.escapes, 0);
-  t.put(254, 160, "down"); // (at the back of the cell: they have to come in to it)
+  const back = spotIn(getArea(t.w, JAIL.area), JAIL.spots.in, JAIL.room)!;
+  t.put(back.x, back.y, "down"); // (at the back of the cell: they have to come in to it)
   const hp = golemHp(t.pl);
   assert.ok(until(t, 12, () => golemHp(t.pl) < hp)); assert.ok(jailer.y < door(t).y, "inside");
 });
@@ -260,11 +263,11 @@ test("hitting the jailer through the bars brings them in", () => {
 });
 
 test("a jailer who is killed is not replaced on the spot: somebody comes in by the door in a while, and finds them", () => {
-  const { t, jailer } = jailed(), room = getArea(t.w, JAIL.area), at = room.base.spots!.find((s) => s.id === JAIL.spots.guard)!;
+  const { t, jailer } = jailed(), at = spotIn(getArea(t.w, JAIL.area), JAIL.spots.guard, JAIL.room)!;
   t.w.actors = t.w.actors.filter((a) => a !== jailer); presenceChanged(); struckOut(t.w, true);
   frames(t.w, 60 * 10);
   assert.equal(t.w.custody!.jailer, null); assert.equal(t.w.custody!.next, null);
-  assert.ok(!t.w.actors.some((a) => a.person?.archetype === "watch" && a.area === JAIL.area), "nobody there");
+  assert.ok(!t.w.actors.some((a) => a.person?.archetype === "watch" && roomOf(t.w, a) === JAIL.room), "nobody there");
   assert.ok(until(t, 60, () => !!t.w.custody!.next));
   const next = t.w.actors.find((a) => a.id === t.w.custody!.next)!;
   assert.ok(dist(next, at) > 60, "from the door");
@@ -289,8 +292,8 @@ test("in the town as it is, day and night: everyone in the watch house is really
     const w = createWorld(7), s = townStart(w), pl = player(w);
     assert.ok(teleportTo(w, pl, OVER, s.x, s.y)); enableLod(w); advanceDayTo(w, hour); frames(w, 60);
     imprison(w, "westwake", 2); frames(w, 2);
-    const room = getArea(w, JAIL.area), first = w.custody!.jailer;
-    for (const a of w.actors) if (a.area === room.id) assert.ok(a.x < room.w * 16 && a.y < room.h * 16, `${hour}: ${a.id} at ${a.x}, ${a.y}`);
+    const area = getArea(w, JAIL.area), first = w.custody!.jailer, there = w.actors.filter((a) => a.id !== pl.id && roomOf(w, a) === JAIL.room);
+    assert.ok(there.length > 0 && there.every((a) => a.life!.pose === "lie" || boxFree(area, a.x, a.y, [], [8, 4])), `${hour}: ${there.map((a) => `${a.id} ${a.x},${a.y}`)}`);
     let i = 0;
     for (; i < 60 * 90 && w.custody!.jailer === first; i++) frame(w);
     assert.ok(i > 60 * 55 && i < 60 * 80, `${hour}: after ${i / 60} s`);

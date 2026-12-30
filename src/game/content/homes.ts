@@ -29,7 +29,7 @@ export type HomeTrade =
   | "baker" | "cooper" | "labourer" | "apprentice" | "watch" | "resident" | "elder";
 
 export interface Home {
-  /** The room's area id: `home_<zone>_<building>`. */
+  /** The house's id: `home_<zone>_<building>`. */
   id: string;
   zone: string;
   building: Building;
@@ -59,13 +59,13 @@ const WALL_OF: Record<WallKind, number> = {
   stone: WS.STONE, tower: WS.STONE, brick: WS.BRICK, log: WS.LOGS, lapped: WS.TARRED, rubble: WS.RUBBLE,
 };
 
+/** How wide a barn is, at least, and how wide a cottage is at most (tiles, walls and all). */
+export const BARN_W = 16, COTTAGE_W = 9;
 function kindOf(b: Building, people: number): HouseKind {
   if (people > 3) return "barracks";
-  if (b.door?.kind === "hauler" || b.w >= 8) return "barn";
   if (b.light === "rune") return "townhouse";
-  // one person under thatch, turf or reed, or anywhere too narrow to divide, lives in one room
-  const small = b.w <= 6 && people === 1 && (b.w <= 4 || b.roof === "thatch" || b.roof === "turf" || b.roof === "reed" || b.wall === "daub" || b.wall === "log" || b.wall === "lapped");
-  return small && !HOUSE_TRADES[b.id] ? "cottage" : "house";
+  // (a building is as big inside as it is outside: anything too narrow to divide is lived in as one room)
+  return b.w >= BARN_W ? "barn" : b.w <= COTTAGE_W ? "cottage" : "house";
 }
 
 function floorOf(b: Building, zone: string, kind: HouseKind, trade: HomeTrade): number {
@@ -94,19 +94,23 @@ function homeOf(b: Building, zone: string): Home | null {
   };
 }
 
-/** Every home, by its room's area id. */
+/** Every home, by its house's id. */
 export const HOMES: Readonly<Record<string, Home>> = Object.fromEntries(
   [...BUILDINGS.map((b) => homeOf(b, ZONE.westwake)), ...VILLAGES.flatMap((v) => v.houses.map((b) => homeOf(b, v.id)))]
     .filter((h): h is Home => !!h).map((h) => [h.id, h]),
 );
 const byDoor = new Map(Object.values(HOMES).map((h) => [`${h.zone}/door.${h.building.id}`, h]));
 
-/** Is this area the inside of somebody's house? */
-export const isHome = (area: string) => area in HOMES;
+/** Is this room the inside of somebody's house? */
+export const isHome = (room: string) => room in HOMES;
 /** The home behind a door spot of a zone, if it is one. */
 export const homeAt = (zone: string | undefined, door: string): Home | undefined => byDoor.get(`${zone}/${door}`);
-/** The room behind a building's door, for the builders that cut the door (town.ts, village.ts): a shop's, or a home's. */
+/** The room behind a building's door, for the builder that raises it (houseRooms.ts): a shop's, or a home's. */
 export const roomBehind = (b: Building, zone: string): string | undefined => b.interior ?? homeAt(zone, `door.${b.id}`)?.id;
+const roomOfDoor = new Map<string, string>([...BUILDINGS.map((b) => [b, ZONE.westwake] as const), ...VILLAGES.flatMap((v) => v.houses.map((b) => [b, v.id as string] as const))]
+  .flatMap(([b, z]): [string, string][] => { const room = roomBehind(b, z); return room ? [[`${z}/door.${b.id}`, room]] : []; }));
+/** The house behind a door spot of a zone, whatever it is used for: a home, a shop, a village's hall. */
+export const roomAtDoor = (zone: string | undefined, door: string): string | undefined => roomOfDoor.get(`${zone}/${door}`);
 
 /** What hangs on the pegs by the door says who lives there: the variants of the `tradepegs` sprite (art/homeFittings.ts), in order. */
 export const PEGS = ["resident", "watch", "labourer", "shepherd", "apiarist", "coaler", "eeler", "reed", "mutton", "baker", "rich", "elder", "apprentice"] as const;

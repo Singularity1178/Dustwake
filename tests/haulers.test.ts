@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newWorld } from "./helpers";
 import { HAULERS, TALLY_SPOT } from "../src/game/content/haulers";
-import { building, doorPx } from "../src/game/content/town";
+import { building } from "../src/game/content/town";
+import { TOWN_AT } from "./support/places";
 import { ACTORS } from "../src/game/content/actors";
 import { haulerColor, haulerLeg, haulerRow, isHauler } from "../src/game/sim/haulers";
 import { haulerPose } from "../src/game/haulerArt";
@@ -61,8 +62,7 @@ test("labour golems: each stand is a slab, the golem square on it, and the slab 
     const s = spot(w, r.stand), pad = area.props.filter((p) => p.kind === "golempad").sort((a, b) => a.x - b.x)[i];
     assert.equal(s.x, pad.x, "in the middle of it");
     assert.ok(s.y < pad.y - 2 && s.y > pad.y - 10, "feet in the hollows, not off its front edge");
-    const west = spot(w, "door.cooper").x - doorPx(building("cooper")).x; // (the town's own x in the overworld)
-    assert.equal(pad.x - west, shed.x * 16 + 20 + i * 40, "before its own bay");
+    assert.equal(pad.x - TOWN_AT.x, shed.x * 16 + 20 + i * 40, "before its own bay");
   });
 });
 

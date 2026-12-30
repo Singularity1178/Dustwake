@@ -45,15 +45,16 @@ export type SiteId = keyof typeof ZONE;
 export type StripSiteId = "westroad" | "westwake" | "throneroad" | "oldroad" | "ruins";
 
 /**
- * Where each of the strip's sites' own (0, 0) lies, in the strip's tiles. Westwake sits three rows down so that its
- * High Street (its rows 30..32) meets the roads (rows 33..35 of every site that has one). From the west: the Throne's
+ * Where each of the strip's sites' own (0, 0) lies, in the strip's tiles. Westwake sits eight rows up so that its
+ * High Street (its rows 41..43) meets the roads (rows 33..35 of every site that has one), and is wider than the strip
+ * is deep: it and the road west of it are set down once the land is finished (`INSET`, overworld.ts). From the west: the Throne's
  * road out of the West Bar, the town, the Throne Road that crosses the way out of the East Gate north and south, then
  * the hunters' old track and the ruins. (content/geography.ts: WEST_PAD, CROSS_W.) Everything the strip does to
  * itself (the wood gap, the hunters' trail) is in these coordinates.
  */
 export const STRIP_AT: Record<StripSiteId, { x: number; y: number }> = {
-  westroad: { x: 0, y: 0 },
-  westwake: { x: 24, y: 3 },
+  westroad: { x: -24, y: 0 },
+  westwake: { x: 0, y: -8 },
   throneroad: { x: 120, y: 0 },
   oldroad: { x: 128, y: 0 },
   ruins: { x: 176, y: 0 },
@@ -73,10 +74,21 @@ export const SITE_AT: Record<SiteId, { x: number; y: number }> = {
   southland: { x: COUNTRY_ORIGIN.x, y: STRIP_ORIGIN.y + STRIP_H },
   westland: { x: COUNTRY_ORIGIN.x, y: STRIP_ORIGIN.y },
   eastland: { x: STRIP_ORIGIN.x + STRIP_W, y: STRIP_ORIGIN.y },
-  bracken: { x: COUNTRY_ORIGIN.x + 270, y: COUNTRY_ORIGIN.y - 55 },
-  dale: { x: COUNTRY_ORIGIN.x + 20, y: COUNTRY_ORIGIN.y - 95 },
-  marshend: { x: COUNTRY_ORIGIN.x + 72, y: COUNTRY_ORIGIN.y + 244 },
+  bracken: { x: COUNTRY_ORIGIN.x + 262, y: COUNTRY_ORIGIN.y - 55 },
+  dale: { x: COUNTRY_ORIGIN.x + 15, y: COUNTRY_ORIGIN.y - 99 },
+  marshend: { x: COUNTRY_ORIGIN.x + 68, y: COUNTRY_ORIGIN.y + 240 },
 };
+
+/**
+ * The clearings the wolds were planted round (tiles of the country), one for each village: where the villages stood
+ * when that land was first laid. The country grows from one seed, tile after tile, and saves are kept against it, so
+ * these never change, whatever a village grows into (it is laid over them: world/compose.ts, insetSites).
+ */
+export const CLEARINGS: readonly { x: number; y: number; w: number; h: number }[] = [
+  { x: 270, y: -55, w: 48, h: 40 }, { x: 20, y: -95, w: 56, h: 44 }, { x: 72, y: 244, w: 52, h: 42 },
+];
+/** The column of the country (tiles) the west country's character is reckoned from: the middle of Westwake as it first stood. */
+export const WEST_REACH = 120;
 
 /** A site's origin in px: add it to a site-local position to get the overworld's. */
 export const sitePx = (site: SiteId) => ({ x: SITE_AT[site].x * TS, y: SITE_AT[site].y * TS });

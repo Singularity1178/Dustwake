@@ -396,7 +396,8 @@ export const NAMES = {
  * A person the world is born with. `area` is where they live; in an area made of zones (the overworld) `zone` says
  * which: their home, the places they go and the rounds they walk are all that zone's (world/zones.ts).
  */
-export interface CensusRow { id: string; area: string; zone?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string; /** One of another people: whose they are (content/goblins.ts: TRIBES). */ tribe?: string }
+/** `room`: the house their places are in, for somebody who works and lives under one roof (a village's hall). Without one they are their zone's. */
+export interface CensusRow { id: string; area: string; zone?: string; room?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string; /** One of another people: whose they are (content/goblins.ts: TRIBES). */ tribe?: string }
 
 /** A guard golem of `zone`: on a `post` (a spot id) or walking a `route` (ROUTES). `home` is only where it is first set down. */
 function guardGolem(zone: string, name: string, home: string, duty: { post: string } | { route: string }): CensusRow {
@@ -451,9 +452,9 @@ export const CENSUS: CensusRow[] = [
   ...households(ZONE.bracken, { coaler: "coaler", cordwood: "coaler", bee_house: "apiarist", hollow_oak: "coaler", comb: "apiarist", hazel: "coaler", wax: "apiarist" }),
   ...households(ZONE.dale, { fell: "shepherd", lamb: "shepherd", woolhall: "wool", shearing: "wool", bell: "mutton", butcher: "mutton", croft: "shepherd", spinner: "wool", dyer: "wool", byre: "shepherd" }),
   ...households(ZONE.marshend, { reedcut: "reed", sedge: "reed", thatch: "reed", osier: "eeler", eelhouse: "eeler", ferryman: "eeler", cork: "reed", net: "eeler" }),
-  { id: "folk.bracken.waxer", area: "bracken_honey", archetype: "apiarist", home: "door" },
-  { id: "folk.dale.weaver", area: "dale_wool", archetype: "wool", home: "door" },
-  { id: "folk.marshend.smoker", area: "marshend_eels", archetype: "eeler", home: "door" },
+  { id: "folk.bracken.waxer", area: OVERWORLD_ID, zone: ZONE.bracken, room: "bracken_honey", archetype: "apiarist", home: "door.bee_house" },
+  { id: "folk.dale.weaver", area: OVERWORLD_ID, zone: ZONE.dale, room: "dale_wool", archetype: "wool", home: "door.woolhall" },
+  { id: "folk.marshend.smoker", area: OVERWORLD_ID, zone: ZONE.marshend, room: "marshend_eels", archetype: "eeler", home: "door.eelhouse" },
   // ---- guard golems, bought in by the lot. Westwake has one outside each gate and two on the streets; the villages,
   // which have no watch at all, have a pair each walking opposite halves of the place (wolves, mostly).
   guardGolem(ZONE.westwake, "WW-01", "watch", { post: "watch.golem.e" }),
@@ -513,25 +514,21 @@ export const WATCH = {
   lamps: ["high", "west"],
 } as const;
 
-/** Interior areas folk may go into, from the town door spot to the area (the tavern is the only one so far). */
-export const FOLK_INTERIORS: Record<string, { area: string; door: string }> = {
-  tavern: { area: "town_tavern", door: "door.tavern" },
-  smithy: { area: "town_smithy", door: "door.smithy" },
-  armory: { area: "town_armory", door: "door.armory" },
-  jeweler: { area: "town_jeweler", door: "door.jeweler" },
-  tailor: { area: "town_tailor", door: "door.tailor" },
-  guild: { area: "town_guild", door: "door.guild" },
+/** The town's public rooms (houses' ids), and the spot in the street before each one's door. */
+export const FOLK_INTERIORS: Record<string, { room: string; door: string }> = {
+  tavern: { room: "town_tavern", door: "door.tavern" },
+  smithy: { room: "town_smithy", door: "door.smithy" },
+  armory: { room: "town_armory", door: "door.armory" },
+  jeweler: { room: "town_jeweler", door: "door.jeweler" },
+  tailor: { room: "town_tailor", door: "door.tailor" },
+  guild: { room: "town_guild", door: "door.guild" },
 };
 
-/** Activities that take a person into an interior area (keyed into FOLK_INTERIORS). */
+/** Activities that take a person into one of them (keyed into FOLK_INTERIORS). */
 export const INTERIOR_OF: Partial<Record<Activity, string>> = { tavern: "tavern" };
 
 /** Each area's people: the habitat they belong to. */
-export const HABITAT_AREAS: Record<FolkHabitat, string[]> = {
-  town: [OVERWORLD_ID, "town_tavern", "town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_guild"],
-  forest: [OVERWORLD_ID], village: [OVERWORLD_ID, "bracken_honey", "dale_wool", "marshend_eels"],
-  camp: [OVERWORLD_ID],
-};
+export const HABITAT_AREAS: Record<FolkHabitat, string[]> = { town: [OVERWORLD_ID], forest: [OVERWORLD_ID], village: [OVERWORLD_ID], camp: [OVERWORLD_ID] };
 
 /**
  * Places one person holds at a time: a stool or a bench, a work place (an anvil, a haul pile), a chore, a bedroll, a

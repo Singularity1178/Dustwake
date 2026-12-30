@@ -19,14 +19,14 @@ export const WILDLIFE: GroupRow[] = [
   herd(2, "ruins", 72, 56, 3),
   herd(3, "southland", 250, 14, 5),
   herd(4, "eastland", 20, 16, 4),
-  herd(5, "northland", 120, 30, 4),
-  herd(6, "southland", 100, 22, 3),
+  herd(5, "northland", 120, 22, 4),
+  herd(6, "southland", 100, 34, 3),
   // packs: each within a hungry pack's nose of a herd, none near the town
   pack(1, "northland", 292, 14, 4),
   pack(2, "southland", 304, 36, 4),
   pack(3, "eastland", 32, 54, 3),
-  { id: "flock.west", species: "sheep", site: "dale", tx: 6, ty: 20, n: 6 },
-  { id: "flock.east", species: "sheep", site: "dale", tx: 48, ty: 18, n: 4 },
+  { id: "flock.west", species: "sheep", site: "dale", tx: 11, ty: 24, n: 6 },
+  { id: "flock.east", species: "sheep", site: "dale", tx: 53, ty: 22, n: 4 },
 ];
 
 /** Distances in px, times in seconds, speeds in px per second. */

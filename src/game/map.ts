@@ -114,7 +114,7 @@ export interface Spot {
     | "haul";
   x: number; y: number;
   facing: "down" | "up" | "left" | "right";
-  /** The zone this place belongs to, in an area made of sites (world/compose.ts). Spot ids are unique within a zone. */
+  /** The zone this place belongs to, in an area made of sites (world/compose.ts), or the house it is inside (`House.id`). Spot ids are unique within a zone. */
   zone?: string;
   /**
    * Where the body goes once it has got here: into the bed, onto the chair (homeInteriors.ts). It is inside the thing's
@@ -160,6 +160,31 @@ export interface Trail {
   pts: { x: number; y: number; r: number }[];
 }
 
+/**
+ * A building that can be walked into (docs/world/buildings.md): a ring of wall one tile thick, and floor inside it, on the
+ * area's own ground. As big inside as it is outside, less its walls.
+ */
+export interface House {
+  /** What the room inside is known by: a shop's, a home's, a discovery's (content/town.ts: interiorId; content/homes.ts). */
+  id: string;
+  /** The zone it stands in, and its row in that zone's table of buildings. */
+  zone: string; building: string;
+  /** Shown on walking in. */
+  name?: string;
+  /** Its footprint in tiles, walls and all. */
+  x: number; y: number; w: number; h: number;
+  /** Its doorway: the first tile, in the south wall, and how many wide. */
+  door: { x: number; y: number; w: number };
+  /** Its place in ALL_BUILDINGS (content/villages.ts): how the outside is painted (art/houses/shell.ts). */
+  art: number;
+  /** The floor (FS) that shows where a wall has been broken out. */
+  floor: number;
+  /** Its light with no lamp lit and no day outside. */
+  ambient: [number, number, number];
+  /** Somebody keeps its lamps and its fire (content/daycycle.ts). */
+  tended?: boolean;
+}
+
 /** The ground of a level too wide to be laid whole, which is opened up a block at a time (ground.ts, core/blocks.ts). */
 export interface Ground {
   /** Blocks across and down. */
@@ -189,8 +214,6 @@ export interface AreaData {
   ritual?: { x: number; y: number };
   /** Open sky: no cave rumble/drips; `ambient` light instead of the dungeon's darkness. */
   outdoor?: boolean;
-  /** A lived-in room under a roof: neither the dungeon's rumble and falling grit nor the open sky's leaves and fireflies. */
-  interior?: boolean;
   /** People live here and keep the lights: props with a `habit` (content/props.ts) are lit and put out with the day. */
   tended?: boolean;
   /** The area's light with no sun in it: its night under the open sky (content/daycycle.ts adds the day), or simply its light underground. */
@@ -199,6 +222,8 @@ export interface AreaData {
   portals?: Portal[];
   /** Standing places for future shopkeepers and townsfolk (data only). */
   spots?: Spot[];
+  /** The buildings on it that can be walked into (world/houses.ts). The spots inside one carry its id as their zone. */
+  houses?: House[];
   /** Named regions (world/zones.ts). An area composed of sites has one per site. */
   zones?: Zone[];
   /**

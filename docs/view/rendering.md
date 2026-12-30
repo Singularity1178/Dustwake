@@ -32,9 +32,19 @@ The world layer's ground is not one canvas per area. `view/areaView.ts` keeps a 
 - **One tile deep, the whole tile is the face, and the top stands up over the ground behind it**, `WALL_RISE` (12 px) of that tile. The corner where such a wall turns south rises with it. `content/tiles.ts: wallRises` says which tiles do; the bake (`art/tiles.ts: bakeRise`), the depth order, the light's classes and the discovery fog all ask it.
 - It is a picture only. The tile behind is free: it can be walked on, and 4 px of it still show, so a wall one tile deep can be told from one two deep.
 - Whoever stands behind the wall is hidden by it to the waist: the top is laid again over them in the depth order. A loose thing that lies there is drawn at the back edge of the top, in sight (`view/toss.ts: restSpot`).
-- A room's own style (`art/rooms.ts`) has a face for a one-tile wall too: the lower half of the room's wall.
+- A room's own style (`art/rooms.ts`) has a face for a one-tile wall too: the lower half of the room's wall. Houses are walled so all round ([buildings](../world/buildings.md)), and a shut door and a window stand to the same height.
 
 Tests: `tests/wallRise.test.ts`.
+
+## Roofs
+
+What is seen of a house, and when, is in [buildings](../world/buildings.md#what-is-seen-of-a-house). How it is drawn (`view/roofs.ts: Roofs`):
+
+- A house's walls and floor are baked into the ground. Its outside is one picture (`art/houses/shell.ts: houseShell`) laid over them, `WALL_RISE` px taller than its footprint.
+- The picture is laid down twice in a frame: with the ground, so that the shadow pass takes it for ground, and again in the depth order at its south wall, over whoever is inside or behind.
+- It dissolves a pixel at a time, in the pattern the light bands are cut with, and is never half clear.
+- Holes, the open door and the floor that is seen from outside are cut out of it. It is made again only when one of those changes. What is seen is worked out again only when the golem changes tile or a wall changes.
+- `hides` is asked before anything in a house is drawn, `covers` before a bubble, a health bar or a pointer.
 
 ## Lighting and shadows
 Contact shadows, sun and lamp cast shadows, bloom and the compose: [lighting.md](lighting.md).

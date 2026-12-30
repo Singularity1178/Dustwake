@@ -25,14 +25,14 @@ import { Area, type PropInst } from "../../src/game/world/area";
 import { propSprite } from "../../src/game/art/props";
 import { propDef } from "../../src/game/content/props";
 import { decalBounds } from "../../src/game/art/decals";
-import { TS, T, FS, WS, isSolidT, isOpaqueT } from "../../src/game/content/tiles";
+import { TS, T, FS, WS, isSolidT, isOpaqueT, isWallMassT } from "../../src/game/content/tiles";
 import { VILLAGES } from "../../src/game/content/villages";
-import { HOMES } from "../../src/game/content/homes";
-import { BUILDINGS, DOOR, ESTABLISHMENTS, TOWN_ID, doorPx, interiorId } from "../../src/game/content/town";
+import { BUILDINGS, DOOR_TILES, TOWN_ID } from "../../src/game/content/town";
+import { doorOut, doorTiles, isRing } from "../../src/game/world/houses";
 import { reachable, freeAt, cellFeet, type Box } from "../../src/game/sim/reach";
 import { propBlocks, boxFree } from "../../src/game/sim/collision";
 
-export const AUDIT_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId), "bracken_honey", "dale_wool", "marshend_eels", ...VILLAGES.map((v) => v.id), ...Object.keys(HOMES)];
+export const AUDIT_AREAS = [TOWN_ID, ...VILLAGES.map((v) => v.id)];
 
 /** Foliage the ground-cover pass scatters: it may brush against things. */
 const SOFT = new Set(["towntree", "tree", "bush", "tallgrass", "fern", "undergrowth", "fence", "fence_v", "drystone", "drystone_v"]);
@@ -43,7 +43,7 @@ const AFLOAT = new Set(["bulrush", "heron", "punt"]);
 /** Set down inside the land, not the edge of it: a tree at the rim of a village may lean out over the country round it. */
 const INLAND = new Set<string>(VILLAGES.map((v) => v.id));
 /** Furniture that belongs pushed together. */
-const TOGETHER = new Set(["bench+longtable", "longtable+bench", "cordwood+cordwood", "hometable+homechair", "homechair+hometable"]);
+const TOGETHER = new Set(["bench+longtable", "longtable+bench", "cordwood+cordwood", "hometable+homechair", "homechair+hometable", "homechair+homedesk", "homedesk+homechair"]);
 /** Things that stand on a roof or a wall by design. */
 const ON_ROOF = new Set(["chimney"]);
 
@@ -69,10 +69,12 @@ export function auditArea(id: string): Finding[] {
     const def = propDef(p.kind), fx = Math.floor(p.x / TS), fy = Math.floor((p.y - 1) / TS);
     if (def.wallMounted) {
       const t = tile(fx, fy);
-      if (t !== T.WALL && t !== T.FRONT) say("wall-mounted", `${p.id} at ${at(p.x, p.y)} hangs on nothing (tile ${fx},${fy} is not wall)`);
+      if (t < 0 || !isWallMassT(t)) say("wall-mounted", `${p.id} at ${at(p.x, p.y)} hangs on nothing (tile ${fx},${fy} is not wall)`);
       continue;
     }
     if (ON_ROOF.has(p.kind) || def.rune || AFLOAT.has(p.kind)) continue;
+    // (what hangs on a house's street side stands in the row of its south wall: raiseHouse.ts)
+    if (!p.box && (data.houses ?? []).some((h) => isRing(h, fx, fy))) continue;
     if (p.box) {
       const b = p.box; let hit = "";
       for (let ty = Math.floor((b[1] + 0.01) / TS); ty <= Math.floor((b[3] - 0.01) / TS) && !hit; ty++)
@@ -136,39 +138,50 @@ export function auditArea(id: string): Finding[] {
     if (n >= 4) say("sealed", `${n} tiles of open ground at ${x0},${y0}..${x1},${y1} cannot be walked to`);
   }
 
-  if (id !== TOWN_ID) return out;
-
-  // ---- the town's buildings: the table itself, their doors, and what is painted over them
-  const rects = BUILDINGS.map((b) => [b.x * TS, b.y * TS, (b.x + b.w) * TS, (b.y + b.h) * TS]);
-  BUILDINGS.forEach((b) => {
-    const cols = (l?: number[]) => (l ?? []).filter((c) => c < 0 || c >= b.w);
-    if (cols(b.win).length || cols(b.lit).length || cols(b.dormers).length) say("building", `${b.id}: a window / dormer column is outside its ${b.w} columns`);
-    for (const c of b.lit ?? []) if (!b.win?.includes(c)) say("building", `${b.id}: column ${c} is lit but is not a window`);
-    if (b.chimney !== undefined && (b.chimney < 0 || b.chimney >= b.w)) say("building", `${b.id}: chimney column ${b.chimney} is off the roof`);
-    if (!b.door) return;
-    const kind = b.door.kind ?? "plain", dc = kind === "hauler" ? [b.door.col, b.door.col + 1] : [b.door.col];
-    for (const c of dc) { if (c < 0 || c >= b.w) say("building", `${b.id}: door column ${c} is outside the front`); if (b.win?.includes(c)) say("building", `${b.id}: column ${c} is both door and window`); }
-    const d = doorPx(b), half = DOOR[d.kind].w / 2, leaf = [d.x - half, d.y - DOOR[d.kind].h, d.x + half, d.y], step = [d.x - half, d.y, d.x + half, d.y + 10];
-    for (let x = Math.floor(step[0] / TS); x <= Math.floor((step[2] - 1) / TS); x++) if (tile(x, b.y + b.h) !== T.FLOOR) say("door", `${b.id}: no ground in front of its door at ${x},${b.y + b.h}`);
-    if (!boxFree(a, d.x, d.y + 9)) say("door", `${b.id}: nobody can stand on its doorstep`);
+  // ---- the houses: a whole ring, the room the ring leaves, and a door that can be stood before on both sides
+  for (const h of data.houses ?? []) {
+    const doors = [...doorTiles(h)];
+    for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) {
+      const t = tile(x, y), door = doors.some(([dx, dy]) => dx === x && dy === y);
+      if (door) { if (t !== T.DOOR) say("house", `${h.id}: no door at ${x},${y}`); }
+      else if (isRing(h, x, y)) { if (!isSolidT(t)) say("house", `${h.id}: its wall is open at ${x},${y}`); }
+    }
+    const o = doorOut(h), step = [h.door.x * TS, (h.door.y + 1) * TS, (h.door.x + h.door.w) * TS, (h.door.y + 1) * TS + 10];
+    if (!boxFree(a, o.x, o.y)) say("door", `${h.id}: nobody can stand on its doorstep`);
+    for (const [x, y] of doors) if (tile(x, y + 1) !== T.FLOOR || tile(x, y - 1) !== T.FLOOR) say("door", `${h.id}: no way through its door at ${x},${y}`);
+    if (!doors.some(([x, y]) => reach[(y - 1) * W + x])) say("door", `${h.id}: nobody can walk in`);
     for (const p of a.props) {
       const def = propDef(p.kind);
       if (def.wallMounted || def.flat || ON_ROOF.has(p.kind)) continue;
-      if (p.box) { const [ox, oy] = rectOverlap(p.box, step); if (ox > 0 && oy > 0) say("door", `${b.id}: ${p.id} ${at(p.x, p.y)} stands on its doorstep`); }
+      if (p.box) { const [ox, oy] = rectOverlap(p.box, step); if (ox > 0 && oy > 0) say("door", `${h.id}: ${p.id} ${at(p.x, p.y)} stands on its doorstep`); }
       const r = spriteRect(p);
-      if (!r || p.y < d.y) continue;
-      const [sx, sy] = rectOverlap(r, leaf);
-      if (sx >= 3 && sy >= 4) say("door", `${b.id}: ${p.id} ${at(p.x, p.y)} is drawn across its door (${sx}x${sy}px)`);
+      if (!r || p.y <= step[1]) continue;
+      const [sx, sy] = rectOverlap(r, [step[0], step[1] - 20, step[2], step[1]]);
+      if (sx >= 3 && sy >= 4) say("door", `${h.id}: ${p.id} ${at(p.x, p.y)} is drawn across its door (${sx}x${sy}px)`);
     }
+  }
+  if (id !== TOWN_ID) return out;
+
+  // ---- the town's buildings: the table itself, their doors, and what is painted over them
+  // (what lies in the street stops at a house's wall by itself: art/tiles.ts bakeRegion)
+  const solid = BUILDINGS.filter((b) => !b.door), rects = solid.map((b) => [b.x * TS, b.y * TS, (b.x + b.w) * TS, (b.y + b.h) * TS]);
+  BUILDINGS.forEach((b) => {
+    const cols = (l?: number[]) => (l ?? []).filter((c) => c < 1 || c >= b.w - 1);
+    if (cols(b.win).length || cols(b.lit).length) say("building", `${b.id}: a window column is outside the room's ${b.w - 2} columns`);
+    for (const c of b.lit ?? []) if (!b.win?.includes(c)) say("building", `${b.id}: column ${c} is lit but is not a window`);
+    if (b.chimney !== undefined && (b.chimney < 0 || b.chimney >= b.w)) say("building", `${b.id}: chimney column ${b.chimney} is off the roof`);
+    if (!b.door) return;
+    const kind = b.door.kind ?? "plain", dc = Array.from({ length: DOOR_TILES[kind] }, (_, i) => b.door!.col + i);
+    for (const c of dc) { if (c < 1 || c >= b.w - 1) say("building", `${b.id}: door column ${c} is outside the front`); if (b.win?.includes(c)) say("building", `${b.id}: column ${c} is both door and window`); }
   });
   const db = decalBounds(data.decals);
   data.decals.forEach((dc, i) => {
     if (dc.kind === "building" || dc.kind === "doormat") return;
     const r = [db[i * 4], db[i * 4 + 1], db[i * 4 + 2], db[i * 4 + 3]];
     if (r[2] - r[0] === 160 && r[3] - r[1] === 240) return; // a kind with no declared extent: the bake's catch-all bounds, not its size
-    // buildings are painted after the ground decals (town.ts), so only what comes later in the list lands on a roof
-    if (i < data.decals.findIndex((x) => x.kind === "building")) return;
-    rects.forEach((br, j) => { const [ox, oy] = rectOverlap(r, br); if (ox > 3 && oy > 3) say("decal", `${dc.kind} at ${at(dc.x, dc.y)} is painted ${ox.toFixed(0)}x${oy.toFixed(0)}px over ${BUILDINGS[j].id}`); });
+    // (what is laid indoors is meant to be there; the streets' own marks have no business under a wall)
+    if ((data.houses ?? []).some((h) => dc.x >= h.x * TS && dc.y >= h.y * TS && dc.x < (h.x + h.w) * TS && dc.y < (h.y + h.h) * TS)) return;
+    rects.forEach((br, j) => { const [ox, oy] = rectOverlap(r, br); if (ox > 3 && oy > 3) say("decal", `${dc.kind} at ${at(dc.x, dc.y)} is painted ${ox.toFixed(0)}x${oy.toFixed(0)}px over ${solid[j].id}`); });
   });
   return out;
 }
@@ -181,7 +194,7 @@ export function asciiMap(id: string): string {
     const row: string[] = [];
     for (let x = 0; x < a.w; x++) {
       const t = a.grid[y * a.w + x], s = a.style[y * a.w + x];
-      row.push(t === T.THICKET ? "~" : t === T.FRONT ? "F" : t === T.WALL ? (s === WS.RAMPART ? "R" : "#") : t === T.FLOOR ? FL[s] ?? "_" : "?");
+      row.push(t === T.THICKET ? "~" : t === T.FRONT ? "F" : t === T.DOOR ? "D" : t === T.WINDOW ? "o" : t === T.GLASS ? "g" : t === T.WALL ? (s === WS.RAMPART ? "R" : "#") : t === T.FLOOR ? FL[s] ?? "_" : "?");
     }
     rows.push(row);
   }

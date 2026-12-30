@@ -14,7 +14,7 @@ import { createWorld, player, getArea, enterArea, type Actor, type World } from 
 import { ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, EXCLUSIVE_IDS, type CensusRow } from "../content/folk";
 import { DAY_SECONDS } from "../content/daycycle";
 import { makeFolk, isFolk, censusKey } from "./folk";
-import { zoneById } from "../world/zones";
+import { spotIn, zoneById } from "../world/zones";
 import { enableLod, lodTier } from "./lod";
 import { serialize, deserialize } from "../world/save";
 import { simTick, IDLE, type TickInput } from "./replay";
@@ -103,18 +103,20 @@ export function itemCensus(w: World, areas?: ReadonlySet<string>, actors = true)
 const inColl = (c: readonly string[], x: string) => c.includes(x);
 
 /** Is a held place one person's at a time (content/folk.ts: EXCLUSIVE_KINDS / EXCLUSIVE_IDS, and the lamps on the round)? A household's door is not. */
-export function exclusivePlace(w: World, area: string, spot: string): boolean {
+export function exclusivePlace(w: World, area: string, spot: string, room?: string | null): boolean {
   if (spot.startsWith("lamp:") || EXCLUSIVE_IDS.some((p) => spot.startsWith(p))) return true;
-  const s = w.areas.get(area)?.base.spots?.find((x) => x.id === spot);
+  const at = w.areas.get(area), s = at && (spotIn(at, spot, room) ?? spotIn(at, spot));
   return !!s && inColl(EXCLUSIVE_KINDS, s.kind);
 }
 
-/** Exclusive places held by more than one person: "area|zone|spot" -> the holders. (A place is known by its name within its own zone: every camp has a bed.1.) */
+/** Exclusive places held by more than one person: "area|room or zone|spot" -> the holders. (A place is known by its name within its own house or zone: every home has a bed.0, every camp a bed.1.) */
 export function doubleHeld(w: World): Map<string, string[]> {
   const by = new Map<string, string[]>();
   for (const a of w.actors) {
-    if (!isFolk(a) || !a.life!.spot || !exclusivePlace(w, a.area, a.life!.spot)) continue;
-    const k = `${a.area}|${a.area === a.person!.origin ? a.person!.zone ?? "" : ""}|${a.life!.spot}`;
+    if (!isFolk(a) || !a.life!.spot) continue;
+    const L = a.life!, room = L.room && L.room !== a.area ? L.room : a.area === a.person!.origin ? a.person!.zone ?? "" : "";
+    if (!exclusivePlace(w, a.area, L.spot!, room)) continue;
+    const k = `${a.area}|${room}|${L.spot}`;
     by.set(k, [...(by.get(k) ?? []), a.id]);
   }
   return new Map([...by].filter(([, ids]) => ids.length > 1));

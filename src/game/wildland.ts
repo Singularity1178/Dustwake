@@ -14,7 +14,7 @@ import { TS, T, FS } from "./content/tiles";
 import { propDef } from "./content/props";
 import { CROSS_LANE, WEST_ROAD } from "./content/geography";
 import { VILLAGES, villageRoad } from "./content/villages";
-import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, type SiteId } from "./content/places";
+import { CLEARINGS, WEST_REACH, COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, type SiteId } from "./content/places";
 import { hash2, mulberry } from "./core/rng";
 import { dress, verge } from "./roadKit";
 import { areaKit } from "./town";
@@ -34,7 +34,7 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** What grows at an overworld tile of the new country (and of the strip's opened rim). */
 export function countryAt(gx: number, gy: number): { land: Land; style: number } {
-  const east = clamp01((gx - SITE36("oldroad").x) / 120), west = clamp01((SITE36("westwake").x + 48 - gx) / 90);
+  const east = clamp01((gx - SITE36("oldroad").x) / 120), west = clamp01((WEST_REACH - gx) / 90);
   const south = clamp01((gy - (STRIP36.y + STRIP_H - 20)) / 76);
   const wood = fbm(gx, gy, 301) + 0.12 * east - 0.09 * west - 0.04 * south;
   const wet = fbm(gx, gy, 302) + 0.07 * south;
@@ -270,10 +270,7 @@ function hinterland(north: boolean) {
       const south = row + top, index = row * width + col, depth = north ? -south : row + 1;
       const edge = north ? Math.min(col, 351 - col) : Math.min(col - 24, 224 - col);
       if (Math.min(reach - depth, edge) < rimDepth(col, south)) continue;
-      if (VILLAGES.some((village) => {
-        const origin = SITE36(village.id);
-        return col >= origin.x && col < origin.x + village.width && south >= origin.y && south < origin.y + village.height;
-      })) continue;
+      if (CLEARINGS.some((c) => col >= c.x && col < c.x + c.w && south >= c.y && south < c.y + c.h)) continue;
       const ground = countryAt(col, south);
       kit.set(col, row, T.FLOOR, lane(col, row) ? FS.ROAD : ground.style);
       if (!north && col < 169 && col > 60) {

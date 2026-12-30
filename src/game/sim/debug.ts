@@ -10,11 +10,12 @@ import { AREA_NAMES } from "../content/geography";
 import { HOMES, type Home } from "../content/homes";
 import { ARCHETYPES } from "../content/folk";
 import { SHOPS } from "../content/shops";
-import { BUILDINGS, type Establishment } from "../content/town";
+import type { Establishment } from "../content/town";
 import { VILLAGES } from "../content/villages";
 import { PLOTS } from "../content/kingdom";
 import { OVERWORLD_ID, ZONE } from "../content/places";
-import type { AreaData } from "../map";
+import type { AreaData, House } from "../map";
+import { doorIn, housesOf } from "../world/houses";
 import { npcDef } from "../content/npcs";
 import { END, type DialoguePage } from "../content/dialogue";
 import { TS } from "../content/tiles";
@@ -224,17 +225,11 @@ const SETTLED: Record<string, string> = { [ZONE.westwake]: "WESTWAKE", ...Object
 /** The order the folders are listed in. */
 export const PLACE_FOLDERS: readonly string[] = ["DUNGEON", ...Object.values(SETTLED), COUNTRY, EMPIRE, OTHER];
 const PLOT_OF = new Map(PLOTS.map((p) => [p.id, p]));
-/** The settlement each room with a public door stands in. */
-const TOWN_OF: Record<string, string> = Object.fromEntries(
-  [...BUILDINGS.map((b) => [b, ZONE.westwake] as const), ...VILLAGES.flatMap((v) => v.houses.map((b) => [b, v.id] as const))].flatMap(([b, z]) => (b.interior ? [[b.interior, z]] : [])),
-);
 const zoneFolder = (zone: string | undefined) => (zone && SETTLED[zone]) || (zone && PLOT_OF.has(zone) ? EMPIRE : COUNTRY);
 /** The folder a point of an area belongs in (`base`: the area's definition, for the overworld's zones). */
 function placeFolder(id: string, base: AreaData | undefined, x: number, y: number): string {
   if (isUnderground(id)) return "DUNGEON";
-  if (id === OVERWORLD_ID) return zoneFolder(base && zoneAt(base, x, y)?.id);
-  const zone = HOMES[id]?.zone ?? TOWN_OF[id];
-  return zone ? zoneFolder(zone) : OTHER;
+  return id === OVERWORLD_ID ? zoneFolder(base && zoneAt(base, x, y)?.id) : OTHER;
 }
 /** The folder the actor is in now. */
 export const folderOfActor = (w: World, a: Actor) => placeFolder(a.area, areaOf(w, a).base, a.x, a.y);
@@ -250,15 +245,20 @@ function houseName(h: Home): string {
   return [...words.split("_").map((t) => WHERE[t] ?? t.toUpperCase()), noun === "cot" ? "COTTAGE" : noun.toUpperCase(), no].filter(Boolean).join(" ");
 }
 
-/** The places of an area that are there whether or not anybody has been: its start, zones and rooms. */
-function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
-  const home = HOMES[id], at = { area: id, x: base.start.x, y: base.start.y }, group = placeFolder(id, base, at.x, at.y);
+/** A house one can be put down in: just inside its door. */
+function housePlace(id: string, h: House): DebugPlace {
+  const home = HOMES[h.id], at = { area: id, ...doorIn(h), group: zoneFolder(h.zone) };
   if (home) {
     const trades = home.archetypes.map((t) => ARCHETYPES[t]?.title ?? pretty(t));
     const who = [...new Set(trades)].map((t) => `${trades.filter((x) => x === t).length} ${t}`).join(", ");
-    return [{ ...at, group, sub: "HOUSES", label: houseName(home), kind: trades[0], note: `HOME OF: ${who}` }];
+    return { ...at, sub: "HOUSES", label: houseName(home), kind: trades[0], note: `HOME OF: ${who}` };
   }
-  if (TOWN_OF[id]) return [{ ...at, group, label: areaName(id), kind: id.startsWith("town_") ? pretty(id.slice(5)) : "WORKSHOP" }];
+  return { ...at, label: areaName(h.id), kind: h.id.startsWith("town_") ? pretty(h.id.slice(5)) : "WORKSHOP" };
+}
+
+/** The places of an area that are there whether or not anybody has been: its start, zones, houses and rooms. */
+function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
+  const at = { area: id, x: base.start.x, y: base.start.y }, group = placeFolder(id, base, at.x, at.y);
   const out: DebugPlace[] = [], zones = zonesOf(base);
   // (the overworld's own start is one of its zones' too)
   if (!zones.some((z) => z.anchor.x === at.x && z.anchor.y === at.y)) out.push({ ...at, group, label: group === OTHER ? areaName(id) : "START" });
@@ -269,6 +269,7 @@ function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
       kind: plot?.kind.toUpperCase(), note: plot ? `${plot.trade}. MARKED OUT, NOT BUILT YET.` : undefined,
     });
   }
+  for (const h of housesOf(base)) out.push(housePlace(id, h));
   for (const r of base.rooms) {
     const x = (r.x + r.w / 2) * TS, y = (r.y + r.h / 2) * TS;
     out.push({ area: id, x, y, group: placeFolder(id, base, x, y), label: r.name });
@@ -293,7 +294,7 @@ function personPlace(a: Actor, base: AreaData): DebugPlace {
     group: zone ? zoneFolder(zone) : placeFolder(a.area, base, a.x, a.y),
     label: a.kind === "hauler" ? `${label} ${a.id.split(".").pop()}` : label,
     kind: a.person ? ARCHETYPES[a.person.archetype]?.title : keeper,
-    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${folkPresent(a) && keeperPresent(a) ? "" : "\nINDOORS JUST NOW: THIS IS THEIR DOOR."}`,
+    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${folkPresent(a) && keeperPresent(a) ? "" : "\nUPSTAIRS JUST NOW."}`,
   };
 }
 

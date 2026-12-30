@@ -22,7 +22,7 @@
 // The CPU engine is the fallback and the reference: it is used when there is no WebGL2 (or no float render targets),
 // when the context is lost, when anything here throws, and in Node, where the snapshot tests hold it byte for byte.
 // docs/view/gpu-lighting.md has the whole account; scripts/gpuCheck.mjs compares the two engines in a real browser.
-import { AO_BY_RECV, type Light } from "../../light";
+import { AO_BY_RECV, type Light, type RoomLight } from "../../light";
 import type { BuildingBox } from "../shadows";
 import * as S from "./shaders";
 
@@ -66,6 +66,8 @@ export interface GpuFrame {
   amb: RGB3; steps: number; gain: number;
   /** Absent: the classic compose. */
   fx?: GpuFx | null;
+  /** What is under a roof or on one (light.ts: ZONE), where a house is in view. */
+  rooms?: RoomLight | null;
 }
 
 // ---------------------------------------------------------------- the pure parts (no GL: tested in Node)
@@ -115,7 +117,7 @@ export class VisAtlas {
 }
 
 /** Floats per light instance (see VS_LIGHT). */
-export const LIGHT_STRIDE = 12;
+export const LIGHT_STRIDE = 16;
 
 /**
  * The lights that add to this view, packed for the light shader (LIGHT_STRIDE floats each), in the order given: the
@@ -141,6 +143,8 @@ export function packLights(lights: readonly Light[], camX: number, camY: number,
     out[o] = L.x; out[o + 1] = L.y; out[o + 2] = rad; out[o + 3] = L.n;
     out[o + 4] = lr; out[o + 5] = lg; out[o + 6] = lb; out[o + 7] = lr + lg + lb;
     out[o + 8] = L.ox; out[o + 9] = L.oy; out[o + 10] = at.x; out[o + 11] = at.y;
+    const c = L.cover;
+    out[o + 12] = c ? c[0] : 0; out[o + 13] = c ? c[1] : 0; out[o + 14] = c ? c[2] : 0; out[o + 15] = c ? c[3] : 0; // (none: an empty box)
     n++;
   }
   return n;
@@ -154,7 +158,7 @@ export const lightCapacity = (lights: readonly Light[]) => lights.length * LIGHT
 /** The texture unit each texture lives on (bound once; a pass's samplers point at the units it reads). */
 const U = {
   scene: 0, emit: 1, ground: 2, recv: 3, light: 4, dir: 5, sun: 6, lamp: 7, ao: 8, surf: 9, bloom: 10, vis: 11,
-  cls: 12, wallSun: 13, blurSrc: 14, blurBase: 15, bloomA: 16, bloomB: 17, bloomC: 18,
+  cls: 12, wallSun: 13, blurSrc: 14, blurBase: 15, bloomA: 16, bloomB: 17, bloomC: 18, zone: 19,
 } as const;
 
 /** The side of the visibility atlas (texels): room for some five hundred of the largest lights. */
@@ -183,7 +187,7 @@ export class GpuLighting {
   /** Frames left on which GL's error flag is read (the first few after the buffers are made: it is not free). */
   private checks = 3;
 
-  private tex!: Record<"recv" | "light" | "dir" | "surf" | "sun" | "lamp" | "ao" | "wallSun" | "bloomA" | "bloomB" | "bloomC" | "cls" | "vis", WebGLTexture>;
+  private tex!: Record<"recv" | "light" | "dir" | "surf" | "sun" | "lamp" | "ao" | "wallSun" | "bloomA" | "bloomB" | "bloomC" | "cls" | "vis" | "zone", WebGLTexture>;
   private cv!: Record<"scene" | "emit" | "ground", CanvasTex>;
   private fb!: Record<"recv" | "light" | "lightDir" | "surf" | "bloomA" | "bloomB" | "bloomC", WebGLFramebuffer>;
   private pr!: Record<"recv" | "light" | "lightDir" | "surf" | "roof" | "down" | "blur" | "fold" | "compose", Prog>;
@@ -277,7 +281,7 @@ export class GpuLighting {
       down: P(S.VS_FULL, S.FS_BLOOM_DOWN, { uEmit: U.emit }),
       blur: P(S.VS_FULL, S.fsBlur(false), { uSrc: U.blurSrc }),
       fold: P(S.VS_FULL, S.fsBlur(true), { uSrc: U.blurSrc, uBase: U.blurBase }),
-      compose: P(S.VS_FULL, S.FS_COMPOSE, { uScene: U.scene, uEmit: U.emit, uLight: U.light, uDir: U.dir, uRecv: U.recv, uSun: U.sun, uLamp: U.lamp, uAo: U.ao, uSurf: U.surf, uBloom: U.bloom }),
+      compose: P(S.VS_FULL, S.FS_COMPOSE, { uScene: U.scene, uEmit: U.emit, uLight: U.light, uDir: U.dir, uRecv: U.recv, uSun: U.sun, uLamp: U.lamp, uAo: U.ao, uSurf: U.surf, uBloom: U.bloom, uZone: U.zone }),
     };
 
     // geometry: one triangle over the target; a unit quad drawn once per light and per house
@@ -300,11 +304,11 @@ export class GpuLighting {
       }
       return [vao, b];
     };
-    [this.vaoLight, this.bufLight] = instanced(LIGHT_STRIDE, 3);
+    [this.vaoLight, this.bufLight] = instanced(LIGHT_STRIDE, 4);
     [this.vaoRoof, this.bufRoof] = instanced(8, 2);
     gl.bindVertexArray(null);
 
-    const names = ["recv", "light", "dir", "surf", "sun", "lamp", "ao", "wallSun", "bloomA", "bloomB", "bloomC", "cls", "vis"] as const;
+    const names = ["recv", "light", "dir", "surf", "sun", "lamp", "ao", "wallSun", "bloomA", "bloomB", "bloomC", "cls", "vis", "zone"] as const;
     this.tex = Object.fromEntries(names.map((n) => [n, this.texture(U[n])])) as typeof this.tex;
     this.cv = { scene: { t: this.texture(U.scene), w: 0, h: 0 }, emit: { t: this.texture(U.emit), w: 0, h: 0 }, ground: { t: this.texture(U.ground), w: 0, h: 0 } };
     gl.activeTexture(gl.TEXTURE0 + U.vis);
@@ -387,6 +391,7 @@ export class GpuLighting {
     const bcapW = Math.max(2, ((cw + 2) >> 2) + 1), bcapH = Math.max(2, ((ch + 2) >> 2) + 1);
     for (const u of [U.bloomA, U.bloomB, U.bloomC]) alloc(u, this.floatFmt, bcapW, bcapH, gl.RGBA, this.floatType);
     alloc(U.cls, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
+    alloc(U.zone, gl.R8, cw, ch, gl.RED, gl.UNSIGNED_BYTE);
     for (const f of Object.values(this.fb)) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
       if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error("framebuffer incomplete");
@@ -575,6 +580,10 @@ export class GpuLighting {
     }
 
     // ---- the compose, onto the canvas
+    if (f.rooms) {
+      gl.activeTexture(gl.TEXTURE0 + U.zone);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RED, gl.UNSIGNED_BYTE, f.rooms.zone, 0);
+    }
     const pc = this.pr.compose, u = pc.u;
     this.full(pc, null, W, H);
     gl.uniform2i(u("uSize"), W, H);
@@ -585,6 +594,8 @@ export class GpuLighting {
     gl.uniform3f(u("uAmb"), f.amb[0], f.amb[1], f.amb[2]);
     gl.uniform1f(u("uSteps"), f.steps);
     gl.uniform1f(u("uGain"), f.gain);
+    gl.uniform1i(u("uHasZone"), f.rooms ? 1 : 0);
+    if (f.rooms) { gl.uniform3f(u("uRoomAmb"), f.rooms.amb[0], f.rooms.amb[1], f.rooms.amb[2]); gl.uniform1f(u("uRoomGain"), f.rooms.gain); }
     if (fx) {
       const hasSun = fx.any.sun, split = epic?.split ?? null, aoBy = fx.aoBy ?? AO_BY_RECV;
       gl.uniform1i(u("uHasSun"), hasSun ? 1 : 0);

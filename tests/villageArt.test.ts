@@ -1,30 +1,29 @@
-// The houses, rooms and villages as they are painted (docs/art/villages.md). Mostly not goldens: what has to stay true
-// however the art is redrawn. The lit panes lie on painted glass, no house has a hole in it, a room's lamp lights its
-// wall to the ceiling, a shore is one smooth line whichever way the ground is baked.
+// The houses, rooms and villages as they are painted (docs/art/villages.md, docs/world/buildings.md). Mostly not goldens:
+// what has to stay true however the art is redrawn. A house's outside covers it and shows its doors and windows where they
+// are, a room's lamp lights its walls and nothing past them, a shore is one smooth line whichever way the ground is baked.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SITE_BUILDERS } from "./support/places";
+import { OVER, SITE_BUILDERS } from "./support/places";
 import { newWorld } from "./helpers";
 import { ALL_BUILDINGS, VILLAGES } from "../src/game/content/villages";
-import { DOOR, ROOM_HANG, UPWIN, WIN, doorPx, roofH, type Building } from "../src/game/content/town";
+import { BUILDINGS, DOOR_TILES, roofH } from "../src/game/content/town";
+import { HOUSE_HANG, houseWallOf, isHouseWS } from "../src/game/content/houseWalls";
 import { T, TS, TV } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { paintHouse, PAD } from "../src/game/art/houses";
+import { SHELL_FRONT, houseShell, ringPix } from "../src/game/art/houses/shell";
 import { Raster } from "../src/game/art/raster";
 import { isRoomWS, roomPix, wallPix } from "../src/game/art/rooms";
 import { waterPix } from "../src/game/art/water";
 import { livelyLook, VILLAGE_ART } from "../src/game/art/propsVillage";
 import { Area } from "../src/game/world/area";
-import { getArea, player } from "../src/game/world/world";
+import { getArea } from "../src/game/world/world";
 import { computeVis, makeLight } from "../src/game/light";
 import { recipeAnchor, siteFor } from "../src/game/sim/build";
-import { deserialize, serialize } from "../src/game/world/save";
+import { houseById, isRing } from "../src/game/world/houses";
 
 /** A painted pixel at a point of the house's own footprint: [r, g, b, a]. */
 const px = (p: Raster, x: number, y: number) => { const i = ((y + PAD.t) * p.w + x + PAD.l) * 4; return [...p.d.subarray(i, i + 4)]; };
-const luma = ([r, g, b]: number[]) => r * 0.3 + g * 0.59 + b * 0.11;
-/** The bays with a small window under the eave. (A hauler door stands as tall as both storeys: none over it.) */
-const upper = (b: Building) => (b.low || !b.door ? [] : [...Array(b.w).keys()].filter((c) => b.win?.includes(c) || (c === b.door!.col && b.door!.kind !== "hauler")));
 
 test("a raster pen paints what a canvas pen would: solid over, translucent mixed, nothing outside itself", () => {
   const p = new Raster(4, 4, 1, 1);
@@ -39,81 +38,92 @@ test("a raster pen paints what a canvas pen would: solid over, translucent mixed
   assert.equal(q.d[7], 0);
 });
 
-test("every house: painted once the same way, whole across its front, with ground showing only past its roof", () => {
+test("a building nobody has a room in is painted once the same way, whole across its front, with ground showing only past its roof", () => {
   assert.equal(new Set(ALL_BUILDINGS.map((b) => b.id)).size, ALL_BUILDINGS.length, "a house is cached by its id");
-  for (const b of ALL_BUILDINGS) {
+  const whole = ALL_BUILDINGS.filter((b) => !b.door);
+  assert.deepEqual(whole.map((b) => b.id).sort(), ["bar_n", "bar_s", "gate_n", "gate_s", "site", "stands"]);
+  for (const b of whole) {
     const p = paintHouse(b), W = b.w * TS, H = b.h * TS, RH = roofH(b);
     assert.equal(p.w, W + PAD.l + PAD.r); assert.equal(p.h, H + PAD.t + PAD.b);
     assert.deepEqual(paintHouse(b).d, p.d, `${b.id} is the same every time`);
     for (let y = RH; y < H; y++) for (let x = 0; x < W; x++) if (px(p, x, y)[3] !== 255) assert.fail(`${b.id}: a hole in its front at ${x},${y}`);
-    // the roof is solid but for the corners it is cut away at the back (a gable's taper, a thatched corner's round)
     let bare = 0;
     for (let y = 0; y < RH; y++) for (let x = 0; x < W; x++) if (px(p, x, y)[3] < 255) { bare++; assert.ok(y < 12 || x < 8 || x >= W - 8, `${b.id}: a hole in its roof at ${x},${y}`); }
     assert.ok(bare < W * 10, `${b.id}: more ground than roof behind it`);
   }
 });
 
-test("the panes the builder lights lie on painted glass, and a door is where its portal is", () => {
-  for (const b of ALL_BUILDINGS) {
-    if (b.wall === "tower" || b.wall === "frame" || b.wall === "bays") continue;
-    const p = paintHouse(b), top = roofH(b);
-    for (const c of b.win ?? []) for (const [i, j] of [[-3, 3], [2, 3], [-3, 6], [2, 6]]) // (one pane in each quarter of the cross: winglow, 8 x 7)
-      assert.ok(luma(px(p, c * TS + 8 + i, top + WIN.top + j)) < 90, `${b.id}: dark glass in the window of bay ${c}`);
-    for (const c of upper(b)) for (const [i, j] of [[-2, 4], [1, 1], [-2, 5], [1, 5]]) // (and of the small one's, 4 x 5)
-      assert.ok(luma(px(p, c * TS + 8 + i, top + UPWIN.top + j)) < 90, `${b.id}: and in the small one over it, bay ${c}`);
-    if (!b.door) continue;
-    // the leaf, outlined on both sides at the height of the latch
-    const d = doorPx(b), half = DOOR[d.kind].w / 2, x = d.x - b.x * TS, y = b.h * TS - 8;
-    assert.ok(luma(px(p, x - half - 1, y)) < 40 && luma(px(p, x + half, y)) < 40, `${b.id}: its door stands in its frame`);
+test("a house with a room: its outside covers it whole, and shows a door, a window and glass where those tiles are", () => {
+  const surface = SITE_BUILDERS[OVER](), at = (x: number, y: number) => surface.grid[y * surface.w + x];
+  assert.equal(surface.houses!.length, ALL_BUILDINGS.length - 6);
+  for (const h of surface.houses!) {
+    const b = ALL_BUILDINGS[h.art], s = houseShell(b), dot = (x: number, y: number) => { const i = (y * s.w + x) * 4; return [...s.d.subarray(i, i + 3)].join(); };
+    assert.equal(b.id, h.building); assert.deepEqual([b.w, b.h], [h.w, h.h]);
+    assert.equal(s.w, h.w * TS); assert.equal(s.h, h.h * TS + SHELL_FRONT - TS); assert.equal(s.front, s.h - SHELL_FRONT);
+    for (let i = 3; i < s.d.length; i += 4) if (s.d[i] !== 255) assert.fail(`${b.id}: a hole at ${i}`);
+    // (across the middle of each tile of the front, half way up its wall)
+    const south = h.y + h.h - 1, look = [...Array(h.w).keys()].map((c) => dot(c * TS + 6, s.h - 13)), by = new Map<number, Set<string>>();
+    for (let c = 1; c < h.w - 1; c++) { const t = at(h.x + c, south); if (!by.has(t)) by.set(t, new Set()); by.get(t)!.add(look[c]); }
+    assert.ok(by.has(T.DOOR) && by.has(T.WALL), `${h.id} has a wall and a door`);
+    const seen = [...by].flatMap(([t, set]) => [...set].map((c) => [c, t] as const));
+    for (const [c, t] of seen) for (const [c2, t2] of seen) if (c === c2) assert.equal(t, t2, `${h.id}: ${t} and ${t2} look the same from the street`);
+    const doors = [...Array(h.w).keys()].filter((c) => at(h.x + c, south) === T.DOOR);
+    assert.deepEqual(doors, [...Array(DOOR_TILES[b.door!.kind ?? "plain"]).keys()].map((i) => b.door!.col + i), h.id);
+    assert.deepEqual([...Array(h.w).keys()].filter((c) => at(h.x + c, south) === T.WINDOW), [...(b.win ?? [])].sort((p, q) => p - q), `${h.id}: its windows`);
+    // what glows in it by night hangs in a window, not on bare wall
+    for (const p of surface.props) if (p.id!.includes(`/${h.id}/winglow`)) assert.ok([T.WINDOW, T.GLASS].includes(at(Math.floor(p.x / TS), Math.floor((p.y - 1) / TS)) as never), p.id!);
   }
+  assert.equal(BUILDINGS.filter((b) => b.glass).length, 1, "one shop has a front of glass");
 });
 
-test("a house's footprint is solid over its own ground, and only the street row passes light", () => {
+test("a house's walls: one tile all round, in the room's material but for the street side, which is the building's own", () => {
   for (const v of VILLAGES) {
     const d = SITE_BUILDERS[v.id]();
-    for (const h of v.houses) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) {
-      const i = y * d.w + x;
-      assert.equal(d.grid[i], y === h.y + h.h - 1 ? T.FRONT : T.WALL, h.id);
-      assert.equal(d.tvar[i], TV.HOUSE, h.id);
-      assert.ok(d.style[i] > 0, `${h.id}: its ground keeps its style`);
+    for (const h of d.houses!) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) {
+      const i = y * d.w + x, st = d.style[i], b = v.houses.find((q) => q.id === h.building)!;
+      if (!isRing(h, x, y)) continue;
+      assert.notEqual(d.grid[i], T.FLOOR, h.id);
+      if (y === h.y + h.h - 1) { assert.ok(isHouseWS(st)); assert.equal(houseWallOf(st), houseWallOf(d.style[(h.y + h.h - 1) * d.w + h.x])); assert.ok(b); }
+      else assert.ok(isRoomWS(st), `${h.id}: ${x},${y}`);
     }
     assert.ok(d.tvar.some((t) => t === TV.VILLAGE_GROUND), `${v.id}: its open ground is blended`);
     for (const p of d.props) assert.ok(propDef(p.kind), p.kind);
   }
 });
 
-test("rooms: a two-tile wall in one material, lit from the floor to the ceiling, inside a closed shell", () => {
-  for (const id of ["town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_tavern", "town_guild", "bracken_honey", "dale_wool", "marshend_eels"]) {
-    const d = SITE_BUILDERS[id](), r = d.rooms[0], at = (x: number, y: number) => y * d.w + x;
-    const st = d.style[at(r.x, r.y - 1)];
-    assert.ok(isRoomWS(st), id);
-    for (let x = r.x; x < r.x + r.w; x++) {
-      assert.equal(d.grid[at(x, r.y - 1)], T.FRONT); assert.equal(d.grid[at(x, r.y - 2)], T.WALL); assert.equal(d.style[at(x, r.y - 2)], st);
-      assert.deepEqual(roomPix(d, x, r.y - 2, 5, 9), wallPix(st, x * TS + 5, 9), `${id}: the upper tile is the top of the same wall`);
+test("rooms: the wall is painted in one material, and a lamp lights it from the floor up, and nothing past it", () => {
+  const d = SITE_BUILDERS.town(), a = new Area(d), at = (x: number, y: number) => y * d.w + x;
+  for (const h of d.houses!) {
+    const st = d.style[at(h.x + 1, h.y)];
+    assert.ok(isRoomWS(st), h.id);
+    let plain = 0;
+    for (let x = h.x + 1; x < h.x + h.w - 1; x++) {
+      if (d.grid[at(x, h.y)] !== T.WALL || d.grid[at(x, h.y + 1)] !== T.FLOOR) continue;
+      assert.equal(d.style[at(x, h.y)], st);
+      assert.deepEqual(roomPix(d, x, h.y, 5, 9), wallPix(st, x * TS + 5, 9 + TS), `${h.id}: the face of the wall`);
+      plain++;
+      const L = makeLight(x * TS + 8, (h.y + 1) * TS + 6, 90, [1, 1, 1], 1, 0);
+      computeVis(L, a);
+      const vis = (tx: number, ty: number) => L.vis[(ty - L.oy) * L.n + (tx - L.ox)];
+      assert.ok(vis(x, h.y) > 0, `${h.id}: the wall over the lamp is lit`);
+      // (but by a window, which lets it out)
+      if ([-4, -3, -2, -1, 1, 2, 3, 4].every((k) => d.grid[at(x + k, h.y)] !== T.WINDOW)) assert.equal(vis(x, h.y - 1), 0, `${h.id}: and nothing behind it`);
     }
-    // the shell runs all the way round, broken only by the way out
-    let gaps = 0;
-    for (let x = r.x - 1; x <= r.x + r.w; x++) for (const y of [r.y - 3, r.y + r.h]) if (d.grid[at(x, y)] !== T.WALL) gaps++; else assert.ok(roomPix(d, x, y, 8, 8), `${id}: ${x},${y}`);
-    for (let y = r.y - 3; y <= r.y + r.h; y++) for (const x of [r.x - 1, r.x + r.w]) assert.equal(d.grid[at(x, y)], T.WALL, `${id}: ${x},${y}`);
-    assert.ok(gaps === 1 || gaps === 2, `${id}: one door`);
-    // a lamp by the wall lights both of its tiles, and nothing beyond them
-    const L = makeLight((r.x + 3) * TS + 8, r.y * TS + 6, 90, [1, 1, 1], 1, 0), a = new Area(d);
-    computeVis(L, a);
-    const vis = (x: number, y: number) => L.vis[(y - L.oy) * L.n + (x - L.ox)];
-    assert.ok(vis(r.x + 3, r.y - 1) > 0 && vis(r.x + 3, r.y - 2) > 0, `${id}: lit to the ceiling`);
-    assert.equal(vis(r.x + 3, r.y - 3), 0, `${id}: and no further`);
+    assert.ok(plain > 0, h.id);
   }
+  // from the street the wall is the building's own, whatever the room's is
+  const smithy = d.houses!.find((h) => h.id === "town_smithy")!, street = d.style[at(smithy.x, smithy.y + smithy.h - 1)];
+  assert.ok(isHouseWS(street)); assert.equal(ringPix(T.WALL, street, 5, 5).length, 3);
 });
 
 test("the player's own torch goes up in a room at the height of the room's fittings, and never over one", () => {
-  const w = newWorld(), a = getArea(w, "town_smithy"), r = a.rooms[0], y = r.y - 1;
-  void player(w);
-  const free = [...Array(r.w).keys()].map((i) => r.x + i).filter((x) => siteFor(w, a, "wall_torch", x, y).ok);
+  const w = newWorld(), a = getArea(w, OVER), h = houseById(a, "town_smithy")!, y = h.y;
+  const free = [...Array(h.w - 2).keys()].map((i) => h.x + 1 + i).filter((x) => siteFor(w, a, "wall_torch", x, y).ok);
   assert.ok(free.length > 2, "there is bare wall to build on");
-  assert.equal(siteFor(w, a, "wall_torch", free[0], y - 1).ok, false, "not on the upper tile");
-  const lamp = a.props.find((p) => p.kind === "torch")!;
-  assert.equal(recipeAnchor("wall_torch", 0, y, a).y, lamp.y, "level with the smith's own");
-  assert.equal(recipeAnchor("wall_torch", 0, y, a).y, y * TS + 16 - ROOM_HANG);
+  assert.equal(siteFor(w, a, "wall_torch", free[0], y - 1).ok, false, "not over the roof");
+  const lamp = a.props.find((p) => p.kind === "torch" && p.id.includes("/town_smithy/torch@6,-1"))!;
+  assert.equal(recipeAnchor("wall_torch", free[0], y, a).y, lamp.y, "level with the smith's own");
+  assert.equal(recipeAnchor("wall_torch", free[0], y, a).y, y * TS + 16 - HOUSE_HANG);
   const held = siteFor(w, a, "wall_torch", Math.floor(lamp.x / TS), y);
   assert.ok(!held.ok && held.reason === "occupied", "one thing to a stretch of wall");
 });
@@ -135,23 +145,4 @@ test("only scenery moves on its own: a heron keeps the way it faces, everything 
   for (let t = 0; t < 400; t += 3) { const v = livelyLook("heron", 2, 740, 480, t)!; assert.equal(v & 2, 2); seen.add(v); }
   assert.deepEqual([...seen].sort(), [2, 3], "it stands, and now and then it stoops");
   for (const kind of Object.keys(VILLAGE_ART)) if (kind !== "heron") assert.equal(livelyLook(kind, 1, 5, 5, 9), null);
-});
-
-test("a save from before v42: what was built stays, nobody is left inside new scenery, wall fittings go up", () => {
-  const w = newWorld(), surface = getArea(w, "surface"), room = getArea(w, "town_tavern");
-  const at = (kind: string) => surface.props.find((p) => !p.dyn && p.id.startsWith(`bracken/${kind}@`))!;
-  const hut = at("collierhut"), stack = at("cordwood");
-  const chest = surface.addProp("storage_chest", hut.x, hut.y);
-  const pl = player(w); pl.area = "surface"; pl.x = stack.x; pl.y = stack.y - 2;
-  const drop = surface.addLoose("wood", 1, stack.x, stack.y - 2);
-  const torch = room.addProp("torch", (room.rooms[0].x + 12) * TS + 8, room.rooms[0].y * TS, { recipe: "wall_torch", lit: true });
-  const old = { ...serialize(w), version: 41 };
-  const n = deserialize(old), s = getArea(n, "surface");
-  assert.ok(s.prop(chest.id) && !s.prop(hut.id), "the chest stays and the hut gives way");
-  const inside = (o: { x: number; y: number }) => o.x > stack.x - 17 && o.x < stack.x + 17 && o.y > stack.y - 8 && o.y - 5 < stack.y;
-  assert.ok(s.prop(stack.id) && !inside(player(n)), "a body steps out of the wood pile");
-  assert.ok(!inside(s.looseItem(drop.id)!), "and a dropped stack is set beside it");
-  assert.equal(getArea(n, "town_tavern").prop(torch.id)!.y, torch.y - ROOM_HANG);
-  // loading what that wrote changes nothing more
-  assert.deepEqual(serialize(deserialize(serialize(n))), serialize(n));
 });

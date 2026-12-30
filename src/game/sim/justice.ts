@@ -22,11 +22,13 @@ import { CAPTIONS, JAIL, JUSTICE, JUSTICE_LINES, chargeOf, type ArrestAnswer, ty
 import { moneyText } from "../content/money";
 import { SOUNDS } from "../content/reactions";
 import type { Area, PropInst } from "../world/area";
+import { doorIn, houseById, type House } from "../world/houses";
 import { actorsIn } from "../world/presence";
+import { actorsInRoom, roomOf } from "../world/rooms";
+import { spotIn } from "../world/zones";
 import { actorById, emit, enterArea, getArea, player, type Actor, type World } from "../world/world";
+import { rebuild } from "./breaking";
 import { nearestFree } from "./collision";
-import { portalArrival } from "./portals";
-import { wayOut } from "./doors";
 import { golemDead } from "./combat";
 import { assignDuty, calm, folkCatchUp, folkPresent, isFolk, setDown, turnHostile } from "./folk";
 import { wakeAll } from "./homes";
@@ -35,7 +37,7 @@ import { canAfford, spendCoins } from "./money";
 import { gravityOf, knowsResisted, learnWarrant, newWarrant } from "./memory";
 import { circleOf, knows, ledgerOf, placeName, settlementOf } from "./renown";
 import { REACTORS } from "./reactors";
-import { clearLine } from "./senses";
+import { clearReach } from "./senses";
 import { SCRIPTS, TERMS, WORDS } from "./talkTerms";
 
 const isConstruct = (a: Actor) => !!ARCHETYPES[a.person?.archetype ?? ""]?.construct;
@@ -66,7 +68,9 @@ export function hearResisted(w: World, a: Actor): boolean {
 /** Is it locked up (not: served its time and on its way out)? */
 export const inCell = (w: World) => !!w.custody && !w.custody.free;
 /** Nobody minds it being where it is: it was put there. */
-export const excused = (w: World) => !!w.custody && player(w).area === w.custody.area;
+export const excused = (w: World) => !!w.custody && inJail(w, player(w));
+/** In the watch house, on whichever side of the bars. */
+const inJail = (w: World, a: Actor) => a.area === JAIL.area && roomOf(w, a) === JAIL.room;
 export const stopOf = (w: World): Readonly<Stop> | undefined => w.arrest.stop ?? undefined;
 const letGo = (w: World) => { w.arrest = { stop: null, halt: null }; };
 
@@ -186,7 +190,7 @@ function approach(area: Area, pl: Actor): { x: number; y: number } {
   const [lo, hi] = JUSTICE.fetch.from;
   for (let r = hi; r >= lo; r -= 8) for (let i = 0; i < 16; i++) {
     const a = (i % 2 ? -1 : 1) * Math.ceil(i / 2) * (Math.PI / 8), x = pl.x + Math.cos(a) * r, y = pl.y + Math.sin(a) * r * 0.8, f = nearestFree(area, x, y, [], [14, 7]);
-    if (f && dist(f, { x, y }) < 6 && clearLine(area, f.x, f.y, pl.x, pl.y)) return f;
+    if (f && dist(f, { x, y }) < 6 && clearReach(area, f.x, f.y, pl.x, pl.y)) return f;
   }
   return nearestFree(area, pl.x + 24, pl.y, [], [10, 5]) ?? pl;
 }
@@ -281,8 +285,16 @@ function ask(w: World, S: Stop, who: Actor) {
 }
 
 // ---------------------------------------------------------------- the cell
-const cellDoor = (area: Area): PropInst | undefined => area.props.find((p) => p.kind === JAIL.door);
-const spotAt = (area: Area, id: string) => area.base.spots?.find((s) => s.id === id);
+/** The cell's own fittings, by their ids (the surface has some thirty thousand props: they are looked for once). */
+const fittings = new WeakMap<object, { door?: string; rail?: string }>();
+function fittingOf(area: Area, what: "door" | "rail"): PropInst | undefined {
+  let f = fittings.get(area.base);
+  if (!f) fittings.set(area.base, (f = { door: area.props.find((p) => p.kind === JAIL.door)?.id, rail: area.props.find((p) => p.kind === JAIL.rail)?.id }));
+  const id = f[what];
+  return id ? area.prop(id) : undefined;
+}
+const cellDoor = (area: Area) => fittingOf(area, "door");
+const spotAt = (area: Area, id: string) => spotIn(area, id, JAIL.room);
 /** Hours still to serve. */
 export const hoursLeft = (w: World) => (w.custody ? Math.max(0, (w.custody.until - w.day) * 24) : 0);
 
@@ -293,6 +305,7 @@ export function imprison(w: World, zone: string, level: number, charge = chargeO
   if (zone !== JAIL.zone) cleanSlate(w, JAIL.zone);
   ledgerOf(w, zone).record.arrests++;
   passTime(w, zone === JAIL.zone ? JUSTICE.road.near : JUSTICE.road.far);
+  rebuild(w, area, houseById(area, JAIL.room)!, at); // (whoever broke out of it last, or into it, the hole is bricked up by now)
   enterArea(w, pl, area.id, at.x, at.y);
   pl.facing = "down"; pl.moving = false; pl.sprinting = false; pl.mode = "normal"; pl.queue = []; pl.job = null;
   const door = cellDoor(area);
@@ -304,10 +317,10 @@ export function imprison(w: World, zone: string, level: number, charge = chargeO
 }
 
 /** Which of Westwake's watch could sit with a prisoner: whoever is off the gates, the likeliest first (up, and in the house already). */
-function couldMind(w: World, area: Area): Actor[] {
+function couldMind(w: World): Actor[] {
   const C = w.custody!;
   const could = w.actors.filter((a) => isFolk(a) && a.person!.zone === JAIL.zone && a.person!.archetype === "watch" && a.id !== C.jailer && !a.life!.fight && !a.reaction && !a.life!.post && !a.task && !(a.job && a.job.status !== "done"));
-  const rank = (a: Actor) => (a.life!.pose === "lie" ? 2 : a.area === area.id ? 0 : 1) + hash01(`${w.seed}:${a.id}:${Math.floor(w.day * 24)}`, 72);
+  const rank = (a: Actor) => (a.life!.pose === "lie" ? 2 : inJail(w, a) ? 0 : 1) + hash01(`${w.seed}:${a.id}:${Math.floor(w.day * 24)}`, 72);
   return could.sort((x, y) => rank(x) - rank(y));
 }
 /** Give `a` the prisoner to mind, standing at (x, y): they go there at once, whatever they were in the middle of. */
@@ -321,14 +334,23 @@ function dismiss(w: World) {
 }
 const minding = (w: World, id: string | null): Actor | undefined => {
   const a = id ? actorById(w, id) : undefined;
-  return a?.life && a.area === w.custody!.area ? a : undefined;
+  return a?.life && inJail(w, a) ? a : undefined;
 };
 /** Whoever is minding the cell, if they still are. */
 const jailerOf = (w: World) => minding(w, w.custody?.jailer ?? null);
 
+/** The watch house has been laid out again round its prisoner (world/resettle.ts): it is in the cell, and somebody is with it. */
+export function manTheCell(w: World) {
+  const C = w.custody!, area = getArea(w, C.area), at = spotAt(area, JAIL.spots.in)!, pl = player(w), door = cellDoor(area);
+  Object.assign(pl, { area: area.id, x: at.x, y: at.y });
+  Object.assign(C, { blows: 0, jailer: null, next: null }); delete C.stepped;
+  if (door) area.setPropState(door.id, { open: C.free, dmg: 0 });
+  if (!C.free) postJailer(w, area);
+}
+
 /** Somebody is with the prisoner from the start: they came in together. */
 function postJailer(w: World, area: Area) {
-  const C = w.custody!, at = spotAt(area, JAIL.spots.guard), a = at && couldMind(w, area)[0];
+  const C = w.custody!, at = spotAt(area, JAIL.spots.guard), a = at && couldMind(w)[0];
   C.shift = w.day + (a ? JUSTICE.turn : JUSTICE.missing) / 24;
   if (!at || !a) return;
   C.jailer = a.id;
@@ -345,15 +367,13 @@ function tickRelief(w: World, area: Area) {
   if (!N || N.life!.duty?.label !== "jailer") {
     C.next = null;
     // (with nobody at it, whoever is up and about in the house sees that for themselves)
-    const could = couldMind(w, area), here = J ? undefined : could.find((a) => a.area === area.id && a.life!.pose !== "lie");
+    const could = couldMind(w), here = J ? undefined : could.find((a) => inJail(w, a) && a.life!.pose !== "lie");
     if (here && C.storming) { C.jailer = here.id; return; }
     if (!here && w.day < C.shift) return;
     const a = here ?? could[0];
     if (!a) { C.shift = w.day + JUSTICE.missing / 24; return; }
     C.next = a.id; C.shift = w.day;
-    const door = wayOut(w, area);
-    if (a.area !== area.id && door) { const p = portalArrival(door); setDown(w, a, area.id, p.x, p.y); a.facing = p.facing; }
-    else if (a.area !== area.id) setDown(w, a, area.id, area.start.x, area.start.y);
+    if (!inJail(w, a)) { const p = doorIn(houseById(area, JAIL.room)!); setDown(w, a, area.id, p.x, p.y); a.facing = "up"; }
     const side = nearestFree(area, at.x + JUSTICE.beside, at.y, [], [8, 4]) ?? at;
     mind(w, a, area, side.x, side.y, at.facing);
     return;
@@ -368,15 +388,15 @@ function tickRelief(w: World, area: Area) {
 
 /** Is it on the wrong side of the bars? */
 function outOfCell(area: Area, pl: Actor): boolean {
-  const door = cellDoor(area), rail = area.props.find((p) => p.kind === JAIL.rail), at = spotAt(area, JAIL.spots.in);
+  const door = cellDoor(area), rail = fittingOf(area, "rail"), at = spotAt(area, JAIL.spots.in);
   return !!door && !!rail && !!at && (pl.y > door.y || pl.x > rail.x !== at.x > rail.x);
 }
 
 function tickCustody(w: World) {
   const C = w.custody!, pl = player(w), area = getArea(w, C.area);
-  if (C.free) { if (pl.area !== C.area) w.custody = null; return; } // out of the building: that is the end of it
+  if (C.free) { if (!inJail(w, pl)) w.custody = null; return; } // out of the building: that is the end of it
   if (golemDead(pl)) return;
-  if (pl.area !== C.area || outOfCell(area, pl)) { escape(w, area); return; }
+  if (!inJail(w, pl) || outOfCell(area, pl)) { escape(w, area); return; }
   if (w.day >= C.until && !C.storming) { release(w); return; }
   tickRelief(w, area);
   const J = jailerOf(w), door = cellDoor(area);
@@ -390,10 +410,11 @@ function tickCustody(w: World) {
   delete C.stepped;
   C.blows = 0; C.mended++;
   if (door) area.setPropState(door.id, { dmg: 0 });
+  rebuild(w, area, houseById(area, JAIL.room)!, spotAt(area, JAIL.spots.in)!);
   const at = spotAt(area, JAIL.spots.guard), last = C.mended >= JUSTICE.mends;
   C.added += JUSTICE.extra; C.until += JUSTICE.extra / 24;
   speak(w, J, last ? "last" : "stop");
-  emit(w, { t: "message", text: `THE DOOR IS MENDED. ${JUSTICE.extra} HOURS ADDED TO YOUR SENTENCE` });
+  emit(w, { t: "message", text: `THE CELL IS MENDED. ${JUSTICE.extra} HOURS ADDED TO YOUR SENTENCE` });
   // (and back to where they were sitting)
   if (at) mind(w, J, area, at.x, at.y, at.facing);
 }
@@ -416,11 +437,11 @@ function outlaw(w: World) {
  */
 function allOnIt(w: World, area: Area, level: number) {
   const pl = player(w);
-  if (pl.area === area.id) wakeAll(w, area, pl, SOUNDS.shout);
+  if (pl.area === area.id) wakeAll(w, area, pl, SOUNDS.shout, JAIL.room);
   let seen = false;
-  for (const a of [...actorsIn(w, area.id)]) {
+  for (const a of actorsInRoom(w, area, JAIL.room)) {
     const r = REACTORS.get(a.kind);
-    if (a.area !== area.id || !a.life || circleOf(a) === "folk" || !r?.alert(w, a)) continue;
+    if (!a.life || circleOf(a) === "folk" || !r?.alert(w, a)) continue;
     seen = true;
     defiedBy(w, a, JAIL.zone, level);
     if (pl.area === area.id) r.attack?.(w, a, undefined, level);
@@ -468,10 +489,18 @@ export function serveTime(w: World, a: Actor) {
 /** The golem has hit something sturdy (sim/sturdy.ts). In the cell, that is the door, and it is heard. */
 export function rattled(w: World, area: Area, p: PropInst, broke: boolean) {
   if (!inCell(w) || p.kind !== JAIL.door) return;
-  const C = w.custody!;
-  wakeAll(w, area, p, SOUNDS.breaking);
+  wakeAll(w, area, p, SOUNDS.breaking, JAIL.room);
   if (broke) { escape(w, area); return; }
-  C.blows++;
+  racket(w, area);
+}
+/** ...or the wall of it, from inside: heard the same. A hole brings them over at once, but it is out only when it steps out (tickCustody). */
+export function wallStruck(w: World, area: Area, h: House, opened: boolean) {
+  if (inCell(w) && h.id === JAIL.room) racket(w, area, opened ? Math.max(JUSTICE.tolerate, JUSTICE.last) : 1);
+}
+/** Another blow, or what is worth `n` of them, and the jailer has something to say about it, or has had enough. */
+function racket(w: World, area: Area, n = 1) {
+  const C = w.custody!;
+  C.blows += n;
   const J = jailerOf(w), warned = C.mended >= JUSTICE.mends;
   if (!J || C.stepped !== undefined || C.storming) return;
   if (C.blows >= (warned ? JUSTICE.last : JUSTICE.tolerate)) {

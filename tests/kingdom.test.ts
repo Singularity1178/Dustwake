@@ -14,7 +14,8 @@ import { FONT_GLYPHS, textWidth } from "../src/game/font";
 import { SECTOR } from "../src/game/world/area";
 import { createWorld, enterArea, getArea, player, type World } from "../src/game/world/world";
 import { zoneAt, zoneById, zonesOf } from "../src/game/world/zones";
-import { SAVE_VERSION, asV45Layout, asV53Layout, deserialize, migrate, serialize, wholeGridPast } from "../src/game/world/save";
+import { migrateStill } from "./support/preOverworld";
+import { SAVE_VERSION, asV45Layout, asV53Layout, deserialize, serialize, wholeGridPast } from "../src/game/world/save";
 import { rleEncode } from "../src/game/world/rle";
 import { boxFree } from "../src/game/sim/collision";
 import { navStats, planPath, reachable } from "../src/game/sim/navigation";
@@ -199,7 +200,7 @@ test("open water is drawn as it would be if every pixel asked how far the shore 
 
 // ------------------------------------------------------------------ saves
 test("save v46: the wider land moves nothing; what is saved by tile index is re-indexed, and the round trip is exact", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   const w = createWorld(9), a = over(w), pl = player(w);
   enterArea(w, pl, OVERWORLD_ID, a.start.x + 40, a.start.y + 24);
   a.addProp("torch_post", pl.x + 30, pl.y + 10, { lit: true });
@@ -209,8 +210,8 @@ test("save v46: the wider land moves nothing; what is saved by tile index is re-
   assert.equal(old.version, 45);
   assert.deepEqual(old.areas[OVERWORLD_ID].tiles, [[ty * 2575 + tx, T.RUBBLE]]); assert.deepEqual(old.areas[OVERWORLD_ID].tileDmg, [[ty * 2575 + tx, 2]]);
   assert.deepEqual(old.actors, asV53Layout(now).actors, "nobody has moved (but whoever is down in the halls, which v54 moved)"); assert.deepEqual(old.areas[OVERWORLD_ID].propsAdded, now.areas[OVERWORLD_ID].propsAdded);
-  assert.deepEqual(migrate(old), now);
-  const back = over(deserialize(old));
+  assert.deepEqual(migrateStill(old), now);
+  const back = over(deserialize(migrateStill(old)));
   assert.equal(back.tile(tx, ty), T.RUBBLE); assert.equal(back.tileDmg.get(ty * back.w + tx), 2);
 });
 
@@ -222,10 +223,10 @@ test("save v46: a surface saved as a whole grid keeps the player's edits and not
   const edits: [number, number][] = [[STRIP_ORIGIN.x + 60, STRIP_ORIGIN.y + 60], [STRIP_ORIGIN.x + 61, STRIP_ORIGIN.y + 60]];
   for (const [x, y] of edits) grid[y * W + x] = T.WALL;
   Object.assign(old.areas[OVERWORLD_ID], { tiles: [], gridRle: rleEncode(grid) });
-  const up: any = migrate(old);
+  const up: any = migrateStill(old);
   assert.equal(up.areas[OVERWORLD_ID].gridRle, undefined);
   assert.deepEqual(up.areas[OVERWORLD_ID].tiles, edits.map(([x, y]) => [y * OVERWORLD_W + x, T.WALL]));
-  const back = over(deserialize(old));
+  const back = over(deserialize(up));
   assert.ok(!isSolidT(back.tile(HOME_LAND.x0 + 2, STRIP_ORIGIN.y + 34)), "and the West Road is open");
 });
 

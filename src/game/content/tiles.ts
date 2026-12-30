@@ -14,6 +14,15 @@ export const T = {
    */
   FRONT: 9,
   WATER: 10,
+  // ---- a house (docs/world/buildings.md): the ring of wall round its floor is made of WALL and these
+  /** A door, shut: anyone walks through it (sim/doors.ts opens it for them), and it stops sight and light. */
+  DOOR: 11,
+  /** The same door, standing open: clear. Never saved: an open door is a shut one in a save. */
+  DOORWAY: 12,
+  /** A window: solid, and clear. Whoever is close to it sees through it, from either side. */
+  WINDOW: 13,
+  /** A stretch of glass wall: solid, and clear from much further off. */
+  GLASS: 14,
 } as const;
 
 /** Floor styles (background art). */
@@ -66,6 +75,11 @@ export const TV = {
    * the ground it was built on shows (the tile keeps that ground's style), in the shade of the eaves.
    */
   HOUSE: 4,
+  /**
+   * The north wall of a house, one tile thick like the rest of it: seen from inside, its face goes on up over the ground
+   * behind it instead of showing a top (art/tiles.ts: bakeRise), so a room has a wall to hang things on.
+   */
+  TALL: 5,
 } as const;
 
 /**
@@ -89,21 +103,39 @@ export const WS = {
   TARRED: 26,
   /** Limewashed fieldstone (Dale). */
   RUBBLE: 27,
+  /**
+   * The street side of a house's walls: `HOUSE` + the place of its kind in HOUSE_WALLS (content/houseWalls.ts). Eight
+   * of them (32..39); the halls' begin at 40. Flat placeholder colours (art/houses/shell.ts).
+   */
+  HOUSE: 32,
 } as const;
 
 /** Natural ground styles: they bake with organic, noise-warped borders between each other. */
 export const isGroundFS = (s: number) => s === FS.GRASS || s === FS.DIRT || s === FS.MOSS || s === FS.LEAF || s === FS.MUD || s === FS.EARTH || s === FS.ROAD;
 
-export const isSolidT = (t: number) => t !== T.FLOOR;
+/** Can nobody stand on it? (A door is walked through, open or shut.) */
+export const isSolidT = (t: number) => t !== T.FLOOR && t !== T.DOOR && t !== T.DOORWAY;
 export const isOpaqueT = (t: number) =>
-  t === T.WALL || t === T.RUBBLE || t === T.CRACKED || t === T.LOCKED || t === T.PILLAR || t === T.THICKET;
+  t === T.WALL || t === T.RUBBLE || t === T.CRACKED || t === T.LOCKED || t === T.PILLAR || t === T.THICKET || t === T.DOOR;
+export const isDoorT = (t: number) => t === T.DOOR || t === T.DOORWAY;
+/**
+ * What can be seen through, and from how near (tiles) the golem has to be for what is behind it to be shown: a window has
+ * to be stepped up to, or every roof in a street would flicker open as it walked by. Sight and light go through all of
+ * them from anywhere (`isOpaqueT`), bodies, blows and thrown things through none (`isSolidT`, sim/senses.ts: clearReach).
+ * Another such thing (a grille, a shop's hatch) is a tile and a row here.
+ */
+export const SEE_THROUGH: Partial<Record<number, number>> = { [T.WINDOW]: 3, [T.GLASS]: 10 };
+/** How far off (tiles) a hole broken in a wall shows what is behind it. */
+export const HOLE_SHOWS = 10;
 /**
  * Tiles that read as wall mass when baking the background (rims, faces, AO).
  * A cracked wall is still wall until it is broken: it is as thick as the wall
  * it stands in, the wall above it shows no face, and the floor beside it is
  * shaded as beside any wall.
  */
-export const isWallMassT = (t: number) => t === T.WALL || t === T.LOCKED || t === T.FRONT || t === T.CRACKED;
+export const isWallMassT = (t: number) => t === T.WALL || t === T.LOCKED || t === T.FRONT || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS);
+/** Tiles that stand to a wall's height: a one-tile wall of them shows a top (`wallRises`), a shut door and a window in it their lintel. An open door is a gap. */
+const stands = (t: number) => t === T.WALL || t === T.CRACKED || t === T.DOOR || t === T.WINDOW || t === T.GLASS;
 
 /** How far the top of a one-tile wall stands up over the ground behind it (px). Whole cells of the discovery fog (4 px). */
 export const WALL_RISE = 12;
@@ -116,9 +148,9 @@ export const WALL_RISE = 12;
 export function wallRises(m: { w: number; h: number; grid: ArrayLike<number> }, tx: number, ty: number): boolean {
   const { w, h, grid } = m;
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T.WALL : grid[y * w + x]);
-  const stands = (x: number) => x >= 0 && x < w && ty > 0 && ty < h && (at(x, ty) === T.WALL || at(x, ty) === T.CRACKED) && !isWallMassT(at(x, ty - 1)) && at(x, ty - 1) !== T.THICKET;
-  const thin = (x: number) => stands(x) && !isWallMassT(at(x, ty + 1));
-  if (!stands(tx)) return false;
+  const up = (x: number) => x >= 0 && x < w && ty > 0 && ty < h && stands(at(x, ty)) && !isWallMassT(at(x, ty - 1)) && at(x, ty - 1) !== T.THICKET;
+  const thin = (x: number) => up(x) && !isWallMassT(at(x, ty + 1));
+  if (!up(tx)) return false;
   return thin(tx) || (!isWallMassT(at(tx - 1, ty + 1)) && !isWallMassT(at(tx + 1, ty + 1)) && (thin(tx - 1) || thin(tx + 1)));
 }
 

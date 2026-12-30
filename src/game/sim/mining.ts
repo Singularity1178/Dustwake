@@ -5,7 +5,7 @@
 // arm and a wall in front of the fist. A wall is the LAST thing a blow counts for. Whatever else it met (a body, a bench, a
 // loose rock, a fall) takes it instead, so nobody brings a wall down in a fight or by missing a crate.
 //
-//   which walls   any on a level under the ground (content/levels.ts), dressed or not. Never the surface's or a house's.
+//   which walls   any on a level under the ground (content/levels.ts), dressed or not. Never the surface's; a house's is another matter (sim/breaking.ts).
 //   which tile    the first wall on the line of the blow, so a tunnel goes where it is pointed and its sides are left be.
 //   what holds    the rim of the map, and a wall with something hung on it.
 //   what comes    all of a tile's worth at once, on the floor it leaves, to be picked up or fetched like anything else.
@@ -18,6 +18,7 @@ import { propDef } from "../content/props";
 import type { ItemId } from "../content/items";
 import type { Area } from "../world/area";
 import { emit, type Actor, type World } from "../world/world";
+import { fabricAt } from "./breaking";
 import { spawnLoose, tossFrom } from "./inventory";
 import { toolBonuses } from "./tools";
 
@@ -54,9 +55,9 @@ export function atFace(area: Area, tx: number, ty: number): boolean {
   return false;
 }
 
-/** How far it is through, 0..1. */
+/** How far it is through, 0..1. A house's wall as well (sim/breaking.ts). */
 export function mined(area: Area, tx: number, ty: number): number {
-  const done = area.tileDmg.get(ty * area.w + tx), rock = done ? rockAt(area, tx, ty) : null;
+  const done = area.tileDmg.get(ty * area.w + tx), rock = done ? rockAt(area, tx, ty) ?? fabricAt(area, tx, ty) : null;
   return rock ? Math.min(1, done! / rock.work) : 0;
 }
 

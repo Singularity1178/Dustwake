@@ -37,11 +37,11 @@ The world itself is still drawn with the 2D canvas: the art is procedural painte
 
 1. **Upload** the scene and emissive canvases.
 2. **Lamps.** `packLights` culls the lights by the tests `accumulate` uses and packs twelve floats each. A light's visibility grid lives in the `VisAtlas` (one 1024x1024 `R32F` texture, a slot per light on shelves); a grid is sent again only when the light is traced again (`ver`), and the atlas is emptied and refilled if it ever fills. The shader reads the four grid cells round the pixel and blends them itself, as `falloff` does. With surface relief, a second render target gathers where the light comes from.
-3. **Receivers.** What the ground layer is, pixel by pixel (`ShadowPass.classes`: walls by their tiles, houses by their paintings), is sent as a byte texture; a pixel that differs between the ground copy and the scene is a sprite.
+3. **Receivers.** What the ground layer is, pixel by pixel (`ShadowPass.classes`: walls by their tiles, the outsides of houses as they lie this frame), is sent as a byte texture; a pixel that differs between the ground copy and the scene is a sprite.
 4. **Masks.** `sun` and `ao` are uploaded as they are (`R32F`), `lamp` as `RGB32F` (the light kept off), each only if it holds a shadow.
 5. **Surface** (Epic). A sprite pixel walks down its column to its lowest pixel and takes the wall shadow just under it; with relief it finds the ends of its run along the row and how far it is below the sprite's top. The wall shadow is the sun mask *as the walls and houses left it*: on the CPU `surface()` runs at that moment, so here `ShadowPass.keepWalls()` keeps a copy (`wallSun`) before the casters throw theirs.
 6. **Bloom.** Quartered, then one separable 5-tap box; the wide halo is two more, and the last pass lays it into the tight one, so the compose reads one texture. Its alpha carries the brightest channel: the compose adds no bloom where that is faint, as the CPU engine's `bon` cells do.
-7. **Compose**, onto the pass's canvas. `uMode` 0 is the classic compose; 1 is the full one, with whichever masks and options the frame has as flags.
+7. **Compose**, onto the pass's canvas. With a house in view it also reads `uZone`, a byte a pixel: what is under a roof, or on one ([lighting.md](lighting.md#indoors-and-under-a-roof)). `uMode` 0 is the classic compose; 1 is the full one, with whichever masks and options the frame has as flags.
 
 Then `gpu.blit(wctx)` copies the frame onto the world canvas and the vision overlay is drawn over it as before (it blends with what is under it, so the lit frame has to be on that canvas).
 
@@ -53,7 +53,7 @@ The numbers both engines share (the tile size, the dither matrix, the bloom's kn
 
 The two engines do the same arithmetic, the CPU in 64-bit floats and the GPU in 32-bit. A pixel whose light sits within a hair of the edge of a dithered band can therefore land a band apart, and a level that rounds differently is one level (of 255) off. Nothing else should differ. The compose keeps the band as a whole number so that albedo times band is exact, and rounds halves to even as `Uint8ClampedArray` does.
 
-`node scripts/gpuCheck.mjs` measures it in a real browser: the same frame lit by both engines, over Westwake's square at noon, dusk and night, the gate in the morning and the buried halls, under every preset (25 frames at 640x360). As measured for this change: between 98.9% and 100% of pixels identical, 100% within 2 levels, and the largest difference anywhere 8 levels. The same holds at 320x180 and 480x270 (a smaller view inside larger buffers), and after a context is lost and restored.
+`node scripts/gpuCheck.mjs` measures it in a real browser: the same frame lit by both engines, over Westwake's square at noon, dusk and night, the gate in the morning, the tavern by day and night, the jeweller's glass front at dusk and the buried halls, under every preset (40 frames at 640x360). As measured in December 2026 on an RTX 2050: between 97.3% and 100% of pixels identical, at least 99.99% within 2 levels, and the largest difference 27 levels, on a handful of pixels a dithered band apart. The same holds at 960x540 and 1280x720 (in a room and before the glass front, 30 frames), at 320x180 and 480x270 (a smaller view inside larger buffers), and after a context is lost and restored.
 
 Light sums use `RGBA32F` render targets where the browser can blend them (`EXT_color_buffer_float` with `EXT_float_blend`), and `RGBA16F` otherwise, which is a little coarser at band edges but not visibly so.
 

@@ -28,12 +28,11 @@ import { stepPlayer } from "../src/game/sim/step";
 import { tickTask } from "../src/game/sim/tasks";
 import { buildDungeon, TS } from "../src/game/map";
 import { buildSurface, IRON_VEINS } from "../src/game/surface";
-import { TOWN_ID, ESTABLISHMENTS, interiorId } from "../src/game/content/town";
+import { TOWN_ID } from "../src/game/content/town";
 
 import { SURFACE_GATE_ZONE } from "../src/game/content/geography";
 import { newWorld, frame, frames, events, find, useOn, punchAt, propItem, onGround } from "./helpers";
 
-const TOWN_AREAS = [TOWN_ID, ...ESTABLISHMENTS.map(interiorId)];
 const FORGE = "forge@5.5,37", ANVIL = "anvil@6,40", BENCH = "workbench@13.5,37";
 const slotOf = (w: World, id: ItemId) => player(w).inventory.findIndex((s) => s?.item === id);
 const wear = (w: World, id: ItemId) => wearFromSlot(w, player(w), slotOf(w, id));
@@ -340,7 +339,7 @@ test("the artificery and the armory: the smelter and the anvil where they were, 
   useOn(w, find(w, (i) => i.looseId === "rusted_shovel"));
   assert.equal(countItem(pl, "head_shovel_rusted"), 1);
   // the town: its anvils work nothing and its racks and stands are not the halls' ruins
-  for (const id of TOWN_AREAS) for (const p of SITE_BUILDERS[id]().props) assert.ok(!["anvil", "forge", "weaponrack", "armorstand"].includes(p.kind), `${id}: ${p.id}`);
+  for (const id of [TOWN_ID, "bracken", "dale", "marshend"]) for (const p of SITE_BUILDERS[id]().props) assert.ok(!["anvil", "forge", "weaponrack", "armorstand"].includes(p.kind), `${id}: ${p.id}`);
   assert.equal(propDef("townanvil").station, undefined); assert.equal(propDef("townanvil").art, "anvil");
   assert.ok(PROP_ART.shoprack && PROP_ART.shopstand);
 });

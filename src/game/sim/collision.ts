@@ -12,6 +12,7 @@ import type { Area, PropInst } from "../world/area";
 import type { Actor, World } from "../world/world";
 import { solidActors } from "../world/presence";
 import { actorDef } from "../content/actors";
+import { houseAt, houseUnder } from "../world/houses";
 import type { Box } from "./reach";
 
 /** Every actor has its definition's body, centred on x and ending at its feet. */
@@ -55,15 +56,18 @@ export function boxFree(area: Area, x: number, y: number, bodies: readonly Box[]
 /**
  * Nearest free standing spot to (x, y): the spot itself, else rings of
  * candidates 8 px apart in a fixed order. Deterministic; null if nothing free
- * within ~6 tiles.
+ * within ~6 tiles. What is on the other side of a house's wall is not near,
+ * however few px off it is: from a room only that room's own floor is offered,
+ * from the street only the street (from inside a wall itself, either).
  */
 export function nearestFree(area: Area, x: number, y: number, bodies: readonly Box[] = [], size: readonly [number, number] = [10, 5]): { x: number; y: number } | null {
   if (boxFree(area, x, y, bodies, size)) return { x, y };
+  const near = houseUnder(area, x, y), room = houseAt(area, x, y), either = !!near && !room;
   for (let r = 1; r <= 12; r++) {
     for (let i = -r; i <= r; i++)
       for (const [dx, dy] of [[i, r], [i, -r], [r, i], [-r, i]] as [number, number][]) {
         const px = x + dx * 8, py = y + dy * 8;
-        if (boxFree(area, px, py, bodies, size)) return { x: px, y: py };
+        if (boxFree(area, px, py, bodies, size) && (either || houseAt(area, px, py) === room)) return { x: px, y: py };
       }
   }
   return null;

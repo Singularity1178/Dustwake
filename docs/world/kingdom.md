@@ -44,7 +44,7 @@ The atlas names about twenty-five. Sixteen are kept.
 | Cape Sunwatch | 56 × 48 | The lighthouse and sea fort at the land's end |
 | Northbar, Eastbar, Southbar | 44 × 36 | The Empire's gates, each just inside the frontier on its road |
 
-For comparison, Westwake is 96 × 66 and a village about 50 × 42. The sizes are guesses to plan with.
+For comparison, Westwake is 120 × 88 and a village about 60 × 50. The sizes are guesses to plan with.
 
 Left out: Highmead, Orrin, Pellow, Gannet Head, Fleecewell, Cold Ashby and Sheafton. They are small, near something that does the same job better, and would only thin the others out. Their positions are still in the atlas.
 

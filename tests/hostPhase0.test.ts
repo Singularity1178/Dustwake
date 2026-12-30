@@ -9,6 +9,9 @@ g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => 
 import { Game } from "../src/game/game";
 import { createWorld } from "../src/game/world/world";
 import { TICK } from "../src/game/core/clock";
+import { AREAS } from "../src/game/world/areas";
+import { doorOut } from "../src/game/world/houses";
+import { roomOf } from "../src/game/world/rooms";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 function host(seed = 61) {
@@ -80,11 +83,18 @@ test("saves through the host: K to the quick slot, L loads the latest, and an ar
   press(g, "l");
   assert.notEqual(g.world, w, "a new world was loaded");
   assert.ok(Math.abs(g.world.time - saved) < 0.05);
-  const tavern = g.world.areas.get("town_tavern") ?? null;
-  assert.equal(tavern, null);
-  assert.ok(g.debugTeleport({ label: "tavern", group: "t", area: "town_tavern", x: 200, y: 160 }) || true);
+  assert.ok(!g.store.has("auto"));
+  const over = AREAS.surface(), step = doorOut(over.houses!.find((h) => h.id === "town_tavern")!);
+  assert.ok(g.debugTeleport({ label: "tavern", group: "t", area: "surface", x: step.x, y: step.y }));
   for (let i = 0; i < 160; i++) g.update(1 / 60);
   assert.ok(g.store.has("auto"), "autosaved after coming into another area");
+  // and so is going in at a door, which is no other area
+  assert.ok(g.autosave.soon <= 0);
+  g.keyDown("w");
+  for (let i = 0; i < 240 && roomOf(g.world, g.pl) !== "town_tavern"; i++) g.update(1 / 60);
+  g.keyUp("w");
+  assert.equal(roomOf(g.world, g.pl), "town_tavern");
+  assert.ok(g.autosave.soon > 0, "and on going in at a door");
 });
 
 test("the mouse: clicking the speed bar on the hi-res layer sets the speed", () => {

@@ -48,7 +48,7 @@ So:
 Anybody who can build can join two levels anywhere (`sim/shafts.ts`). **LADDER DOWN** and **LADDER UP** cost 6 wood and 2 stone, and either end can be the one that is built.
 
 - A ladder is two props on the same world tile, one on each level, and nothing else is saved. Which end belongs to which, and the way between them, are worked out from where they stand.
-- It goes one floor. Coming out underground, from above or below, needs only rock or free floor, and digs its own way out. Coming up on the surface needs open ground: nobody comes up under a house.
+- It goes one floor. Coming out underground, from above or below, needs only rock or free floor, and digs its own way out. Coming up on the surface needs open ground or clear floor. The floor of a house will do, and is a way into it ([buildings](buildings.md)); under a wall or a piece of furniture will not.
 - Leave the tile in front of it free, on both levels. It is climbed from the south.
 - While either end is broken it is shut. Take one end apart and the other goes too. The hole stays.
 - Workers, orders and anybody in pursuit use it like a stair or a door, since it is an ordinary portal.

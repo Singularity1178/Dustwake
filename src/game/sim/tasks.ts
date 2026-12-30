@@ -17,7 +17,7 @@ import { TASK_KINDS, SLAM_RADIUS, type Effect, type TaskSpec, type Target } from
 import { SLAM_RULES } from "../content/interactions";
 import { PUNCH, golemBlow, slamming } from "../content/combat";
 import { witness } from "./reactions";
-import { answerArrest, rattled, serveTime, struckOut } from "./justice";
+import { answerArrest, rattled, serveTime, struckOut, wallStruck } from "./justice";
 import { tell } from "./renown";
 import { guildAct, readBoard } from "./guild";
 import { strikeSturdy, sturdyReach } from "./sturdy";
@@ -40,12 +40,14 @@ import { harvestReach, harvestStep } from "./harvesting";
 import { clearGrowth, growthReach } from "./regrowth";
 import { rubbleReach, strikeRubble } from "./rubble";
 import { mineWall, pickWork, wallAhead } from "./mining";
+import { breakInto, fabricAhead, houseWork } from "./breaking";
 import { portalBy, walkThrough } from "./portals";
 import { capable } from "../content/actors";
 import { applyAnalysis } from "./analysis";
 import { packRef, storageRef, transferItems } from "./storage";
 import { actorMessage } from "./messages";
 import { lineOfSight } from "./navigation";
+import { walledOff } from "./senses";
 import { think } from "./monologue";
 import { applySlotCore, canManage } from "./power";
 import { applyDig } from "./digging";
@@ -401,26 +403,32 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
     .filter((t, i, all) => t.kind !== "cracked" || i === all.findIndex((other) => other.kind === "cracked"))
     .map((t) => ({ t, rule: SLAM_RULES[t.kind].find((r) => meets(w, a, r.when)) }))
     .filter((h) => h.rule);
-  const harvestables = harvestReach(area, p.x, p.y, radius);
+  // (nothing is struck through a house's wall, or its window: the wall itself takes it, below)
+  const open = <P extends { x: number; y: number }>(list: P[]) => (area.base.houses?.length ? list.filter((t) => !walledOff(area, a, t)) : list);
+  const harvestables = open(harvestReach(area, p.x, p.y, radius));
   // trees on their way back are no resource: a blow flattens them (sim/regrowth.ts)
-  const saplings = growthReach(area, p.x, p.y, radius);
+  const saplings = open(growthReach(area, p.x, p.y, radius));
   const rubble = rubbleReach(area, p.x, p.y, radius);
-  const slimes = slimeReach(w, area.id, p.x, p.y, radius);
-  const skeletons = skeletonReach(w, area.id, p.x, p.y, radius);
-  const animals = wildReach(w, area.id, p.x, p.y, radius);
+  const slimes = open(slimeReach(w, area.id, p.x, p.y, radius));
+  const skeletons = open(skeletonReach(w, area.id, p.x, p.y, radius));
+  const animals = open(wildReach(w, area.id, p.x, p.y, radius));
   const struck = radius + PUNCH.body;
-  const sturdy = sturdyReach(area, p, radius);
+  const near = sturdyReach(area, p, radius), sturdy = near && !walledOff(area, a, near) ? near : undefined;
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
   const { hit: people, killed, raiders, property } = strikeNpcs(w, a, area, p, struck);
   const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
   // (a fist that meets somebody goes no further: a fight in a room is not the end of the furniture)
   const met = slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0;
-  const things = met && !slamming(a) ? [] : buildablesHit(area, a, p, radius, slamming(a)).slice(0, slamming(a) ? Infinity : 1);
+  const things = met && !slamming(a) ? [] : open(buildablesHit(area, a, p, radius, slamming(a))).slice(0, slamming(a) ? Infinity : 1);
   const landed = things.length > 0 || hits.length > 0 || harvestables.length > 0 || saplings.length > 0 || !!rubble || slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0 || !!sturdy;
   // underground, a blow that met nothing else goes into the rock in front of it (sim/mining.ts)
   const rock = landed ? null : wallAhead(area, a, p, radius);
-  announce(landed || (!!rock && pickWork(a) > 0));
+  // ...and up here into the wall of the house in front of it (sim/breaking.ts)
+  const house = landed || rock ? null : fabricAhead(area, a, p, radius);
+  announce(landed || !!house || (!!rock && pickWork(a) > 0));
   if (rock) mineWall(w, a, area, rock);
+  const broken = house && breakInto(w, a, area, house, houseWork(a)), wall = broken && house ? { x: house.tx * TS + 8, y: house.ty * TS + 8 } : undefined;
+  if (broken && a.id === w.playerId) wallStruck(w, area, broken.fabric.house, broken.opened);
   if (sturdy) { const broke = strikeSturdy(w, a, area, sturdy, golemBlow(a).damage); if (a.id === w.playerId) rattled(w, area, sturdy, broke); }
   if (people && a.id === w.playerId) struckOut(w, killed > 0);
   for (const s of slimes) strikeSlime(w, a, s);
@@ -434,7 +442,7 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const t of things) { const r = hurtBuildable(w, area, t, golemBlow(a).damage, a); if (r && r !== "held") wrecked = true; }
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
-  if (a.id === w.playerId && (landed || slamming(a))) witness(w, area, { strike: p, struck, harvested, property: property ?? (theirs && { x: theirs.x, y: theirs.y }), livestock, killed, broke: wrecked || !!rubble || hits.length > 0 });
+  if (a.id === w.playerId && (landed || slamming(a) || wall)) witness(w, area, { strike: p, struck, harvested, wall, property: property ?? (theirs && { x: theirs.x, y: theirs.y }), livestock, killed, broke: wrecked || !!rubble || hits.length > 0 || !!broken?.opened });
 }
 
 /**

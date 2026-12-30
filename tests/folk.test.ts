@@ -16,7 +16,7 @@ import { AREAS } from "../src/game/world/areas";
 import type { AreaData } from "../src/game/map";
 import { ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, ROUTES, ROUTINES, TRAITS, type RoutineBlock } from "../src/game/content/folk";
 import {
-  assignDuty, blocksOf, censusFlag, desiredArea, faceTo, folkPresent, folkTalk, gazeAt, isExclusive, isFolk, makePerson, naturalHead,
+  assignDuty, blocksOf, censusFlag, desiredRoom, faceTo, folkPresent, folkTalk, gazeAt, isExclusive, isFolk, makePerson, naturalHead,
   planAt, populateFolk, shiftOf, spotById, type FolkPose,
 } from "../src/game/sim/folk";
 import { golemLines } from "../src/game/content/talk";
@@ -28,7 +28,10 @@ import { folkArtPose } from "../src/game/view/actors";
 import { FolkGrid, paintFolk } from "../src/game/folkArt";
 import { TS, isSolidT } from "../src/game/content/tiles";
 import type { Facing } from "../src/game/golem";
-import { UNSEEN, homeRoom, homeStepAt } from "../src/game/sim/homes";
+import { homeRoom, homeStepAt } from "../src/game/sim/homes";
+import { roomAtDoor } from "../src/game/content/homes";
+import { roomOf } from "../src/game/world/rooms";
+import { goInto, isIn, roomSpot, roomSpots } from "./support/rooms";
 import { frame } from "./helpers";
 import { slow } from "./support/slow";
 
@@ -43,8 +46,10 @@ const natural = (facing: Facing, head: Facing | null | undefined) => !head || (h
 /** The golem standing at an area's start (that area's people are lived step by step), at an hour of the day. */
 function at(hour: number, area = "town", seed = 7): World {
   // ("town" is Westwake: a zone of the overworld now, entered where its own map used to start, inside the East Gate)
-  const w = createWorld(seed), id = area === "town" ? OVER : area, A = getArea(w, id), s = area === "town" ? townStart(w) : A.start;
-  assert.ok(teleportTo(w, player(w), id, s.x, s.y), `room for the golem in ${area}`);
+  // (a shop or a hall is a house on it: "town_tavern" is standing in the tavern)
+  const w = createWorld(seed), room = area.startsWith("town_"), id = area === "town" || room ? OVER : area, A = getArea(w, id), s = area === "town" ? townStart(w) : A.start;
+  if (room) goInto(w, area);
+  else assert.ok(teleportTo(w, player(w), id, s.x, s.y), `room for the golem in ${area}`);
   advanceDayTo(w, hour);
   return w;
 }
@@ -64,9 +69,10 @@ function exclusiveHeld(w: World): Map<string, string[]> {
   for (const a of folkOf(w)) {
     const id = a.life!.spot;
     if (!id) continue;
-    if (!id.startsWith("lamp:")) { const s = spotById(getArea(w, a.area), id, a.area === a.person!.origin ? a.person!.zone : undefined); if (!s || !isExclusive(s)) continue; }
-    // (a place is known by its name within its own zone: every camp has a bed.1)
-    const k = `${a.area}|${a.area === a.person!.origin ? a.person!.zone ?? "" : ""}|${id}`;
+    // (a place is known by its name within its own zone or house: every camp has a bed.1, every shop a queue.1)
+    const within = a.life!.room && a.life!.room !== a.area ? a.life!.room : a.person!.zone;
+    if (!id.startsWith("lamp:")) { const s = spotById(getArea(w, a.area), id, within); if (!s || !isExclusive(s)) continue; }
+    const k = `${a.area}|${within ?? ""}|${id}`;
     out.set(k, [...(out.get(k) ?? []), a.id]);
   }
   return out;
@@ -109,8 +115,8 @@ test("every census row, watch route and place query resolves in the areas its pe
   }
   for (const arch of Object.values(ARCHETYPES)) for (const rid of arch.routines) for (const b of ROUTINES[rid].blocks) {
     if (!b.at) continue;
-    const inside = INTERIOR_OF[b.act], area = inside ? FOLK_INTERIORS[inside].area : HABITAT_AREAS[arch.habitat][0];
-    const n = spotsOf(area).filter((s) => b.at!.kinds.includes(s.kind) && (!b.at!.prefix || b.at!.prefix.some((p) => s.id.startsWith(p)))).length;
+    const inside = INTERIOR_OF[b.act], area = inside ? FOLK_INTERIORS[inside].room : HABITAT_AREAS[arch.habitat][0];
+    const n = (inside ? spotsOf(OVER).filter((s) => s.zone === area) : spotsOf(area)).filter((s) => b.at!.kinds.includes(s.kind) && (!b.at!.prefix || b.at!.prefix.some((p) => s.id.startsWith(p)))).length;
     assert.ok(n > 0, `${rid}: ${b.act} at ${b.at.kinds} finds somewhere in ${area}`);
   }
   // the camp, by fixed positions: a bedroll each, places round the fire, blinds and patches; and the exclusive kinds are real kinds
@@ -149,8 +155,6 @@ test("the census makes an area's people once, keyed by its saved flag; townsfolk
   assert.equal(folkOf(w).filter(fromTown).length, CENSUS.filter((r) => r.zone === WESTWAKE).length, "no second census");
   w.actors = w.actors.filter((a) => a.id !== "folk.res.1"); populateFolk(w, OVER);
   assert.ok(!actorById(w, "folk.res.1"), "whatever becomes of someone is theirs: nobody is made again");
-  getArea(w, "town_tavern");
-  assert.ok(!w.flags.has(censusFlag("town_tavern")), "an area nobody is listed in gets no flag");
   assert.ok(serialize(w).flags.includes(censusFlag(WESTWAKE)));
   for (const a of folkOf(w)) assert.equal(actorBox(a), null, `${a.id} blocks nobody`);
   assert.ok(JSON.stringify(RULES.folk).includes('"op":"folkTalk"'), "E on someone is the folkTalk effect");
@@ -174,9 +178,9 @@ test("the plan is the routine at the person's own hour (traits and a daily jitte
         return;
       }
       assert.equal(p.act, p.trip ? "shop" : b.act, a.id);
-      // (v44) at home is in their own house, if it is one with a room behind its door (tests/homes.test.ts)
-      const home = b.act === "sleep" || b.act === "indoors" ? homeRoom(a) : null;
-      assert.equal(desiredArea(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].area : b.act === "tavern" ? "town_tavern" : home ?? a.person!.origin, `${a.id} ${b.act}`);
+      // (v44) at home is in their own house (tests/homes.test.ts), or the one they lodge in, over a shop
+      const home = b.act === "sleep" || b.act === "indoors" ? roomAtDoor(a.person!.zone, a.person!.home) : null;
+      assert.equal(desiredRoom(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].room : b.act === "tavern" ? "town_tavern" : home ?? a.person!.room ?? a.person!.origin, `${a.id} ${b.act}`);
     });
   }
 });
@@ -189,9 +193,10 @@ test("arriving at an hour finds people where it says: at 02:00 the town is abed 
     if (act !== "sleep" && act !== "indoors") continue;
     abed++;
     // (v44) in bed in their own houses (tests/homes.test.ts); over a shop, out of sight as they always were
-    // (a room nobody has walked into is not built, so what they do in there is what the clock says)
-    if (homeRoom(a)) assert.ok(a.area === homeRoom(a) && a.life!.home === UNSEEN && homeStepAt(w, a)?.deed === "sleep", `${a.id}: ${a.area} ${homeStepAt(w, a)?.deed}`);
-    else { assert.equal(a.life!.state, "indoors", a.id); assert.ok(!folkPresent(a), a.id); }
+    if (homeRoom(a)) {
+      assert.ok(roomOf(w, a) === homeRoom(a) && homeStepAt(w, a)?.deed === "sleep", `${a.id}: ${roomOf(w, a)} ${homeStepAt(w, a)?.deed}`);
+      continue;
+    } else { assert.equal(a.life!.state, "indoors", a.id); assert.ok(!folkPresent(a), a.id); }
     assert.ok(!npcInteractables(w, getArea(w, OVER)).some((i) => i.actorId === a.id), `${a.id}: nobody to talk to`);
     assert.ok(!visionTargets(w, getArea(w, OVER)).some((t) => t.id === a.id), `${a.id}: nothing to scan`);
     assert.equal(folkTalk(w, player(w), a.id), undefined); assert.equal(w.events.length, 0, `${a.id} does not answer from indoors`);
@@ -213,7 +218,7 @@ test("a duty outranks the routine until it lapses: they walk there over open gro
   const w = at(10); run(w, DT);
   const town = getArea(w, OVER), a = actorById(w, "folk.res.2")!, s = spotById(town, "wander.sq.1")!;
   assignDuty(a, { act: "post", area: OVER, x: s.x, y: s.y, facing: "left", until: w.day + 2 / 24 });
-  assert.equal(planAt(w, a).key, "duty"); assert.equal(desiredArea(w, a), OVER);
+  assert.equal(planAt(w, a).key, "duty"); assert.equal(desiredRoom(w, a, planAt(w, a)), OVER);
   let t = 0;
   while (t < 240 && !(a.life!.state === "do" && a.x === s.x && a.y === s.y)) {
     run(w, DT); t += DT;
@@ -244,7 +249,7 @@ test("two people who meet strike up a chat: they turn to each other, talk in pic
 
 test("the golem comes up to someone: they turn to it (a seated one turns its head) and wonder at it, never twice the same", () => {
   const w = at(10.5); run(w, DT);
-  const a = folkOf(w).find((x) => inTown(x) && folkPresent(x) && x.life!.state === "do" && x.life!.wait > 3)!;
+  const a = folkOf(w).find((x) => inTown(x) && roomOf(w, x) === OVER && folkPresent(x) && x.life!.state === "do" && x.life!.wait > 3)!;
   assert.ok(a, "someone at a stop");
   assert.ok(npcInteractables(w, getArea(w, OVER)).some((i) => i.kind === "folk" && i.actorId === a.id));
   const pl = player(w);
@@ -270,7 +275,7 @@ test("the golem comes up to someone: they turn to it (a seated one turns its hea
 
 test("folk are soft: the golem walks on through, and they step aside, eyes on it, as it comes at them", () => {
   const w = at(10); run(w, DT);
-  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 616, y = TOWN_AT.y + 468;
+  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 1000, y = TOWN_AT.y + 644;
   assert.ok(teleportTo(w, pl, OVER, x, y + 26));
   pin(w, a, x, y, "down", "lean");
   let aside = false;
@@ -288,7 +293,7 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 61);
+  assert.equal((migrate(v17) as { version: number }).version, 62);
   const loaded = deserialize(v17);
   const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");
@@ -338,7 +343,7 @@ test("a head turns a quarter turn at most: in every garb, pose and facing, a hea
 test("heads in play turn a quarter turn at most, whatever the golem does round them: standing, seated, working, chatting, drinking, aiming", () => {
   const POSES: FolkPose[] = ["stand", "lean", "browse", "sit", "warm", "hammer", "chop", "sweep", "chat", "drink", "crouch", "aim"];
   const w = at(10); run(w, DT);
-  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 616, y = TOWN_AT.y + 468;
+  const a = actorById(w, "folk.res.3")!, pl = player(w), x = TOWN_AT.x + 1000, y = TOWN_AT.y + 644;
   const ok = (what: string) => {
     assert.ok(natural(a.facing, a.life!.head), `${what}: head ${a.life!.head} on a body facing ${a.facing}`);
     const art = folkArtPose(w, a, 0);
@@ -408,12 +413,12 @@ test("an anvil, a stool holds one person at a time: with more people than places
   const t = at(21, "town_tavern");
   getArea(t, OVER); // its people are the town's (in play the tavern is only ever entered from the town)
   for (const a of folkOf(t)) if (a.person!.zone === WESTWAKE) { a.person!.routine = "labourer"; a.person!.traits = []; }
-  const room = getArea(t, "town_tavern"), stools = (room.base.spots ?? []).filter((s) => s.kind === "seat").length;
+  const stools = roomSpots(t, "town_tavern").filter((s) => s.kind === "seat").length;
   let full = 0;
   run(t, 30, (t) => {
     noneShared(t, "stools");
-    const sitting = folkOf(t).filter((a) => a.area === room.id && a.life!.pose === "sit");
-    for (const a of sitting) assert.ok(a.life!.spot && spotById(room, a.life!.spot)?.kind === "seat" && atGoal(a), `${a.id} sits on a stool of its own`);
+    const sitting = folkOf(t).filter((a) => isIn(t, a, "town_tavern") && a.life!.pose === "sit");
+    for (const a of sitting) assert.ok(a.life!.spot && roomSpot(t, "town_tavern", a.life!.spot)?.kind === "seat" && atGoal(a), `${a.id} sits on a stool of its own`);
     if (sitting.length === stools) full++;
   });
   assert.ok(stools >= 3 && full > 50, `all ${stools} stools taken (${full} ticks), the rest standing`);
@@ -429,7 +434,7 @@ slow("a whole day in Westwake (saved and loaded at noon), an evening in the tave
       const L = a.life!;
       assert.ok(natural(a.facing, L.head), `${label}: ${a.id} head ${L.head} on a body facing ${a.facing}`);
       if (L.pose === "aim") assert.ok(a.facing === "left" || a.facing === "right", `${label}: ${a.id} draws its bow side-on`);
-      const s = L.spot && !L.spot.startsWith("lamp:") ? spotById(getArea(w, a.area), L.spot) : undefined;
+      const s = L.spot && !L.spot.startsWith("lamp:") ? spotById(getArea(w, a.area), L.spot, L.room && L.room !== a.area ? L.room : a.person!.zone) : undefined;
       if (s && isExclusive(s) && L.state === "do" && atGoal(a)) { there.push(a); used.add(s.kind); }
     }
     for (let i = 0; i < there.length; i++) for (let j = i + 1; j < there.length; j++) {
@@ -448,8 +453,7 @@ slow("a whole day in Westwake (saved and loaded at noon), an evening in the tave
   w = deserialize(serialize(w));
   assert.deepEqual(folkOf(w).map((a) => [a.id, a.life!.spot]), before, "the places held are held after a load");
   run(w, 8 * 30, check("town, afternoon (loaded)"));
-  const tavern = getArea(w, "town_tavern");
-  assert.ok(teleportTo(w, player(w), tavern.id, tavern.start.x, tavern.start.y));
+  goInto(w, "town_tavern");
   run(w, 5 * 30, check("tavern, evening"));
   const town = getArea(w, OVER); void town;
   assert.ok(teleportTo(w, player(w), OVER, townStart(w).x, townStart(w).y));

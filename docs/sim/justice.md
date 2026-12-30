@@ -51,6 +51,7 @@ At the north-west of the [Gate Watch's house](../world/homes.md). Whichever sett
 - **Wait.** The time left is at the bottom right. When it is up, the door is opened and nobody minds the golem until it has left the building.
 - **Lie on the cot.** The rest of the sentence goes by at once (`serveTime`).
 - **Hit the door.** It has `strength` 260 and the first arm does about 8 a blow. The jailer shouts at the first blow and the second. After `tolerate` blows they come over, mend it and add 2 hours. They do that `mends` times, the last with a final warning. After `last` more blows they open the door and come in fighting (`storm`), along with every other guard in the house. The golem is then resisting, not a prisoner.
+- **Hit the wall.** The same to the jailer as the door, and mended with it (`breaking.ts: rebuild`). Its barred window holds as long as the wall round it. A hole is a way out, and going through it an escape; it brings the jailer over at once, and if the golem has not used it by then it is bricked up. So is whatever hole was left there last time, before the golem is locked up again.
 - **Hit a guard through the bars.** They come in at once. If it killed the jailer, whoever comes next finds them and comes in to kill.
 - **Get out.** Being on the wrong side of the bars before its time is an escape, however it got there (`outOfCell`). Everyone of the watch in the house is after it at once, as for resisting; the rest hear of it [from them](word.md). If nobody saw it go, one of them looks in after `missing` hours. The door itself gives only with nobody there to mend it, or to a much stronger arm.
 
@@ -64,4 +65,4 @@ At the north-west of the [Gate Watch's house](../world/homes.md). Whichever sett
 
 - What something is called when it is charged: a `CHARGES` row, by stimulus.
 - Another penalty: a page and a beat in `DIALOGUE.arrest`, and a case in `answerArrest`.
-- Somewhere else to be held: `JAIL` is one row now. A second one needs a choice by zone in `imprison`.
+- Somewhere else to be held: `JAIL` is one row now (a house, by its id, and the spots and fittings in it). A second one needs a choice by zone in `imprison`.

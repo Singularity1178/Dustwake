@@ -6,18 +6,17 @@
 // out, the HUD clock, the letterbox, the golem's thoughts).
 //
 //   node scripts/dayPreview.mjs        -> .preview/day/*.png
-import { OVERWORLD_ID, SITE_AT } from "../../src/game/content/places";
+import { standAt } from "./places";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
 import { Game } from "../../src/game/game";
-import { createWorld, currentArea, emit, getArea, player, setFlag, type World } from "../../src/game/world/world";
+import { createWorld, currentArea, emit, player, setFlag, type World } from "../../src/game/world/world";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { beginTask } from "../../src/game/sim/tasks";
 import { RULES } from "../../src/game/content/interactions";
 import { RUNE_NODES } from "../../src/game/content/runes";
 import { FLAGS } from "../../src/game/content/flags";
-import { TS } from "../../src/game/content/tiles";
 import { drawTextS } from "../../src/game/font";
 import { DX, DY } from "./dungeon";
 
@@ -92,17 +91,13 @@ function sheet(cols: number, frames: { label: string; img: RCanvas }[]): RCanvas
 
 /** A world with the golem standing at a place, its eye mended (the wider view) if `wide`. */
 function at(area: string, tx: number, ty: number, wide: boolean): { g: Game; w: World } {
-  // "town" and "surface" name the two authored sites, in each one's own tiles; the overworld sets them down (content/places.ts)
-  const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
   if (area === "dungeon" && tx >= 0) { tx += DX; ty += DY; }
-  if (site) { area = OVERWORLD_ID; if (tx >= 0) { tx += SITE_AT[site].x; ty += SITE_AT[site].y; } else if (site === "westwake") { tx = SITE_AT.westwake.x + 85; ty = SITE_AT.westwake.y + 31; } }
   const g = newGame(), w = createWorld(7);
   if (wide) setFlag(w, FLAGS.golemEye);
   setFlag(w, FLAGS.golemArm);
   if (area !== "dungeon") setFlag(w, FLAGS.tutorialDone);
-  // tx < 0: stand where the area is entered (a room: just inside its door)
-  const s = tx < 0 ? getArea(w, area).start : { x: tx * TS + 8, y: ty * TS + 8 };
-  if (!teleportTo(w, player(w), area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
+  const s = standAt(w, area, tx, ty);
+  if (!teleportTo(w, player(w), s.area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
   g.resume(w);
   return { g, w };
 }
@@ -133,8 +128,8 @@ export function run(dir = ".preview/day") {
   const day: [number, string][] = [[1, "01:00 NIGHT"], [6.2, "06:10 DAWN"], [12, "12:00 DAY"], [20.1, "20:05 DUSK"]];
 
   // the town: the market square and the poorer Low Street, round the clock
-  save("town_square", sheet(2, hours("town", 47, 33, true, day)));
-  save("town_lowstreet", sheet(2, hours("town", 44, 46, true, day)));
+  save("town_square", sheet(2, hours("town", 52, 43, true, day)));
+  save("town_lowstreet", sheet(2, hours("town", 44, 63, true, day)));
   // the wild, the halls' broken roof, and a room
   save("surface", sheet(2, hours("surface", 48, 37, true, day)));
   save("halls_and_rooms", sheet(2, [

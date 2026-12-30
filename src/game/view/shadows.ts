@@ -304,6 +304,8 @@ export class ShadowPass {
     this.wallSun.set(this.sun);
   }
 
+  /** Writes what is laid over the ground into `cls` (the roofs of houses: view/roofs.ts). */
+  over: ((cls: Uint8Array) => void) | null = null;
   /**
    * What each pixel of the ground layer is (`cls`): the walls' faces and tops from the tile grid, and the houses from
    * their own paintings, not their tiles. An eave hanging over the lane is roof (the lane's shadows run under it, not
@@ -348,6 +350,7 @@ export class ShadowPass {
         }
       }
     }
+    this.over?.(cls);
   }
 
   /** The receiver map: `classes`, and over it the pixels the frame's sprites covered (where the scene changed after the ground went down). */

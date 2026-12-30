@@ -12,8 +12,8 @@ import type { Area } from "../world/area";
 export const worldHour = (w: World) => hourOf(w.day);
 export const worldPhase = (w: World): DayPhase => phaseAt(worldHour(w));
 
-/** How much of the sky an area sees (content/daycycle.ts: Exposure). */
-export const exposureOf = (a: Area): Exposure => (a.base.outdoor ? "outdoor" : a.base.interior ? "interior" : "buried");
+/** How much of the sky an area sees (content/daycycle.ts: Exposure). Its houses are "interior" (view/roofs.ts). */
+export const exposureOf = (a: Area): Exposure => (a.base.outdoor ? "outdoor" : "buried");
 
 function setDay(w: World, day: number) {
   if (!(day > w.day)) return;

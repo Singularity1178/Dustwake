@@ -7,7 +7,6 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { OVERWORLD_ID } from "../../src/game/content/places";
 import { getArea, player, type Actor } from "../../src/game/world/world";
 import { doorstep } from "../../src/game/sim/doors";
-import { portalsOf, walkThrough } from "../../src/game/sim/portals";
 import { sawItLeave } from "../../src/game/sim/awareness";
 import { noteSighting } from "../../src/game/sim/memory";
 import { REACTION_PROFILES } from "../../src/game/content/reactions";
@@ -17,7 +16,8 @@ import { setFlag } from "../../src/game/world/world";
 import type { Game } from "../../src/game/game";
 import { RCanvas, png } from "./uiSnapshot";
 import { installDom, newGame, shot, tick } from "./folkSnapshot";
-import { AT, chaser, dist, stage, type Stage } from "./stage";
+import { roomOf } from "../../src/game/world/rooms";
+import { AT, chaser, dist, shopDoor, shopWayOut, stage, walkOut, type Stage } from "./stage";
 
 /** The stage's world on the real host. */
 function onHost(t: Stage): Game {
@@ -65,22 +65,22 @@ export function run(dir: string, only = "") {
   }
   // into the shop after it, and somebody left on the door
   {
-    const t = stage(), g = onHost(t), area = getArea(t.w, OVERWORLD_ID), door = portalsOf(area).find((p) => p.to.area === "town_armory")!, at = doorstep(door);
+    const t = stage(), g = onHost(t), area = getArea(t.w, OVERWORLD_ID), door = shopDoor(t.w, "armory"), at = doorstep(door);
     t.put(at.x, at.y + 6);
     const guards: Actor[] = [t.add("watch", 60, 16, "left"), t.add("watch", 84, 20, "left"), t.add("watch", 150, 18, "left")];
     for (const a of guards) turnHostile(t.w, a);
     tick(g, 3);
     const from = { x: t.pl.x, y: t.pl.y };
-    walkThrough(t.w, t.pl, area, door); sawItLeave(t.w, area, door, from);
+    walkOut(t, door); sawItLeave(t.w, area, OVERWORLD_ID, door, from);
     t.pl.hp = 1e5;
     t.put(t.pl.x + 30, t.pl.y - 60, "down");
-    wait(g, 8, () => guards.filter((a) => a.area === "town_armory").length >= 2); tick(g, 30);
+    wait(g, 8, () => guards.filter((a) => roomOf(t.w, a) === "town_armory").length >= 2); tick(g, 30);
     save("5_in_the_shop", still(g));
     const keeper = guards.find((a) => a.life!.fight?.phase === "hold");
     if (keeper) {
       wait(g, 4, () => dist(keeper, at) < 34 && !keeper.moving);
-      const out = portalsOf(getArea(t.w, "town_armory"))[0], o = { x: t.pl.x, y: t.pl.y };
-      walkThrough(t.w, t.pl, getArea(t.w, "town_armory"), out); sawItLeave(t.w, getArea(t.w, "town_armory"), out, o);
+      const out = shopWayOut(t.w, "armory"), o = { x: t.pl.x, y: t.pl.y };
+      walkOut(t, out); sawItLeave(t.w, area, "town_armory", out, o);
       tick(g, 24);
       save("6_the_door_was_kept", still(g));
     }

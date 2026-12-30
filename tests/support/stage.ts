@@ -6,16 +6,17 @@ import { presenceChanged } from "../../src/game/world/presence";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { assignDuty, isFolk, turnHostile } from "../../src/game/sim/folk";
-import { doorstep } from "../../src/game/sim/doors";
-import { portalArrival, portalsOf } from "../../src/game/sim/portals";
+import { doorstep, wayIn, wayOut, type Way } from "../../src/game/sim/doors";
+import { doorIn, doorMid, houseById } from "../../src/game/world/houses";
+import { roomOf } from "../../src/game/world/rooms";
 import { REACTION_PROFILES, type Outcome, type ReactionStep, type Stimulus } from "../../src/game/content/reactions";
-import type { Portal } from "../../src/game/map";
+import type { House } from "../../src/game/map";
 import type { Facing } from "../../src/game/golem";
 import { events, frame, frames } from "../helpers";
 import { OVER, TOWN_AT, townStart } from "./places";
 
 /** A clear stretch of Westwake's high street, west of the East Gate. (The Gilded Buckler's door is just west of it.) */
-export const AT = { x: TOWN_AT.x + 1116, y: TOWN_AT.y + 508 };
+export const AT = { x: TOWN_AT.x + 1500, y: TOWN_AT.y + 684 };
 
 export interface Stage {
   w: World; pl: Actor;
@@ -78,21 +79,27 @@ export function until(t: Stage, seconds: number, done: () => boolean): boolean {
 }
 
 // ---------------------------------------------------------------- doors
-/** The street door of a shop. */
-export const shopDoor = (w: World, shop: string): Portal => portalsOf(getArea(w, OVER)).find((p) => p.to.area === `town_${shop}`)!;
+/** The house a shop is kept in. */
+export const shopHouse = (w: World, shop: string): House => houseById(getArea(w, OVER), `town_${shop}`)!;
+/** The street door of a shop, going in; and the same door from inside it, going out. */
+export const shopDoor = (w: World, shop: string): Way => wayIn(shopHouse(w, shop));
+export const shopWayOut = (w: World, shop: string): Way => wayOut(getArea(w, OVER), `town_${shop}`)!;
 
-/** The golem at a door of the area it is in, walking through it as a player would: by pushing on. */
-export function walkOut(t: Stage, door: Portal) {
-  const from = t.pl.area, at = doorstep(door), push = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[door.dir];
+/** The golem at a door, walking through it as a player would: by pushing on. */
+export function walkOut(t: Stage, door: Way) {
+  const from = roomOf(t.w, t.pl), at = doorstep(door), push = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[door.dir];
   t.put(at.x, at.y, door.dir);
-  for (let i = 0; i < 30 && t.pl.area === from; i++) frame(t.w, { ix: push[0], iy: push[1], use: false });
-  assert.equal(t.pl.area, door.to.area, "through the door");
+  for (let i = 0; i < 90 && roomOf(t.w, t.pl) === from; i++) frame(t.w, { ix: push[0], iy: push[1], use: false });
+  assert.notEqual(roomOf(t.w, t.pl), from, "through the door");
+  // (and clear of the doorway)
+  const h = door.house;
+  for (let i = 0; h && i < 40 && Math.abs(t.pl.y - doorMid(h).y) < 14; i++) frame(t.w, { ix: push[0], iy: push[1], use: false });
 }
 
-/** The golem set down in a room, just inside its door, without anybody having seen it go in. */
-export function placeInside(t: Stage, shop: string) {
-  const room = getArea(t.w, `town_${shop}`), at = portalArrival(portalsOf(room)[0]);
-  enterArea(t.w, t.pl, room.id, at.x, at.y - 24);
+/** The golem set down in a shop, just inside its door, without anybody having seen it go in. */
+export function placeInside(t: Stage, shop: string): House {
+  const h = shopHouse(t.w, shop), at = doorIn(h);
+  enterArea(t.w, t.pl, OVER, at.x, at.y - 24);
   frames(t.w, 2);
-  return room;
+  return h;
 }

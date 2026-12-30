@@ -7,15 +7,14 @@
 // Also a sheet of heads (every facing with the head straight, turned to each side, and asked to turn round to the
 // back, which must draw exactly as straight ahead: sim/folk.ts naturalHead), and close-ups of the places that must
 // hold one person at a time (the smithy's two anvils, a bench, the camp asleep on its bedrolls).
-import { OVERWORLD_ID, SITE_AT } from "../../src/game/content/places";
+import { standAt } from "./places";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
 import { Game } from "../../src/game/game";
-import { createWorld, getArea, player, setFlag, type World } from "../../src/game/world/world";
+import { createWorld, player, setFlag, type World } from "../../src/game/world/world";
 import { teleportTo } from "../../src/game/sim/debug";
 import { advanceDayTo } from "../../src/game/sim/daytime";
 import { FLAGS } from "../../src/game/content/flags";
-import { TS } from "../../src/game/content/tiles";
 import { drawTextS } from "../../src/game/font";
 import { ARCHETYPES, CENSUS } from "../../src/game/content/folk";
 import { makePerson, type FolkPose } from "../../src/game/sim/folk";
@@ -86,14 +85,10 @@ function sheet(cols: number, frames: { label: string; img: RCanvas }[]): RCanvas
 
 /** The golem standing at a tile of an area, at an hour, after `settle` seconds of play. */
 export function scene(area: string, tx: number, ty: number, hour: number, settle = 4, seed = 7): { g: Game; w: World } {
-  // "town" and "surface" name the two authored sites, in each one's own tiles; the overworld sets them down (content/places.ts)
-  const site = area === "town" ? "westwake" : area === "surface" ? "ruins" : null;
-  if (site) { area = OVERWORLD_ID; if (tx >= 0) { tx += SITE_AT[site].x; ty += SITE_AT[site].y; } else if (site === "westwake") { tx = SITE_AT.westwake.x + 85; ty = SITE_AT.westwake.y + 31; } }
   const g = newGame(), w = createWorld(seed);
   setFlag(w, FLAGS.golemEye); setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.tutorialDone);
-  getArea(w, area);
-  const s = tx < 0 ? getArea(w, area).start : { x: tx * TS + 8, y: ty * TS + 8 };
-  if (!teleportTo(w, player(w), area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
+  const s = standAt(w, area, tx, ty);
+  if (!teleportTo(w, player(w), s.area, s.x, s.y)) throw new Error(`no room at ${area} ${tx},${ty}`);
   advanceDayTo(w, hour);
   g.resume(w);
   tick(g, Math.round(settle / DT));
@@ -179,19 +174,19 @@ export function run(dir = ".preview/folk", only = "") {
   if (want("heads")) save("heads", headSheet(), 2);
   const hours: [number, string][] = [[6.6, "06:35"], [9.5, "09:30"], [13, "13:00"], [17.2, "17:10"], [19.9, "19:55"], [23, "23:00"]];
   const at = (name: string, area: string, tx: number, ty: number) => { if (want(name)) save(name, sheet(2, hours.map(([h, l]) => ({ label: `${name.toUpperCase()} ${l}`, img: shot(scene(area, tx, ty, h).g) })))); };
-  at("square", "town", 47, 33);
-  at("lowstreet", "town", 41, 46);
-  at("yard", "town", 66, 52);
-  at("oldquarter", "town", 24, 15);
+  at("square", "town", 52, 43);
+  at("lowstreet", "town", 44, 63);
+  at("yard", "town", 74, 57);
+  at("oldquarter", "town", 30, 14);
   at("camp", "surface", 22, 13);
   if (want("tavern")) save("tavern", sheet(2, ([[20.8, "20:50"], [22, "22:00"]] as [number, string][]).map(([h, l]) => ({ label: `TAVERN ${l}`, img: shot(scene("town_tavern", -1, -1, h).g) }))), 2);
   if (want("scan")) {
-    const s = scene("town", 47, 33, 10);
+    const s = scene("town", 52, 43, 10);
     s.g.keyDown("z"); tick(s.g, 2); s.g.keyUp("z"); tick(s.g, 90);
     save("scan", shot(s.g), 2);
   }
-  const close: [string, string, number, number, number][] = [["close_square", "town", 47, 34, 10], ["close_tavern_door", "town", 41, 47, 19.2], ["close_lamps", "town", 46, 18, 19.8], ["close_camp", "surface", 22, 12, 21],
-    ["close_smithy", "town", 70, 47, 9], ["close_bench", "town", 25, 17, 10.5], ["close_camp_night", "surface", 22, 13, 2]];
+  const close: [string, string, number, number, number][] = [["close_square", "town", 52, 44, 10], ["close_tavern_door", "town", 44, 63, 19.2], ["close_lamps", "town", 46, 17, 19.8], ["close_camp", "surface", 22, 12, 21],
+    ["close_smithy", "town", 64, 63, 9], ["close_bench", "town", 32, 14, 10.5], ["close_camp_night", "surface", 22, 13, 2]];
   for (const [n, area, tx, ty, h] of close) if (want(n) || want("close")) save(n, shot(scene(area, tx, ty, h).g), 2);
   console.log(CENSUS.length, "people in the census");
 }

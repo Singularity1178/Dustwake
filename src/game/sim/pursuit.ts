@@ -13,6 +13,9 @@
 //             behind, a house's they knock at), sharing them out with whoever else has lost it there (sim/search.ts);
 // and after that they have lost it.
 //
+// ROOMS (world/rooms.ts). A house's floor is part of the same map as the street, so a hunter who can see it simply follows:
+// what is below about doors is for when they cannot, and know only which one it went in at.
+//
 // DOORS (sim/doors.ts). One who sees it go through a door goes through after it, in or out. Two go in; the next to
 // arrive keeps the door ("hold"). A search looks behind the nearest doors and asks the keeper. Nobody gives up in
 // somebody else's shop: they go back out first.
@@ -22,17 +25,17 @@
 import { PURSUIT } from "../content/combat";
 import { REACT, SOUNDS } from "../content/reactions";
 import type { Facing } from "../golem";
-import type { Portal } from "../map";
 import { emit, getArea, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import type { Area } from "../world/area";
+import { roomAt } from "../world/houses";
+import { roomOf, sameRoom } from "../world/rooms";
 import { askAt, askSomeone, tickQuestion, type Question } from "./asking";
 import { nearestFree } from "./collision";
-import { doorInto, doorstep, farSide, goThrough, wayOut } from "./doors";
-import { portalById, portalOpen } from "./portals";
+import { doorInto, doorstep, farSide, goThrough, isRoom, wayById, wayOpen, wayOut, type Way } from "./doors";
 import { natureOf, sayFor } from "./reactions";
 import type { Lead } from "./reactors";
-import { enlist, nextSpot, teamNear, type Spot, type Team } from "./search";
+import { enlist, inRoomOf, nextSpot, teamNear, type Spot, type Team } from "./search";
 import { clearLine, hiddenAt, inSight } from "./senses";
 
 type Point = { x: number; y: number };
@@ -49,7 +52,7 @@ export interface Hunt {
   phase: Phase;
   /** Where they are making for, the lead it was worked out from, and the seconds spent on it. */
   to: Point | null; aim: Point | null; t: number;
-  /** The door (a portal of the area they are in) they mean to go through. */
+  /** The door (a way out of the room they are in: sim/doors.ts) they mean to go through. */
   door: string | null;
   /** Keeping a door while others are in there: which. */
   hold: string | null;
@@ -122,6 +125,8 @@ export function watchFor(w: World, a: Actor, H: Hunt, dt: number): "no" | "yes" 
     if (H.unseen <= PURSUIT.carry && H.phase === "go" && !H.door) carryOn(area, H, dt);
     return "no";
   }
+  // (one keeping a door can see in at it, and goes on keeping it)
+  if (H.phase === "hold" && !sameRoom(w, a, pl)) { H.at = { x: pl.x, y: pl.y }; H.unseen = 0; H.news = 0; return "yes"; }
   const again = H.unseen > PURSUIT.grip;
   const v = Math.hypot(pl.vx, pl.vy), going = v > 6;
   redirect(H, pl, going ? pl.vx / v : H.dx, going ? pl.vy / v : H.dy, v);
@@ -138,12 +143,12 @@ function carryOn(area: Area, H: Hunt, dt: number) {
   H.at = { x, y };
 }
 
-/** The golem has gone out by `door` of the area they are in, and they saw it go: after it. */
-export function followOut(w: World, a: Actor, H: Hunt, door: Portal) {
+/** The golem has gone out by `door` of the room they are in, and they saw it go: after it. */
+export function followOut(w: World, a: Actor, H: Hunt, door: Way) {
   redirect(H, doorstep(door), 0, 0, 0, door.id);
   H.news = 0;
   H.unseen = Math.max(H.unseen, 1e-3);
-  sayFor(w, a, getArea(w, door.to.area).base.interior ? "indoors" : "outdoors");
+  sayFor(w, a, door.house && door.to === door.house.id ? "indoors" : "outdoors");
 }
 
 /**
@@ -154,13 +159,13 @@ export function callOut(w: World, a: Actor, H: Hunt) {
   for (const g of w.actors) {
     const G = g === a ? null : g.life?.fight;
     if (!G || G.unseen <= PURSUIT.grip) continue;
-    if (g.area === a.area) {
+    if (sameRoom(w, g, a)) {
       if (dist(g, a) > SOUNDS.shout) continue;
       if (G.phase !== "go" || G.door || dist(G.at, H.at) > PURSUIT.stale) redirect(G, H.at, H.dx, H.dy, H.v);
       G.news = 0; G.level = Math.max(G.level, H.level);
       continue;
     }
-    const p = doorInto(w, getArea(w, g.area), a.area);
+    const p = doorInto(w, getArea(w, g.area), roomOf(w, g), g.area === a.area ? roomOf(w, a) : a.area);
     if (!p || dist(g, doorstep(p)) > SOUNDS.shout * REACT.muffle) continue;
     if (G.phase !== "hold" && G.door !== p.id) redirect(G, doorstep(p), 0, 0, 0, p.id);
     G.news = 0; G.level = Math.max(G.level, H.level);
@@ -171,7 +176,7 @@ export function callOut(w: World, a: Actor, H: Hunt) {
 export function passOn(w: World, a: Actor, H: Hunt) {
   let slot = 0;
   for (const g of actorsIn(w, a.area)) {
-    const G = g === a || g.area !== a.area ? null : g.life?.fight;
+    const G = g === a || !g.life?.fight || !sameRoom(w, g, a) ? null : g.life.fight;
     if (!G || G.unseen <= PURSUIT.grip || G.phase === "hold" || G.news < 2 || dist(g, a) > SOUNDS.shout) continue;
     redirect(G, H.at, H.dx, H.dy, H.v, H.door);
     G.news = 0; G.slot = ++slot; G.level = Math.max(G.level, H.level);
@@ -179,10 +184,10 @@ export function passOn(w: World, a: Actor, H: Hunt) {
   for (const g of actorsIn(w, a.area)) if (slot && g !== a && g.life?.fight && g.life.fight.slot <= slot) g.life.fight.party = Math.max(g.life.fight.party, slot + 1);
 }
 
-/** Open ground at (or right by) a point, or null. */
-function open(area: Area, x: number, y: number, slack: number): Point | null {
+/** Open ground at (or right by) a point, in the same room as `by`, or null. */
+function open(area: Area, by: Point, x: number, y: number, slack: number): Point | null {
   const f = nearestFree(area, x, y, [], [8, 4]);
-  return f && Math.hypot(f.x - x, f.y - y) <= slack ? f : null;
+  return f && Math.hypot(f.x - x, f.y - y) <= slack && roomAt(area, f.x, f.y) === roomAt(area, by.x, by.y) ? f : null;
 }
 
 /** Where it has probably got to: on along its heading, or turned off it where something is in the way. */
@@ -191,7 +196,7 @@ function guess(area: Area, H: Hunt): Point | null {
   // (a party splits: the odd ones try one side first, the even ones the other)
   const base = Math.atan2(H.dy, H.dx), side = H.slot % 2 ? -1 : 1;
   for (const off of [0, 0.6, -0.6, 1.2, -1.2, 1.57, -1.57]) for (const far of [PURSUIT.ahead, PURSUIT.ahead * 0.6]) {
-    const a = base + off * side, p = open(area, H.at.x + Math.cos(a) * far, H.at.y + Math.sin(a) * far, 16);
+    const a = base + off * side, p = open(area, H.at, H.at.x + Math.cos(a) * far, H.at.y + Math.sin(a) * far, 16);
     if (p && clearLine(area, H.at.x, H.at.y, p.x, p.y)) return p;
   }
   return null;
@@ -256,7 +261,7 @@ export function trail(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) 
   if (H.phase === "go" && (!H.to || !H.aim || dist(H.aim, H.at) > 14)) {
     const angle = (H.slot / H.party) * Math.PI * 2;
     H.aim = H.at;
-    H.to = (H.slot ? open(area, H.at.x + Math.cos(angle) * 28, H.at.y + Math.sin(angle) * 28, 16) : null)
+    H.to = (H.slot ? open(area, H.at, H.at.x + Math.cos(angle) * 28, H.at.y + Math.sin(angle) * 28, 16) : null)
       ?? nearestFree(area, H.at.x, H.at.y, [], [8, 4]) ?? { x: H.at.x, y: H.at.y };
   }
   if (run(H.to!) === "moving" && H.t < (H.phase === "go" ? PURSUIT.goMax : PURSUIT.followMax)) return true;
@@ -270,12 +275,12 @@ export function trail(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) 
 
 /** Looked both ways, and it is not here: ask, run on the way it was going, or start looking round about. */
 function decide(w: World, a: Actor, H: Hunt): boolean {
-  const area = getArea(w, a.area);
+  const area = getArea(w, a.area), indoors = isRoom(area, roomOf(w, a));
   H.t = 0; H.to = null;
-  if (H.asked.length < H.mark + (area.base.interior ? 1 : 3) && askSomeone(w, a, H, "there")) return true;
+  if (H.asked.length < H.mark + (indoors ? 1 : 3) && askSomeone(w, a, H, "there")) return true;
   // (one of them running on after it is enough: the others start looking round about)
   const taken = actorsIn(w, a.area).some((g) => g !== a && g.life?.fight?.phase === "follow" && dist(g.life.fight.at, H.at) <= PURSUIT.share);
-  const on = area.base.interior || taken ? null : guess(area, H);
+  const on = indoors || taken ? null : guess(area, H);
   if (on) { H.phase = "follow"; H.to = on; }
   else enlist(w, a, H);
   return true;
@@ -283,22 +288,22 @@ function decide(w: World, a: Actor, H: Hunt): boolean {
 
 /** Round about, one spot after another. */
 function searchOn(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => Went): boolean {
-  const area = getArea(w, a.area), team = H.team!;
+  const area = getArea(w, a.area), team = H.team!, there = inRoomOf(w, a, team);
   H.spent += dt;
   if (H.looking > 0) {
-    if (!lookAbout(a, H, dt) && a.area === team.area) {
+    if (!lookAbout(a, H, dt) && there) {
       const who = H.spot?.knock, house = H.spot?.house;
       if (H.spot) H.spot.done = true;
       H.spot = null; H.to = null; H.t = 0;
       // the door opens, if they are going to open it; if nobody comes and there is a way in, he lifts the latch and looks
-      if (who !== undefined && !(who && askAt(w, H, who)) && house) { sayFor(w, a, "room"); H.door = house; }
+      if (who !== undefined && !(who && askAt(w, a, H, who)) && house) { sayFor(w, a, "room"); H.door = house; }
     }
     return true;
   }
   // in a room on the way round: a word with whoever keeps it, and out again
-  if (a.area !== team.area) {
+  if (!there) {
     if (H.asked.length <= H.mark && askSomeone(w, a, H, "search")) return true;
-    const out = doorInto(w, area, team.area);
+    const out = doorInto(w, area, roomOf(w, a), a.area === team.area ? team.room : team.area);
     if (!out) return false;
     sayFor(w, a, "clear");
     H.door = out.id; H.t = 0;
@@ -330,7 +335,7 @@ function searchOn(w: World, a: Actor, H: Hunt, dt: number, run: (to: Point) => W
  * they have had enough (`done`) look round the street outside before they call it a day.
  */
 function leave(w: World, a: Actor, H: Hunt, done: boolean): boolean {
-  const out = wayOut(w, getArea(w, a.area));
+  const out = wayOut(getArea(w, a.area), roomOf(w, a));
   if (!out) return false;
   sayFor(w, a, "clear");
   const street = farSide(w, out);
@@ -342,19 +347,18 @@ function leave(w: World, a: Actor, H: Hunt, done: boolean): boolean {
 // ---------------------------------------------------------------- doors
 /** To the door they mean to go through, and through it: after the golem, to look behind it on a search, or on the way out. */
 function throughDoor(w: World, a: Actor, H: Hunt, run: (to: Point) => Went): boolean {
-  const p = portalById(getArea(w, a.area), H.door!), checking = !!H.team && H.phase === "search";
+  const p = wayById(getArea(w, a.area), H.door), checking = !!H.team && H.phase === "search";
   if (p && !checking && !H.quit && dist(a, doorstep(p)) < 44 && enoughInside(w, a, p)) {
-    sayFor(w, a, "hold");
-    H.phase = "hold"; H.hold = p.id; H.door = null; H.to = null; H.t = 0;
+    holdDoor(w, a, H, p);
     return true;
   }
-  const went = p && portalOpen(w, p) && H.t <= PURSUIT.goMax ? goThrough(w, a, p, run) : "stuck";
+  const went = p && wayOpen(w, p) && H.t <= PURSUIT.goMax ? goThrough(w, a, p, run) : "stuck";
   if (went === "moving") return true;
   H.door = null; H.t = 0; H.to = null; H.aim = null;
   if (H.quit) return false;
   const area = getArea(w, a.area);
   if (checking) {
-    if (a.area === H.team!.area) { if (H.spot) H.spot.done = true; H.spot = null; } // back in the street, or never got in
+    if (inRoomOf(w, a, H.team!)) { if (H.spot) H.spot.done = true; H.spot = null; } // back in the street, or never got in
     else { H.mark = H.asked.length; startLook(area, a, H, PURSUIT.look * 0.8); }
     return true;
   }
@@ -365,34 +369,49 @@ function throughDoor(w: World, a: Actor, H: Hunt, run: (to: Point) => Went): boo
   return true;
 }
 
+/** In sight, in at a door, with enough of them in there after it already: is this one to keep the door? */
+export function atTheDoor(w: World, a: Actor, H: Hunt): boolean {
+  if (H.phase === "hold") return true;
+  const area = getArea(w, a.area), pl = player(w), room = roomOf(w, pl);
+  if (!isRoom(area, room) || sameRoom(w, a, pl)) return false;
+  const p = doorInto(w, area, roomOf(w, a), room);
+  if (!p || dist(a, doorstep(p)) >= 44 || !enoughInside(w, a, p)) return false;
+  holdDoor(w, a, H, p);
+  return true;
+}
+function holdDoor(w: World, a: Actor, H: Hunt, p: Way) {
+  sayFor(w, a, "hold");
+  H.phase = "hold"; H.hold = p.id; H.door = null; H.to = null; H.t = 0;
+}
+
 /** Are there enough of them in the room behind `p`, and nobody keeping its door? */
-function enoughInside(w: World, a: Actor, p: Portal): boolean {
-  if (!getArea(w, p.to.area).base.interior) return false;
+function enoughInside(w: World, a: Actor, p: Way): boolean {
+  if (!isRoom(getArea(w, a.area), p.to)) return false;
   let inside = 0;
   for (const g of w.actors) {
     const G = g === a ? null : g.life?.fight;
     if (!G) continue;
     if (g.area === a.area && G.hold === p.id) return false;
-    if (g.area === p.to.area) inside++;
+    if (g.area === a.area && roomOf(w, g) === p.to) inside++;
   }
   return inside >= PURSUIT.inside;
 }
 
-const OUT: Record<Portal["dir"], [number, number]> = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] };
+const OUT: Record<Way["dir"], [number, number]> = { up: [0, 1], down: [0, -1], left: [1, 0], right: [-1, 0] };
 
 /** Keeping the way out while the others are in there: a pace back from the door, facing it. */
 function keepDoor(w: World, a: Actor, H: Hunt, run: (to: Point) => Went): boolean {
-  const area = getArea(w, a.area), p = portalById(area, H.hold!);
+  const area = getArea(w, a.area), p = wayById(area, H.hold);
   const others = w.actors.filter((g) => g !== a && !!g.life?.fight);
-  if (!p || H.t > PURSUIT.holdMax || (H.t > 2 && !others.some((g) => g.area === p.to.area))) {
+  if (!p || H.t > PURSUIT.holdMax || (H.t > 2 && !others.some((g) => roomOf(w, g) === p.to))) {
     // they have come out empty-handed: on with the search. Nobody has: he had better see what became of them
-    const back = others.some((g) => g.area === a.area && dist(g, a) < PURSUIT.share);
+    const back = others.some((g) => sameRoom(w, g, a) && dist(g, a) < PURSUIT.share);
     H.hold = null; H.t = 0; H.to = null; H.phase = "there";
     if (p && !back) { H.phase = "go"; H.door = p.id; }
     return true;
   }
   const at = doorstep(p), [ox, oy] = OUT[p.dir];
-  H.to ??= open(area, at.x + ox * 24, at.y + oy * 24, 14) ?? at;
+  H.to ??= open(area, at, at.x + ox * 24, at.y + oy * 24, 14) ?? at;
   if (run(H.to) === "moving") return true;
   a.moving = false; a.vx = 0; a.vy = 0; a.life!.pose = "stand"; a.life!.head = null;
   a.facing = p.dir;

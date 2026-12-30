@@ -134,14 +134,19 @@ test("houses throw their traced shadow away from the sun, and sprites take only 
 });
 
 test("a house is where it is painted: eaves are roof, and the ground behind a sloping roof's corners takes shadows but not the house's own", () => {
-  const b = building("jeweler"), s = houseShape(b), W = 260, H = 220, cam = { x: b.x * TS - 60, y: b.y * TS - 50 };
-  assert.equal(b.ridge, "ns");
-  assert.ok(s.back[0] >= 4 && s.back[(b.w * TS) / 2] <= 1, `the roof falls away from its ridge (${s.back[0]})`);
+  const b = building("stands"), painted = houseShape(b), W = 260, H = 220, cam = { x: b.x * TS - 60, y: b.y * TS - 50 };
+  // (no building is painted with its ridge running away from the street since houses became flat stand-ins, but the next
+  // painter may do it again: the far corners of this one's roof are cut away as that painting had them)
+  const mid = (b.w * TS) / 2, fall = (x: number) => Math.min(10, Math.round((10 * Math.abs(x - mid)) / mid));
+  const s = { ...painted, cls: painted.cls.slice(), back: painted.back.map((y, x) => Math.max(y, fall(x))) };
+  for (let x = 0; x < s.w; x++) for (let y = 0; y < PAD.t + fall(x - PAD.l); y++) s.cls[y * s.w + x] = 0;
   const w = BUILDINGS.reduce((n, x) => Math.max(n, x.x + x.w), 0) + 8, h = 90, grid = new Uint8Array(w * h).fill(T.FLOOR);
   for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) grid[y * w + x] = T.FRONT;
   const decals = [{ kind: "building", x: b.x * TS, y: b.y * TS, v: BUILDINGS.indexOf(b), w: b.w * TS, h: b.h * TS }] as unknown as Parameters<typeof buildingBoxes>[0];
   const boxes = buildingBoxes(decals, 0, 0, w * TS, h * TS);
   assert.equal(boxes.length, 1);
+  assert.equal(boxes[0].shape, painted, "its painting says what of it is house");
+  Object.assign(boxes[0], { ns: true, back: s.back[0], shape: s });
   const sh = new ShadowPass();
   sh.begin(W, H);
   sh.classes(grid, w, h, cam.x, cam.y, boxes);

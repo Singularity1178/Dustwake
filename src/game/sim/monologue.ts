@@ -13,6 +13,7 @@ import { THOUGHTS, thoughtTriggers, type ThoughtLine } from "../content/monologu
 import type { Target } from "../content/tasks";
 import { actorDef } from "../content/actors";
 import { actorById, emit, player, type Actor, type SimEvent, type World } from "../world/world";
+import { roomOf } from "../world/rooms";
 import { meets } from "./requirements";
 import { coreCheck } from "./power";
 import { runePowered } from "./ritual";
@@ -43,14 +44,14 @@ const circleOf = (c: ThoughtContext) => { const a = c.w.areas.get(c.a.area); ret
  */
 export const THOUGHT_CONDITIONS: Record<string, ThoughtCondition> = {
   /** The thinker stands under the open sky. */
-  underSky: (c) => !!c.w.areas.get(c.a.area)?.base.outdoor,
+  underSky: (c) => !!c.w.areas.get(c.a.area)?.base.outdoor && roomOf(c.w, c.a) === c.a.area,
   /** The circle where the thinker is has its core, or not; has all the mana it draws, or not (sim/ritual.ts). */
   runeHasCore: (c) => !!circleOf(c)?.ritual!.core,
   runeNoCore: (c) => !!circleOf(c) && !circleOf(c)!.ritual!.core,
   runeHasMana: (c) => !!circleOf(c) && runePowered(circleOf(c)!),
   runeNoMana: (c) => !!circleOf(c) && !runePowered(circleOf(c)!),
   /** The thinker is in somebody's house (content/homes.ts). */
-  inHouse: (c) => isHome(c.a.area),
+  inHouse: (c) => isHome(roomOf(c.w, c.a)),
   /** Whoever has just spoken is telling the golem to get out of their house. */
   toldOut: (c) => {
     const s = c.event?.t === "folkSay" ? actorById(c.w, c.event.folk) : undefined, step = s?.reaction?.steps[0];

@@ -8,8 +8,8 @@
 //
 //   built     either end can be the one that is built, from above or from below. The last of its materials goes in, the rock
 //             between is through, and the other end is there (`openShaft`). It goes ONE floor, always (content/levels.ts:
-//             next). Coming out underground needs only rock or free floor; coming up under the sky needs open ground:
-//             nobody comes up under a house.
+//             next). Coming out underground needs only rock or free floor; coming up on the surface needs clear
+//             floor or open ground: into somebody's house is as good a place as any, under its wall is not.
 //   shut      while either end is broken (content/durability.ts). Repaired, it is open again.
 //   gone      take one end apart and the other goes with it.
 import { UNDER1_ID, UNDER2_ID, above, below, isUnderground, levelOf } from "../content/levels";

@@ -10,7 +10,7 @@ export interface Lead {
   x: number; y: number; dx?: number; dy?: number;
   /** How fast it was going (px/s). */
   v?: number;
-  /** A door it went through (a portal of the area whoever is told is in): what they are after is behind it. */
+  /** A door it went through (a way out of the room whoever is told is in: sim/doors.ts): what they are after is behind it. */
   door?: string;
   slot?: number; party?: number;
   /** How bad a thing it did (sim/memory.ts: gravityOf). */
@@ -69,13 +69,11 @@ export interface Reactor {
   live?(w: World, a: Actor): boolean;
   /** Bring someone nobody has been near for a while up to date: set them down where the hour says. */
   rouse?(w: World, a: Actor): void;
-  /** Up and about behind a door in the street: where that is. Null: out, asleep, or not the sort to have one. */
-  behindDoor?(a: Actor): Point | null;
-  /** Somebody is knocking: they open it and stand on the step (and go back in when they are done). False: they do not. */
+  /** Somebody is knocking: they come to the door and open it (and go back to what they were at when they are done). False: they do not. */
   openDoor?(w: World, a: Actor): boolean;
   /** Is `guard` one that `from` would go to? */
   answers?(w: World, guard: Actor, from: Actor): boolean;
-  /** Somewhere to hide from what is at `from` (a doorstep), and going to ground there for `seconds`. */
+  /** Somewhere to hide from what is at `from` (a corner of a house, behind its door), and going to ground there for `seconds`. */
   refuge?(w: World, a: Actor, from: Point): Point | null;
   shelter?(w: World, a: Actor, at: Point, seconds: number): void;
 }

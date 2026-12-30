@@ -4,6 +4,8 @@
 
 > Since v21 the surface is one area composed of sites, with zones, collision buckets and per-sector layout revisions: see [the overworld](overworld.md).
 
+> Since v62 no room is an area: houses stand on the surface with their rooms in them. To ask who is in a room with somebody, use `roomOf`, not `actor.area`: see [buildings](buildings.md#which-room-somebody-is-in).
+
 ## Area: dimensions, identity, change propagation
 - An `AreaData` carries its own `id`, `w` and `h`. Lighting (`computeVis`), background baking, collision, the camera clamp and the schematic all read those instead of global `MW/MH`. Adding the surface means adding a builder to `world/areas.ts`. `enterArea()` moves an actor between areas, and `Game.syncView()` rebuilds the view when the player's area changes. The tests travel to a fixture area of a different size.
 - Props have **stable ids** (`kind@tx,ty`, or explicit ones like `ped0`), and loose items do too. Saves and prop-owned lights refer to these ids.

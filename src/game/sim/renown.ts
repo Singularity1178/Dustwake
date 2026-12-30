@@ -9,14 +9,14 @@ import { isTribal } from "./tribes";
 import { hash01 } from "../content/daycycle";
 import { ARCHETYPES, CENSUS } from "../content/folk";
 import { ACCOUNTS, AWARE, FACTS, HAILS, RENOWN, WANTED_LINES, type Circle, type FactId } from "../content/reputation";
-import { BUILDINGS } from "../content/town";
+import { BUILDINGS, interiorId, type Establishment } from "../content/town";
 import { ZONE } from "../content/places";
 import { VILLAGES } from "../content/villages";
 import { actorsIn } from "../world/presence";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
 import { isNews, learnWarrant, warrantOf } from "./memory";
 import { REACTORS } from "./reactors";
-import { clearLine } from "./senses";
+import { clearReach } from "./senses";
 import { TERMS, WORDS } from "./talkTerms";
 
 export interface FactState {
@@ -40,7 +40,7 @@ const SHOP_ZONES: Record<string, string> = Object.fromEntries([
   ...VILLAGES.flatMap((v) => v.houses.filter((b) => b.interior).map((b) => [b.interior!, v.id] as const)),
 ]);
 /** The settlement somebody is of. Null: of none (the hunters' camp, a beast), or of another people's (sim/tribes.ts). */
-export const settlementOf = (a: Actor): string | null => isTribal(a) ? null : a.person?.zone ?? (a.keeper ? SHOP_ZONES[a.area] ?? null : null);
+export const settlementOf = (a: Actor): string | null => isTribal(a) ? null : a.person?.zone ?? (a.keeper ? SHOP_ZONES[interiorId(a.keeper.shop as Establishment)] ?? null : null);
 export const placeName = (zone: string | null | undefined) => (zone && ACCOUNTS[zone]?.name) || "THESE PARTS";
 
 export const circleOf = (a: Actor): Circle => {
@@ -152,7 +152,7 @@ export function tickRenown(w: World) {
     // (up to those of their own circle and the next; the watch call to each other from further off)
     const by = (o: Actor) => o !== a && settlementOf(o) === zone && RANK[circleOf(o)] <= RANK[from] + 1
       && Math.hypot(o.x - a.x, o.y - a.y) <= (circleOf(o) === "folk" ? RENOWN.near : RENOWN.call);
-    const heard = (o: Actor) => clearLine(area, a.x, a.y, o.x, o.y);
+    const heard = (o: Actor) => clearReach(area, a.x, a.y, o.x, o.y);
     const wanted = warrantOf(w, a), c = wanted && here.find((o) => circleOf(o) !== "folk" && by(o) && isNews(w, wanted, o) && heard(o));
     if (wanted && c) { learnWarrant(w, c, wanted); sayWanted(w, a, c, wanted.level); continue; }
     for (const fact of Object.keys(FACTS) as FactId[]) {

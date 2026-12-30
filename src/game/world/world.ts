@@ -5,6 +5,7 @@ import type { WordState } from "../sim/word";
 import type { Corpse } from "../sim/corpses";
 import type { QuestRecord } from "../sim/quests";
 import { newGuild, type GuildState } from "../sim/guild";
+import type { Breach } from "../sim/breach";
 import type { Punch } from "../sim/punch";
 // The World: everything that is simulated and saved. No DOM, no audio, no
 // canvas. Presentation reads it and drains `events`.
@@ -101,6 +102,8 @@ export interface Actor {
   /** An NPC reacting to something the golem did, and what stays with them after (sim/reactions.ts). Saved (v47). */
   reaction?: ReactionState | null;
   recall?: Recall | null;
+  /** Hunting the golem, and breaking into a house to get at it (sim/breach.ts). Absent: not. Saved (v62). */
+  breach?: Breach;
 }
 
 /** A delayed effect. `area` is where it was scheduled: it always applies there, even if the actor has travelled. */
@@ -130,6 +133,8 @@ export type SimEvent =
   /** A pick head bit into a tile of fallen stone; `cleared`: it broke up and the tile is floor. */
   | { t: "rubbleHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean }
   /** A pick head bit into a wall underground (sim/mining.ts); `cleared`: it gave, and the tile is floor. `lode`: what was in it (content/geology.ts). */
+  /** A blow on a house's wall, door or window (sim/breaking.ts). `opened`: there is a hole there now. */
+  | { t: "houseHit"; actor: string; area: string; house: string; what: "wall" | "door" | "window" | "glass"; x: number; y: number; tx: number; ty: number; opened: boolean }
   | { t: "rockHit"; actor: string; x: number; y: number; tx: number; ty: number; cleared: boolean; lode?: LodeId }
   /** `actor`'s blow landed on the slime `slime` at (x, y); `dead`: that killed it. */
   | { t: "slimeHit"; actor: string; slime: string; x: number; y: number; dead: boolean; rock: boolean }
@@ -190,6 +195,10 @@ export type SimEvent =
    */
   /** Underground, `actor` has come to be under something that has a name (world/overhead.ts). */
   | { t: "cameUnder"; actor: string; name: string }
+  /** The player walked in at a house's door (or through a hole in its wall), or out into the open: `room` is the house's id, or the area's. */
+  | { t: "roomEntered"; actor: string; area: string; room: string; from: string }
+  /** A house's front door swung open, or fell to (sim/doors.ts). */
+  | { t: "door"; area: string; house: string; open: boolean; x: number; y: number }
   | { t: "zoneEntered"; actor: string; area: string; zone: string; from: string | null; walked: boolean }
   /** `actor` walked through portal `from` of `fromArea` (a road, a doorway) and came out of `to` in `toArea`. */
   | { t: "portal"; actor: string; fromArea: string; from: string; toArea: string; to: string }

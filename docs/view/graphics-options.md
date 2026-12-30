@@ -26,7 +26,7 @@ The ones that bring back how the game looked before the lighting commits use the
 | | Soft light blocking | `lightOpts.soft`: pillars, rubble and tall props dim the light behind them in the trace (`computeVis`) |
 | | Surface relief | screen-space normals from the receiver map (`surface`), the lamps' direction from `accumulate(..., dir)`, the floor's relief baked (`bakeStyle.relief`) |
 | | Sky and sun light | `EpicFx.split`: cool sky light in the shade, warm direct sun (golden at dusk), cool moon |
-| | Wide bloom halo, Doorway daylight | a second quarter-size halo folded into the first; the daylight wedge inside interior doors |
+| | Wide bloom halo, Doorway daylight | a second quarter-size halo folded into the first; the daylight wedge inside a house's open door |
 | Effects | Smooth motion, Time speed effects | the existing `interp` and `timeFx` settings, moved here with their ids |
 | | Particles | the share of particles `ParticleSystem.spawn` makes (drips keep their sound) |
 | | Light flicker | scales every light's `flick` |

@@ -2,9 +2,9 @@
 // Math.random: like the townsfolk, every choice is a hash of the world seed, the actor and a counter.
 //
 // A keeper is an Actor of kind "keeper" (definition `shopkeeper`) with a `keeper` record: which shop, a name, and
-// what they are doing. They are not townsfolk: no routine, no home, no wandering. They live in their shop's room and
-// are only stepped while the golem is in it; coming in finds them where the hour says (at the counter, or gone
-// upstairs: out of hours a keeper is "away", and like a person indoors is not drawn, scanned or talked to).
+// what they are doing. They are not townsfolk: no routine, no home, no wandering. They live in their shop (a house on the
+// surface like any other: world/houses.ts) and are only stepped while the golem is about; coming near finds them where the
+// hour says (at the counter, or gone upstairs: out of hours a keeper is "away", and is not drawn, scanned or talked to).
 // At the counter they greet whoever comes in, serve the customer in front of them (sim/folk.ts runs the exchange and
 // calls keeperServe), tidy the shelves behind them between customers, and answer the golem (RULES.keeper). They want it
 // on its own side of the counter; one it has done harm in front of will not serve it, and calls the watch in off the
@@ -24,21 +24,27 @@ import { grudge } from "./memory";
 import { REACTION_PROFILES } from "../content/reactions";
 import { SHOPS, SHOP_HABITS, TRIP, VISITS, type ShopDef, type VisitStep } from "../content/shops";
 import { BUILDINGS, ESTABLISHMENTS, interiorId, type Establishment } from "../content/town";
-import { OVERWORLD_ID } from "../content/places";
 import { NAMES, TRAITS, type RoutineBlock } from "../content/folk";
 import { inTurn } from "../content/talk";
 import { hash01, hourOf, wrapHour } from "../content/daycycle";
 import { actorById, emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
+import type { Area } from "../world/area";
 import { actorsWho } from "../world/presence";
+import { housesOf } from "../world/houses";
+import { actorsInRoom, roomOf } from "../world/rooms";
+import { spotsIn } from "../world/zones";
+import { lodTier } from "./lod";
 import type { Facing } from "../golem";
 import { ATTEND, isFolk, shiftOf, spotById, type Person } from "./folk";
 import { slainFlag } from "./combat";
 import { talkTo } from "./dialogue";
 
 // ---------------------------------------------------------------- hours
-export const SHOP_BY_AREA: Record<string, ShopDef> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), SHOPS[e]]));
-/** The shop whose room this area is. */
-export const shopOfArea = (area: string): ShopDef | undefined => SHOP_BY_AREA[area];
+export const SHOP_BY_ROOM: Record<string, ShopDef> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), SHOPS[e]]));
+/** The shop that is kept in this house. */
+export const shopOfRoom = (room: string): ShopDef | undefined => SHOP_BY_ROOM[room];
+/** The house a keeper keeps shop in. */
+export const roomOfKeeper = (a: Actor): string => interiorId(a.keeper!.shop as Establishment);
 
 /** Is the shop open at this hour of the town clock? (Shut over lunch; `close` may run past midnight.) */
 export function shopOpenAt(def: ShopDef, hour: number): boolean {
@@ -185,29 +191,28 @@ export const isKeeper = (a: Actor) => a.kind === KEEPER_KIND && !!a.keeper;
 export const keeperPresent = (a: Actor) => !isKeeper(a) || a.keeper!.state !== "away";
 /** "EDDA MARSH - SMITH": the name and trade, for notes and the scan. */
 export const keeperLabel = (a: Actor) => `${a.keeper!.name} - ${SHOPS[a.keeper!.shop as Establishment].keeper.title}`;
-/** The keeper of the shop whose room `area` is, if they have been made. */
-export const keeperOf = (w: World, area: string): Actor | undefined => { const s = shopOfArea(area); return s ? actorById(w, keeperId(s.id)) : undefined; };
+/** The keeper of the shop in the house `room`, if they have been made. */
+export const keeperOf = (w: World, room: string): Actor | undefined => { const s = shopOfRoom(room); return s ? actorById(w, keeperId(s.id)) : undefined; };
 /** At the counter with nobody in front of them: ready to serve. */
 export const keeperReady = (a: Actor) => isKeeper(a) && a.keeper!.state === "tend" && a.keeper!.attend <= 0;
 /** A customer's exchange at the counter begins (sim/folk.ts); it ends when the customer's chat does. */
 export function keeperServe(a: Actor, customer: string) { const K = a.keeper!; K.state = "serve"; K.with = customer; K.goal = null; }
 
 /**
- * Make the keeper of the shop whose room `area` is, once (world.getArea calls this when the room is first entered by
- * anyone; deserialize calls it for rooms an older save had already visited). No flag: the keeper's own actor is the
- * record. Their name is drawn from the seed by hash, never from w.rng.
+ * Make the keepers of an area's shops, once (world.getArea calls this when the area is first needed; deserialize calls it
+ * for a save from before one of them). No flag: the keeper's own actor is the record. Their name is drawn from the seed by
+ * hash, never from w.rng.
  */
-export function populateKeepers(w: World, area: string) {
-  const shop = shopOfArea(area);
-  if (!shop || actorById(w, keeperId(shop.id)) || w.flags.has(slainFlag(keeperId(shop.id)))) return;
-  // a shop's room is part of the town: its customers are the town's people, so the town exists once the room does
-  // (the golem normally walks in from the street; a debug teleport straight into a shop must not find it empty for ever)
-  getArea(w, OVERWORLD_ID);
-  const room = w.areas.get(area);
-  const home = room ? spotById(room, "keeper") : undefined;
+export function populateKeepers(w: World, areaId: string) {
+  const area = w.areas.get(areaId);
+  if (area) for (const h of housesOf(area)) { const shop = shopOfRoom(h.id); if (shop) makeKeeper(w, area, h.id, shop); }
+}
+function makeKeeper(w: World, area: Area, room: string, shop: ShopDef) {
+  if (actorById(w, keeperId(shop.id)) || w.flags.has(slainFlag(keeperId(shop.id)))) return;
+  const home = spotById(area, "keeper", room);
   if (!home) return;
   const id = keeperId(shop.id), h = (salt: number) => hash01(`${w.seed}:${id}`, salt);
-  const a = makeActor(id, KEEPER_DEF, area, home.x, home.y);
+  const a = makeActor(id, KEEPER_DEF, area.id, home.x, home.y);
   a.kind = KEEPER_KIND;
   a.keeper = {
     shop: shop.id, name: `${NAMES.given[Math.floor(h(1) * NAMES.given.length)]} ${NAMES.family[Math.floor(h(2) * NAMES.family.length)]}`,
@@ -231,12 +236,15 @@ function moveToward(a: Actor, g: { x: number; y: number }, dt: number): boolean 
   return false;
 }
 
-/** Step the keeper of the room the golem is in (stepWorld calls this after the townsfolk). */
+/** Whether the golem was in each keeper's shop at their last step: it is greeted as it comes in. */
+const visited = new WeakMap<Actor, boolean>();
+
+/** Step the keepers near the golem (stepWorld calls this after the townsfolk). */
 export function tickKeepers(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
   for (const a of actorsWho(w, isKeeper)) {
-    if (a.area === pl.area) tickKeeper(w, a, dt, pl);
+    if (a.area === pl.area && (!w.lod || lodTier(w, a, pl) !== "far")) tickKeeper(w, a, dt, pl);
     else if (a.reaction) tickReaction(w, a, dt); // (one of the watch is in there asking after the golem)
   }
 }
@@ -245,24 +253,26 @@ export function tickKeepers(w: World, dt: number) {
 const behindCounter = (home: { x: number; y: number }, p: { x: number; y: number }) => Math.abs(p.x - home.x) < 44 && p.y < home.y + 6 && p.y > home.y - 34;
 
 function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
-  const K = a.keeper!, def = SHOPS[K.shop as Establishment], area = getArea(w, a.area), home = spotById(area, "keeper");
+  const K = a.keeper!, def = SHOPS[K.shop as Establishment], area = getArea(w, a.area), room = roomOfKeeper(a), home = spotById(area, "keeper", room);
   if (!def || !home) return;
   const open = shopOpenAt(def, hourOf(w.day)), fresh = w.time - K.seen > 1;
+  const inside = roomOf(w, pl) === room, was = visited.get(a), came = inside && (fresh || was === false);
+  visited.set(a, inside);
   const R = (salt: number) => hash01(`${w.seed}:${a.id}`, salt + (K.n++ % 100000) * 7);
   K.seen = w.time; K.cool = Math.max(0, K.cool - dt); a.moving = false;
   if (fresh) {
-    // the golem has just come in: the keeper is where the hour says
+    // the golem has only just come this way: the keeper is where the hour says
     K.state = open ? "tend" : "away"; a.x = home.x; a.y = home.y; a.facing = "down"; K.goal = null; K.with = null; K.attend = 0;
-    K.t = 4 + R(1) * 8; K.greet = open ? 0.9 : 0;
-    if (!open) emit(w, { t: "message", text: def.closedNote });
+    K.t = 4 + R(1) * 8; K.greet = 0;
   }
+  if (came) { if (open) K.greet = 0.9; else emit(w, { t: "message", text: def.closedNote }); }
   // taken up with what the golem is doing (sim/reactions.ts): the counter can wait
   if (a.reaction && (fresh || !open)) a.reaction = null;
   if (a.reaction) { tickReaction(w, a, dt); return; }
   // a customer mid-exchange is finished with first, even at closing time
   if (K.state === "serve") {
     const c = K.with ? actorById(w, K.with) : undefined;
-    if (c && c.area === a.area && c.life?.chat?.with === a.id) { a.facing = faceTo(c.x - a.x, c.y - a.y); return; }
+    if (c && roomOf(w, c) === room && c.life?.chat?.with === a.id) { a.facing = faceTo(c.x - a.x, c.y - a.y); return; }
     K.state = "tend"; K.with = null; K.t = 3 + R(2) * 5; a.facing = "down";
   }
   if (!open) {
@@ -279,24 +289,24 @@ function tickKeeper(w: World, a: Actor, dt: number, pl: Actor) {
     // (what it did here the last time has not been forgotten)
     if (K.greet <= 0) { K.greet = 0; say(w, a, grudge(w, a) >= 2 ? REACTION_PROFILES.keeper.lines!["confront.dread"]! : def.keeper.welcome, pl.id); K.cool = 6; }
   }
-  if (behindCounter(home, pl) && w.time - (K.fussed ?? -1e9) > 7) {
+  if (inside && behindCounter(home, pl) && w.time - (K.fussed ?? -1e9) > 7) {
     K.fussed = w.time; K.attend = Math.max(K.attend, 1.6);
     sayFor(w, a, "trespass");
   }
   if (K.attend > 0) { K.attend -= dt; a.facing = faceTo(pl.x - a.x, pl.y - a.y); return; }
-  const waiting = w.actors.some((b) => isFolk(b) && b.area === a.area && b.life!.spot === "customer");
+  const about = actorsInRoom(w, area, room).filter(isFolk), waiting = about.some((b) => b.life!.spot === "customer");
   switch (K.state) {
     case "tend": {
       a.facing = "down";
       if (K.cool <= 0) {
         // a word to whoever comes through the door
-        const door = spotById(area, "door");
-        const c = door && w.actors.find((b) => isFolk(b) && b.area === a.area && b.life!.act === "shop" && b.life!.state === "walk" && Math.hypot(b.x - door.x, b.y - door.y) < 34);
+        const door = spotById(area, "door", room);
+        const c = door && about.find((b) => b.life!.act === "shop" && b.life!.state === "walk" && Math.hypot(b.x - door.x, b.y - door.y) < 34);
         if (c) { say(w, a, def.keeper.hello, c.id); K.cool = 18 + R(4) * 12; }
       }
       K.t -= dt;
       if (K.t > 0) break;
-      const tidy = (area.base.spots ?? []).filter((s) => s.kind === "tidy");
+      const tidy = spotsIn(area, room).filter((s) => s.kind === "tidy");
       if (waiting || !tidy.length) { K.t = 3; break; }
       const s = tidy[Math.floor(R(5) * tidy.length)];
       K.goal = { x: s.x, y: s.y }; K.state = "tidy"; K.t = 2.5 + R(6) * 3;
@@ -342,7 +352,7 @@ registerReactor(KEEPER_KIND, {
   rouse(w, a) {
     // nobody has looked in for a while: at the counter, or gone upstairs, as the hour says
     const K = a.keeper!, def = SHOPS[K.shop as Establishment];
-    if (def && a.area !== player(w).area && !a.reaction) K.state = shopOpenAt(def, hourOf(w.day)) ? "tend" : "away";
+    if (def && w.time - K.seen > 1 && !a.reaction) K.state = shopOpenAt(def, hourOf(w.day)) ? "tend" : "away";
   },
 });
 

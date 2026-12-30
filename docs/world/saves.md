@@ -15,6 +15,15 @@
 
 **v18** (townsfolk): actors may carry `person` and `life`, and the world `census.<area>` flags; no older field changed shape, so `MIGRATIONS[17]` only bumps the version. `deserialize` makes the people of every area a save has visited that has no census flag yet (`populateFolk`, from the save's own seed), so a town or camp visited before v18 is lived in on load and a v18 save is untouched. See "Townsfolk (v18)".
 
+**v62** (rooms inside their buildings, [buildings.md](buildings.md)): the 51 areas that were rooms are gone, and Westwake, the west road and the villages were laid afresh, larger. It is done in two steps, because a migration sees only the save, and only the ground itself can say where there is room.
+
+1. `MIGRATIONS[61]` (`toRoomsInside`, `world/legacy/roomsInside.ts`) says where each thing should be now: the same place in the same room, as far from the same side of the same building, or as far along the same street. It reads only frozen tables: `legacy/v61.ts` (how it was) and `legacy/v62.ts` (how it became). What the player had built or left on that ground waits in `resettle`.
+2. `resettle` (`world/resettle.ts`), once the areas are restored, puts it there or as near as there is room: nothing in a wall, nothing shut in, no spot blocked. Something built with no place left gives its materials back, by the door. People start their hour again; a prisoner is still in the cell.
+
+Damage to the old scenery there is forgotten. Nothing the player owned is. An area's `tileDmg` holds the blows on a house's walls as well now, and an open door is saved shut. The steps for v42 and v45, which made room round new furniture in areas that no longer exist, are gone. Tested in `tests/savesInside.test.ts` with four real v61 saves (`tests/fixtures/`).
+
+**If a building in Westwake or a village moves again**, v62's saves need a step of their own. `legacy/v62.ts` must stay as it is.
+
 **v52** (trees come back): an area may save `growth`, the builder's trees on their way back as `[tree id, stage, due day]` ([regrowth.md](regrowth.md)); the saplings and young trees are ordinary `propsAdded`. `MIGRATIONS[51]` only bumps the version: a v51 save already says which trees are stumps (`props`) or gone (`propsRemoved`), they are noted as the diff is applied and dated on the first tick. Tested in `tests/regrowth.test.ts`.
 
 **v54** (the works): the dungeon's map grew north, from 72 × 56 to 72 × 76, and the halls lie 20 rows further down it ([sanctum.md](sanctum.md)). `MIGRATIONS[53]` (`toWorks`) moves everything saved by position in the dungeon with them, zones and dug tiles included. A body standing where a mana collector now is steps aside. Where the player built, the collector is left out instead. The ids of the halls' props did not change: they are in the halls' own tiles. `asV53Layout` writes a save the old way round, for tests. Tested in `tests/works.test.ts`.
@@ -45,9 +54,9 @@
 
 **v46** (the Empire): the surface grew east and south to 3136 × 3376 ([kingdom.md](kingdom.md)). Nothing saved by position moves. `MIGRATIONS[45]` re-indexes the surface's `tiles` and `tileDmg` for the wider grid, and turns a surface saved as a whole grid into the list of what the player had changed.
 
-**v45** (reputation and the cell): the world may carry `renown` (by settlement: what it knows of the golem, its record there) and `custody` (while it is locked up). An older save has neither: nobody knows it. `MIGRATIONS[44]` starts both empty. The watch house was rebuilt round the cell, so `deserialize` finds whoever was in it a place to stand (`toRebuiltRooms`, `V45_ROOMS`). See [reputation](../sim/reputation.md) and [justice](../sim/justice.md).
+**v45** (reputation and the cell): the world may carry `renown` (by settlement: what it knows of the golem, its record there) and `custody` (while it is locked up). An older save has neither: nobody knows it. `MIGRATIONS[44]` starts both empty. The watch house was rebuilt round the cell. Since v62 whoever was in it is found a place to stand by that version's step. See [reputation](../sim/reputation.md) and [justice](../sim/justice.md).
 
-**v44** (homes): somebody at home is in a room of their own, so `life` may carry `on` (the bed or chair they are in) and `home` (the step they are at, or empty while nobody has entered the room). `MIGRATIONS[43]` only bumps the version: `deserialize` enlists the five new tenants, and somebody saved on their doorstep goes in on their first tick. No home is built by loading ([homes.md](homes.md#rooms-are-built-when-somebody-walks-in)).
+**v44** (homes): somebody at home is in a room of their own, so `life` may carry `on` (the bed or chair they are in) and `home` (the step they are at, or empty while nobody has entered the room). `MIGRATIONS[43]` only bumps the version: `deserialize` enlists the five new tenants, and somebody saved on their doorstep goes in on their first tick. (Since v62 homes are always there: [homes.md](homes.md#always-there).)
 
 **v42** (the villages rebuilt): no field changed shape. `MIGRATIONS[41]` raises wall pieces built in a room, and `deserialize` makes room round the new scenery for older saves ([villages.md](../art/villages.md#old-saves-v42)).
 

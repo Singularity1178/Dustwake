@@ -8,6 +8,9 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { RCanvas, png } from "./uiSnapshot";
 import { SITE_BUILDERS } from "./places";
+import { lot } from "./houseSnapshot";
+import { ALL_BUILDINGS, VILLAGES } from "../../src/game/content/villages";
+import type { AreaData } from "../../src/game/map";
 import { Area } from "../../src/game/world/area";
 import { bakeRegion } from "../../src/game/art/tiles";
 import { propSprite, PROP_ART } from "../../src/game/art/props";
@@ -44,8 +47,8 @@ export const canvas = (w: number, h: number) => { const c = new TCanvas(w, h); c
 export function installDom() { (globalThis as any).document = { createElement: () => new TCanvas() }; }
 
 /** One area, as the game would draw it with nobody in it: [lit, unlit albedo]. */
-export function renderArea(id: string): { lit: RCanvas; flat: RCanvas; area: Area } {
-  const area = new Area(SITE_BUILDERS[id]());
+export function renderArea(id: string | AreaData, ambient?: [number, number, number]): { lit: RCanvas; flat: RCanvas; area: Area } {
+  const area = new Area(typeof id === "string" ? SITE_BUILDERS[id]() : id);
   const W = area.w * TS, H = area.h * TS;
   const scene = canvas(W, H), emit = canvas(W, H);
   bakeRegion(scene.getContext() as any, area, 0, 0, area.w - 1, area.h - 1);
@@ -71,8 +74,15 @@ export function renderArea(id: string): { lit: RCanvas; flat: RCanvas; area: Are
   const lighting = new Lighting(W, H);
   lighting.accumulate(lights, 0, 0);
   const out = canvas(W, H);
-  lighting.compose(scene.data, emit.data, out.data, area.base.ambient ?? [0.05, 0.045, 0.065]);
+  lighting.compose(scene.data, emit.data, out.data, ambient ?? area.base.ambient ?? [0.05, 0.045, 0.065]);
   return { lit: out, flat, area };
+}
+/** A house's room by night, its roof off and its walls round it, with nothing of the street but a strip of lawn. */
+export function renderRoom(id: string): { lit: RCanvas; flat: RCanvas } {
+  const site = [SITE_BUILDERS.town, ...VILLAGES.map((v) => SITE_BUILDERS[v.id])].map((f) => f()).find((d) => d.houses?.some((h) => h.id === id));
+  const h = site?.houses!.find((q) => q.id === id);
+  if (!h) throw new Error(`no house "${id}"`);
+  return renderArea(lot(id, h.w + 2, h.h + 4, [[ALL_BUILDINGS[h.art], h.zone, 1, 2]]), h.ambient);
 }
 
 export function crop(src: RCanvas, x: number, y: number, w: number, h: number): RCanvas {
@@ -105,16 +115,15 @@ export function run(dir = ".preview/town") {
   const t = renderArea("town");
   save("town_night", t.lit); save("town_flat", t.flat);
   const views: [string, number, number, number, number][] = [
-    ["square", 32, 16, 30, 24], ["high", 58, 14, 34, 22], ["oldquarter", 4, 4, 36, 24], ["low", 30, 34, 36, 16],
-    ["yard", 58, 44, 32, 20], ["back", 4, 44, 44, 20], ["westroad", 4, 20, 34, 28], ["north_east", 52, 3, 38, 18],
-    ["westbar", 0, 22, 24, 18], ["eastgate", 74, 22, 22, 18], ["wall_nw", 0, 0, 30, 14], ["wall_se", 66, 54, 30, 14],
+    ["square", 38, 34, 30, 20], ["high", 62, 34, 48, 18], ["oldquarter", 5, 4, 50, 28], ["low", 20, 50, 60, 20],
+    ["yard", 72, 60, 40, 24], ["back", 5, 64, 60, 20], ["westroad", 0, 34, 30, 18], ["north_east", 62, 4, 52, 34],
+    ["westbar", 0, 30, 24, 24], ["eastgate", 98, 32, 22, 20], ["wall_nw", 0, 0, 34, 14], ["wall_se", 84, 72, 36, 16],
   ];
   for (const [name, x, y, w, h] of views) { save(`town_${name}`, crop(t.lit, x * TS, y * TS, w * TS, h * TS), 2); }
-  save("town_square_flat", crop(t.flat, 32 * TS, 16 * TS, 30 * TS, 24 * TS), 2);
+  save("town_square_flat", crop(t.flat, 38 * TS, 34 * TS, 30 * TS, 20 * TS), 2);
   for (const e of ESTABLISHMENTS) {
-    const r = renderArea(interiorId(e)), rm = r.area.rooms[0];
-    const x = (rm.x - 2) * TS, y = (rm.y - 3) * TS, w = (rm.w + 4) * TS, h = (rm.h + 6) * TS;
-    save(`in_${e}`, crop(r.lit, x, y, w, h), 3); save(`in_${e}_flat`, crop(r.flat, x, y, w, h), 2);
+    const r = renderRoom(interiorId(e));
+    save(`in_${e}`, r.lit, 3); save(`in_${e}_flat`, r.flat, 2);
   }
   const s = renderArea("wild"), ry = WEST_ROAD.surface.y0;
   save("surface_road", crop(s.lit, 0, (ry - 6) * TS, 26 * TS, 15 * TS), 2); save("surface_road_flat", crop(s.flat, 0, (ry - 6) * TS, 26 * TS, 15 * TS), 2);

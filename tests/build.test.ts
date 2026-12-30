@@ -1,7 +1,7 @@
 // Building overhaul: catalog data, where blueprints may go, gating, built-prop
 // saves, the crafting bench's station path, and deconstruction (refunds,
 // overflow, caches, persistence of removed authored props, refusals).
-import { preOverworld, withoutVillages } from "./support/preOverworld";
+import { migrateStill, preOverworld, withoutVillages } from "./support/preOverworld";
 import { SITE_AT, STRIP_H, STRIP_ORIGIN, STRIP_W } from "../src/game/content/places";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -238,12 +238,12 @@ test("v6 -> v7 migration: a saved crafting bench becomes the workbench prop, kee
   const s: any = withoutVillages(w);
   Object.assign(s, preOverworld(s)); s.version = 6; // (as a save from before the overworld held it)
   s.areas.surface.propsAdded.find((p: any) => p.id === bench.id).kind = "craftbench";
-  const m: any = migrate(s);
+  const m: any = migrateStill(s); // (the town in it is today's already: nothing for v62 to move)
   assert.equal(m.version, SAVE_VERSION);
   const moved = m.areas.surface.propsAdded.find((p: any) => p.id === bench.id);
   assert.deepEqual([moved.kind, moved.recipe], ["workbench", "craftbench"], "only the kind changes; the recipe id keeps its name");
   assert.ok(!m.areas.surface.propsAdded.some((p: any) => p.kind === "craftbench"));
-  const w2 = deserialize(s), a2 = currentArea(w2);
+  const w2 = deserialize(m), a2 = currentArea(w2);
   const b2 = a2.prop(bench.id)!;
   assert.ok(b2 && b2.dyn && b2.kind === "workbench" && b2.recipe === "craftbench");
   assert.equal(interactables(a2).find((i) => i.propId === bench.id)!.kind, "station");

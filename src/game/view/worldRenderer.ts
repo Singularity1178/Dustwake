@@ -4,9 +4,10 @@
 // and the host's presentation state (camera, looks, particles) and never changes the
 // World. The overview renderer of Phase 2 sits beside it.
 import { GOBLIN } from "../content/goblins";
-import { shopOfArea, shopOpen } from "../sim/shops";
+import { shopOfRoom, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
 import { TS, T, WALL_RISE, wallRises } from "../content/tiles";
+import { spotIn } from "../world/zones";
 import { inGateFall } from "../content/geography";
 import { ITEMS } from "../content/items";
 import { lampsHeld, runeMarks } from "../sim/gear";
@@ -32,7 +33,8 @@ import { drawHit, hitShift } from "./hitFx";
 import { drawFallen } from "./fallen";
 import { golemDead } from "../sim/combat";
 import { punchGuard } from "../sim/punch";
-import type { Light } from "../light";
+import type { Light, RoomLight } from "../light";
+import { houseOn } from "../world/houses";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
@@ -174,19 +176,15 @@ export class WorldRenderer {
       sc.drawImage(s.a, dx, dy);
       ec.drawImage(s.e, dx, dy);
     };
-    // ---- a room's doorway: the threshold is painted with the night beyond it; by day the daylight stands there instead
-    const daylight = sunLevel(hour);
-    if (area.base.interior && daylight > 0) for (const pt of area.base.portals ?? []) {
-      if (!pt.door || pt.dir !== "down") continue;
-      const x = pt.x - 1 - camX, y = pt.y + 4 - camY, ww = pt.w + 2;
-      sc.globalAlpha = daylight; sc.fillStyle = "#cfc49c"; sc.fillRect(x, y, ww, 6); sc.fillStyle = "#f0e8c8"; sc.fillRect(x + 1, y + 2, ww - 2, 3);
-      // (Graphics > Doorway daylight: a soft wedge of it spills a little way into the room, fanning out and fading)
-      if (gfx.doorLight) for (let step = 0; step < 5; step++) {
-        sc.globalAlpha = daylight * (0.22 - step * 0.04); sc.fillStyle = "#f4e8c4";
-        sc.fillRect(x - step, y - 3 - step * 3, ww + step * 2, 3);
-      }
+    const daylight = sunLevel(hour), roofs = this.g.roofs;
+    roofs.prepare(area, camX, camY, W, H);
+    // ---- Graphics > Doorway daylight: by day a soft wedge of it spills a little way in at an open door, fanning out and fading
+    if (gfx.doorLight && daylight > 0) for (const h of roofs.inView()) {
+      if (roofs.shut(h) || area.tile(h.door.x, h.door.y) !== T.DOORWAY) continue;
+      const x = h.door.x * TS - camX, y = h.door.y * TS - camY, ww = h.door.w * TS;
+      sc.fillStyle = "#f4e8c4";
+      for (let step = 0; step < 5; step++) { sc.globalAlpha = daylight * (0.22 - step * 0.04); sc.fillRect(x - step, y - 3 - step * 3, ww + step * 2, 3); }
       sc.globalAlpha = 1;
-      ec.globalAlpha = daylight * 0.45; ec.fillStyle = "#a89868"; ec.fillRect(x, y, ww, 6); ec.globalAlpha = 1;
     }
     // ---- rune circle (floor layer)
     const r = area.ritual;
@@ -255,6 +253,7 @@ export class WorldRenderer {
     let ground: Uint8ClampedArray | null = null;
     const sh = this.shadows;
     if (fx) sh.begin(W, H);
+    // the houses in view, and what of them is shut away under a roof (view/roofs.ts)
     type CastOpts = { id?: string; castK?: number; ao?: number; under?: number; bw?: number; self?: boolean };
     const cast = (m: ShadowMask | null, x: number, y: number, depth: number, o?: CastOpts) => { if (fx && m) sh.add({ m, x, y, depth, ...o }); };
     // what lies flat on the floor is part of the floor: drawn before anything stands, so shadows fall across it
@@ -274,6 +273,8 @@ export class WorldRenderer {
     for (const p of area.propsIn(cx0, cy0, cx1, cy1)) {
       const seen = drawn(p.x, p.y);
       const def = propDef(p.kind);
+      // (a chimney is part of the picture of its house's roof; the prop is where its smoke comes out)
+      if (def.smoke || roofs.hides(area, p.x, p.y)) continue;
       // Where people keep the lights, a lamp is as lit as the hour says (content/daycycle.ts): a doused torch shows
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
       const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
@@ -317,7 +318,7 @@ export class WorldRenderer {
       });
     }
     for (const l of area.loose) {
-      if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1) continue;
+      if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1 || roofs.hides(area, l.x, l.y)) continue;
       const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
       const air = l.toss ? tossAt(l.toss, landSpot(l, area), this.g.world.time) : null;
       const at = restSpot(l, area);
@@ -345,7 +346,8 @@ export class WorldRenderer {
         }
         // the top of a one-tile wall (baked with the ground: art/tiles.ts) stands over the ground behind it, so it is laid
         // again over what lies there, and once more, in its turn, over whoever stands there. Before what hangs on its face.
-        if ((t === T.WALL || t === T.CRACKED) && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 && wallRises(area, tx, ty)) {
+        const mine = t === T.WALL || (t >= T.DOOR && t <= T.GLASS) ? houseOn(area, tx, ty) : null, shut = !!mine && roofs.shut(mine);
+        if (!shut && (t === T.WALL || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS)) && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 && wallRises(area, tx, ty)) {
           const X = Math.max(0, tx * TS - camX), Y = Math.max(0, ty * TS - WALL_RISE - camY), w = Math.min(W, tx * TS + TS - camX) - X, h = Math.min(H, ty * TS - camY) - Y;
           if (w > 0 && h > 0) {
             const top = () => { this.g.view.draw(sc, camX + X, camY + Y, w, h, X, Y); ec.fillStyle = "#000"; ec.fillRect(X, Y, w, h); };
@@ -353,9 +355,13 @@ export class WorldRenderer {
           }
         }
         // a wall somebody has begun to dig through (sim/mining.ts)
-        if (t === T.WALL && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
+        if ((t === T.WALL || mine) && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
           const k = mined(area, tx, ty);
-          if (k > 0) sc.drawImage(rockCrackSprite(k < 0.4 ? 1 : k < 0.7 ? 2 : 3, Math.floor(hash2(tx, ty, 7) * 8)), tx * TS - camX, ty * TS - camY);
+          if (k > 0) {
+            const crack = () => sc.drawImage(rockCrackSprite(k < 0.4 ? 1 : k < 0.7 ? 2 : 3, Math.floor(hash2(tx, ty, 7) * 8)), tx * TS - camX, ty * TS - camY);
+            // (in a house's wall it shows on the outside of the house as well, which is laid over the ground)
+            if (mine) { floor.push({ y: Infinity, f: crack }); list.push({ y: (mine.y + mine.h - 1) * TS + 1.6, f: crack }); } else crack();
+          }
         }
         const x = tx * TS + 8, y = ty * TS + 16;
         // (the fall on the stair keeps its own heaps; the others are shaped by how deep in a heap the tile lies)
@@ -405,11 +411,11 @@ export class WorldRenderer {
     };
     // the dead, on the ground under everything that stands (view/fallen.ts)
     for (const c of this.g.world.corpses) {
-      if (c.area === area.id && drawn(c.x, c.y)) floor.push({ y: c.y, f: () => drawFallen(sc, ec, c, camX, camY, this.g.hits.get(c.id)) });
+      if (c.area === area.id && drawn(c.x, c.y) && !roofs.hides(area, c.x, c.y)) floor.push({ y: c.y, f: () => drawFallen(sc, ec, c, camX, camY, this.g.hits.get(c.id)) });
     }
     // NPCs (one generic path: art looked up by NpcDef id)
     for (const a of this.g.world.actors) {
-      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1) continue;
+      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1 || roofs.hides(area, a.x, a.y)) continue;
       const tr = drawn(a.x, a.y) ? this.g.bodies.of(a) : null;
       if (tr) passing(tr, a.x, a.y);
       else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => this.drawNpc(a, camX, camY) });
@@ -433,8 +439,9 @@ export class WorldRenderer {
       } });
     }
     // a shop out of hours: a CLOSED card on the counter where the keeper would stand, sorted by its foot like any prop
-    const shop = shopOfArea(area.id), counter = shop && !shopOpen(this.g.world, shop.id) ? area.base.spots?.find((s) => s.id === "keeper") : undefined;
-    if (counter) {
+    for (const h of roofs.inView()) {
+      const shop = roofs.shut(h) ? undefined : shopOfRoom(h.id), counter = shop && !shopOpen(this.g.world, shop.id) ? spotIn(area, "keeper", h.id) : undefined;
+      if (!counter) continue;
       const sy = counter.y + 12;
       list.push({ y: sy, f: () => drawClosedSign(sc, Math.round(counter.x - camX), Math.round(sy - camY)) });
     }
@@ -459,6 +466,8 @@ export class WorldRenderer {
         list.push({ y: p.y, f: () => { sc.fillStyle = p.col; const s = p.size; sc.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); if (p.emit === false) { ec.fillStyle = "#000"; ec.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); } } });
       }
     }
+    // the outsides of the houses: part of the ground, and over whoever is in them (view/roofs.ts)
+    for (const s of roofs.layers(sc, ec, camX, camY)) { floor.push({ y: Infinity, f: s.f }); list.push(s); }
     floor.sort((a, b) => (a.y === b.y ? 0 : a.y - b.y));
     for (const d of floor) d.f();
     if (fx && gpu) gpu.keepGround(this.g.scene.c);
@@ -481,7 +490,7 @@ export class WorldRenderer {
     for (const p of this.g.particles) {
       if (p.kind === "debris" || p.kind === "dust" || p.kind === "smoke" || p.kind === "splash") continue;
       const x = Math.round(p.x - camX), y = Math.round(p.y - p.z - camY);
-      if (x < -2 || y < -2 || x > W + 2 || y > H + 2) continue;
+      if (x < -2 || y < -2 || x > W + 2 || y > H + 2 || roofs.covers(area, p.x, p.y)) continue;
       if (p.kind === "glint") {
         const a = Math.sin(clamp(p.life, 0, 1) * Math.PI);
         ec.globalCompositeOperation = "lighter";
@@ -506,13 +515,17 @@ export class WorldRenderer {
     const eImg = gpu ? null : ec.getImageData(0, 0, W, H);
     const active: Light[] = this.g.hideGolem ? [] : [this.g.glight];
     // the lights that can reach the view, in the registry's order (the rest would add nothing to the sum)
-    for (const L of this.g.view.lightsNear(camX, camY, camX + W, camY + H)) if (L.on) active.push(L);
+    for (const L of this.g.view.lightsNear(camX, camY, camX + W, camY + H)) if (L.on && roofs.shows(area, L)) active.push(L);
     // what is floor and what is sprite (the shadow pass's receiver map; surface relief gathers the lamps' direction
     // with their light, on what is not floor)
     // (the GPU pass works both out itself, per pixel: the receiver map and the lamps' sum)
     const exposure = exposureOf(area), outdoor = exposure === "outdoor";
     // the houses in view and those whose shadows reach it (what they are painted on, their shadows, and the relief of their fronts and roofs)
     const boxes: BuildingBox[] = fx && outdoor ? buildingBoxes(area.decals, camX - CAST_X, camY - CAST_UP, camX + W + CAST_X, camY + H + 16) : [];
+    // what of the frame is under a roof, or on top of one
+    let zoned: ReturnType<typeof roofs.zones> = null;
+    sh.over = (cls) => { zoned = roofs.zones(area, camX, camY, W, H, cls); };
+    if (!fx) zoned = roofs.zones(area, camX, camY, W, H, null);
     if (fx && gpu) sh.classes(area.grid, area.w, area.h, camX, camY, boxes);
     if (!gpu) {
       if (fx) sh.receivers(ground!, sImg!.data, area.grid, area.w, area.h, camX, camY, boxes);
@@ -523,13 +536,15 @@ export class WorldRenderer {
     const base = ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposure);
     const amb: RGB = [base[0] * gfx.ambient, base[1] * gfx.ambient, base[2] * gfx.ambient];
     const gain = lampGain(hour, exposure) * gfx.lamps;
-    const frame: GpuFrame = { W, H, camX, camY, scene: this.g.scene.c, emit: this.g.emit.c, lights: active, amb, steps: gfx.steps, gain };
+    const indoors = zoned as ReturnType<typeof roofs.zones>, night = indoors ? ambientAt(indoors.house?.ambient ?? BURIED_AMBIENT, hour, "interior") : base;
+    const rooms: RoomLight | null = indoors && { zone: indoors.zone, amb: [night[0] * gfx.ambient, night[1] * gfx.ambient, night[2] * gfx.ambient], gain: lampGain(hour, "interior") * gfx.lamps };
+    const frame: GpuFrame = { W, H, camX, camY, scene: this.g.scene.c, emit: this.g.emit.c, lights: active, amb, steps: gfx.steps, gain, rooms };
     /** GPU: whether it lit the frame. */
     let lit = true;
     if (!fx) {
       // Classic lighting: the ambient light plus the lamps, as it was composed before shadows were cast
       if (gpu) lit = gpu.render(frame);
-      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, undefined, camX, camY);
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, undefined, camX, camY, rooms);
     } else {
       // ---- shadows: what is floor and what is sprite, the contact shadows, the sky's and the lamps' shadows
       if (gfx.contact) sh.contact(camX, camY, 1, gfx.richContact);
@@ -583,7 +598,7 @@ export class WorldRenderer {
         bloomK: 2.4 * gfx.bloom, vignette: gfx.vignette,
       };
       if (gpu) lit = gpu.render({ ...frame, fx: { cls: sh.cls, sun: sh.sun, lamp: sh.lamp, ao: sh.ao, any: sh.any, ...k, aoBy: gfx.richContact ? RICH_AO_BY : undefined, epic: gEpic } });
-      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic }, camX, camY);
+      else this.g.lighting.compose(sImg!.data, eImg!.data, this.g.outImg.data, amb, gfx.steps, gain, { sun: sh.sun, lamp: sh.lamp, ao: sh.ao, recv: sh.recv, any: sh.any, ...k, epic }, camX, camY, rooms);
     }
     if (gpu && !lit) {
       // The GPU could not light this frame (its context was lost, or it failed): light this same frame on the CPU.

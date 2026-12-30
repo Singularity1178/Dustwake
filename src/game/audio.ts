@@ -77,6 +77,8 @@ export class Sfx {
     [523, 784, 1046].forEach((f, i) => this.tone(f, 1.1, "sine", 0.055, undefined, 0.05 + i * 0.09));
     this.noise(1.0, 0.07, "bandpass", 300, 2, 0.05, 2600);
   }
+  /** A door opening or falling to somewhere near: `v` 0 to 1 by how near. */
+  latch(v: number, open: boolean) { this.noise(open ? 0.16 : 0.09, 0.05 * v, "bandpass", open ? 620 : 380, 4, 0, open ? 300 : 200); }
   open() { this.noise(0.35, 0.1, "bandpass", 500, 4, 0, 250); this.tone(90, 0.3, "sawtooth", 0.04, 60); }
   unlock() { [0, 0.12, 0.3].forEach((d, i) => this.tone(1800 + i * 300, 0.06, "square", 0.05, 900, d)); this.noise(0.5, 0.1, "bandpass", 300, 3, 0.35, 150); }
   clank() { this.tone(330, 0.3, "square", 0.06, 120); this.tone(660, 0.5, "triangle", 0.06, 400, 0.05); this.noise(0.15, 0.12, "highpass", 3000, 1); }

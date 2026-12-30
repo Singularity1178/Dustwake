@@ -15,6 +15,7 @@ import { propDef } from "../content/props";
 import { FS, T, TS, isGroundFS } from "../content/tiles";
 import { REGROWTH, SPROUT_KIND, YOUNG_KIND, growthId, isGrowthKind, type Growth, type GrowthStage } from "../content/regrowth";
 import { emit, type Actor, type World } from "../world/world";
+import { houseUnder } from "../world/houses";
 import type { Area, PropInst } from "../world/area";
 import { zoneOnTile } from "../world/playerZones";
 import { boxFree, propBlocks } from "./collision";
@@ -67,8 +68,9 @@ const CLEAR = 4;
  * on, when it has a trunk to walk into, never where that would shut a way through.
  */
 export function roomToGrow(w: World, area: Area, id: string, stage: number): boolean {
-  if (!area.base.outdoor || area.base.interior) return false;
+  if (!area.base.outdoor) return false;
   const p = area.treeSlot(id)!, box = footprint(area, id);
+  if (houseUnder(area, p.x, p.y)) return false;
   // the ground it is rooted in: earth of some kind, not a road, a floor, paving or water
   const rx = Math.floor(p.x / TS), ry = Math.floor((p.y - 1) / TS), style = area.style[ry * area.w + rx];
   if (area.tile(rx, ry) !== T.FLOOR || !isGroundFS(style) || style === FS.ROAD) return false;

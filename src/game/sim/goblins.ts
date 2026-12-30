@@ -30,7 +30,9 @@ import { lodDue, lodTier, stepIn } from "./lod";
 import { navGrid, pursuitStep, sweptFree, type Detour } from "./navigation";
 import { groundSpeed } from "./terrain";
 import { registerListener } from "./reactors";
-import { clearLine, inSight } from "./senses";
+import { clearLine, clearReach, inSight } from "./senses";
+import { breach, type Breaker } from "./breach";
+import { FIST_PER_PICK } from "../content/houseWalls";
 import { campCleared, fledFlag, isHostile, isTribal } from "./tribes";
 
 type Point = { x: number; y: number };
@@ -90,6 +92,7 @@ function begin(w: World, a: Actor, phase: RaidPhase, seen: Point, o: { dur?: num
     ...was, phase, t: 0, dur: o.dur ?? 0, to: o.to ? { x: o.to.x, y: o.to.y } : null, seen: { x: seen.x, y: seen.y }, lost: 0, detour: undefined,
   };
   if (phase !== "wake") { L.pose = "stand"; R.swing = -1; }
+  delete a.breach;
   L.raid = R;
   return R;
 }
@@ -229,7 +232,7 @@ function tickSwing(w: World, a: Actor, R: Raid, pl: Actor, dt: number) {
       const wide = Math.max(0, d - 60) * 0.12, x1 = pl.x + (roll(w, a, 6) - 0.5) * wide * 2, y1 = pl.y + (roll(w, a, 7) - 0.5) * wide;
       R.stone = { x0: a.x, y0: a.y, x1, y1, t: 0, dur: Math.max(0.12, Math.hypot(x1 - a.x, y1 - a.y) / GOBLIN.stone.speed) };
       emit(w, { t: "stoneThrown", folk: a.id, x: a.x, y: a.y });
-    } else if (d <= f.reach && clearLine(area, a.x, a.y, pl.x, pl.y)) {
+    } else if (d <= f.reach && clearReach(area, a.x, a.y, pl.x, pl.y)) {
       const blow = a.person!.archetype === "goblin_boss" ? ATTACKS.goblinGreatClub : ATTACKS.goblinClub;
       damageGolem(w, blow.damage, a, blow.type);
     }
@@ -258,6 +261,14 @@ function circle(w: World, a: Actor, R: Raid, pl: Actor, pace: number, dt: number
 
 function chase(w: World, a: Actor, R: Raid, pl: Actor, dt: number) {
   const f = fightOf(a), area = getArea(w, a.area), d = dist(a, pl);
+  if (f.how === "club" && (R.swing < 0 || a.breach?.at)) {
+    const hands: Breaker = {
+      pace: f.pace, work: a.person!.archetype === "goblin_boss" ? FIST_PER_PICK : 1, windup: f.windup, swing: f.swing, cooldown: f.cooldown,
+      walk: (to) => (dist(a, to) < 3 ? "arrived" : step(w, a, to, f.pace, dt) ? "moving" : "stuck"),
+      face: (at) => face(a, at), show: (t) => { R.swing = t; if (t === 0) emit(w, { t: "guardSwing", folk: a.id }); },
+    };
+    if (breach(w, a, R.lost > 0 ? R.seen : pl, hands, dt)) return;
+  }
   if (R.swing >= 0) { tickSwing(w, a, R, pl, dt); return; }
   R.cool = Math.max(0, R.cool - dt);
   if (trespass(w, a, a) > GOBLIN.leash) { cry(w, a, "off"); begin(w, a, "home", R.seen); return; }
@@ -268,7 +279,7 @@ function chase(w: World, a: Actor, R: Raid, pl: Actor, dt: number) {
     }
     return;
   }
-  const line = clearLine(area, a.x, a.y, pl.x, pl.y);
+  const line = clearReach(area, a.x, a.y, pl.x, pl.y);
   if (f.how === "sling") {
     const [least, most] = GOBLIN.range;
     if (d < least && step(w, a, { x: a.x + ((a.x - pl.x) / (d || 1)) * 30, y: a.y + ((a.y - pl.y) / (d || 1)) * 30 }, f.pace * 0.9, dt, d < least * 0.6 ? undefined : pl)) return;

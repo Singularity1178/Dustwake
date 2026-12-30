@@ -9,7 +9,7 @@
 //
 // Frozen numbers, as in the migration: where v21 set the two maps down. (Nothing that stands on the old road can be
 // expressed in a v20 save, which had no such ground; the tests that use this put nothing there.)
-import { asV22Layout, serialize } from "../../src/game/world/save";
+import { MIGRATIONS, asV22Layout, migrate, serialize } from "../../src/game/world/save";
 import { VILLAGES } from "../../src/game/content/villages";
 import type { World } from "../../src/game/world/world";
 
@@ -19,6 +19,13 @@ export function withoutVillages(world: World) {
   data.flags = data.flags.filter((flag) => !VILLAGES.some((village) => flag === `census.${village.id}`) && !flag.startsWith("census.camp_"));
   return data;
 }
+
+/**
+ * `migrate`, all the way but for v62's move of Westwake and the villages, which laid that ground afresh (world/legacy/roomsInside.ts).
+ * An "old save" made out of a world of today has today's town in it already, so there is nothing for that one to move; the
+ * real thing is in tests/savesInside.test.ts, over saves v61 wrote.
+ */
+export const migrateStill = (old: unknown) => migrate(old, { ...MIGRATIONS, 61: (s) => ({ ...s, version: 62 }) });
 
 type Site = { tx: number; ty: number; w: number; prefix: string; zone: string; area: string };
 const TOWN: Site = { tx: 0, ty: 3, w: 96, prefix: "westwake/", zone: "westwake", area: "town" };

@@ -6,6 +6,7 @@ import { RITUAL_SPOTS } from "../content/ritual";
 import { FLAGS } from "../content/flags";
 import { emit, hasFlag, player, areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
+import type { Box } from "./reach";
 import { tickTask, runScheduled, beginTask } from "./tasks";
 import { reconcileCapacity } from "./inventory";
 import { reconcileGear } from "./gear";
@@ -26,6 +27,10 @@ import { coreKey } from "./commands";
 import { isConstructing, stopConstructing } from "./construct";
 import { isRepairing, stopRepairing } from "./durability";
 import { portalAt, portalOpen, pushSpent, walkThrough } from "./portals";
+import { doorstep, tickDoors, wayById, wayIn, wayOut } from "./doors";
+import { footTile, houseById } from "../world/houses";
+import type { House } from "../map";
+import { roomOf } from "../world/rooms";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickGoblins } from "./goblins";
@@ -34,7 +39,7 @@ import { tickSlimes } from "./slimes";
 import { skeletonsFollow, tickSkeletons } from "./skeletons";
 import { tickWildlife } from "./wildlife";
 import { sawItLeave, tickAwareness } from "./awareness";
-import { barred, tickHomes, tryDoor } from "./homes";
+import { boltedDoors, tickHomes, tryDoor } from "./homes";
 import { stepMana } from "./mana";
 import { checkRune } from "./ritual";
 import { focusTick, lodDue, lodTier, stepIn, wakeZones, type CatchUp } from "./lod";
@@ -107,20 +112,24 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   // Sprinting: asked for, going somewhere, hands free, and enough energy (more to start than to keep going).
   const sprint = !!input.sprint && !!(input.ix || input.iy) && !pl.task && !pl.punch && !input.attack && !input.hold
     && manaOf(pl) >= (pl.sprinting ? 1e-9 : SPRINT.minStart);
-  const x0 = pl.x, y0 = pl.y;
-  move(w, area, pl, dt, pl.task ? 0 : input.ix, pl.task ? 0 : input.iy, (sprint ? sprintSpeed(w, pl) : actorSpeed(w, pl)) * (input.speed ?? 1), input.noclip, sprint);
+  const x0 = pl.x, y0 = pl.y, room = roomOf(w, pl), ix = pl.task ? 0 : input.ix, iy = pl.task ? 0 : input.iy;
+  // (somebody's front door may be bolted against it: sim/homes.ts)
+  const bolts = input.noclip ? [] : boltedDoors(w, area, pl);
+  move(w, area, pl, dt, ix, iy, (sprint ? sprintSpeed(w, pl) : actorSpeed(w, pl)) * (input.speed ?? 1), input.noclip, sprint, bolts);
+  if (bolts.length && (ix || iy) && !boxFreeAt(area, pl.x + Math.sign(ix) * 2, pl.y + Math.sign(iy) * 2, bolts, actorDef(pl).body.box)
+    && boxFreeAt(area, pl.x + Math.sign(ix) * 2, pl.y + Math.sign(iy) * 2, [], actorDef(pl).body.box)) tryDoor(w, pl);
   // only ground actually covered counts: running at a wall is free, and is not drawn as a run
   pl.sprinting = sprint && pl.moving && Math.hypot(pl.x - x0, pl.y - y0) > 0.05;
   if (pl.sprinting && pl.energy) { pl.energy.mana -= SPRINT.cost * dt; if (pl.energy.mana < 1e-9) pl.energy.mana = 0; }
-  // Roads and doorways (sim/portals.ts): pushing on through one walks into the area beyond.
+  trackRoom(w, pl, area, room, x0, y0);
+  // Ladders and stairs (sim/portals.ts): pushing on through one walks into the area beyond.
   if (!pl.task && !held && (input.ix || input.iy)) {
     const way = portalAt(area, pl.x, pl.y, input.ix, input.iy, (p) => portalOpen(w, p));
     const from = { x: pl.x, y: pl.y };
-    // (a house's door may be bolted against it: sim/homes.ts)
-    if (way && barred(w, way)) tryDoor(w, pl);
-    else if (way && walkThrough(w, pl, area, way)) {
-      sawItLeave(w, area, way, from); // whoever was looking knows which way it went
-      skeletonsFollow(w, area, way, from);
+    if (way && walkThrough(w, pl, area, way)) {
+      const by = wayById(area, way.id)!;
+      sawItLeave(w, area, room, by, from); // whoever was looking knows which way it went
+      skeletonsFollow(w, area, by, from);
       reactToEvents(w);
       return { target: null };
     }
@@ -206,7 +215,7 @@ export function stepWorld(w: World, dt: number) {
   tickFolk(w, dt);
   // the goblins that know the golem is there: after it, or getting away from it (sim/goblins.ts)
   tickGoblins(w, dt);
-  // shopkeepers keep their counters and their hours (sim/shops.ts): stepped in the room the golem is in
+  // shopkeepers keep their counters and their hours (sim/shops.ts): those near the golem
   tickKeepers(w, dt);
   // in somebody's house: who hears it, and who it wakes (sim/homes.ts)
   tickHomes(w, dt);
@@ -222,6 +231,8 @@ export function stepWorld(w: World, dt: number) {
   tickWildlife(w, dt);
   // and nobody ends up standing in anybody else (sim/bodies.ts)
   tickBodies(w, dt);
+  // doors swing open for whoever has come up to them, and shut behind them (sim/doors.ts)
+  tickDoors(w);
   // word of the golem goes round (sim/renown.ts; out of sight, sim/word.ts), and the watch deal with it (sim/justice.ts)
   tickRenown(w);
   tickWord(w);
@@ -237,7 +248,28 @@ export function stepWorld(w: World, dt: number) {
   reactToEvents(w);
 }
 
-/** How far inside a zone's edge (px) the player must be before it counts as entered: walking along a border names nothing twice. */
+/**
+ * The golem has walked in at a house's door, or out of one, or through a hole in its wall: say so (`roomEntered`), and put
+ * a shop or a hall on record (world/discovery.ts). Whoever was looking at the door as it went through knows which way it
+ * went: by a hole is the same to them as by the door, and whoever goes after it takes the shorter way (sim/doors.ts).
+ */
+function trackRoom(w: World, pl: Actor, area: Area, was: string, x0: number, y0: number) {
+  if (!area.base.houses?.length) return;
+  const now = roomOf(w, pl), a = footTile(x0, y0), b = footTile(pl.x, pl.y);
+  if (now === was) return;
+  emit(w, { t: "roomEntered", actor: pl.id, area: area.id, room: now, from: was });
+  if (now !== area.id) discover(w, area.id, now);
+  const h = houseById(area, was === area.id ? now : was);
+  const by = h && (was === area.id ? wayIn(h) : wayOut(area, was));
+  if (!h || !by) return;
+  // (it went from the doorstep: the doorway itself is out of sight of anyone to the side of it. By a hole, from where it was)
+  const at = onDoor(h, a.tx, a.ty) || onDoor(h, b.tx, b.ty) ? doorstep(by) : { x: x0, y: y0 };
+  sawItLeave(w, area, was, by, at);
+  skeletonsFollow(w, area, by, at);
+}
+const onDoor = (h: House, tx: number, ty: number) => ty === h.door.y && tx >= h.door.x && tx < h.door.x + h.door.w;
+
+/** How far inside a zone's edge/** How far inside a zone's edge (px) the player must be before it counts as entered: walking along a border names nothing twice. */
 const ZONE_EDGE = 20;
 
 /**
@@ -295,7 +327,7 @@ function orderedActors(w: World): Ordered {
 
 // ---------------------------------------------------------------- locomotion
 /** Limping golem locomotion with wall sliding and corner nudging. */
-export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy: number, base: number, noclip = false, sprint = false) {
+export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy: number, base: number, noclip = false, sprint = false, bolts: readonly Box[] = []) {
   const x0 = pl.x, y0 = pl.y;
   const mag = Math.hypot(ix, iy);
   if (mag > 0) { ix /= mag; iy /= mag; pl.facing = pl.stride = Math.abs(ix) > Math.abs(iy) ? (ix > 0 ? "right" : "left") : iy > 0 ? "down" : "up"; }
@@ -309,7 +341,7 @@ export function move(w: World, area: Area, pl: Actor, dt: number, ix: number, iy
   pl.vx += (tx - pl.vx) * Math.min(1, acc * dt);
   pl.vy += (ty - pl.vy) * Math.min(1, acc * dt);
   // The Guardian's and a dormant golem's bodies block like props do.
-  const bodies = actorBoxes(w, area.id, pl.id, yieldingWorker);
+  const bodies = bolts.length ? [...actorBoxes(w, area.id, pl.id, yieldingWorker), ...bolts] : actorBoxes(w, area.id, pl.id, yieldingWorker);
   // (a push sets the golem's pace, so this comes before anything that reads it)
   if (others && mag > 0) leanOn(w, others, pl, ix, iy, dt, (x, y) => boxFreeAt(area, x, y, bodies, actorDef(pl).body.box));
   const sp = Math.hypot(pl.vx, pl.vy);

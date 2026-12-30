@@ -19,7 +19,8 @@ import { actorMessage } from "./messages";
 import { witness } from "./reactions";
 import { capable } from "../content/actors";
 import { powered } from "./actorStats";
-import { ROOM_HANG } from "../content/town";
+import { HOUSE_HANG } from "../content/houseWalls";
+import { fittedIn } from "../world/houses";
 import { SHAFTS, closeShaft, isShaft, shaftBlock, type ShaftBlock } from "./shafts";
 
 export type BuildBlock = "unknown" | "cost" | "solid" | "occupied" | "noWall" | "wallFace" | ShaftBlock;
@@ -56,11 +57,11 @@ export const buildAnchor = (tx: number, ty: number) => ({ x: tx * TS + 8, y: ty 
  * their wall tile (tx*16+8, ty*16+16): the same anchor the dungeon builder gives
  * its wall torches, banners and chains, so they sort just in front of the wall.
  */
-/** In a lived-in room (its wall is two tiles high) things hang at the height the room's own fittings do. */
-const hang = (area?: Area) => (area?.base.interior ? ROOM_HANG : 0);
+/** On the inside of a house's north wall things hang at the height the room's own fittings do. */
+const hang = (area: Area | undefined, tx: number, ty: number) => (area && fittedIn(area, tx * TS + 8, ty * TS + 16) ? HOUSE_HANG : 0);
 export function recipeAnchor(recipe: string, tx: number, ty: number, area?: Area) {
   const r = RECIPES[recipe];
-  return r && placeRule(r) === "wall" ? { x: tx * TS + 8, y: ty * TS + 16 - hang(area) } : buildAnchor(tx, ty);
+  return r && placeRule(r) === "wall" ? { x: tx * TS + 8, y: ty * TS + 16 - hang(area, tx, ty) } : buildAnchor(tx, ty);
 }
 
 const actorTile = (a: Actor) => ({ tx: Math.floor(a.x / TS), ty: Math.floor((a.y - 3) / TS) });
@@ -129,11 +130,9 @@ function floorSite(w: World, area: Area, r: Recipe, tx: number, ty: number): Pla
  */
 function wallSite(area: Area, tx: number, ty: number): Placement {
   if (tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return { ok: false, reason: "noWall" };
-  // (indoors the row of wall by the floor is T.FRONT, so that lamps light the whole of a two-tile wall: townInteriors.ts)
-  const t = area.tile(tx, ty);
-  if (t !== T.WALL && !(t === T.FRONT && area.base.interior)) return { ok: false, reason: "noWall" };
+  if (area.tile(tx, ty) !== T.WALL) return { ok: false, reason: "noWall" };
   if (isSolidT(area.tile(tx, ty + 1))) return { ok: false, reason: "wallFace" };
-  const ax = tx * TS + 8, ay = ty * TS + 16 - hang(area);
+  const ax = tx * TS + 8, ay = ty * TS + 16 - hang(area, tx, ty);
   for (const p of area.propsIn(ax - 12, ay - 8, ax + 12, ay + 8)) {
     if (propDef(p.kind).wallMounted && Math.abs(p.x - ax) < 12 && Math.abs(p.y - ay) < 8) return { ok: false, reason: "occupied" };
   }

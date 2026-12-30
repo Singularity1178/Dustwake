@@ -14,6 +14,7 @@
 // and spots are bucketed per zone.
 import type { AreaData, Spot, Zone } from "../map";
 import { TS } from "../content/tiles";
+import { fittedIn } from "./houses";
 
 export type { Zone } from "../map";
 
@@ -105,9 +106,10 @@ export function spotIn(a: HasBase, id: string, zone?: string | null): Spot | und
   return undefined;
 }
 
-/** Do people keep the lights at this point (content/props.ts: `habit`)? A zone says so for its ground; else the area. */
+/** Do people keep the lights at this point (content/props.ts: `habit`)? A house says so for its room, a zone for its ground; else the area. */
 export function tendedAt(a: HasBase, x: number, y: number): boolean {
-  const base = baseOf(a);
+  const base = baseOf(a), h = base.houses?.length ? fittedIn(a, x, y) : null;
+  if (h) return !!h.tended;
   if (!base.zones?.length) return !!base.tended;
   const z = zoneAt(a, x, y);
   return z ? !!z.tended : !!base.tended;

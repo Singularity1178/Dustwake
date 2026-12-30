@@ -128,7 +128,7 @@ test("houses are painted over the ground decals round them, and the wall-walk ha
   const t = buildTown(), first = t.decals.findIndex((d) => d.kind === "building");
   assert.ok(first > 0, "ground decals come first");
   assert.ok(t.decals.slice(first).every((d) => d.kind === "building"), "then every building, last");
-  assert.equal(t.decals.length - first, BUILDINGS.length);
+  assert.equal(t.decals.length - first, BUILDINGS.filter((b) => !b.door).length, "those with a room in them are walls and a floor, not a picture on the ground");
   const O = RAMPART_OPEN, px = (lx: number, ly: number, open: number) => rampartTopPix(3, 3, lx, ly, open).join();
   const cases: [number, number, number][] = [[O.L, 1, 8], [O.R, 14, 8], [O.U, 8, 1], [O.D, 8, 14], [O.UL, 1, 1], [O.UR, 14, 1], [O.DL, 1, 14], [O.DR, 14, 14]];
   for (const [bit, lx, ly] of cases) {

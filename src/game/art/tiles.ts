@@ -8,7 +8,7 @@ import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
 import { decalsNear, drawDecal } from "./decals";
-import { DOOR, FRONT_H, doorPx } from "../content/town";
+import { FRONT_H } from "../content/town";
 import { houseShape, PAD, type HouseShape } from "./houses";
 import { ALL_BUILDINGS as BUILDINGS } from "../content/villages";
 import { townFloorPix, rampartFacePix, rampartTopPix } from "./tilesTown";
@@ -16,7 +16,9 @@ import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
-import { cutPix, isRoomWS, roomPix } from "./rooms";
+import { cutPix, isRoomWS, roomPix, wallPix } from "./rooms";
+import { ringPix, ringTopPix } from "./houses/shell";
+import { isHouseWS } from "../content/houseWalls";
 import { isHallFS, isHallWS, HALL_WALL_OF, HF, HW } from "../content/halls";
 import { lodeAt } from "../content/geology";
 import { isRockWS, lodePix, rockFacePix, rockTopPix } from "./deep";
@@ -25,7 +27,7 @@ import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt">>;
+export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt" | "houses">>;
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
@@ -307,14 +309,17 @@ function bakeRise(ctx: CanvasRenderingContext2D, m: BakeSource, tx: number, ty: 
   const img = ctx.createImageData(TS, WALL_RISE), i = ty * m.w + tx, face = !isWall(m, tx, ty + 1), cracked = m.grid[i] === T.CRACKED;
   const joins = (x: number) => isWall(m, x, ty - 1) || wallRises(m, x, ty);
   const o: TopOpen = { l: !joins(tx - 1), r: !joins(tx + 1), u: true, d: face, ul: false, ur: false, dl: false, dr: false };
-  const st = m.style[i], hw = hallWall(st), lode = hw && !cracked ? lodeAt(m.tvar?.[i]) : undefined;
+  // (the north wall of a house: more of its face, up to the plate the roof sits on)
+  const st = m.style[i], tall = m.tvar?.[i] === TV.TALL && isRoomWS(st), street = isHouseWS(st), hw = hallWall(st), lode = hw && !cracked ? lodeAt(m.tvar?.[i]) : undefined;
   const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0) - 1;
   for (let r = 0; r < WALL_RISE; r++) {
     // (both edges whole, and the middle of the tile left out; round a corner it runs on into the tile below)
     const ly = face && r >= WALL_RISE / 2 ? r + TS - WALL_RISE : r;
     for (let lx = 0; lx < TS; lx++) {
       let c: C3;
-      if (hw) {
+      if (tall) c = wallPix(st, tx * TS + lx, TS - WALL_RISE + r);
+      else if (street) c = ringTopPix(st, lx, r, o.l, o.r);
+      else if (hw) {
         c = isRockWS(hw) ? rockTopPix(X, Y, lx, ly, o) : hallTopPix(hw, X, Y, lx, ly, o);
         if (lode) c = lodePix(lode, false, X, Y, lx, ly, o, c);
       } else if (st === WS.RAMPART) c = rampartTopPix(tx, ty - 1, lx, ly, (o.l ? 1 : 0) | (o.r ? 2 : 0) | 4 | (o.d ? 8 : 0));
@@ -363,6 +368,9 @@ const WALL_SHADE: Record<WallShade, ShadeStyle> = {
   off: { foot: [], side: [], corners: false },
 };
 
+/** The houses that reach into a rect of tiles. */
+const housesIn = (m: BakeSource, x0: number, y0: number, x1: number, y1: number) => (m.houses ?? []).filter((q) => q.x <= x1 && q.y <= y1 && q.x + q.w > x0 && q.y + q.h > y0);
+
 // (`ox`, `oy`: where the destination canvas's own (0, 0) lies in the area, px. The view bakes into chunk canvases
 // (view/areaView.ts), each a small window on a large area; with the origin at 0 this is the bake it always was,
 // and with any other the same pixels land `ox`, `oy` up and left. Tiles go down with putImageData, which takes no
@@ -410,7 +418,9 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
       const tv = m.tvar?.[ty * MW + tx], village = tv === TV.VILLAGE_GROUND;
       const town = bakeStyle.townBlend && !wall && (tv === TV.TOWN_GROUND || village);
-      const room = (t === T.WALL || t === T.FRONT) && isRoomWS(m.style[ty * MW + tx]); // (indoors: art/rooms.ts)
+      const room = t === T.WALL && isRoomWS(m.style[ty * MW + tx]); // (indoors: art/rooms.ts)
+      // the wall of a house on its street side, and the doors and panes in any of its walls (art/houses/shell.ts)
+      const pane = t >= T.DOOR && t <= T.GLASS, ring = pane || (t === T.WALL && isHouseWS(st));
       // a house's own footprint: the ground shows wherever its painting is not (behind the far corners of a sloping
       // roof), and it is the ground behind the house running on, the same surface with no seam
       const under = wall && tv === TV.HOUSE, over = ty > 0 ? m.tvar?.[index - MW] : undefined;
@@ -422,6 +432,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
         for (let lx = 0; lx < TS; lx++) {
           let c: C3 | null;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
+          else if (ring) c = pane && isRoomWS(st) ? wallPix(st, tx * TS + lx, ly + TS) : ringPix(t, st, lx, ly);
           else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
           else if (room && (c = roomPix(m, tx, ty, lx, ly) ?? wallTopPix(m, tx, ty, lx, ly))) { /* a room's own shell */ }
           else if (under) c = underTown ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly);
@@ -466,9 +477,20 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   const X0 = x0 * TS - 1, X1 = (x1 + 1) * TS + 1, Y0 = y0 * TS - 1, Y1 = (y1 + 1) * TS + 1;
   // the decals that reach this region, in the order they were laid (art/decals.ts: a grid index, not a walk of every decal in the area)
   if (ax || ay) ctx.translate(ax * TS, ay * TS);
-  for (const i of decalsNear(m.decals, X0, Y0, X1, Y1)) {
-    const dc = m.decals[i];
-    drawDecal(p, ax || ay ? { ...dc, x: dc.x - ax * TS, y: dc.y - ay * TS } : dc);
+  const lay = (dc: BakeSource["decals"][number]) => drawDecal(p, ax || ay ? { ...dc, x: dc.x - ax * TS, y: dc.y - ay * TS } : dc);
+  const near = decalsNear(m.decals, X0, Y0, X1, Y1), houses = near.length ? housesIn(m, x0, y0, x1, y1) : [];
+  if (!houses.length) for (const i of near) lay(m.decals[i]);
+  else {
+    // what lies in the street stops at a house's wall, and what lies in a house at its threshold: the street's go
+    // down first, the houses' own tiles are put back over them, and then what is laid inside
+    const own = (dc: { x: number; y: number }) => houses.some((q) => dc.x >= q.x * TS && dc.y >= q.y * TS && dc.x < (q.x + q.w) * TS && dc.y < (q.y + q.h) * TS);
+    for (const i of near) if (!own(m.decals[i])) lay(m.decals[i]);
+    for (const q of houses) {
+      const qx = Math.max(q.x, x0), qy = Math.max(q.y, y0), qw = (Math.min(q.x + q.w - 1, x1) - qx + 1) * TS, qh = (Math.min(q.y + q.h - 1, y1) - qy + 1) * TS, back = ctx.createImageData(qw, qh);
+      for (let y = 0; y < qh; y++) { const from = (((qy - y0) * TS + y) * w + (qx - x0) * TS) * 4; back.data.set(d.subarray(from, from + qw * 4), y * qw * 4); }
+      ctx.putImageData(back, qx * TS - ox, qy * TS - oy);
+    }
+    for (const i of near) if (own(m.decals[i])) lay(m.decals[i]);
   }
   ctx.restore();
   if (bakeStyle.wallShade !== "off") bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy, !!shade.houses);
@@ -505,21 +527,20 @@ const backShade = (d: number, deep: boolean) => (deep ? (d <= 10 ? 0.72 * Math.p
 /**
  * The shade houses give the ground, which goes by where a house is painted and not by its tiles: behind it, along the
  * line of its roof (every style), so that the ground showing past a sloping roof's far corners is one with the ground
- * behind. The rest is the deep wall shading: the ground round a house's foot (deepest along its street front, easing out across the doorway),
+ * behind. The rest is the deep wall shading: the ground round a house's foot (deepest along its street front),
  * the narrow alleys beside it and the strip behind it, the shade under its eaves and the crease at the bottom of its
  * front. Houses are baked into the floor as decals, so this is baked with them, over the region just drawn
- * (area px X0, Y0, size w x h; the canvas's own origin at ox, oy).
+ * (area px X0, Y0, size w x h; the canvas's own origin at ox, oy). Only for what is still painted whole (houses/index.ts);
+ * a house with a room in it is walls, and shaded as they are.
  */
 function bakeHouseShade(ctx: CanvasRenderingContext2D, m: BakeSource, X0: number, Y0: number, w: number, h: number, ox: number, oy: number, deep: boolean) {
-  const houses: { bx: number; by: number; bw: number; bh: number; frontY: number; d0: number; d1: number; frame: boolean; shape: HouseShape | null }[] = [];
+  const houses: { bx: number; by: number; bw: number; bh: number; frontY: number; frame: boolean; shape: HouseShape | null }[] = [];
   for (const i of decalsNear(m.decals, X0 - 16, Y0 - 16, X0 + w + 16, Y0 + h + 16)) {
     const dc = m.decals[i] as { kind: string; x: number; y: number; v?: number; w?: number; h?: number };
     if (dc.kind !== "building") continue;
     const b = BUILDINGS[dc.v ?? 0], bw = dc.w ?? (b ? b.w * TS : 0), bh = dc.h ?? (b ? b.h * TS : 0);
     if (bw <= 0 || bh <= 0) continue;
-    let d0 = -9999, d1 = -9999;
-    if (b?.door) { const d = doorPx(b), half = DOOR[d.kind].w * 0.5, ox2 = dc.x - b.x * TS; d0 = ox2 + d.x - half; d1 = ox2 + d.x + half; }
-    houses.push({ bx: dc.x, by: dc.y, bw, bh, frontY: dc.y + bh - FRONT_H, d0, d1, frame: b?.wall === "frame", shape: b ? houseShape(b) : null });
+    houses.push({ bx: dc.x, by: dc.y, bw, bh, frontY: dc.y + bh - FRONT_H, frame: b?.wall === "frame", shape: b ? houseShape(b) : null });
   }
   // (a soft shade is only behind them: a region with nothing but their fronts or roofs in it has none)
   if (!houses.some((o) => deep || (Y0 <= o.by + BACK_REACH && Y0 + h >= o.by - BACK_REACH))) return;
@@ -544,11 +565,11 @@ function bakeHouseShade(ctx: CanvasRenderingContext2D, m: BakeSource, X0: number
         const footY = o.by + o.bh, back = backOf(o, wx);
         if (wx >= o.bx && wx < o.bx + o.bw && wy >= back && wy < footY) {
           if (!deep) continue;
-          // on its own front: under the eaves, and the crease along the bottom (not across the door)
+          // on its own front: under the eaves, and the crease along the bottom
           if (wy < o.frontY) continue;
           const fy = wy - o.frontY;
           if (fy < 7 && !o.frame) occ = Math.max(occ, (1 - fy / 7) * 0.34);
-          if (fy >= FRONT_H - 3 && (wx < o.d0 || wx > o.d1)) occ = Math.max(occ, ((fy - (FRONT_H - 4)) / 3) * 0.24);
+          if (fy >= FRONT_H - 3) occ = Math.max(occ, ((fy - (FRONT_H - 4)) / 3) * 0.24);
           continue;
         }
         if (own) continue;
@@ -561,10 +582,10 @@ function bakeHouseShade(ctx: CanvasRenderingContext2D, m: BakeSource, X0: number
         if (wy < back) v = backShade(Math.hypot(dx, dy), deep);
         else if (!deep) continue;
         else if (wy >= footY && dx <= 12) {
-          // its street front: deepest at the wall, softer across the doorway and past the corners
-          const doorK = wx >= o.d0 + 1 && wx <= o.d1 - 1 ? 0.45 : 1, endK = dx === 0 ? 1 : Math.max(0, 1 - dx / 12);
-          if (dy <= 2) v = (0.76 - (dy - 1) * 0.14) * doorK * endK;
-          else if (dy <= 12) v = 0.48 * Math.pow(1 - (dy - 2) / 10.5, 1.65) * doorK * endK;
+          // its street front: deepest at the wall, softer past the corners
+          const endK = dx === 0 ? 1 : Math.max(0, 1 - dx / 12);
+          if (dy <= 2) v = (0.76 - (dy - 1) * 0.14) * endK;
+          else if (dy <= 12) v = 0.48 * Math.pow(1 - (dy - 2) / 10.5, 1.65) * endK;
         } else if (dy === 0 && dx > 0) v = 0.58 * Math.pow(Math.max(0, 1 - (dx - 1) / 13.5), 1.55);
         else if (dx > 0 && dy > 0) { const r = Math.hypot(dx, dy); if (r < 11) v = 0.44 * Math.pow(1 - r / 11, 1.65); }
         if (v > occ) occ = v;

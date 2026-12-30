@@ -41,9 +41,9 @@ The new lanes keep the bearings on sheet III, not a uniform tiles-per-kilometre 
 
 | Settlement | Atlas offset | Roll | Market goods | From | Repaired | Damaged |
 |---|---|---:|---|---|---:|---:|
-| Bracken | 8.8 km E, 3.6 km N | 80 | Charcoal and honey | East Gate, north to the bee | 62.3 s | 77.8 s |
-| Dale | 3.6 km W, 9.0 km N | 120 | Wool and mutton | West Bar, north at the fleece | 63.0 s | 78.7 s |
-| Marsh End | 1.2 km W, 10.4 km S | 90 | Reeds, eels and thatch | East Gate, south to the eel | 65.6 s | 81.9 s |
+| Bracken | 8.8 km E, 3.6 km N | 80 | Charcoal and honey | East Gate, north to the bee | 64.8 s | 81.0 s |
+| Dale | 3.6 km W, 9.0 km N | 120 | Wool and mutton | West Bar, north at the fleece | 65.8 s | 82.1 s |
+| Marsh End | 1.2 km W, 10.4 km S | 90 | Reeds, eels and thatch | East Gate, south to the eel | 67.8 s | 84.7 s |
 
 `node scripts/test.mjs overworld` measures each gate-to-green walk at 60 Hz with the real acceleration, changing stride, diagonal input and collisions, no speed runes or time acceleration. The roll is a fictional population, as in Westwake. The simulation follows 25 outdoor residents and one worker inside each of the three workshops. They follow local work and social routines. Examine the produce and signs or talk to the workers; goods are not a buying and selling system.
 

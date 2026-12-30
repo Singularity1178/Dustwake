@@ -14,8 +14,10 @@ import { isStation } from "../content/crafting";
 import { reactToEvents, playerThinks } from "../sim/monologue";
 import { learnedText } from "../content/flags";
 import { portalById } from "../sim/portals";
+import { houseById } from "../world/houses";
 import { isHome } from "../content/homes";
 import { homeLabel } from "../sim/homes";
+import { wallsOf } from "../sim/breaking";
 import { itemIcon } from "../art/items";
 import { SLAM_RADIUS } from "../content/tasks";
 import { SLAM_FALL } from "../golemSlam";
@@ -77,7 +79,7 @@ export class EventReactions {
       const a = actorById(this.g.world, e.actor);
       if (a) for (let i = 0; i < 2; i++)
         this.g.spawn({ x: a.x + (Math.random() - 0.5) * 8, y: a.y, z: 1, vx: (Math.random() - 0.5) * 12, vz: 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
-    } else if (e.t === "animalHit" || e.t === "animalCall" || e.t === "materialPlaced" || e.t === "built" || e.t === "deconstructed" || e.t === "buildableHurt" || e.t === "buildableRepaired") {
+    } else if (e.t === "houseHit" || e.t === "animalHit" || e.t === "animalCall" || e.t === "materialPlaced" || e.t === "built" || e.t === "deconstructed" || e.t === "buildableHurt" || e.t === "buildableRepaired") {
       this.onEvent(e); // heard and seen the same whoever it is: no shake, nothing on screen
     } else if (e.t === "harvestHit") {
       if (e.kind === "tree" || e.kind === "towntree" || e.kind === "log" || e.kind === "stump") this.g.sfx.thud(); else this.g.sfx.clink();
@@ -529,6 +531,25 @@ export class EventReactions {
           this.g.spawn({ x: e.x + dx * 8 + (Math.random() - 0.5) * 16, y: e.y + dy * 8 + 2, z: Math.random() * 8, vx: dx * 8 + (Math.random() - 0.5) * 20, vy: Math.random() * 8, vz: 2 + Math.random() * 6, life: 1 + Math.random(), kind: "dust", col: "#8a848c" });
         break;
       }
+      case "houseHit": {
+        // Somebody at a house's wall (sim/breaking.ts): timber cracks, stone rings, glass goes all over the floor.
+        const g = this.g, near = g.volAt(e.x, e.y), mine = e.actor === g.world.playerId, h = houseById(g.area, e.house), a = actorById(g.world, e.actor);
+        const dx = a ? Math.sign(Math.round((a.x - e.x) / 10)) : 0, dy = a ? Math.sign(Math.round((a.y - e.y) / 10)) : 1, pane = e.what === "window" || e.what === "glass";
+        const m = h && wallsOf(h), hard = e.what === "wall" && m?.gives.item === "stone";
+        if (near > 0.08) {
+          if (pane) { g.sfx.noise(0.3, 0.2 * near, "highpass", 4200, 1); g.sfx.tone(2100, 0.12, "triangle", 0.05 * near, 1400); g.sfx.tone(2700, 0.2, "sine", 0.03 * near, 1900); }
+          else if (hard) { g.sfx.noise(0.08, 0.15 * near, "bandpass", 1700, 3); g.sfx.tone(150, 0.1, "square", 0.05 * near, 90); }
+          else { g.sfx.noise(0.09, 0.18 * near, "lowpass", 1000, 2); g.sfx.tone(130, 0.1, "triangle", 0.09 * near, 80); }
+          if (e.opened && !pane) { g.sfx.noise(0.45, 0.16 * near, "lowpass", 520, 1); g.sfx.tone(68, 0.3, "sine", 0.12 * near, 40); }
+        }
+        if (mine) g.shake(e.opened ? 0.35 : 0.14, e.opened ? 2.4 : 1.2);
+        const chips = pane ? ["#cfe6ee", "#9fc6d4", "#eef8fb"] : e.what === "door" ? CHIPS.wood : m ? [m.face, m.edge] : CHIPS.stone;
+        for (let i = 0; i < (e.opened ? 26 : 9); i++)
+          g.spawn({ x: e.x + dx * 7 + (Math.random() - 0.5) * 12, y: e.y + dy * 7 + (Math.random() - 0.5) * 8, z: 3 + Math.random() * 14, vx: dx * 22 + (Math.random() - 0.5) * 56, vy: dy * 14 + (Math.random() - 0.5) * 24, vz: 10 + Math.random() * 34, life: 0.8 + Math.random() * 0.8, kind: "debris", col: chips[(Math.random() * chips.length) | 0], g: 150 });
+        if (!pane) for (let i = 0; i < (e.opened ? 14 : 4); i++)
+          g.spawn({ x: e.x + dx * 8 + (Math.random() - 0.5) * 16, y: e.y + dy * 8 + 2, z: Math.random() * 8, vx: dx * 8 + (Math.random() - 0.5) * 20, vy: Math.random() * 8, vz: 2 + Math.random() * 6, life: 1 + Math.random(), kind: "dust", col: "#a89c88", g: 4 });
+        break;
+      }
       case "cameUnder": if (e.actor === this.g.world.playerId) this.g.say(`YOU ARE UNDER ${e.name}`); break;
       case "withstood": {
         // The debris takes the blow and holds: a heavy impact, a smaller shake than a break, chips and
@@ -575,16 +596,27 @@ export class EventReactions {
       }
       case "dayPhase": this.onDayPhase(e.phase); break;
       case "portal": {
-        // Walked through a doorway or out along a road (sim/portals.ts): a latch or a footfall, a short fade up from
-        // dark, and the name of the place arrived in. The old area's particles stay behind.
+        // Gone by a ladder or a stair (sim/portals.ts): a latch or a footfall, a short fade up from dark, and the name of
+        // the place arrived in. The old area's particles stay behind.
         const dest = this.g.world.areas.get(e.toArea), out = dest && portalById(dest, e.to);
         this.g.doorFade = 1; this.g.particles = [];
         if (out?.door) this.g.sfx.open(); else this.g.sfx.step(true);
-        // (somebody's front door says whose it is, and that this is not a shop: content/homes.ts)
-        if (isHome(e.toArea)) this.g.say(`${homeLabel(this.g.world, e.toArea)}. NOBODY ASKED YOU IN`);
-        else if (out?.label) this.g.say(out.label);
+        if (out?.label) this.g.say(out.label);
         break;
       }
+      case "roomEntered": {
+        // In at a house's door, or through its wall (sim/step.ts). There is no fade: it is all one place, and the roof
+        // lifts (view/roofs.ts). Somebody's home says whose it is, and that this is not a shop (content/homes.ts).
+        const h = houseById(this.g.area, e.room);
+        if (isHome(e.room)) this.g.say(`${homeLabel(this.g.world, e.room)}. NOBODY ASKED YOU IN`);
+        else if (h?.name) this.g.say(h.name);
+        this.g.autosaveSoon();
+        break;
+      }
+      case "door":
+        // (a leaf swinging near by, whoever it was for)
+        if (this.g.volAt(e.x, e.y) >= 0.15) this.g.sfx.latch(this.g.volAt(e.x, e.y), e.open);
+        break;
       case "interlude":
         this.g.interlude.begin(e.lines);
         break;

@@ -7,7 +7,8 @@ import { ATTACKS, BODIES, EFFECTIVENESS, GOLEM_MAX_HP } from "../src/game/conten
 import { damageGolem, damageNpc, damageTo, golemHp, hpOf, maxHp, slainFlag } from "../src/game/sim/combat";
 import { corpseById } from "../src/game/sim/corpses";
 import { isFolk, archetypeOf, folkPresent } from "../src/game/sim/folk";
-import { keeperId, shopOfArea, SHOP_BY_AREA } from "../src/game/sim/shops";
+import { keeperId } from "../src/game/sim/shops";
+import { roomOf } from "../src/game/world/rooms";
 import { HAULERS } from "../src/game/content/haulers";
 import { SLIMES } from "../src/game/content/slimes";
 import { serialize, deserialize } from "../src/game/world/save";
@@ -70,7 +71,8 @@ test("a guard's spear does a quarter of its 20 to the golem", () => {
 
 test("punches take health off a townsperson until they die; the dead stay dead through a save", () => {
   const w = outside();
-  const a = folk(w).find((x) => !isWatch(x) && x.person!.archetype !== "guard_golem" && folkPresent(x) && x.area === "surface")!;
+  const a = folk(w).find((x) => !isWatch(x) && x.person!.archetype !== "guard_golem" && folkPresent(x) && roomOf(w, x) === "surface")!;
+  w.actors = w.actors.filter((x) => !isFolk(x) || !isWatch(x)); // (nobody to take the golem in for it half way)
   const full = maxHp(w, a), n = punchesToKill(w, a), at = { x: a.x, y: a.y };
   for (let i = 1; i <= n; i++) {
     beside(w, a);
@@ -78,7 +80,7 @@ test("punches take health off a townsperson until they die; the dead stay dead t
     // held where they are: a blow wakes and frightens whoever it hits (the next test), and one who runs is out of reach
     // by the fourth. What is measured here is the wound
     frames(w, 1, { ix: 0, iy: 0, use: false, attack: true });
-    for (let k = 0; k < 70; k++) { frames(w, 1); if (actorById(w, a.id)) Object.assign(a, at); }
+    for (let k = 0; k < 100; k++) { frames(w, 1); if (actorById(w, a.id)) Object.assign(a, at); } // (longer than a punch takes to be ready again)
     const hit = events(w).find((e) => e.t === "npcHit" && e.npc === a.id);
     assert.ok(hit, `slam ${i} reached them`);
     if (i < n) assert.equal(hpOf(w, a), full - i * ATTACKS.golemPunch.damage);
@@ -91,7 +93,7 @@ test("punches take health off a townsperson until they die; the dead stay dead t
 
 test("nobody sleeps through a blow: whoever is hit in bed is up, and does something about it", () => {
   const w = outside();
-  const a = folk(w).find((x) => !isWatch(x) && x.area === "surface" && x.life!.pose === "lie")!;
+  const a = folk(w).find((x) => !isWatch(x) && roomOf(w, x) === "surface" && x.life!.pose === "lie")!;
   assert.ok(a, "somebody asleep out of doors (a camp bed)");
   beside(w, a);
   slam(w);
@@ -125,9 +127,7 @@ test("a killing in front of the watch turns them on the golem", () => {
 
 test("a killed shopkeeper and labour golem are not made again on load", () => {
   const w = outside();
-  const room = Object.keys(SHOP_BY_AREA)[0];
-  getArea(w, room);
-  const ids = [keeperId(shopOfArea(room)!.id), HAULERS[0].id];
+  const ids = [keeperId("smithy"), HAULERS[0].id];
   for (const id of ids) {
     const a = actorById(w, id)!;
     a.hp = 1;

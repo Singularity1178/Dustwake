@@ -16,7 +16,6 @@ import { slotIcon } from "../../src/game/art/slots";
 import { corpseSprite } from "../../src/game/corpseArt";
 import { folkSprite } from "../../src/game/folkArt";
 import { ARCHETYPES } from "../../src/game/content/folk";
-import { SHOP_BY_AREA } from "../../src/game/sim/shops";
 import { corpseById, leaveBody, takeAll, takeFromBody, type Corpse } from "../../src/game/sim/corpses";
 import { damageNpc } from "../../src/game/sim/combat";
 import { drawGolem, type GolemPose } from "../../src/game/golem";
@@ -37,7 +36,7 @@ function items(): RCanvas {
 
 function bodies(): RCanvas {
   const w = createWorld(3);
-  for (const id of [OVERWORLD_ID, ...Object.keys(SHOP_BY_AREA)]) getArea(w, id);
+  getArea(w, OVERWORLD_ID);
   const people = w.actors.filter((a) => a.person), first = (t: string, k = 0) => people.filter((a) => a.person!.archetype === t)[k];
   const row: Actor[] = [first("watch"), first("watch", 1), ...Object.keys(ARCHETYPES).filter((t) => t !== "watch").map((t) => first(t)), ...w.actors.filter((a) => a.keeper), w.actors.find((a) => a.id === HAULERS[0].id)!, makeActor("w", "worker_golem", OVERWORLD_ID, 100, 100)].filter(Boolean);
   row[row.length - 1].powerCore = "ruby_core";
@@ -56,7 +55,7 @@ function bodies(): RCanvas {
 
 /** Westwake with one of the watch dead beside the golem, and a neighbour. */
 export function killing(hour: number): { g: ReturnType<typeof scene>["g"]; w: World; ids: string[] } {
-  const { g, w } = scene("town", 47, 34, hour, 1), pl = player(w), ids: string[] = [];
+  const { g, w } = scene("town", 52, 44, hour, 1), pl = player(w), ids: string[] = [];
   const near = (t: string, dx: number, dy: number) => {
     const a = w.actors.find((x) => x.person?.archetype === t && !ids.includes(x.id))!;
     a.area = pl.area; a.x = pl.x + dx; a.y = pl.y + dy; a.hp = 1; ids.push(a.id);

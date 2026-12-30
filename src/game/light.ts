@@ -51,6 +51,8 @@ export interface Light {
   glow?: number;
   /** The prop that emits this light and how its kind is tended (set only in `tended` areas): the host dims it by the hour. */
   owner?: string; habit?: LightHabit;
+  /** The house it is in or on (world/houses.ts), if its habit goes by who is at home there. */
+  house?: string;
   /** The prop or actor that holds this light (its caster id): it throws no shadow from it (view/shadows.ts: ShadowPass.lamps). */
   src?: string;
   /**
@@ -62,6 +64,8 @@ export interface Light {
   sky?: [number, number, number];
   /** Strength multiplier from the time of day (a tended lamp put out, a sunbeam's gain). Absent: 1. */
   day?: number;
+  /** The shut roof it stands under this frame (area px: x0, y0, x1, y1), if it does: none of its light is seen in there (view/roofs.ts), and none is summed. */
+  cover?: readonly [number, number, number, number] | null;
 }
 
 export function makeLight(x: number, y: number, rad: number, col: [number, number, number], int: number, flick: number, id?: string): Light {
@@ -179,7 +183,8 @@ export function computeVis(L: Light, area: TileGrid) {
     let v = got[c];
     if (trans[c] === 0) {
       // how far the light is round to each side of the wall (0..1 across its tile: a light going by turns from one side to the next)
-      const e = unit(ax / TS - i), w = unit(i + 1 - ax / TS), s = unit(ay / TS - j), u = unit(j + 1 - ay / TS);
+      // (a light behind a wall one tile thick does not light its face, which is all of the tile there is to see)
+      const e = unit(ax / TS - i), w = unit(i + 1 - ax / TS), s = unit(ay / TS - j), u = trans[c + m] > 0 ? 0 : unit(j + 1 - ay / TS);
       v = Math.max(e * got[c + 1], w * got[c - 1], s * got[c + m], u * got[c - m]);
       // (the inner corner of a room has walls on both sides, and is as lit as the floor in the corner)
       const h = e > w ? 1 : -1, k = s > u ? m : -m;
@@ -355,19 +360,24 @@ export class Lighting {
       const y0 = Math.max(0, Math.floor(L.y - rad - camY)), y1 = Math.min(H - 1, Math.ceil(L.y + rad - camY));
       if (x0 > x1 || y0 > y1) continue;
       const m = falloffMap(L), F = m.f, G = dir ? reliefMap(m) : F, S = m.size;
-      const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb;
+      const lr = L.r * k, lg = L.g * k, lb = L.b * k, lsum = lr + lg + lb, C = L.cover;
       for (let sy = y0; sy <= y1; sy++) {
         const my = sy + camY - m.y0;
         if (my < 0 || my >= S) continue;
         const a = Math.max(x0, m.x0 - camX + m.lo[my]), z = Math.min(x1, m.x0 - camX + m.hi[my]);
-        let i = sy * W + a, j = my * S + a + camX - m.x0;
-        if (!dir) { for (let sx = a; sx <= z; sx++, i++, j++) { const f = F[j]; ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb; } continue; }
+        // (either side of the roof over it; with none on this row, all of it is the first side)
+        const under = C && sy + camY >= C[1] && sy + camY < C[3], c0 = under ? C[0] - camX : z + 1, c1 = under ? C[2] - camX : z + 1;
         const dy = sy + camY - L.y;
-        for (let sx = a; sx <= z; sx++, i++, j++) {
-          const f = F[j];
-          if (f === 0) continue;
-          ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb;
-          if (recv === null || recv[i] !== 0) { const w = G[j] * lsum; dXb[i] -= (sx + camX - L.x) * w; dYb[i] -= dy * w; }
+        for (let side = 0; side < 2; side++) {
+          const from = side ? Math.max(a, c1) : a, to = side ? z : Math.min(z, c0 - 1);
+          let i = sy * W + from, j = my * S + from + camX - m.x0;
+          if (!dir) { for (let sx = from; sx <= to; sx++, i++, j++) { const f = F[j]; ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb; } continue; }
+          for (let sx = from; sx <= to; sx++, i++, j++) {
+            const f = F[j];
+            if (f === 0) continue;
+            ar[i] += f * lr; ag[i] += f * lg; ab[i] += f * lb;
+            if (recv === null || recv[i] !== 0) { const w = G[j] * lsum; dXb[i] -= (sx + camX - L.x) * w; dYb[i] -= dy * w; }
+          }
         }
       }
     }
@@ -503,19 +513,20 @@ export class Lighting {
   }
 
   /** `gain` scales every light against the ambient (daylight: a lamp at noon adds little; content/daycycle.ts: lampGain). */
-  compose(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps = 6, gain = 1, fx?: ComposeFx, camX = 0, camY = 0) {
-    if (fx?.epic) { this.composeEpic(scene, emit, out, amb, steps, gain, fx, fx.epic, camX, camY); return; }
-    if (fx) { this.composeFx(scene, emit, out, amb, steps, gain, fx, camX, camY); return; }
-    const { W, H, ar, ag, ab } = this;
+  compose(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps = 6, gain = 1, fx?: ComposeFx, camX = 0, camY = 0, rooms: RoomLight | null = null) {
+    if (fx?.epic) { this.composeEpic(scene, emit, out, amb, steps, gain, fx, fx.epic, camX, camY, rooms); return; }
+    if (fx) { this.composeFx(scene, emit, out, amb, steps, gain, fx, camX, camY, rooms); return; }
+    const { W, H, ar, ag, ab } = this, Z = rooms ? rooms.zone : null, R = zoneTable(amb, gain, rooms);
     const ox = camX & 3, oy = camY & 3;
     for (let y = 0; y < H; y++) {
       const brow = ((y + oy) & 3) * 4;
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
         const b = BAYER[brow + ((x + ox) & 3)];
-        let qr = Math.floor((amb[0] + ar[i] * gain) * steps + b) / steps;
-        let qg = Math.floor((amb[1] + ag[i] * gain) * steps + b) / steps;
-        let qb = Math.floor((amb[2] + ab[i] * gain) * steps + b) / steps;
+        const z = Z !== null ? Z[i] : 0, q = (z & 3) << 2, k = R[q + 3], l = z > 7 ? raised(i, y, z >> 3, W, H) : i;
+        let qr = Math.floor((R[q] + ar[l] * k) * steps + b) / steps;
+        let qg = Math.floor((R[q + 1] + ag[l] * k) * steps + b) / steps;
+        let qb = Math.floor((R[q + 2] + ab[l] * k) * steps + b) / steps;
         if (qr > 1.5) qr = 1.5; if (qg > 1.5) qg = 1.5; if (qb > 1.5) qb = 1.5;
         out[o] = scene[o] * qr + emit[o];
         out[o + 1] = scene[o + 1] * qg + emit[o + 1];
@@ -532,8 +543,8 @@ export class Lighting {
    * less the contact shadow, a soft shoulder instead of a hard clip at the bright end, finer
    * dithered steps, a faint vignette, and the emissive layer's bloom laid over the top.
    */
-  private composeFx(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, camX = 0, camY = 0) {
-    const { W, H, ar, ag, ab } = this;
+  private composeFx(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, camX = 0, camY = 0, rooms: RoomLight | null = null) {
+    const { W, H, ar, ag, ab } = this, Z = rooms ? rooms.zone : null, R = zoneTable(amb, gain, rooms);
     const sun = fx.any.sun ? fx.sun : null, lamp = fx.any.lamp ? fx.lamp : null, ao = fx.any.ao ? fx.ao : null, recv = fx.recv;
     const sunK = fx.sunK, aoK = fx.aoK, lampK = fx.lampK;
     const vig = fx.vignette ? this.vignette() : null;
@@ -547,15 +558,16 @@ export class Lighting {
       if (bloom) { const f = (y + oy + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
-        const rc = recv[i];
-        let aR = amb[0], aG = amb[1], aB = amb[2];
-        if (sun && rc === 0) { const s = sun[i] * sunK; if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; } }
-        let pr = ar[i], pg = ag[i], pb = ab[i];
+        const rc = recv[i], z = Z === null ? 0 : rc === 1 ? Z[i] & ZONE.room : Z[i], l = z > 7 ? raised(i, y, z >> 3, W, H) : i;
+        const q = (z & 3) << 2, lf = R[q + 3];
+        let aR = R[q], aG = R[q + 1], aB = R[q + 2];
+        if (sun && rc === 0 && !(z & ZONE.room)) { const s = sun[i] * sunK; if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; } }
+        let pr = ar[l], pg = ag[l], pb = ab[l];
         if (lamp && rc === 0) {
           const j = i * 3;
           pr = unshadowed(pr, lamp[j], lampK); pg = unshadowed(pg, lamp[j + 1], lampK); pb = unshadowed(pb, lamp[j + 2], lampK);
         }
-        let lr = aR + pr * gain, lg = aG + pg * gain, lb = aB + pb * gain;
+        let lr = aR + pr * lf, lg = aG + pg * lf, lb = aB + pb * lf;
         let m = 1;
         if (ao) m -= ao[i] * aoK * AO_BY[rc];
         if (vig) m *= vig[i];
@@ -596,8 +608,8 @@ export class Lighting {
    *  - the bloom with a second, wider and fainter halo.
    * A separate loop, so the other presets' compose is not slowed by a test per pixel.
    */
-  private composeEpic(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, ep: EpicFx, camX = 0, camY = 0) {
-    const { W, H, ar, ag, ab } = this;
+  private composeEpic(scene: Uint8ClampedArray, emit: Uint8ClampedArray, out: Uint8ClampedArray, amb: [number, number, number], steps: number, gain: number, fx: ComposeFx, ep: EpicFx, camX = 0, camY = 0, rooms: RoomLight | null = null) {
+    const { W, H, ar, ag, ab } = this, Z = rooms ? rooms.zone : null;
     const sun = fx.any.sun ? fx.sun : null, lamp = fx.any.lamp ? fx.lamp : null, ao = fx.any.ao ? fx.ao : null, recv = fx.recv;
     const sunK = fx.sunK, aoK = fx.aoK, lampK = fx.lampK, sprK = ep.sprK;
     const spr = sun && ep.spr && ep.spr.length === W * H ? ep.spr : null;
@@ -621,19 +633,20 @@ export class Lighting {
       if (bloom) { const f = (y + oy + 0.5) / F - 0.5; by0 = Math.max(0, Math.min(this.bh - 2, Math.floor(f))); bwy = Math.max(0, Math.min(1, f - by0)); }
       for (let x = 0; x < W; x++) {
         const i = y * W + x, o = i * 4;
-        const rc = recv[i];
+        const rc = recv[i], z = Z === null ? 0 : rc === 1 ? Z[i] & ZONE.room : Z[i], l = z > 7 ? raised(i, y, z >> 3, W, H) : i, inside = (z & ZONE.room) !== 0;
         // the shadow this pixel stands in: the floor's own, or for a sprite the one at its foot
         let s = 0;
-        if (sun) { if (rc === 0) s = sun[i] * sunK; else if (spr !== null && rc === 1) s = spr[i] * sprK; }
+        if (sun && !inside) { if (rc === 0) s = sun[i] * sunK; else if (spr !== null && rc === 1) s = spr[i] * sprK; }
         // which way it faces the sun (walls, roofs, sprites)
         let nX = 0, nY = 0, sunN = 1;
         if (nxb !== null && rc !== 0) {
           nX = nxb[i] * I127; nY = nyb![i] * I127;
           sunN = 1 + 0.45 * (nX * sdx + nY * sdy);
-          sunN = sunN < 0.6 ? 0.6 : sunN > 1.3 ? 1.3 : sunN;
+          sunN = inside ? 1 : sunN < 0.6 ? 0.6 : sunN > 1.3 ? 1.3 : sunN;
         }
         let aR: number, aG: number, aB: number;
-        if (split) {
+        if (inside) { aR = rooms!.amb[0]; aG = rooms!.amb[1]; aB = rooms!.amb[2]; }
+        else if (split) {
           const kd = (1 - s) * sunN, ks = 1 - s * 0.12;
           aR = sR * ks + dR * kd; aG = sG * ks + dG * kd; aB = sB * ks + dB * kd;
         } else {
@@ -641,17 +654,17 @@ export class Lighting {
           if (s > 0) { aR *= 1 - s; aG *= 1 - s * 0.94; aB *= 1 - s * 0.8; }
           if (sunN !== 1) { const q = 1 + (sunN - 1) * 0.5; aR *= q; aG *= q; aB *= q; }
         }
-        let lf = gain;
-        let pr = ar[i], pg = ag[i], pb = ab[i];
+        let lf = z & ZONE.roof ? 0 : inside ? rooms!.gain : gain;
+        let pr = ar[l], pg = ag[l], pb = ab[l];
         if (lamp && rc === 0) {
           const j = i * 3;
           pr = unshadowed(pr, lamp[j], lampK); pg = unshadowed(pg, lamp[j + 1], lampK); pb = unshadowed(pb, lamp[j + 2], lampK);
         }
         // which way it faces the lamps
         if (dX !== null && rc !== 0) {
-          const tot = ar[i] + ag[i] + ab[i];
+          const tot = ar[l] + ag[l] + ab[l];
           if (tot > 0.004) {
-            let wv = 1 + 0.55 * ((nX * dX[i] + nY * dY![i]) / tot);
+            let wv = 1 + 0.55 * ((nX * dX[l] + nY * dY![l]) / tot);
             wv = wv < 0.5 ? 0.5 : wv > 1.45 ? 1.45 : wv;
             lf *= wv;
           }
@@ -685,6 +698,20 @@ export class Lighting {
     }
   }
 }
+
+/**
+ * What a pixel is under, where a house is in view (view/roofs.ts fills it in; docs/world/buildings.md). Bits: `room`, it
+ * is inside, lit by the room's own ambient and out of the sun; `roof`, it is the top of a roof, over any lamp's light. The
+ * rest of the byte (times 8) is how many px further down its lamplight is read: the face of a wall is drawn taller than its
+ * tile, and what lights the foot of it lights all of it. (A sprite takes only the first: it stands in front of a wall.)
+ */
+export const ZONE = { room: 1, roof: 2 } as const;
+export interface RoomLight { zone: Uint8Array; amb: [number, number, number]; gain: number }
+/** The ambient (r, g, b) and the lamps' gain for each kind of zone, by its two bits: what a compose looks up for every pixel. */
+const zoneTable = (amb: readonly number[], gain: number, rooms: RoomLight | null) =>
+  Float64Array.of(...[0, 1, 2, 3].flatMap((z) => [...(z & ZONE.room && rooms ? rooms.amb : amb), z & ZONE.roof ? 0 : z & ZONE.room && rooms ? rooms.gain : gain]));
+/** The pixel `n` rows below pixel `i` of row `y` (the last row, where the view ends sooner). */
+const raised = (i: number, y: number, n: number, W: number, H: number) => i + (y + n < H ? n : H - 1 - y) * W;
 
 /** What the full compose reads (view/shadows.ts: ShadowPass holds the masks; the world renderer sets the strengths). */
 export interface ComposeFx {

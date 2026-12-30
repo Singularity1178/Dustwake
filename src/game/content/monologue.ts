@@ -98,7 +98,7 @@ THOUGHTS["cross.observed"] = { text: "ON RECORD: THE GATE COURT. OBSERVED: FORES
 THOUGHTS["cross.light"] = { text: "LIGHT LEVEL RISING.", tone: "void", pace: 0.7 };
 
 // ---- people's houses (content/homes.ts). The first one it walks into, and the first time it is told to walk out again.
-THOUGHTS["home.first"] = { text: "THIS IS WHERE THEY ARE KEPT AT NIGHT. NO LOCKS. NOTED.", on: { event: "portal" }, if: ["inHouse"] };
+THOUGHTS["home.first"] = { text: "THIS IS WHERE THEY ARE KEPT AT NIGHT. NO LOCKS. NOTED.", on: { event: "roomEntered" }, if: ["inHouse"] };
 THOUGHTS["home.told"] = { text: "RESIDENT DISTRESSED. CAUSE: PRESENCE.", tone: "warn", on: { event: "folkSay" }, if: ["inHouse", "toldOut"] };
 
 // ---- the sky. The first dusk the golem stands under (the first dawn is the crossing's).

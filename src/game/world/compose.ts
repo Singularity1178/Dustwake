@@ -21,7 +21,7 @@
 import { TS, T, FS } from "../content/tiles";
 import { propDef } from "../content/props";
 import { hash2 } from "../core/rng";
-import type { AreaData, Trail, DecalDef, LightDef, LooseItem, NpcSpawn, Portal, PropDef, Room, Spot, Zone } from "../map";
+import type { AreaData, House, Trail, DecalDef, LightDef, LooseItem, NpcSpawn, Portal, PropDef, Room, Spot, Zone } from "../map";
 
 export interface SiteDef {
   /** The zone this site becomes. */
@@ -62,6 +62,70 @@ export interface ComposeDef {
   /** The zone whose `start` is the area's. */
   start: string;
   ambient?: [number, number, number];
+}
+
+/** The ids of what stands along the land's roads (overworld.ts: finishLand). */
+export const WAY = "way/";
+
+const houseTo = (h: House, ox: number, oy: number): House => ({ ...h, x: h.x + ox, y: h.y + oy, door: { ...h.door, x: h.door.x + ox, y: h.door.y + oy } });
+
+/** The zone a site becomes. */
+function zoneOf(s: SiteDef, d: AreaData): Zone {
+  const { x: ox, y: oy } = s.at, px = ox * TS, py = oy * TS, anchor = s.anchor ?? d.start;
+  return {
+    id: s.zone, name: s.name, kind: s.kind, wake: s.wake ?? (s.kind === "settlement" ? "whole" : "bubble"),
+    x: ox, y: oy, w: d.w, h: d.h, ox: px, oy: py, anchor: { x: anchor.x + px, y: anchor.y + py },
+    ...(d.tended ? { tended: true } : {}), ...(s.label ? { label: s.label } : {}), ids: s.ids,
+  };
+}
+
+/**
+ * Set sites down on a land that is already finished, over whatever is there (Westwake, the west road, the villages).
+ *
+ * The country is grown from one seed, tile after tile, and saves are kept against it: were a village to be left out of
+ * the ground while its trees are planted and then grow by a street, every tree after it in the seed's order would move.
+ * So the land is laid as it always was, round the villages as they first were (content/places.ts: PLOTS), and each site
+ * is laid over it: what stood in its rect goes, and what the site brings takes its place. An inset's zone comes before
+ * every other in the list, so it is the one found where two overlap (world/zones.ts).
+ */
+export function insetSites(a: AreaData, sites: readonly SiteDef[]): AreaData {
+  const builds = sites.map((s) => ({ s, d: s.build() })), W = a.w;
+  const over = (x: number, y: number) => builds.some(({ s, d }) => x >= s.at.x * TS && y > s.at.y * TS && x < (s.at.x + d.w) * TS && y <= (s.at.y + d.h) * TS);
+  // (what was put up along the ways between them once the land was down, signs and milestones, stands where it was put)
+  const reaches = (p: PropDef) => { if (p.id.startsWith(WAY)) return false; const b = propDef(p.kind).box, w = b ? b[0] / 2 : 0, h = b ? b[1] : 0; return over(p.x, p.y) || (!!b && (over(p.x - w, p.y) || over(p.x + w - 0.01, p.y) || over(p.x - w, p.y - h + 0.01) || over(p.x + w - 0.01, p.y - h + 0.01))); };
+  const gone = new Set<string>();
+  a.props = a.props.filter((p) => { if (!reaches(p)) return true; gone.add(p.id); return false; });
+  a.lights = a.lights.filter((l) => (l.owner !== undefined ? !gone.has(l.owner) : !over(l.x, l.y)));
+  a.decals = a.decals.filter((c) => !over(c.x, c.y + 0.5));
+  a.loose = a.loose.filter((l) => !over(l.x, l.y));
+  a.spots = (a.spots ?? []).filter((q) => !over(q.x, q.y));
+  a.portals = (a.portals ?? []).filter((p) => !over(p.x + p.w / 2, p.y + p.h / 2));
+  a.drips = a.drips.filter((q) => !over(q.x, q.y));
+  a.houses = a.houses ?? [];
+  const ids = new Set(a.props.map((p) => p.id)), zones: Zone[] = [];
+  for (const { s, d } of builds) {
+    const ox = s.at.x, oy = s.at.y, px = ox * TS, py = oy * TS, pid = (id: string) => s.ids + id;
+    if (ox < 0 || oy < 0 || ox + d.w > a.w || oy + d.h > a.h) throw new Error(`site "${s.zone}" does not fit in "${a.id}"`);
+    for (let y = 0; y < d.h; y++) for (const [to, from] of [[a.grid, d.grid], [a.plan, d.plan], [a.style, d.style], [a.tvar, d.tvar]] as const) to.set(from.subarray(y * d.w, (y + 1) * d.w), (y + oy) * W + ox);
+    for (const p of d.props) {
+      const id = pid(p.id);
+      if (ids.has(id)) throw new Error(`duplicate prop id "${id}" in "${a.id}"`);
+      ids.add(id); a.props.push({ ...p, id, x: p.x + px, y: p.y + py });
+    }
+    for (const l of d.lights) a.lights.push({ ...l, x: l.x + px, y: l.y + py, ...(l.owner !== undefined ? { owner: pid(l.owner) } : {}), ...(l.id !== undefined ? { id: pid(l.id) } : {}) });
+    for (const c of d.decals) a.decals.push({ ...c, x: c.x + px, y: c.y + py });
+    for (const t of d.trails ?? []) (a.trails ??= []).push({ pts: t.pts.map((q) => ({ ...q, x: q.x + px, y: q.y + py })) });
+    for (const l of d.loose) a.loose.push({ ...l, id: pid(l.id), x: l.x + px, y: l.y + py });
+    for (const p of d.portals ?? []) if (!s.dropPortals?.includes(p.id)) a.portals.push({ ...p, id: pid(p.id), x: p.x + px, y: p.y + py, ...(p.arrive ? { arrive: { x: p.arrive.x + px, y: p.arrive.y + py } } : {}) });
+    for (const q of d.spots ?? []) a.spots.push({ ...q, x: q.x + px, y: q.y + py, ...(q.on ? { on: { x: q.on.x + px, y: q.on.y + py } } : {}), zone: q.zone ?? s.zone });
+    for (const r of d.rooms) a.rooms.push({ ...r, x: r.x + ox, y: r.y + oy });
+    for (const c of d.npcs ?? []) (a.npcs ??= []).push({ ...c, x: c.x + px, y: c.y + py });
+    for (const c of d.drips) a.drips.push({ x: c.x + px, y: c.y + py });
+    for (const h of d.houses ?? []) a.houses.push(houseTo(h, ox, oy));
+    zones.push(zoneOf(s, d));
+  }
+  a.zones = [...zones, ...(a.zones ?? [])];
+  return a;
 }
 
 export function composeArea(def: ComposeDef): AreaData {
@@ -139,12 +203,7 @@ export function composeArea(def: ComposeDef): AreaData {
     for (const r of d.rooms) rooms.push({ ...r, x: r.x + ox, y: r.y + oy });
     for (const c of d.npcs ?? []) npcs.push({ ...c, x: c.x + px, y: c.y + py });
     for (const c of d.drips) drips.push({ x: c.x + px, y: c.y + py });
-    const anchor = s.anchor ?? d.start;
-    zones.push({
-      id: s.zone, name: s.name, kind: s.kind, wake: s.wake ?? (s.kind === "settlement" ? "whole" : "bubble"),
-      x: ox, y: oy, w: d.w, h: d.h, ox: px, oy: py, anchor: { x: anchor.x + px, y: anchor.y + py },
-      ...(d.tended ? { tended: true } : {}), ...(s.label ? { label: s.label } : {}), ids: s.ids,
-    });
+    zones.push(zoneOf(s, d));
     if (s.zone === def.start) start = { x: d.start.x + px, y: d.start.y + py };
   }
   if (!start) throw new Error(`"${def.id}" has no site "${def.start}" to start in`);

@@ -18,6 +18,7 @@ import { FLAGS } from "../content/flags";
 import { npcDef } from "../content/npcs";
 import { meets } from "./requirements";
 import type { Area } from "../world/area";
+import { walledOff } from "./senses";
 import { isBlueprint, planOf } from "../content/build";
 import { condemned } from "./build";
 import { constructSpec, needText, unitsCarried, workReach } from "./construct";
@@ -151,18 +152,18 @@ export const allInteractables = (w: World, area: Area) => [...interactables(area
 
 /** Closest interactable in front of the actor, within its reach radius (`extra`: NPC interactables). */
 export function findTarget(area: Area, a: Actor, extra: readonly Interactable[] = []): Interactable | null {
-  return findTargetIn(interactables(area), a, undefined, extra);
+  return findTargetIn(interactables(area), a, undefined, extra, area);
 }
 
 /** The buildable prop in front of the actor, used only while scan mode is on. */
 export function findScanTarget(area: Area, a: Actor) {
   // propReach is capped at 30; allow the +2 reach, facing offset (6) and vertical offsets (3 + 2).
   const r = 30 + 2 + 6 + 3 + 2;
-  return findTargetIn(buildableTargets(area.propsIn(a.x - r, a.y - r, a.x + r, a.y + r)), a);
+  return findTargetIn(buildableTargets(area.propsIn(a.x - r, a.y - r, a.x + r, a.y + r)), a, undefined, [], area);
 }
 
-/** findTarget's geometry over any list (scan targets use their own list). */
-export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (it: Interactable) => boolean, extra: readonly Interactable[] = []): Interactable | null {
+/** findTarget's geometry over any list (scan targets use their own list). `area`: nothing beyond a house's wall there. */
+export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (it: Interactable) => boolean, extra: readonly Interactable[] = [], area?: Area): Interactable | null {
   const fx = a.facing === "left" ? -1 : a.facing === "right" ? 1 : 0;
   const fy = a.facing === "up" ? -1 : a.facing === "down" ? 1 : 0;
   const px = a.x + fx * 6, py = a.y - 3 + fy * 6;
@@ -171,7 +172,7 @@ export function findTargetIn(list: readonly Interactable[], a: Actor, accept?: (
     const it = i < list.length ? list[i] : extra[i - list.length];
     if (accept && !accept(it)) continue;
     const dx = it.x - px, dy = it.y - py;
-    if (Math.abs(dx) >= it.r || Math.abs(dy) >= it.r) continue;
+    if (Math.abs(dx) >= it.r || Math.abs(dy) >= it.r || (area && walledOff(area, a, it))) continue;
     // (a body underfoot gives way to whatever else is in reach)
     const d = Math.hypot(dx, dy) / it.r + (it.kind === "corpse" ? 0.15 : 0);
     if (d < bd) { bd = d; best = it; }

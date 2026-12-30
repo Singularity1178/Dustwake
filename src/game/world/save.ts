@@ -41,6 +41,8 @@ import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, ty
 import { GUARDIAN_FLAGS } from "../content/dialogue";
 import { buildFromSpec, attachLinks, type AreaSpec } from "./areaSpec";
 import { differing, rleEncode, rleDecode } from "./rle";
+import { toRoomsInside, type Resettle } from "./legacy/roomsInside";
+import { resettle } from "./resettle";
 
 /**
  * v1: inventory was ItemId[] on the actor; scheduled effects had no area.
@@ -265,8 +267,14 @@ import { differing, rleEncode, rleDecode } from "./rle";
  *      (toOneFloor) moves everything in it to where it lies under the ruins, and brings what v60 kept of the rock round it
  *      (the area `under1`) into the same map. On loading, ladders of before v60 that went two floors are led through floor 1
  *      (sim/shafts.ts: rejoinShafts), and whoever was in the fallen chamber is set down in the long drift.
+ * v62: houses are as big as their rooms, and the rooms are in them, on the surface (docs/world/buildings.md): the areas they
+ *      were are gone. Westwake, the west road and the villages were laid afresh for it. MIGRATIONS[61] (toRoomsInside,
+ *      legacy/roomsInside.ts) says where everything in a room, by a building or in a street is now, from tables frozen as
+ *      they were and as they became; what the player had built or left there is then found a place on that ground once it
+ *      is laid (world/resettle.ts), and the people start their hour again. Damage to the old scenery there is forgotten. An
+ *      area's `tileDmg` holds the blows on a house's walls too, and a door is saved shut, whoever was in it.
  */
-export const SAVE_VERSION = 61;
+export const SAVE_VERSION = 62;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -298,7 +306,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 61;
+  version: 62;
   seed: number;
   rng: number;
   time: number;
@@ -658,6 +666,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   59: (s) => ({ ...s, version: 60 }),
   // The dungeon and the rock round it are one map.
   60: (s) => toOneFloor(s),
+  // The rooms are in their buildings.
+  61: (s) => toRoomsInside(s, () => AREAS.surface().grid),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -690,10 +700,7 @@ function toWordOfMouth(s: any): any {
 /** v42, frozen: the lived-in rooms, the three villages' zones, what a wall recipe builds, how far it moves up (px). */
 /** v51, frozen: the two camps in the woods. */
 const V51_CAMPS = ["camp_mudear", "camp_redthorn"];
-/** v45: the watch house, laid out again round a cell. */
-const V45_ROOMS = ["home_westwake_watch"];
 const V42_ROOMS = ["town_smithy", "town_armory", "town_jeweler", "town_tailor", "town_tavern", "town_guild", "bracken_honey", "dale_wool", "marshend_eels"];
-const V42_VILLAGES = ["bracken", "dale", "marshend"];
 const V42_HUNG = ["torch", "banner"];
 const V42_HANG = 10;
 
@@ -1466,10 +1473,9 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateSlimes(w, id);
   for (const id of w.areas.keys()) populateSkeletons(w, id);
   for (const id of w.areas.keys()) populateWildlife(w, id);
-  if (((raw as { version?: number }).version ?? version) < 42) toRebuiltRooms(w, V42_ROOMS, V42_VILLAGES);
-  if (((raw as { version?: number }).version ?? version) < 45) toRebuiltRooms(w, V45_ROOMS, []);
-  if (((raw as { version?: number }).version ?? version) < 51) toRebuiltRooms(w, [], V51_CAMPS);
+  if (((raw as { version?: number }).version ?? version) < 51) toRebuiltSites(w, V51_CAMPS);
   if (((raw as { version?: number }).version ?? version) < 61) { rejoinShafts(w); outOfTheFall(w); }
+  if ((s as { resettle?: Resettle }).resettle) resettle(w, (s as { resettle?: Resettle }).resettle!, putUp);
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
   else for (const a of w.actors) {
@@ -1555,6 +1561,14 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   };
 }
 
+/** A thing made in play, as it was saved. */
+function putUp(a: Area, p: AreaSave["propsAdded"][number]) {
+  const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`, `decon`, `mana` and a blueprint's `placed`
+  a.addProp(kind, x, y, { ...rest, lit, item: item ?? undefined }, pid);
+  a.setPropState(pid, { open, taken, dmg });
+  if (inventory) a.setInventory(pid, inventory);
+}
+
 function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   const build = spec ? () => buildFromSpec(spec) : AREAS[id];
   if (!build) throw new Error(`save references unknown area "${id}"`);
@@ -1565,7 +1579,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     for (let i = 0; i < g.length; i++) if (g[i] !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), g[i]);
   }
   for (const [i, t] of d.tiles ?? []) a.setTile(i % a.w, Math.floor(i / a.w), t);
-  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE || a.grid[i] === T.WALL) a.damageTile(i % a.w, Math.floor(i / a.w), n);
+  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE || a.grid[i] === T.WALL || (a.grid[i] >= T.DOOR && a.grid[i] <= T.GLASS)) a.damageTile(i % a.w, Math.floor(i / a.w), n);
   a.lastTicked = typeof d.lastTicked === "number" ? d.lastTicked : time;
   for (const [pid, st] of Object.entries(d.props)) {
     a.setPropState(pid, st);
@@ -1574,12 +1588,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
     if (st.mana !== undefined) a.setMana(pid, st.mana);
   }
   for (const pid of d.propsRemoved ?? []) a.removeProp(pid);
-  for (const p of d.propsAdded) {
-    const { id: pid, kind, x, y, open, taken, dmg, lit, item, inventory, ...rest } = p; // rest carries `name`, `decon`, `mana` and a blueprint's `placed`
-    a.addProp(kind, x, y, { ...rest, lit, item: item ?? undefined }, pid);
-    a.setPropState(pid, { open, taken, dmg });
-    if (inventory) a.setInventory(pid, inventory);
-  }
+  for (const p of d.propsAdded) putUp(a, p);
   for (const lid of d.looseTaken) a.takeLoose(lid);
   for (const l of d.looseAdded) a.addLoose(l.item, l.n ?? 1, l.x, l.y, l.id);
   a.restoreCounters(d.looseSeq, d.propSeq);
@@ -1651,15 +1660,16 @@ function outOfTheFall(w: World) {
 }
 
 /**
- * v42, on loading an older save: the villages and rooms now have things in them that the save never saw. This reads the
+ * v51, on loading an older save: these sites have things in them now that the save never saw. This reads the
  * areas as they stand rather than a frozen list of footprints (a migration cannot: there are some two hundred, and it
- * has to know what the player built), so it runs after they are restored and only for a save from before v42.
+ * has to know what the player built), so it runs after they are restored and only for a save from before them. (v42's rooms
+ * and villages and v45's watch house were done so too, until v62 laid all of them afresh: world/resettle.ts.)
  */
-function toRebuiltRooms(w: World, rooms: readonly string[], villages: readonly string[]) {
+function toRebuiltSites(w: World, sites: readonly string[]) {
   for (const [id, area] of w.areas) {
-    const room = rooms.includes(id), zones = area.base.zones?.filter((z) => villages.includes(z.id)) ?? [];
-    if (!room && !zones.length) continue;
-    const here = (o: { x: number; y: number }) => room || zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
+    const zones = area.base.zones?.filter((z) => sites.includes(z.id)) ?? [];
+    if (!zones.length) continue;
+    const here = (o: { x: number; y: number }) => zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
     // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes
     for (const b of area.props.filter((p) => p.dyn && !isGrowthKind(p.kind) && here(p))) {
       const hung = !!propDef(b.kind).wallMounted;

@@ -4,7 +4,8 @@
 //
 // It needs a real WebGL2, so it cannot run in Node with the other tests: scripts/gpuCheck.mjs drives it in a headless
 // browser. The scenes are the performance bench's (tests/support/perfSnapshot.ts): Westwake's square at noon, dusk and
-// night, its gate in the morning, and the buried halls, each under every graphics preset.
+// night, its gate in the morning, a room there and a shop's glass front, and the buried halls, each under every graphics
+// preset.
 //
 // The two engines do the same arithmetic, the CPU in 64-bit floats and the GPU in 32-bit, so a pixel whose light sits
 // within a hair of the edge of a dithered band can land a band apart. That is the only difference there should be:
@@ -21,10 +22,14 @@ import { GRAPHICS_PRESETS, GRAPHICS_PRESET_KEYS, type SettingValue } from "../..
 
 /** Name, site, tile x, tile y, hour. */
 export const GPU_SCENES: [string, string, number, number, number][] = [
-  ["square_noon", "westwake", 47, 33, 12],
-  ["square_dusk", "westwake", 47, 33, 18.6],
-  ["square_night", "westwake", 47, 33, 23],
-  ["gate_morning", "westwake", 30, 40, 8],
+  ["square_noon", "westwake", 52, 43, 12],
+  ["square_dusk", "westwake", 52, 43, 18.6],
+  ["square_night", "westwake", 52, 43, 23],
+  ["gate_morning", "westwake", 104, 43, 8],
+  // in a house, with its roof off, and in front of one that is seen into (docs/world/buildings.md)
+  ["tavern_night", "westwake", 44, 57, 22],
+  ["tavern_noon", "westwake", 44, 57, 12],
+  ["glass_dusk", "westwake", 67, 40, 18.6],
   ["halls", "dungeon", 35, 57, 1],
 ];
 

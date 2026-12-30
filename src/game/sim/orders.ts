@@ -28,6 +28,7 @@ import { portalOpen, portalsOf } from "./portals";
 import { AREAS } from "../world/areas";
 import { zoneAt, zoneById, zonesOf } from "../world/zones";
 import { knownAt, zoneDiscovered } from "../world/discovery";
+import { doorIn, doorOut, houseAt, housesOf, roomAt } from "../world/houses";
 import type { PlayerZone } from "../world/playerZones";
 import { workType } from "../content/work";
 import { workListOr } from "../world/workLists";
@@ -47,14 +48,10 @@ export const canReach = (w: World, a: Actor, area: string) => routeExists(w, mea
 const exists = (w: World, id: string) => !!AREAS[id] || !!w.specs?.has(id);
 
 /**
- * The areas an order may name: those the golem has been in (world/discovery.ts), and those an open road or door
- * leads to from a place it has been. The far end of a way one has stood at can be named (the signs over the shops'
- * doors); the far end of a rune cannot until it has been used, so the surface stays unknown until the first crossing.
- *
- * "A place it has been" is the zone the door stands in, not the area: the overworld is one area, and Westwake's
- * shop doors are on it, but they are Westwake's, and nobody who has not walked into Westwake has read their signs.
- * (That an area is loaded says nothing: a worker walking into a room, or a route planned through it, loads it.) Behind a
- * front door is somebody's house (content/homes.ts), and that is no place to send anyone: it is never named.
+ * The areas an order may name: those the golem has been in (world/discovery.ts), and those an open way leads to from a
+ * place it has been. The far end of a way one has stood at can be named; the far end of a rune cannot until it has been
+ * used, so the surface stays unknown until the first crossing. "A place it has been" is the zone the way stands in, not
+ * the area. (That an area is loaded says nothing: a route planned through it loads it.)
  */
 export function knownAreas(w: World): string[] {
   const out = new Set<string>();
@@ -62,10 +59,16 @@ export function knownAreas(w: World): string[] {
     out.add(id);
     const area = w.areas.get(id);
     if (!area) continue;
-    for (const p of portalsOf(area)) if (exists(w, p.to.area) && !isHome(p.to.area) && portalOpen(w, p) && knownAt(w, area, p.x + p.w / 2, p.y + p.h / 2)) out.add(p.to.area);
+    for (const p of portalsOf(area)) if (exists(w, p.to.area) && portalOpen(w, p) && knownAt(w, area, p.x + p.w / 2, p.y + p.h / 2)) out.add(p.to.area);
   }
   return [...out].sort();
 }
+
+/**
+ * The houses of an area an order may name by their signs: every shop and hall whose door is in a place the golem has been.
+ * Behind any other front door is somebody's home (content/homes.ts), and that is no place to send anyone.
+ */
+const knownHouses = (w: World, area: Area) => housesOf(area).filter((h) => { const d = doorOut(h); return !isHome(h.id) && knownAt(w, area, d.x, d.y); });
 
 const SHORT: Record<string, string> = { storage_chest: "CHEST", workbench: "BENCH" };
 /** A prop kind's name: the recipe that builds it (`recipe`, where the prop says which: a blueprint does), else its kind. */
@@ -81,19 +84,19 @@ export const PROP_NAME_MAX = 20;
 /** What a typed name becomes: upper case, one space between words, trimmed, no longer than PROP_NAME_MAX. Empty means "no name of its own". */
 export const cleanPropName = (s: string) => s.toUpperCase().replace(/\s+/g, " ").trim().slice(0, PROP_NAME_MAX).trim();
 
-/** Which prop of its kind in its area this is, and how many there are: the orders' numbering (stable id order, among props of that kind). */
+/** Which prop of its kind this is, among those in the same house or out of doors with it, and how many there are: the orders' numbering (stable id order). */
 function kindIndex(area: Area, p: PropInst): { n: number; of: number } {
-  const same = area.props.filter((q) => q.kind === p.kind).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const room = roomAt(area, p.x, p.y), same = area.props.filter((q) => q.kind === p.kind && roomAt(area, q.x, q.y) === room).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { n: same.indexOf(p) + 1, of: same.length };
 }
 
 /**
- * What a prop is called until the player names it: its area, its kind and (with several of a kind in the area) its
- * number, as every order screen words it: "DUNGEON CHEST 1", "DUNGEON CHEST 2", "SURFACE CHEST".
+ * What a prop is called until the player names it: the house or area it is in, its kind and (with several of a kind there)
+ * its number, as every order screen words it: "DUNGEON CHEST 1", "DUNGEON CHEST 2", "SURFACE CHEST", "GUILD HALL CHEST".
  */
 export function defaultPropName(area: Area, p: PropInst): string {
-  const { n, of } = kindIndex(area, p);
-  return `${placeName(area.id, p.x, p.y)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${of > 1 ? ` ${n}` : ""}`;
+  const { n, of } = kindIndex(area, p), h = houseAt(area, p.x, p.y);
+  return `${h ? areaName(h.id) : placeName(area.id, p.x, p.y)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${of > 1 ? ` ${n}` : ""}`;
 }
 
 /** A prop's name: the one the player gave it, else its default. The one name the storage screen and the orders both use. */
@@ -243,6 +246,7 @@ export function walkOptions(w: World, a: Actor): WalkOption[] {
     if (knownAt(w, area, area.start.x, area.start.y)) add(`${placeName(id, area.start.x, area.start.y)} START`, area, area.start.x, area.start.y);
     // each place of an area made of zones (world/zones.ts) the golem has walked into: where one arrives in it (the East Gate, the middle of the road)
     for (const z of zonesOf(area)) if (zoneDiscovered(w, id, z.id) && Math.hypot(z.anchor.x - area.start.x, z.anchor.y - area.start.y) > 1) add(`${z.name} START`, area, z.anchor.x, z.anchor.y);
+    for (const h of knownHouses(w, area)) { const d = doorIn(h); add(`${areaName(h.id)} START`, area, d.x, d.y); }
     for (const o of props) {
       if (o.area !== id) continue;
       const p = area.prop(o.ref.prop)!;
@@ -286,9 +290,7 @@ export function powerState(a: Actor): { text: string; tone: Tone } {
 
 export function refLabel(w: World, ref: PropRef): string {
   const p = w.areas.get(ref.area)?.prop(ref.prop);
-  if (!p) return "MISSING";
-  const same = (w.areas.get(ref.area)?.props ?? []).filter((q) => q.kind === p.kind).sort((q, r) => (q.id < r.id ? -1 : 1));
-  return `${placeName(ref.area, p.x, p.y)} ${SHORT[p.kind] ?? p.kind.toUpperCase().replace(/_/g, " ")}${same.length > 1 ? ` ${same.indexOf(p) + 1}` : ""}`;
+  return p ? defaultPropName(w.areas.get(ref.area)!, p) : "MISSING";
 }
 
 const amountText = (j: Job) => (j.args.repeat === true ? `${j.completed} DONE (REPEAT)` : `${j.completed}/${j.args.amount}`);

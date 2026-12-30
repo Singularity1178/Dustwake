@@ -15,13 +15,14 @@ import { NPC_AWAKE, npcFlag } from "../src/game/content/flags";
 import { NPCS } from "../src/game/content/npcs";
 import { golemHp } from "../src/game/sim/combat";
 import { advanceDayTo } from "../src/game/sim/daytime";
-import { keeperTalk } from "../src/game/sim/shops";
+import { keeperOf, keeperTalk } from "../src/game/sim/shops";
 import { folkTalk, isRunning, turnHostile } from "../src/game/sim/folk";
 import { huntPace, newHunt } from "../src/game/sim/pursuit";
 import { testimony } from "../src/game/sim/asking";
 import { bear, grudge, lastSaw, noteSighting, wayName } from "../src/game/sim/memory";
-import { portalsOf } from "../src/game/sim/portals";
 import { doorstep } from "../src/game/sim/doors";
+import { roomOf } from "../src/game/world/rooms";
+import { doorMid, doorOut, houseById, housesOf } from "../src/game/world/houses";
 import { isHome } from "../src/game/content/homes";
 import { barred } from "../src/game/sim/homes";
 import { consider, seesGolem, witness } from "../src/game/sim/reactions";
@@ -30,7 +31,7 @@ import { folkArtPose } from "../src/game/view/actors";
 import { events, frame, frames, punchAt, slamDown } from "./helpers";
 import { navGrid, sweptFree } from "../src/game/sim/navigation";
 import { OVER } from "./support/places";
-import { AT, chaser, dist, fixed, placeInside, said, shopDoor, stage, until, walkOut, type Stage } from "./support/stage";
+import { AT, chaser, dist, fixed, placeInside, said, shopDoor, shopWayOut, stage, until, walkOut, type Stage } from "./support/stage";
 
 const speed = (a: Actor) => Math.hypot(a.vx, a.vy);
 const RUN = fightOf("watch").chase, WALK = ARCHETYPES.watch.speed;
@@ -51,15 +52,17 @@ function saw(t: Stage, a: Actor, at: { x: number; y: number }, v: { x: number; y
   Object.assign(t.pl, keep);
 }
 
-/** Every shop door in the street, as a hunt remembers the ones it has been behind. */
-const doorsOf = (t: Stage) => portalsOf(getArea(t.w, OVER)).filter((p) => p.door).map((p) => p.id);
+/** Every shop door in the street, as a hunt remembers the ones it has been behind. (Homes are knocked at.) */
+const doorsOf = (t: Stage) => housesOf(getArea(t.w, OVER)).filter((h) => !isHome(h.id)).map((h) => `in:${h.id}`);
+/** Is this person in that shop? Or out in the street? */
+const isIn = (t: Stage, a: Actor, shop: string) => roomOf(t.w, a) === `town_${shop}`;
+const inStreet = (t: Stage, a: Actor) => roomOf(t.w, a) === OVER;
 
 // ------------------------------------------------------------------ data
 test("every line with a place or a way filled in still fits a bubble, and the talk of an uproar takes turns", () => {
   const places = [...Object.keys(SHOPS).map((s) => (SHOPS as Record<string, { id: string }>)[s].id), ...VILLAGES.map((v) => v.name)];
   assert.ok(places.length > 6);
-  const t = stage(), longest = portalsOf(getArea(t.w, OVER)).filter((p) => p.door)
-    .map((p) => portalsOf(getArea(t.w, p.to.area)).find((q) => q.id === p.to.portal)?.label ?? "").reduce((a, b) => (b.length > a.length ? b : a), "");
+  const t = stage(), longest = housesOf(getArea(t.w, OVER)).map((h) => h.name ?? "").reduce((a, b) => (b.length > a.length ? b : a), "");
   assert.ok(longest.length > 10, longest);
   for (const lines of [COMMON_LINES, ...Object.values(REACTION_PROFILES).map((p) => p.lines ?? {})]) {
     for (const line of Object.values(lines).flat()) assert.ok(line!.replace("{PLACE}", longest).replace("{WAY}", "NORTH").length <= LINE_MAX, line);
@@ -214,22 +217,21 @@ test("a guard who sees it go into a shop comes in after it by the door, a few se
   frames(t.w, 5);
   events(t.w);
   walkOut(t, door);
-  assert.equal(g.area, OVER, "still in the street");
-  assert.equal(g.life!.fight!.door, door.id, "saw where it went");
+  assert.ok(inStreet(t, g), "still in the street");
+  assert.ok(g.life!.fight!.door === door.id || g.life!.fight!.unseen === 0, "saw where it went (or sees it yet, through the open door)");
   // the golem gets clear of the door and waits
   t.put(t.pl.x, t.pl.y - 60, "down");
   let s = 0;
-  while (g.area === OVER && s < 60 * 8) { frames(t.w, 1); s++; }
-  assert.equal(g.area, "town_armory", "comes in");
+  while (inStreet(t, g) && s < 60 * 8) { frames(t.w, 1); s++; }
+  assert.ok(isIn(t, g, "armory"), "comes in");
   assert.ok(s > 40, `on foot, not at once: ${(s / 60).toFixed(1)} s`);
-  assert.ok(events(t.w).some((e) => e.t === "portal" && e.actor === g.id && e.toArea === "town_armory"), "through the door (and heard)");
+  assert.ok(events(t.w).some((e) => e.t === "door" && e.open && e.house === "town_armory"), "through the door (and heard)");
   assert.ok(until(t, 6, () => golemHp(t.pl) < GOLEM_MAX_HP), "and goes for it in there");
   // out again
-  const out = portalsOf(getArea(t.w, "town_armory"))[0];
-  walkOut(t, out);
-  assert.equal(g.area, "town_armory");
+  walkOut(t, shopWayOut(t.w, "armory"));
+  assert.ok(isIn(t, g, "armory"));
   t.put(t.pl.x + 40, t.pl.y + 10);
-  assert.ok(until(t, 8, () => g.area === OVER), "and out after it");
+  assert.ok(until(t, 8, () => inStreet(t, g)), "and out after it");
   assert.ok(until(t, 6, () => g.life!.fight?.unseen === 0), "the chase is on again in the street");
 });
 
@@ -247,7 +249,7 @@ test("one who did not see it go in does not know; one who asks somebody who did,
   turnHostile(t.w, g, { x: at.x - 60, y: at.y + 30 });
   assert.equal(g.life!.fight!.door, null);
   events(t.w);
-  fixedHelpful("villager", 1, () => assert.ok(until(t, 20, () => g.area === "town_armory"), "finds his way in"));
+  fixedHelpful("villager", 1, () => assert.ok(until(t, 20, () => isIn(t, g, "armory")), "finds his way in"));
   assert.ok(until(t, 3, () => g.life!.fight?.unseen === 0), "and there it is");
 });
 
@@ -257,7 +259,7 @@ test("a search looks behind the nearest doors, and finds it hiding in the shop",
   frames(t.w, 5);
   placeInside(t, "armory"); // gone, and nobody saw where
   t.put(t.pl.x, t.pl.y - 30);
-  assert.ok(until(t, 45, () => g.area === "town_armory"), "looks inside");
+  assert.ok(until(t, 45, () => isIn(t, g, "armory")), "looks inside");
   assert.ok(until(t, 3, () => g.life!.fight?.unseen === 0), "found");
   assert.ok(dist(at, AT) < PURSUIT.doorsWithin);
 });
@@ -269,24 +271,25 @@ test("with two in there already, the next one keeps the door, and has it when it
   for (const g of guards) turnHostile(t.w, g);
   frames(t.w, 2);
   walkOut(t, door);
-  t.put(t.pl.x, t.pl.y - 70, "down");
+  t.put(t.pl.x, t.pl.y - 56, "down");
   t.pl.hp = 1e6; // (it is the door this is about)
   events(t.w);
-  assert.ok(until(t, 12, () => guards.some((g) => g.life!.fight?.phase === "hold")), guards.map((g) => `${g.area}:${g.life!.fight?.phase}`).join());
+  assert.ok(until(t, 12, () => guards.some((g) => g.life!.fight?.phase === "hold")), guards.map((g) => `${roomOf(t.w, g)}:${g.life!.fight?.phase}`).join());
   const keeper = guards.find((g) => g.life!.fight?.phase === "hold")!;
-  assert.equal(guards.filter((g) => g.area === "town_armory").length, 2);
-  assert.equal(keeper.area, OVER);
-  assert.ok(until(t, 4, () => dist(keeper, at) < 34 && !keeper.moving), "stands at it");
-  assert.equal(keeper.facing, "up", "watching it");
-  walkOut(t, portalsOf(getArea(t.w, "town_armory"))[0]);
+  assert.equal(guards.filter((g) => isIn(t, g, "armory")).length, 2);
+  assert.ok(inStreet(t, keeper));
+  assert.ok(until(t, 4, () => dist(keeper, at) < 34 && !keeper.moving && keeper.facing === "up"), "stands at it, watching it");
+  walkOut(t, shopWayOut(t.w, "armory"));
   assert.ok(until(t, 1, () => keeper.life!.fight?.unseen === 0), "and is on it the moment it is out");
 });
 
 test("a search knocks at a house where somebody is in; they come to the door, say what they saw, and go back inside", () => {
-  const t = stage(), area = getArea(t.w, OVER), home = area.base.spots!.find((s) => s.id === "door.townhouse_h" && dist(s, AT) < 400)!;
-  const b = t.addAt("resident", OVER, home.x, home.y, "up");
-  Object.assign(b.life!, { state: "indoors", act: "indoors" });
-  Object.assign(b.life!.duty!, { act: "indoors", label: "hiding" });
+  const t = stage(), area = getArea(t.w, OVER), h = houseById(area, "home_westwake_townhouse_e")!, home = doorOut(h);
+  assert.ok(dist(home, AT) < 400);
+  const sit = { x: (h.x + h.w - 3) * 16 + 8, y: (h.y + h.h - 3) * 16 + 10 }, b = t.addAt("resident", OVER, sit.x, sit.y, "up");
+  const inside = () => roomOf(t.w, b) === h.id;
+  b.life!.duty!.label = "hiding"; // (it is not their own house)
+  assert.ok(inside());
   const g = t.addAt("watch", OVER, home.x - 40, home.y + 30, "left");
   vanish(t);
   saw(t, b, { x: home.x + 60, y: home.y + 30 }, { x: 90, y: 0 });
@@ -295,12 +298,13 @@ test("a search knocks at a house where somebody is in; they come to the door, sa
   events(t.w);
   fixedHelpful("villager", 1, () => {
     assert.ok(until(t, 45, () => t.w.events.some((e) => e.t === "knock")), "knocks");
-    assert.ok(until(t, 4, () => b.life!.state !== "indoors"), "opens the door");
+    assert.ok(until(t, 9, () => dist(b, doorMid(h)) < 10), "comes to the door");
     assert.ok(until(t, 6, () => !!b.reaction?.told), "answers");
+    assert.ok(roomOf(t.w, g) === OVER, "on the step: he was not asked in");
   });
   const lines = said(t.w);
   assert.ok(spoke(lines, g, "knock") && spoke(lines, g, "ask"), lines.map((l) => l.line).join(" / "));
-  assert.ok(until(t, 12, () => b.life!.state === "indoors"), "and in again");
+  assert.ok(until(t, 12, () => inside() && !b.reaction && dist(b, sit) < 16), "and back to where they were");
 });
 
 test("nothing in the shop: they look round it and come back out, and nobody gives up in there", () => {
@@ -310,7 +314,7 @@ test("nothing in the shop: they look round it and come back out, and nobody give
   turnHostile(t.w, g, { x: at.x, y: at.y, door: door.id });
   let inside = false, gave: string | null = null;
   events(t.w);
-  until(t, 100, () => { inside ||= g.area === "town_armory"; if (!g.life!.fight) gave = g.area; return !!gave; });
+  until(t, 100, () => { inside ||= isIn(t, g, "armory"); if (!g.life!.fight) gave = roomOf(t.w, g); return !!gave; });
   assert.ok(inside, "went in");
   assert.equal(gave, OVER, "and gave it up out in the street");
 });
@@ -364,18 +368,18 @@ test("somebody hit in a shop runs out into the street, fetches one of the watch,
   fixed("villager", "struck", ["flee", "report"], () => {
     const t = stage(), door = shopDoor(t.w, "armory"), at = doorstep(door);
     const g = t.addAt("watch", OVER, at.x - 320, at.y + 30, "left"); // (further than a scream in there carries)
-    const room = placeInside(t, "armory");
+    placeInside(t, "armory");
     t.w.actors = t.w.actors.filter((a) => a.kind !== "keeper"); // (nobody else to shout for help)
-    t.put(t.pl.x, t.pl.y - 40, "up");
-    const a = t.addAt("resident", room.id, t.pl.x, t.pl.y - 14, "up");
+    t.put(t.pl.x + 34, t.pl.y - 20, "left"); // (between the counter and the door, and not in the way of it)
+    const a = t.addAt("resident", OVER, t.pl.x - 14, t.pl.y, "left");
     a.hp = 40;
     frames(t.w, 2);
     punchAt(t.w);
     assert.equal(a.reaction?.stimulus, "struck");
-    assert.ok(until(t, 10, () => a.area === OVER), "out of the door");
+    assert.ok(until(t, 10, () => inStreet(t, a)), "out of the door");
     assert.ok(until(t, 25, () => !!g.life!.fight), "found one of the watch");
     assert.equal(g.life!.fight!.door, door.id, "and told him where");
-    assert.ok(until(t, 15, () => g.area === room.id), "who comes in after it");
+    assert.ok(until(t, 15, () => isIn(t, g, "armory")), "who comes in after it");
     assert.ok(until(t, 5, () => g.life!.fight?.unseen === 0));
   });
 });
@@ -384,21 +388,23 @@ test("the keeper's shout brings the watch in off the street, as many as it calls
   const t = stage(), door = shopDoor(t.w, "smithy"), at = doorstep(door);
   advanceDayTo(t.w, 34); // (ten in the morning: at noon the smith is at lunch)
   const guards = [40, -60, 90, -110, 130].map((dx) => t.addAt("watch", OVER, at.x + dx, at.y + 14, "down"));
-  const room = placeInside(t, "smithy"), k = t.w.actors.find((a) => a.kind === "keeper" && a.area === room.id)!;
+  placeInside(t, "smithy");
+  const k = keeperOf(t.w, "town_smithy")!;
   frames(t.w, 60 * 2);
   events(t.w);
-  witness(t.w, room, { strike: { x: k.x, y: k.y } });
+  witness(t.w, getArea(t.w, OVER), { strike: { x: k.x, y: k.y } });
   assert.ok(k.reaction, "has something to say about it");
   assert.ok(said(t.w).some((l) => l.folk === k.id && COMMON_LINES.callwatch!.includes(l.line)));
   assert.equal(guards.filter((g) => !!g.life!.fight).length, 3);
-  assert.ok(until(t, 10, () => guards.some((g) => g.area === room.id)), "in they come");
+  assert.ok(until(t, 10, () => guards.some((g) => isIn(t, g, "smithy"))), "in they come");
   assert.ok(grudge(t.w, k) >= 2);
 });
 
 test("a keeper it has done harm in front of will not serve it; and wants it on its own side of the counter", () => {
   const t = stage();
   advanceDayTo(t.w, 34);
-  const room = placeInside(t, "smithy"), k = t.w.actors.find((a) => a.kind === "keeper" && a.area === room.id)!;
+  placeInside(t, "smithy");
+  const k = keeperOf(t.w, "town_smithy")!;
   frames(t.w, 60 * 2);
   events(t.w);
   t.put(k.x + 14, k.y - 4);
@@ -489,16 +495,16 @@ test("one who hides runs to a house, is not to be found while it lasts, and come
     const t = stage(), a = t.add("resident", 22, 0, "right");
     a.life!.duty = null;
     punchAt(t.w);
-    assert.ok(until(t, 25, () => a.life!.state === "indoors"), `${a.life!.state} ${a.reaction?.steps}`);
-    const at = { x: a.x, y: a.y };
-    assert.ok(getArea(t.w, OVER).base.spots!.some((s) => s.kind === "door" && dist(s, at) < 6), "at a door");
-    const door = portalsOf(getArea(t.w, OVER)).find((p) => p.door && dist(doorstep(p), at) < 20);
-    assert.ok(!door || isHome(door.to.area), "not a shop's: anyone can walk in");
-    assert.ok(!door || barred(t.w, door), "and a house's is bolted against the golem");
-    frames(t.w, 60 * 20);
-    assert.equal(a.life!.state, "indoors", "stays in");
-    assert.ok(until(t, REACT.hide[1], () => a.life!.state !== "indoors"), "and comes out in the end");
-    assert.ok(dist(a, at) < 24, "by the same door");
+    const area = getArea(t.w, OVER), hid = () => a.life!.duty?.label === "hiding";
+    assert.ok(until(t, 25, hid), `${a.life!.state} ${a.reaction?.steps}`);
+    assert.ok(until(t, 8, () => roomOf(t.w, a) !== OVER && !a.moving), "in at the door, and to a corner");
+    const room = roomOf(t.w, a), h = houseById(area, room)!;
+    assert.ok(isHome(room), "not a shop: anyone can walk in there");
+    assert.ok(barred(t.w, area, h), "and it is bolted against the golem");
+    t.put(AT.x - 700, AT.y);
+    frames(t.w, 60 * 12);
+    assert.equal(roomOf(t.w, a), room, "stays in");
+    assert.ok(until(t, REACT.hide[1], () => !hid()), "and has had enough of it in the end");
   });
 });
 

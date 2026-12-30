@@ -17,6 +17,8 @@ import { FLAGS } from "../src/game/content/flags";
 import { rockHolds } from "../src/game/sim/mining";
 import { build, events, finishWork, frame, frames, newWorld, propItem, standAt, takeApart } from "./helpers";
 import { TOWN_AT } from "./support/places";
+import { floorOf, houseById } from "../src/game/world/houses";
+import { roomOf } from "../src/game/world/rooms";
 import { DX, DY, dt } from "./support/dungeon";
 
 /** The middle of the halls. */
@@ -144,7 +146,7 @@ test("a save from before v60: somebody in the quarry's fallen chamber, which is 
   assert.equal(getArea(b, UNDER2_ID).tileAtPx(p.x, p.y - 1), T.FLOOR);
 });
 
-test("where one cannot go: up under somebody's house, down from the lowest floor, or with no room to step off", () => {
+test("where one cannot go: up under the wall of a house, down from the lowest floor, or with no room to step off", () => {
   const { w, a } = kit("dungeon", ...HALL), deep = getArea(w, UNDER2_ID);
   const reason = (area: string, recipe: string, x: number, y: number) => { const r = siteFor(w, getArea(w, area), recipe, x, y); return r.ok ? "ok" : r.reason; };
   // under solid rock of the halls: up comes out in it, dug through as down is
@@ -154,7 +156,7 @@ test("where one cannot go: up under somebody's house, down from the lowest floor
   for (let y = u.y - 1; y <= u.y + 2; y++) for (let x = u.x - 1; x <= u.x + 1; x++) deep.setTile(x, y, T.FLOOR);
   assert.equal(reason(UNDER2_ID, "shaft_up", u.x, u.y), "ok");
   assert.equal(reason(UNDER2_ID, "shaft_down", u.x, u.y), "noBelow");
-  // under a house of Westwake
+  // under a wall of a house of Westwake
   const top = getArea(w, OVERWORLD_ID), mid = getArea(w, UNDER1_ID), x0 = TOWN_AT.x / TS, y0 = TOWN_AT.y / TS;
   let house: [number, number] | null = null;
   for (let y = y0; y < y0 + 60 && !house; y++) for (let x = x0; x < x0 + 90 && !house; x++) if (top.tile(x, y) === T.WALL) house = [x, y];
@@ -164,6 +166,26 @@ test("where one cannot go: up under somebody's house, down from the lowest floor
   const s = site(w, "dungeon", "shaft_down", ...HALL);
   a.setTile(s.x, s.y + 1, T.WALL);
   assert.equal(reason("dungeon", "shaft_down", s.x, s.y), "noStep");
+});
+
+test("up through the floor of a house: the golem comes out in the room, and goes down again the same way", () => {
+  const { w, pl } = kit(UNDER1_ID, ...HALL), top = getArea(w, OVERWORLD_ID), mid = getArea(w, UNDER1_ID);
+  const h = houseById(top, "home_westwake_cot_old")!, f = floorOf(h);
+  let spot: { x: number; y: number } | null = null;
+  for (let y = f.y; y < f.y + f.h - 1 && !spot; y++) for (let x = f.x; x < f.x + f.w && !spot; x++) {
+    for (let j = 0; j < 3; j++) mid.setTile(x, y + j, T.FLOOR);
+    if (siteFor(w, mid, "shaft_up", x, y).ok) spot = { x, y };
+  }
+  assert.ok(spot, "somewhere in the room it can come up");
+  assert.ok(teleportTo(w, pl, UNDER1_ID, spot!.x * TS + 8, (spot!.y + 2) * TS + 8));
+  const made = build(w, "shaft_up", spot!.x, spot!.y);
+  climb(w, made.id);
+  assert.equal(pl.area, OVERWORLD_ID);
+  assert.equal(roomOf(w, pl), h.id, "in the house, with every wall of it whole");
+  climb(w, shaftId("down", spot!.x, spot!.y));
+  assert.equal(pl.area, UNDER1_ID);
+  const back = reload(w);
+  assert.ok(getArea(back, OVERWORLD_ID).prop(shaftId("down", spot!.x, spot!.y)), "kept in a save");
 });
 
 test("either end broken shuts it, and repaired it opens; taken apart, both ends are gone and no way is left", () => {

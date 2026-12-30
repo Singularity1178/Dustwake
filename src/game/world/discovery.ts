@@ -4,10 +4,11 @@
 // screen reads when it decides which places it may name (sim/orders.ts). It is
 // two-level, like the world itself:
 //
-//   - an AREA is discovered when the golem comes into it (a room, the halls, the
-//     surface);
+//   - an AREA is discovered when the golem comes into it (the halls, the surface);
 //   - a ZONE of an area made of zones (world/zones.ts: the overworld's places) is
-//     discovered when the golem walks into it, or arrives in it.
+//     discovered when the golem walks into it, or arrives in it; and so is a HOUSE
+//     with a public door (world/houses.ts: a shop, a hall), kept by its id beside
+//     the zones. Somebody's home is never on record.
 //
 // Nothing else writes to it. An area existing in `World.areas` says only that the
 // simulation has needed it (a worker walked in, a route was planned, a test asked
@@ -28,20 +29,21 @@
 // zones, so it does not care how many places the overworld has.
 import { isHome } from "../content/homes";
 import type { AreaData } from "../map";
+import { houseAt, houseUnder } from "./houses";
 import { zoneAt } from "./zones";
 
-/** The saved shape: area id -> the ids of its zones that have been entered (empty for an area without zones). */
+/** The saved shape: area id -> the ids of its zones and public houses that have been entered (empty for an area without zones). */
 export type Discovered = Map<string, Set<string>>;
 interface HasDiscovered { discovered: Discovered }
 type HasBase = { base: AreaData } | AreaData;
 const baseOf = (a: HasBase): AreaData => ("base" in a ? a.base : a);
 
 /**
- * Record that the golem has been in `area`, and (given one) in its zone `zone`. True if that was news. The only
+ * Record that the golem has been in `area`, and (given one) in its zone or house `zone`. True if that was news. The only
  * way anything becomes known: walking in (sim/step.ts), arriving (world.ts: enterArea), or content saying so.
  */
 export function discover(w: HasDiscovered, area: string, zone?: string | null): boolean {
-  if (isHome(area)) return false; // (somebody's house is not a place to send a worker, so no order ever names one)
+  if (zone && isHome(zone)) return false; // (somebody's house is not a place to send a worker, so no order ever names one)
   let zones = w.discovered.get(area), fresh = false;
   if (!zones) { w.discovered.set(area, (zones = new Set())); fresh = true; }
   if (zone && !zones.has(zone)) { zones.add(zone); fresh = true; }
@@ -49,7 +51,10 @@ export function discover(w: HasDiscovered, area: string, zone?: string | null): 
 }
 
 /** Record the place a px point of an area lies in: the area, and the zone there if it is in one. */
-export const discoverAt = (w: HasDiscovered, area: HasBase, x: number, y: number) => discover(w, baseOf(area).id, zoneAt(area, x, y)?.id);
+export function discoverAt(w: HasDiscovered, area: HasBase, x: number, y: number): boolean {
+  const id = baseOf(area).id, h = houseAt(area, x, y), fresh = discover(w, id, zoneAt(area, x, y)?.id);
+  return (!!h && discover(w, id, h.id)) || fresh;
+}
 
 /** Has the golem been in this area at all? */
 export const areaDiscovered = (w: HasDiscovered, area: string) => w.discovered.has(area);
@@ -58,12 +63,15 @@ export const zoneDiscovered = (w: HasDiscovered, area: string, zone: string) => 
 
 /**
  * Is the px point of an area somewhere the golem has been? In a zone: that zone has been entered. On ground no zone
- * covers (an area without zones, or the plain meadow between sites): the area has. This is the one question the
+ * covers (an area without zones, or the plain meadow between sites): the area has. In a house: the golem has been in
+ * at its door, and it is nobody's home. This is the one question the
  * order screens ask of a chest, a tree, a rune or a door before naming it.
  */
 export function knownAt(w: HasDiscovered, area: HasBase, x: number, y: number): boolean {
   const zones = w.discovered.get(baseOf(area).id);
   if (!zones) return false;
+  const h = houseUnder(area, x, y);
+  if (h && houseAt(area, x, y)) return !isHome(h.id) && zones.has(h.id);
   const z = zoneAt(area, x, y);
   return !z || zones.has(z.id);
 }

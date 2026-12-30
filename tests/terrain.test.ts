@@ -85,12 +85,12 @@ test("paving is full pace, earth a little under it, grass under that; no step co
   const { area } = town();
   const at = (tx: number, ty: number) => groundSpeed(area, feet(tx, ty).x, feet(tx, ty).y);
   // Old Lane's setts, the dirt back lane, a garden's grass
-  assert.equal(area.style[cell(area, 57, 16)], FS.SETT);
-  assert.equal(at(57, 16), 1);
-  assert.equal(area.style[cell(area, 40, 59)], FS.DIRT);
-  assert.equal(at(40, 59), GROUND.earth.speed);
-  assert.equal(area.style[cell(area, 9, 17)], FS.GRASS);
-  assert.equal(at(9, 17), GROUND.turf.speed);
+  assert.equal(area.style[cell(area, 74, 15)], FS.SETT);
+  assert.equal(at(74, 15), 1);
+  assert.equal(area.style[cell(area, 85, 78)], FS.DIRT);
+  assert.equal(at(85, 78), GROUND.earth.speed);
+  assert.equal(area.style[cell(area, 80, 45)], FS.GRASS);
+  assert.equal(at(80, 45), GROUND.turf.speed);
   const order = [GROUND.paved, GROUND.path, GROUND.earth, GROUND.turf, GROUND.litter, GROUND.mud];
   for (let i = 1; i < order.length; i++) {
     assert.ok(order[i].speed <= order[i - 1].speed && order[i].cost > order[i - 1].cost);
@@ -102,10 +102,10 @@ test("paving is full pace, earth a little under it, grass under that; no step co
 
 test("an earth lane is taken for a way, a bare patch of earth for what it is; a village's worn path is a way over the grass", () => {
   const { area } = town();
-  // the back lane and the alley beside the Guild are long strips of the same dirt that lies in patches in the meadow
-  for (const [tx, ty] of [[40, 59], [41, 20]]) assert.equal(groundCost(area, cell(area, tx, ty)), GROUND.path.cost, `lane ${tx},${ty}`);
-  assert.equal(area.style[cell(area, 39, 5)], FS.DIRT);
-  assert.equal(groundCost(area, cell(area, 39, 5)), GROUND.earth.cost, "a patch");
+  // the back lane and the alley beside the Guild are long strips of the same dirt that lies in patches in the grass
+  for (const [tx, ty] of [[85, 78], [42, 27]]) assert.equal(groundCost(area, cell(area, tx, ty)), GROUND.path.cost, `lane ${tx},${ty}`);
+  assert.equal(area.style[cell(area, 31, 14)], FS.DIRT);
+  assert.equal(groundCost(area, cell(area, 31, 14)), GROUND.earth.cost, "a patch");
   // a worn path (map.ts: Trail) is painted over whatever is there
   let found = 0;
   for (const t of area.trails ?? []) for (const p of t.pts) {
@@ -120,7 +120,7 @@ test("an earth lane is taken for a way, a bare patch of earth for what it is; a 
 
 test("a townsperson takes the street where the shortest way is mostly grass", () => {
   const { w, area, who } = town();
-  for (const [a, b] of [["door.cot_s2", "patrol.bar"], ["door.cot_s1", "wander.high.4"], ["door.cot_s3", "patrol.square.nw"]]) {
+  for (const [a, b] of [["door.cot_well_e", "door.apothecary"], ["door.house_l2", "wander.sq.3"], ["door.reeve", "door.house_l3"]]) {
     const from = spot(area, a), to = spot(area, b);
     Object.assign(who, { x: from.x, y: from.y });
     const blind = shortest(w, who, from, to);
@@ -135,7 +135,7 @@ test("a townsperson takes the street where the shortest way is mostly grass", ()
 
 test("a way round by the street that is a silly detour is not taken", () => {
   const { w, area, who } = town();
-  const from = feet(30, 32), to = feet(30, 45);
+  const from = feet(28, 63), to = feet(28, 78); // (between two cottages of the back lane, from its street to the yards)
   Object.assign(who, from);
   const blind = shortest(w, who, from, to);
   const paved = shortest(w, who, from, to, (k) => groundCost(area, k) <= GROUND.path.cost);
@@ -147,7 +147,7 @@ test("a way round by the street that is a silly detour is not taken", () => {
 
 test("straightening a path does not cut its corners back over the grass", () => {
   const { w, area, who } = town();
-  const from = spot(area, "door.cot_s2"), to = spot(area, "patrol.bar"), grid = navGrid(area, who);
+  const from = spot(area, "door.house_l2"), to = spot(area, "wander.sq.3"), grid = navGrid(area, who);
   Object.assign(who, { x: from.x, y: from.y });
   const path = planPath(w, who, { x: to.x, y: to.y, range: 2 }, false)!.path;
   const pulled = smooth(from, path, grid.free);
@@ -160,7 +160,7 @@ test("straightening a path does not cut its corners back over the grass", () => 
 
 test("sent across the town, a townsperson is on the street all the way there", () => {
   const { w, area, who } = town();
-  const from = spot(area, "door.cot_s2"), to = spot(area, "patrol.bar");
+  const from = spot(area, "door.reeve"), to = spot(area, "door.house_l3");
   Object.assign(who, { x: from.x, y: from.y });
   assignDuty(who, { act: "post", area: OVERWORLD_ID, x: to.x, y: to.y, facing: "down", until: w.day + 2 });
   Object.assign(who.life!, { plan: "duty", act: "post", state: "walk", goal: { x: to.x, y: to.y, facing: "down" }, spot: null, path: [], dawdled: true, seen: w.time });

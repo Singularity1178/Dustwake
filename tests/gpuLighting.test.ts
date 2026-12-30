@@ -39,7 +39,7 @@ function host(westwake = false, hour = 12) {
   const w = createWorld(61);
   if (westwake) {
     setFlag(w, FLAGS.golemEye); setFlag(w, FLAGS.golemArm); setFlag(w, FLAGS.tutorialDone);
-    assert.ok(teleportTo(w, player(w), OVERWORLD_ID, (47 + SITE_AT.westwake.x) * TS + 8, (33 + SITE_AT.westwake.y) * TS + 8));
+    assert.ok(teleportTo(w, player(w), OVERWORLD_ID, (52 + SITE_AT.westwake.x) * TS + 8, (43 + SITE_AT.westwake.y) * TS + 8));
   }
   g.resume(w);
   if (westwake) advanceDayTo(w, hour);
@@ -269,6 +269,7 @@ function shade(inst: Float32Array, count: number, atlas: Float32Array, size: num
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const wx = x + camX, wy = y + camY, dx = wx - lx, dy = wy - ly, d2 = dx * dx + dy * dy;
       if (d2 >= rad * rad) continue;
+      if (wx >= inst[o + 12] && wy >= inst[o + 13] && wx < inst[o + 14] && wy < inst[o + 15]) continue;
       const gx = wx / TS - 0.5 - ox, gy = wy / TS - 0.5 - oy, gx0 = Math.floor(gx), gy0 = Math.floor(gy);
       if (gx0 < 0 || gy0 < 0 || gx0 >= n - 1 || gy0 >= n - 1) continue;
       const fx = gx - gx0, fy = gy - gy0, a0 = vis(gx0, gy0), a1 = vis(gx0 + 1, gy0), b0 = vis(gx0, gy0 + 1), b1 = vis(gx0 + 1, gy0 + 1);
@@ -293,7 +294,9 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
   const faint = Object.assign(makeLight(120, 100, 60, [1, 1, 1], 1, 0), { cur: 0.005 });
   const away = makeLight(900, 100, 60, [1, 1, 1], 1, 0);
   const untraced = makeLight(130, 80, 60, [1, 1, 1], 1, 0);
-  const lights = [lit, off, tinted, faint, away, untraced];
+  // (one under a shut roof: what of it would fall in there is left out, by both)
+  const roofed = Object.assign(makeLight(150, 60, 50, [1, 1, 1], 1, 0), { cover: [128, 32, 176, 72] as const });
+  const lights = [lit, off, tinted, faint, away, untraced, roofed];
   const camX = 16, camY = 8, W = 200, H = 120;
   for (const soft of [false, true]) {
     lightOpts.soft = soft;
@@ -302,7 +305,7 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
     const up = (x: number, y: number, n: number, data: Float32Array) => { for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) atlas[(y + j) * size + x + i] = data[j * n + i]; };
     const inst = new Float32Array(lights.length * LIGHT_STRIDE);
     const count = packLights(lights, camX, camY, W, H, (L) => at.place(L, up), inst);
-    assert.equal(count, 2, "only the lights that add to the view: not the one that is off, too faint, out of view or never traced");
+    assert.equal(count, 3, "only the lights that add to the view: not the one that is off, too faint, out of view or never traced");
     assert.equal(inst[0], Math.fround(lit.x)); assert.equal(inst[LIGHT_STRIDE], tinted.x);
     assert.ok(Math.abs(inst[LIGHT_STRIDE + 4] - 0.3 * 0.9 * 1.5 * 0.5) < 1e-6, "its colour times its strength, its glow and the hour");
     assert.ok(Math.abs(inst[LIGHT_STRIDE + 7] - (0.3 + 0.6 + 1) * 0.9 * 1.5 * 0.5) < 1e-6);
@@ -316,6 +319,11 @@ test("the lights packed for the light shader add up to what Lighting.accumulate 
       sum += cpu.ar[i];
     }
     assert.ok(sum > 100, "there is light to compare");
+    const alone = new Lighting(W, H);
+    alone.accumulate([roofed], camX, camY);
+    const at2 = (x: number, y: number) => alone.ar[(y - camY) * W + x - camX];
+    assert.deepEqual([at2(128, 60), at2(150, 32), at2(175, 71)], [0, 0, 0], "nothing under the roof");
+    assert.ok(at2(127, 60) > 0 && at2(176, 60) > 0 && at2(150, 72) > 0 && at2(150, 31) > 0, "and all of it on every side");
     assert.ok(worst < 1e-5, `${soft ? "soft" : "hard"}: the same light at every pixel (worst ${worst})`);
   }
   lightOpts.soft = false;

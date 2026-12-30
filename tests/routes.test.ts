@@ -2,7 +2,7 @@
 // nobody, waking nothing), a worker's routes over runes and portals alike (the dug-out stair, the old road to
 // Westwake, the shops' doors), gather orders that keep what they gather, and the v16 -> v17 migration. The host's
 // side (the rune's refusal as it is drawn) is tests/runeHost.test.ts.
-import { preOverworld, withoutVillages } from "./support/preOverworld";
+import { migrateStill, preOverworld, withoutVillages } from "./support/preOverworld";
 import { TOWN_AT } from "./support/places";
 import { discover } from "../src/game/world/discovery";
 import { zoneAt } from "../src/game/world/zones";
@@ -14,9 +14,10 @@ import { AREAS } from "../src/game/world/areas";
 import { UNDER2_ID } from "../src/game/content/levels";
 import { T } from "../src/game/content/tiles";
 import { PIT } from "../src/game/content/quarry";
-import { HOMES } from "../src/game/content/homes";
+import { doorIn } from "../src/game/world/houses";
+import { roomOf } from "../src/game/world/rooms";
 import { actorById, currentArea, enterArea, getArea, hasFlag, makeActor, player, type World } from "../src/game/world/world";
-import { serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { serialize, deserialize, SAVE_VERSION } from "../src/game/world/save";
 import { runeRoute, runeState, travel } from "../src/game/sim/runes";
 import { firstHops, meansOf } from "../src/game/sim/routes";
 import { inPortal, portalOpen, portalStand, portalsOf } from "../src/game/sim/portals";
@@ -121,11 +122,11 @@ test("a broken circle below severs the surface rune: it stays lit but carries no
 });
 
 test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, and an order stopped for want of a route keeps its reason", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   const { w } = crossed();
   breakCircle(w);
   const wk = withWorker(w);
-  assert.ok(assignJob(w, wk, walkOrder("surface", TOWN_AT.x + 100, TOWN_AT.y + 100)));
+  assert.ok(assignJob(w, wk, walkOrder("surface", TOWN_AT.x + 52 * 16, TOWN_AT.y + 42 * 16)));
   for (let i = 0; i < 5; i++) stepWorld(w, DT);
   assert.deepEqual([wk.job!.status, wk.job!.reason], ["blocked", "noRoute"], "rune dark, stair buried: no way out of the halls");
   assert.equal(blockText("noRoute"), "NO WAY THERE"); assert.ok(!("noRuneRoute" in BLOCK_TEXT));
@@ -135,17 +136,17 @@ test("v16 -> v17: a circle the surface rune had wrongly woken goes dark again, a
   // that world as v16 saved it once the bug had bitten: the dark circle's flag set by a trip down, the old reason name
   const pre = preOverworld(now); // (as a save from before the overworld held it: tests/support/preOverworld.ts)
   const v16 = { ...pre, version: 16, flags: [...pre.flags, "rune.dungeon.active"], actors: pre.actors.map((a: { id: string; job: object }) => (a.id === WORKER ? { ...a, job: { ...a.job, reason: "noRuneRoute" } } : a)) };
-  const up = migrate(v16) as typeof now;
-  assert.equal(up.version, 61);
+  const up = migrateStill(v16) as typeof now;
+  assert.equal(up.version, 62);
   assert.ok(!up.flags.includes("rune.dungeon.active") && up.flags.includes("rune.surface.active"));
   assert.deepEqual(up, now, "and nothing else moved");
-  const w2 = deserialize(v16);
+  const w2 = deserialize(up);
   assert.equal(runeState(w2, S), "severed"); assert.equal(runeState(w2, D), "dormant");
   // a circle that is lit keeps its flag; a save that never reached the ritual is untouched
   const lit = JSON.parse(JSON.stringify(withoutVillages(crossed().w)));
-  assert.deepEqual(migrate({ ...preOverworld(lit), version: 16 }), lit);
+  assert.deepEqual(migrateStill({ ...preOverworld(lit), version: 16 }), lit);
   const early = JSON.parse(JSON.stringify(serialize(newWorld())));
-  assert.deepEqual(migrate({ ...preOverworld(early), version: 16 }), early);
+  assert.deepEqual(migrateStill({ ...preOverworld(early), version: 16 }), early);
 });
 
 // ------------------------------------------------------------------ routes
@@ -175,10 +176,15 @@ test("a worker takes the dug-out stair when the rune will not carry it, and walk
   assert.equal(wk.job?.status, "done", JSON.stringify(wk.job));
   assert.deepEqual(seen, ["stair_up>stair_down"], "up the stair, then west along the road on foot, all the way: no rune, and no second crossing");
   assert.equal(wk.area, "surface"); assert.ok(Math.hypot(wk.x - spot.x, wk.y - spot.y) < 3);
-  // from there the shops' doors are ways too, and the way home is the same road and stair
-  assert.ok(knownAreas(w).includes("town_guild") && walkOptions(w, wk).some((o) => o.label === "GUILD HALL START"));
-  assert.deepEqual(firstHops(w, means, "surface", "town_smithy"), [{ via: "portal", portal: "westwake/door.smithy", area: "town_smithy" }]);
-  assert.deepEqual(firstHops(w, means, "town_smithy", "dungeon"), [{ via: "portal", portal: "door", area: "surface" }]);
+  // a hall in it is a place on the surface as well, offered once the golem has been in it, and walked into by its door
+  assert.deepEqual(knownAreas(w), ["dungeon", "surface"]);
+  discover(w, "surface", "town_guild");
+  const hall = walkOptions(w, wk).find((o) => o.label === "GUILD HALL START")!;
+  assert.ok(hall && hall.area === "surface");
+  assert.ok(assignJob(w, wk, walkOrder(hall.area, hall.x, hall.y)));
+  assert.deepEqual(follow(w, wk), []);
+  assert.equal(wk.job?.status, "done", JSON.stringify(wk.job));
+  assert.equal(roomOf(w, wk), "town_guild");
   // a body that cannot use runes still walks; one that can only use runes has no way while the circle is dark
   assert.equal(firstHops(w, { runes: false, portals: true }, "surface", "dungeon").length, 1);
   assert.deepEqual(firstHops(w, { runes: true, portals: false }, "surface", "dungeon"), []);
@@ -223,7 +229,14 @@ test("every road, door and stair can be stood in by a worker's body and walked t
       assert.ok(portalsOf(getArea(w, p.to.area)).some((q) => q.id === p.to.portal), `${id}.${p.id}: its far side exists`);
     }
   }
-  assert.equal(n, 22 + 2 * Object.keys(HOMES).length, "the stair, the pit, six shops, three workshops and everybody's front door, both ways");
+  assert.equal(n, 4, "the stair and the pit, both ways");
+  // and every house in at its door (world/houses.ts)
+  const over = getArea(w, "surface"), a = makeActor("t.house", "worker_golem", "surface", over.start.x, over.start.y);
+  a.powerCore = "ruby_core"; w.actors.push(a);
+  for (const h of over.base.houses!) {
+    const at = doorIn(h);
+    assert.ok(findPath(w, a, { x: at.x, y: at.y, range: 2 }, false), `${h.id}: walkable from the rune`);
+  }
   // a box that is blocked whole has nowhere to stand
   assert.equal(portalStand(portalsOf(getArea(w, "surface"))[0], () => false), null);
 });

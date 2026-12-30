@@ -171,7 +171,7 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
     facing: a.facing, head: L.pose === "shake" ? QUARTER[a.facing][frame & 1] : naturalHead(a.facing, L.head), pose: charge ? "strike" : L.pose, frame, carry: L.carry,
     runFrame: sprint ? Math.floor(L.phase * 1.3) % WALK_FRAMES : undefined,
     lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
-    ...(archetypeOf(a).garb === "watch" && atHome(a) && !L.fight ? { offDuty: true } : {}),
+    ...(archetypeOf(a).garb === "watch" && atHome(w, a) && !L.fight ? { offDuty: true } : {}),
   };
 }
 

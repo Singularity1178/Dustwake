@@ -14,13 +14,13 @@
 //     eye on one they have warned; whoever it has frightened keeps clear of it.
 // Whoever saw where it went calls out to a guard at a loss (sim/asking.ts: callAfter).
 import { REACT, SOUNDS } from "../content/reactions";
-import type { Portal } from "../map";
 import type { Area } from "../world/area";
 import { getArea, player, type Actor, type World } from "../world/world";
 import { actorsIn } from "../world/presence";
 import { callAfter } from "./asking";
 import { golemDead } from "./combat";
-import { doorstep } from "./doors";
+import { roomOf } from "../world/rooms";
+import { doorstep, type Way } from "./doors";
 import { isHome } from "../content/homes";
 import { finds, homeRoom } from "./homes";
 import { inCell } from "./justice";
@@ -72,7 +72,7 @@ export function tickAwareness(w: World) {
     if (stir) perceive(w, a, pl, chasers, runners, seen);
     if (seen && profileOf(w, a)) mind(w, a, pl);
   }
-  // (they may be in another area than the golem: in the street, with it gone to ground in a shop)
+  // (they may be nowhere near the golem: in the street, with it gone to ground in a shop, or down a ladder)
   for (const g of w.actors) if (REACTORS.get(g.kind)?.blind?.(g)) callAfter(w, g, actorsIn(w, g.area));
 }
 
@@ -179,27 +179,28 @@ function mind(w: World, a: Actor, pl: Actor) {
 }
 
 /**
- * The golem has just gone out of `area` by `door`, from `at` (sim/step.ts). Whoever was looking knows which way it went:
- * the watch go through after it, and anyone else can tell them when they ask.
+ * The golem has just gone out of the room `room` of `area` by `door`, from `at` (sim/step.ts). Whoever was in there with
+ * it (or out in the street with it) and looking knows which way it went: the watch go through after it, and anyone else
+ * can tell them when they ask.
  */
-export function sawItLeave(w: World, area: Area, door: Portal, at: Point) {
+export function sawItLeave(w: World, area: Area, room: string, door: Way, at: Point) {
   if (golemDead(player(w))) return;
   for (const a of [...actorsIn(w, area.id)]) {
     const r = REACTORS.get(a.kind), p = natureOf(a), H = a.life?.fight;
-    if (!r || !p || a.area !== area.id || !r.present(w, a) || !(r.live?.(w, a) ?? true)) continue;
+    if (!r || !p || a.area !== area.id || roomOf(w, a) !== room || !r.present(w, a) || !(r.live?.(w, a) ?? true)) continue;
     if (H) {
       const saw = H.unseen <= PURSUIT.grip ? dist(a, at) <= p.sight.range && clearLine(area, a.x, a.y, at.x, at.y) : inSight(area, a, r.gaze(a), p.sight, at.x, at.y);
       if (saw) followOut(w, a, H, door);
     } else if (r.alert(w, a) && inSight(area, a, r.gaze(a), p.sight, at.x, at.y)) {
       noteDoor(w, a, area.id, door.id, doorstep(door));
-      if (isHome(door.to.area)) sawItGoIn(w, a, door);
+      if (isHome(door.to)) sawItGoIn(w, a, door);
     }
   }
 }
 
 /** ...and it was somebody's front door. It may be their own; one of the watch goes in after it; a neighbour may or may not think it any of theirs. */
-function sawItGoIn(w: World, a: Actor, door: Portal) {
-  const own = homeRoom(a) === door.to.area, step = doorstep(door);
+function sawItGoIn(w: World, a: Actor, door: Way) {
+  const own = homeRoom(a) === door.to, step = doorstep(door);
   if (natureOf(a)!.authority && REACTORS.get(a.kind)!.posted?.(a)) return; // (a gate is not left for it)
   if (own && !natureOf(a)!.authority) start(w, a, "trespass", ["goin", "eject", "report"], undefined, step, door.id);
   else consider(w, a, ["breakin"], step, door.id);

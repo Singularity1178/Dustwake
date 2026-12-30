@@ -73,6 +73,7 @@ import type { Actor } from "./world/world";
 import { isHome } from "./content/homes";
 import { fireOf, knownIn, lampsOf } from "./sim/homes";
 import { tendedAt } from "./world/zones";
+import { housesOf, houseUnder } from "./world/houses";
 import { archetypeOf, folkPresent, SEATED } from "./sim/folk";
 import { profileOf, seesGolem } from "./sim/reactions";
 import { sightOutline } from "./sim/senses";
@@ -81,7 +82,7 @@ import { folkLantern } from "./view/actors";
 import { drawChatIcon, drawSpeech, type SpeechRect } from "./folkArt";
 import type { ChatIcon } from "./content/folk";
 import { hash01 } from "./content/daycycle";
-import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSmoke } from "./content/daycycle";
+import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSmoke, type LightHabit } from "./content/daycycle";
 import { worldHour, advanceDay, advanceDayTo } from "./sim/daytime";
 import { Camera } from "./view/camera";
 import { CrossingFx } from "./view/crossingFx";
@@ -90,6 +91,7 @@ import type { Body } from "./view/runeTransit";
 import { fireflyPockets } from "./view/fireflies";
 import { ParticleSystem, type Particle } from "./view/particles";
 import { WorldRenderer } from "./view/worldRenderer";
+import { Roofs } from "./view/roofs";
 import { BuildSites } from "./view/buildSites";
 import { EventReactions } from "./view/reactions";
 import { Interpolator } from "./view/interp";
@@ -318,6 +320,8 @@ export class Game {
   set shakeMag(v: number) { this.cam.shakeMag = v; }
   /** The world renderer (view/worldRenderer.ts) and the event-reaction layer (view/reactions.ts). */
   renderer = new WorldRenderer(this);
+  /** The roofs of houses: whose is off, and what is seen into (view/roofs.ts). */
+  roofs = new Roofs();
   reactions = new EventReactions(this);
   /** Bodies going through runes (view/runeBodies.ts), and the staging of the first crossing (view/crossingFx.ts). */
   bodies = new RuneBodies(this);
@@ -964,8 +968,8 @@ export class Game {
     this.eyeBoost = Math.max(0, this.eyeBoost - dt);
     if (res) this.target = res.target;
     // rumble events
-    // the buried halls groan; a lived-in room under a sound roof does not
-    if (!this.area.base.outdoor && !this.area.base.interior) this.rumbleT -= dt;
+    // the buried halls groan
+    if (!this.area.base.outdoor) this.rumbleT -= dt;
     if (this.rumbleT <= 0) {
       this.rumbleT = 50 + Math.random() * 50;
       this.sfx.rumble();
@@ -1061,23 +1065,44 @@ export class Game {
   tendedLevel(p: PropInst, hour = worldHour(this.world)): number {
     if (p.dyn || !tendedAt(this.area, p.x, p.y)) return 1;
     const habit = propDef(p.kind).habit;
-    if (habit === "house" || habit === "hearth") return habit === "house" ? this.house.lamp : this.house.fire;
+    if (habit === "house" || habit === "hearth" || habit === "window") return this.homeLevel(habit, houseUnder(this.area, p.x, p.y)?.id, p.id, hour);
     return habit ? litLevel(habit, p.id, hour) : 1;
+  }
+  /** The same for what goes by who is at home: candles, a fire, the light in a front window. A shop's window goes by the hour. */
+  private homeLevel(habit: LightHabit, house: string | undefined, id: string, hour: number): number {
+    if (!house || !isHome(house)) return litLevel(habit, id, hour);
+    const at = this.homes.get(house);
+    return !at ? 0 : habit === "hearth" ? at.fire : at.lamp;
   }
 
   /**
-   * The house the golem is in (content/homes.ts): how far up its candles and its fire are, 0 to 1. They go by whoever is
-   * in and up (sim/homes.ts), eased here so that a candle is blown out and a fire dies down, instead of both being
-   * switched off. `seen`: somebody in there knows it is there (the HUD's eye), and how long the word has been up.
+   * The homes in view (content/homes.ts): how far up their candles and their fires are, 0 to 1. They go by whoever is in
+   * and up (sim/homes.ts), eased here so that a candle is blown out and a fire dies down, instead of both being switched
+   * off. Asked a few times a second, not every frame: it takes a look through everybody who lives there.
    */
-  house = { area: "", lamp: 0, fire: 0, seen: 0, t: 0 };
+  private homes = new Map<string, { lamp: number; fire: number; toLamp: number; toFire: number; ask: number }>();
+  /** The home the golem is in. `seen`: somebody in there knows it is there (the HUD's eye), and how long the word has been up. */
+  house = { id: "", seen: 0, t: 0 };
   private updateHouse(dt: number) {
-    const H = this.house, w = this.world, id = this.area.id;
-    if (!isHome(id)) { H.area = ""; return; }
-    const lamp = +lampsOf(w, id), fire = +fireOf(w, id), seen = +knownIn(w, id);
-    if (H.area !== id) { Object.assign(H, { area: id, lamp, fire, seen, t: 0 }); return; }
+    const H = this.house, w = this.world, area = this.area;
     const ease = (v: number, to: number, k: number) => (v < to ? Math.min(to, v + dt * k) : Math.max(to, v - dt * k));
-    H.lamp = ease(H.lamp, lamp, 3.2); H.fire = ease(H.fire, fire, 0.8); H.seen = ease(H.seen, seen, 5); H.t += dt;
+    const x0 = this.cam.x / TS - 8, x1 = (this.cam.x + this.vw) / TS + 8, y0 = this.cam.y / TS - 8, y1 = (this.cam.y + this.vh) / TS + 8;
+    const near = new Set<string>();
+    for (const h of housesOf(area)) if (h.tended && h.x < x1 && h.x + h.w > x0 && h.y < y1 && h.y + h.h > y0) {
+      near.add(h.id);
+      let at = this.homes.get(h.id);
+      const fresh = !at;
+      if (!at) this.homes.set(h.id, (at = { lamp: 0, fire: 0, toLamp: 0, toFire: 0, ask: 0 }));
+      if ((at.ask -= dt) <= 0) { at.ask = 0.25; at.toLamp = +lampsOf(w, area, h.id); at.toFire = +fireOf(w, area, h.id); }
+      if (fresh) { at.lamp = at.toLamp; at.fire = at.toFire; }
+      at.lamp = ease(at.lamp, at.toLamp, 3.2); at.fire = ease(at.fire, at.toFire, 0.8);
+    }
+    for (const id of this.homes.keys()) if (!near.has(id)) this.homes.delete(id);
+    const id = this.roofs.inside?.id ?? "";
+    if (!isHome(id)) { H.id = ""; return; }
+    const seen = +knownIn(w, area, id);
+    if (H.id !== id) { Object.assign(H, { id, seen, t: 0 }); return; }
+    H.seen = ease(H.seen, seen, 5); H.t += dt;
   }
 
   /** Debug menu: move the clock on to the next mark of the day. Returns what it now reads. */
@@ -1258,6 +1283,7 @@ export class Game {
     this.sites.step(edt);
     // NPCs: eased pose and eye, eye light through the light registry
     this.updateNpcLooks(dt);
+    this.roofs.update(area, pl.x, pl.y, dt);
     this.updateHouse(dt);
     // light flicker, and the hour: tended lamps are lit and put out with the day, sky light takes the sky's colour
     const hour = worldHour(this.world), sun = sunLevel(hour);
@@ -1266,8 +1292,8 @@ export class Game {
     for (const L of this.view.lightsNear(this.cam.x - 96, this.cam.y - 96, this.cam.x + VW + 96, this.cam.y + VH + 96)) {
       const n = Math.sin(et * 9 + L.seed) * 0.5 + Math.sin(et * 23.7 + L.seed * 2) * 0.3 + Math.sin(et * 3.3 + L.seed) * 0.2;
       L.cur = L.int * (1 - L.flick * gfx.flicker * (0.5 + 0.5 * n));
-      if (L.habit === "house") L.day = this.house.lamp;
-      else if (L.habit === "hearth") L.day = 0.16 + 0.84 * this.house.fire; // (embers still show)
+      if (L.habit === "hearth") L.day = 0.16 + 0.84 * this.homeLevel("hearth", L.house, L.owner!, hour); // (embers still show)
+      else if (L.habit === "house" || L.habit === "window") L.day = this.homeLevel(L.habit, L.house, L.owner!, hour);
       else if (L.habit) L.day = litLevel(L.habit, L.owner!, hour);
       else if (L.sky) { const s = skyLight(L.sky, hour); L.r = s.col[0]; L.g = s.col[1]; L.b = s.col[2]; L.day = s.gain; }
     }
@@ -1367,8 +1393,10 @@ export class Game {
     for (const p of area.propsIn(this.cam.x - 40, this.cam.y - 70, this.cam.x + VW + 40, this.cam.y + VH + 70)) {
       const sm = propDef(p.kind).smoke;
       if (!sm || Math.abs(p.x - this.cam.x - VW / 2) > VW / 2 + 40 || Math.abs(p.y - this.cam.y - VH / 2) > VH / 2 + 70) continue;
-      for (let n = this.rolls(sm.rate * (tendedAt(area, p.x, p.y) ? hearthSmoke(hour) : 1)); n > 0; n--) // thick at breakfast and supper
-        this.spawn({ x: p.x + sm.dx + (Math.random() - 0.5) * 3, y: p.y, z: sm.z, vx: 3 + Math.random() * 4, vy: (Math.random() - 0.5) * 1.5, vz: 7 + Math.random() * 5, life: 2.2 + Math.random() * 1.8, kind: "smoke", col: Math.random() < 0.5 ? "#6e6a70" : "#585460", g: -1, size: 2, emit: false });
+      // (it leaves the top of the stack; its foot is at the house's south wall, so that it is drawn over the roof it rises from)
+      const h = houseUnder(area, p.x, p.y), foot = h ? (h.y + h.h - 1) * TS + 4 : p.y;
+      for (let n = this.rolls(sm.rate * hearthSmoke(hour)); n > 0; n--) // thick at breakfast and supper
+        this.spawn({ x: p.x + sm.dx + (Math.random() - 0.5) * 3, y: foot, z: sm.z + foot - p.y, vx: 3 + Math.random() * 4, vy: h ? 0 : (Math.random() - 0.5) * 1.5, vz: 7 + Math.random() * 5, life: 2.2 + Math.random() * 1.8, kind: "smoke", col: Math.random() < 0.5 ? "#6e6a70" : "#585460", g: -1, size: 2, emit: false });
     }
     // ambient dust motes
     for (let n = this.rolls(8 * this.zoom * this.zoom); n > 0; n--)
@@ -1552,8 +1580,8 @@ export class Game {
     const x = Math.round(this.cam.x), y = Math.round(this.cam.y);
     exploreFrom(this.world, area, pl.x, pl.y - 3, x - SIGHT_PAST, y - SIGHT_PAST, x + this.vw + SIGHT_PAST, y + this.vh + SIGHT_PAST);
   }
-  /** Is the discovery fog hiding the px point of the golem's area? */
-  fogged(x: number, y: number) { return this.settings.bool("discoveryFog") && hiddenAt(this.world, this.area, x, y); }
+  /** Is the px point of the golem's area out of its sight: under the discovery fog, or a roof it does not see under (view/roofs.ts)? */
+  fogged(x: number, y: number) { return this.roofs.covers(this.area, x, y) || (this.settings.bool("discoveryFog") && hiddenAt(this.world, this.area, x, y)); }
 
   /** The pose the golem was last drawn in (world px): vision mode outlines it so it never gets lost under highlights. */
   selfPose: { pose: GolemPose; x: number; y: number } | null = null;
@@ -1756,7 +1784,7 @@ export class Game {
   /** In somebody's house: that it is trespass, and whether anyone in there has noticed. An open eye is one that is on the golem. */
   renderTrespass() {
     const H = this.house;
-    if (!H.area) return;
+    if (!H.id) return;
     if (excused(this.world)) { this.renderCustody(); return; }
     const ctx = this.ctx, e = edge(), text = "TRESPASSING", w = labelW(text) + 18, x = Math.round(e.r - 2 - w), y = e.b - 38 + Math.round((1 - this.hudReveal) * 30), on = H.seen;
     ctx.globalAlpha = clamp(H.t / 0.4, 0, 1);
@@ -1973,7 +2001,9 @@ export class Game {
     if (this.autosave.soon > 0 && (this.autosave.soon -= dt) <= 0) { this.autosave.soon = -1; if (mins > 0) this.autosaveNow("area"); }
   }
   /** The player came into another area: autosave shortly (once the fade is over); the HUD's picks were of the old one. */
-  onAreaChanged() { this.autosave.soon = 2; this.hud?.reset(); }
+  onAreaChanged() { this.autosaveSoon(); this.hud?.reset(); }
+  /** ...or in at a house's door, or out of it: a place to pick up from just the same. */
+  autosaveSoon() { this.autosave.soon = 2; }
   /** Download a slot as a file. */
   exportSlot(slot: string): boolean {
     const text = this.store.exportText(slot);

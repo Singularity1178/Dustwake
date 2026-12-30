@@ -2,15 +2,18 @@
 // else. The surface is one area holding every town; that an area is loaded, or that a worker has walked somewhere,
 // tells the player nothing. Held here: what a fresh crossing offers, what walking west adds and when, doors known
 // by their signs, a worker's travels revealing nothing, the save, and what a save from before v22 counts as known.
+import { doorIn, houseById } from "../src/game/world/houses";
+import { roomOf } from "../src/game/world/rooms";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TS } from "../src/game/content/tiles";
 import { OVERWORLD_ID, STRIP_ORIGIN } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
 import { actorById, currentArea, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
-import { areaDiscovered, discover, knownAt, zoneDiscovered } from "../src/game/world/discovery";
+import { discover, knownAt, zoneDiscovered } from "../src/game/world/discovery";
 import { spotIn, zoneById } from "../src/game/world/zones";
-import { SAVE_VERSION, asV22Layout, deserialize, migrate, serialize } from "../src/game/world/save";
+import { migrateStill } from "./support/preOverworld";
+import { SAVE_VERSION, asV22Layout, deserialize, serialize } from "../src/game/world/save";
 import { stepWorld } from "../src/game/sim/step";
 import { assignJob, walkOrder } from "../src/game/sim/jobs";
 import { gatherSources, knownAreas, stationOptions, storageOptions, walkOptions } from "../src/game/sim/orders";
@@ -82,9 +85,10 @@ test("walking west: each place is known from the moment it is announced, and wha
   assert.deepEqual(zones(w), ["oldroad", "ruins", "westwake"]);
   assert.ok(labels(w, wk).includes("WESTWAKE START"));
   // the shops are known by the signs over their doors: where one comes in is offered, nothing inside is
-  assert.deepEqual(knownAreas(w), ["dungeon", S, "town_armory", "town_guild", "town_jeweler", "town_smithy", "town_tailor", "town_tavern"]);
-  assert.ok(labels(w, wk).includes("GUILD HALL START"));
-  assert.ok(!areaDiscovered(w, "town_guild"));
+  assert.deepEqual(knownAreas(w), ["dungeon", S]);
+  for (const l of ["GUILD HALL START", "SUNKEN CROWN START", "APOTHECARY START"]) assert.ok(labels(w, wk).includes(l), l);
+  assert.ok(!labels(w, wk).some((l) => /WATCH HOUSE|COTTAGE|HOME/.test(l)), "and nobody's home is");
+  assert.ok(!zoneDiscovered(w, S, "town_guild"));
   // the record is saved, sorted, and comes back as it was
   const s = serialize(w);
   assert.deepEqual(s.discovered, { dungeon: ["dungeon"], [S]: ["oldroad", "ruins", "westwake"] });
@@ -98,10 +102,10 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
   // (an order given by the world, not from a menu: the menus would not offer this)
   const door = spotIn(a, "door.guild", "westwake")!;
   enterArea(w, wk, S, a.start.x + 24, a.start.y + 30);
-  assert.ok(assignJob(w, wk, walkOrder("town_guild", 0, 0)));
-  for (let t = 0; t < 1500 && wk.area !== "town_guild"; t += DT) { stepWorld(w, DT); w.events.length = 0; }
-  assert.equal(wk.area, "town_guild", `the worker walked the road and went in at the guild's door (${door.x},${door.y}): ${JSON.stringify(wk.job)}`);
-  assert.ok(w.areas.has("town_guild"), "the room is loaded");
+  const guild = houseById(a, "town_guild")!, inside = doorIn(guild), chest = { x: (guild.x + 3) * TS, y: (guild.y + guild.h - 3) * TS };
+  assert.ok(assignJob(w, wk, walkOrder(S, inside.x, inside.y)));
+  for (let t = 0; t < 1500 && roomOf(w, wk) !== guild.id; t += DT) { stepWorld(w, DT); w.events.length = 0; }
+  assert.equal(roomOf(w, wk), guild.id, `the worker walked the road and went in at the guild's door (${door.x},${door.y}): ${JSON.stringify(wk.job)}`);
   assert.deepEqual(zones(w), ["ruins"]);
   assert.deepEqual(knownAreas(w), ["dungeon", S]);
   assert.ok(!labels(w, wk).some((l) => TOWNISH.test(l)));
@@ -109,24 +113,25 @@ test("only the golem discovers: a worker's travels, and areas loaded for any oth
   // content may tell the golem of a place (a signpost, a map): that is `discover`, and it is all it takes
   assert.ok(discover(w, S, "westwake") && !discover(w, S, "westwake"));
   assert.ok(labels(w, wk).includes("WESTWAKE START") && labels(w, wk).includes("GUILD HALL START"));
-  // the guild's room is loaded and known by its door, but the golem has not been in: where one comes in, and nothing inside
-  getArea(w, "town_guild").addProp("storage_chest", getArea(w, "town_guild").start.x, getArea(w, "town_guild").start.y - 20);
-  assert.ok(!storageOptions(w, wk).some((o) => o.area === "town_guild"));
-  enterArea(w, player(w), "town_guild", getArea(w, "town_guild").start.x, getArea(w, "town_guild").start.y);
-  assert.ok(storageOptions(w, wk).some((o) => o.area === "town_guild"));
+  // the guild's hall is known by its door, but the golem has not been in: where one comes in, and nothing inside
+  const c = a.addProp("storage_chest", chest.x, chest.y);
+  assert.ok(!storageOptions(w, wk).some((o) => o.ref.prop === c.id));
+  enterArea(w, player(w), S, inside.x, inside.y); stepWorld(w, DT);
+  assert.ok(zoneDiscovered(w, S, "town_guild"));
+  assert.equal(storageOptions(w, wk).find((o) => o.ref.prop === c.id)?.label, "GUILD HALL CHEST");
 });
 
 test("save v22: a save from before discovery knows where it shows the golem has been, and what its orders already name", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   /** A world of today as v21 saved it: no record of where the golem has been, and the land laid out as it was before the Throne's roads (v23). */
   const v21 = (w: World, edit: (s: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(w))); delete s.discovered; edit(s); return { ...asV22Layout(s), version: 21 }; };
-  const found = (s: unknown) => (migrate(s) as { version: number; discovered: Record<string, string[]> }).discovered;
+  const found = (s: unknown) => (migrateStill(s) as { version: number; discovered: Record<string, string[]> }).discovered;
   // a save that never left the halls
   assert.deepEqual(found(v21(newWorld())), { dungeon: ["dungeon"] });
   // at the ruins, Westwake unseen (the case that showed the fault): the ruins, and no more. What was played is what comes back.
   const base = crossed();
   assert.deepEqual(found(v21(base.w)), { dungeon: ["dungeon"], [S]: ["ruins"] });
-  assert.deepEqual(migrate(v21(base.w)), JSON.parse(JSON.stringify(serialize(base.w))), "the migrated save is the save a v23 game would have made");
+  assert.deepEqual(migrateStill(v21(base.w)), JSON.parse(JSON.stringify(serialize(base.w))), "the migrated save is the save a v23 game would have made");
   const loaded = deserialize(v21(base.w)), lw = actorById(loaded, WORKER)!;
   assert.ok(!labels(loaded, lw).some((l) => TOWNISH.test(l)), "and Westwake is no longer on offer in it");
   assert.deepEqual(sources(loaded, lw), ["THE RUINS"]);

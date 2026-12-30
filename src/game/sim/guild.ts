@@ -19,6 +19,7 @@ import { askText, payText, questDef, settledText, type QuestDef } from "../conte
 import { BOARD } from "../content/shops";
 import type { GuildAct } from "../content/tasks";
 import { emit, hasFlag, setFlag, type Actor, type World } from "../world/world";
+import { roomOf } from "../world/rooms";
 import { activeQuests, defOf, finishQuest, questById, questMoot, questReady, takeQuest } from "./quests";
 import { knows } from "./renown";
 import { LISTS, TERMS, WORDS } from "./talkTerms";
@@ -39,6 +40,8 @@ export interface GuildState {
 }
 export const newGuild = (): GuildState => ({ day: -1, made: 0, board: [], held: [], counter: null });
 
+/** In the guild's hall. */
+const inGuild = (w: World, a: Actor) => roomOf(w, a) === BOARD.room;
 export const isMember = (w: World) => hasFlag(w, GUILD_FLAGS.member);
 
 // ---------------------------------------------------------------- the board
@@ -67,7 +70,7 @@ export function stockBoard(w: World) {
 
 /** The `readBoard` effect: the golem steps up to the board (the host shows it: screens/board.ts). */
 export function readBoard(w: World, a: Actor) {
-  if (a.area !== BOARD.area) return;
+  if (!inGuild(w, a)) return;
   stockBoard(w);
   emit(w, { t: "openBoard", actor: a.id });
 }
@@ -81,7 +84,7 @@ export const takingRefusal = (w: World): string | null => (isMember(w) ? null : 
 /** Take a paper down off the board. */
 export function takeListing(w: World, a: Actor, id: string): GuildOutcome {
   const G = w.guild, l = G.board.find((x) => x.id === id);
-  if (!l || a.area !== BOARD.area) return say(w, a, false, "IT IS NOT ON THE BOARD");
+  if (!l || !inGuild(w, a)) return say(w, a, false, "IT IS NOT ON THE BOARD");
   const why = takingRefusal(w);
   if (why) return say(w, a, false, why);
   G.board = G.board.filter((x) => x !== l);
@@ -92,7 +95,7 @@ export function takeListing(w: World, a: Actor, id: string): GuildOutcome {
 /** Pin one back up where it hung. */
 export function putBack(w: World, a: Actor, id: string): GuildOutcome {
   const G = w.guild, l = G.held.find((x) => x.id === id);
-  if (!l || a.area !== BOARD.area) return say(w, a, false, "THAT LISTING IS NOT IN HAND");
+  if (!l || !inGuild(w, a)) return say(w, a, false, "THAT LISTING IS NOT IN HAND");
   G.held = G.held.filter((x) => x !== l);
   G.board.push(l);
   return say(w, a, true, "THE LISTING IS BACK ON THE BOARD");
@@ -102,7 +105,7 @@ export function putBack(w: World, a: Actor, id: string): GuildOutcome {
 /** The `guild` effect: what passes between the golem and the clerk. `id`: which listing, or which quest. */
 export function guildAct(w: World, a: Actor, act: GuildAct, id?: string) {
   const G = w.guild;
-  if (a.area !== BOARD.area) return;
+  if (!inGuild(w, a)) return;
   switch (act) {
     case "welcome": setFlag(w, GUILD_FLAGS.welcomed); break;
     case "join":

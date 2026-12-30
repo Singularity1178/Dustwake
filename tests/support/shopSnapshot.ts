@@ -24,26 +24,29 @@ import { isFolk, makePerson, planAt, type FolkPose } from "../../src/game/sim/fo
 import { folkSprite } from "../../src/game/folkArt";
 import { keeperPainter } from "../../src/game/keeperArt";
 import { Pen } from "../../src/game/util";
-import { TS } from "../../src/game/content/tiles";
 import type { Facing } from "../../src/game/golem";
+import { OVERWORLD_ID } from "../../src/game/content/places";
+import { floorOf, houseById } from "../../src/game/world/houses";
+import { roomOf } from "../../src/game/world/rooms";
+import { standAt } from "./places";
 
 const hhmm = (h: number) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`;
 /** A tile near the middle of a shop's floor where the golem fits (so the whole room is in view). */
 function standTile(e: Establishment): [number, number] {
-  const w = createWorld(1), area = getArea(w, interiorId(e)), r = area.base.rooms![0], pl = player(w);
+  const w = createWorld(1), h = houseById(getArea(w, OVERWORLD_ID), interiorId(e))!, f = floorOf(h), pl = player(w);
   for (const [dx, dy] of [[0, 1], [0, 2], [1, 1], [-1, 1], [2, 2], [-2, 2], [0, 0], [3, 1], [-3, 1], [0, 3]]) {
-    const tx = Math.round(r.x + r.w / 2 + dx), ty = Math.round(r.y + r.h / 2 + dy);
-    if (teleportTo(w, pl, area.id, tx * TS + 8, ty * TS + 8)) return [tx, ty];
+    const tx = Math.round(f.w / 2 + dx), ty = Math.round(f.h / 2 + dy), at = standAt(w, h.id, tx, ty);
+    if (teleportTo(w, pl, at.area, at.x, at.y) && roomOf(w, pl) === h.id) return [tx, ty];
   }
   return [-1, -1];
 }
 /** Sim only: how many customers are in a shop just after arriving at an hour. */
 function customersAt(e: Establishment, hour: number, seed: number, board = false): number {
   const w = createWorld(seed); getArea(w, "surface");
-  const A = getArea(w, interiorId(e));
-  teleportTo(w, player(w), A.id, A.start.x, A.start.y); advanceDayTo(w, hour);
+  const id = interiorId(e), at = standAt(w, id, -1, -1);
+  teleportTo(w, player(w), at.area, at.x, at.y); advanceDayTo(w, hour);
   for (let i = 0; i < 40; i++) { stepWorld(w, 0.05); w.events = []; }
-  return w.actors.filter((a) => isFolk(a) && a.area === A.id && (!board || a.life!.spot?.startsWith(BOARD.spots))).length;
+  return w.actors.filter((a) => isFolk(a) && roomOf(w, a) === id && (!board || a.life!.spot?.startsWith(BOARD.spots))).length;
 }
 function busiest(e: Establishment, seed: number, board = false): number {
   let best = SHOPS[e].hours.open + 1, n = -1;
@@ -135,11 +138,11 @@ export function run(dir = ".preview/shops", only = "") {
     save("board", sheet(3, frames(s.g, `BOARD ${hhmm(h)}`, 6, 3, [250, 170, -70, -50])), 2);
   }
   if (want("street")) {
-    const a = live("town", 47, 33, 10.2, 8), b = live("town", 52, 35, 13.4, 8), c = live("town", 25, 14, 16.4, 8);
+    const a = live("town", 52, 43, 10.2, 8), b = live("town", 57, 45, 13.4, 8), c = live("town", 32, 14, 16.4, 8);
     save("street", sheet(3, [...frames(a.g, "SQUARE 10:12", 3, 6, [250, 170, 0, 0]), ...frames(b.g, "NOTICES 13:24", 3, 6, [250, 170, 0, 0]), ...frames(c.g, "WELL 16:24", 3, 6, [250, 170, 0, 0])]), 2);
   }
   if (want("door")) {
-    const s = live("town", 54, 47, 8.4, 2);
+    const s = live("town", 64, 63, 8.4, 2);
     save("door", sheet(3, frames(s.g, "SMITHY DOOR 08:24", 6, 9, [250, 170, 0, -10])), 2);
   }
   if (want("closed")) {

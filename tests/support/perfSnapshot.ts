@@ -44,10 +44,10 @@ const mk = (w: number, h: number): RCanvas => {
 };
 
 const SCENES: [string, string, number, number, number][] = [
-  ["square_noon", "westwake", 47, 33, 12],
-  ["square_dusk", "westwake", 47, 33, 18.6],
-  ["square_night", "westwake", 47, 33, 23],
-  ["gate_morning", "westwake", 30, 40, 8],
+  ["square_noon", "westwake", 52, 43, 12],
+  ["square_dusk", "westwake", 52, 43, 18.6],
+  ["square_night", "westwake", 52, 43, 23],
+  ["gate_morning", "westwake", 104, 43, 8],
   ["halls", "dungeon", 35, 57, 1],
 ];
 

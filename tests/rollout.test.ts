@@ -28,6 +28,7 @@ import { ARTIFICERY_WORKER, buildDungeon } from "../src/game/map";
 import { buildSurface } from "../src/game/surface";
 import { actorById, createWorld, currentArea, enterArea, getArea, player, setFlag, type Actor, type SimEvent, type World } from "../src/game/world/world";
 import { asV53Layout, serialize, deserialize, migrate, SAVE_VERSION } from "../src/game/world/save";
+import { migrateStill } from "./support/preOverworld";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { orderCoreSwap } from "../src/game/sim/commands";
 import { canBuild, siteFor } from "../src/game/sim/build";
@@ -469,11 +470,11 @@ function preRollout(version: 4 | 9 | 10 | 11, knowBuild: boolean, extraFlags: st
 }
 
 test("v9, v10 and v11 saves load with no lost plans and no free ones; storage stays locked; one worker is added", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   const LEGACY = ["wall_torch", "brazier", "craftbench", "table", "chair", "wall_banner"];
   for (const v of [9, 10, 11] as const) for (const knows of [true, false]) {
     const raw = preRollout(v, knows, ["analysis.surprise"]), w = deserialize(raw), pl = player(w);
-    assert.equal((migrate(raw) as { version: number }).version, 61);
+    assert.equal((migrate(raw) as { version: number }).version, 62);
     for (const id of LEGACY) assert.equal(w.flags.has(`analysis.${id}`), knows, `v${v} ${knows ? "with" : "without"} know.build: ${id}`);
     assert.equal(w.flags.has("analysis.storage_chest"), false, `v${v}: the storage chest is not grandfathered`);
     assert.ok(w.flags.has("analysis.surprise"), "flags it had are kept");
@@ -507,7 +508,7 @@ test("a migrated player standing where the worker goes: the worker takes its sec
   assert.ok(pl.x > ARTIFICERY_WORKER.x + 2, "the player walks freely");
   // a fresh v12 world is untouched by the migration
   const fresh = serialize(newWorld(8)); const again: any = asV53Layout(JSON.parse(JSON.stringify(fresh))); again.version = 11;
-  assert.deepEqual(migrate(again), fresh);
+  assert.deepEqual(migrateStill(again), fresh);
 });
 
 // ------------------------------------------------------------------ the host's seams

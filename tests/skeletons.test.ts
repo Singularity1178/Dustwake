@@ -12,6 +12,7 @@ import { slainFlag, tickSkeletons } from "../src/game/sim/skeletons";
 import { stepPlayer, stepWorld } from "../src/game/sim/step";
 import { boxFree, nearestFree } from "../src/game/sim/collision";
 import { portalStand, portalsOf, walkThrough } from "../src/game/sim/portals";
+import { wayById } from "../src/game/sim/doors";
 import { witness } from "../src/game/sim/reactions";
 import { openEntrance } from "../src/game/sim/digging";
 import { skeletonsFollow } from "../src/game/sim/skeletons";
@@ -268,7 +269,7 @@ test("a save from before skeletons gains them", () => {
   const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 40;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "skeleton");
-  assert.equal((migrate(old) as { version: number }).version, 61);
+  assert.equal((migrate(old) as { version: number }).version, 62);
   assert.equal(skeletons(deserialize(old)).length, HALLS.length);
 });
 
@@ -319,7 +320,7 @@ test("a skeleton at the golem's heels comes up the stair after it, and goes home
   a.x = near.x; a.y = near.y;
   a.skeleton!.state = "chase"; a.skeleton!.target = pl.id; a.skeleton!.seen = { x: pl.x, y: pl.y }; a.skeleton!.lost = 0; a.skeleton!.look = 0.2;
   assert.ok(walkThrough(w, pl, area, up));
-  skeletonsFollow(w, area, up, at);
+  skeletonsFollow(w, area, wayById(area, up.id)!, at);
   assert.equal(a.skeleton!.door, up.id, "saw it go");
   let s = 0;
   while (a.area === "dungeon" && s++ < 60 * 20) stepWorld(w, DT);

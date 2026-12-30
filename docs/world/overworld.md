@@ -8,7 +8,7 @@ Westwake used to be an area of its own, reached through a portal at the west edg
 
 The surface is meant to grow into a land with many settlements a long walk apart. Nothing below assumes there are three places, or that the map is 240 tiles wide.
 
-What stays a separate area: rooms behind doors and the halls underground. They really are somewhere else (under a roof, under the ground), a door or a stair is a natural place for a cut, and each keeps its own light and sound. Portals and runes join them to the overworld exactly as before (`sim/portals.ts`, `sim/routes.ts`).
+What stays a separate area: the levels underground. Rooms used to be separate too, and since v62 are not: each is inside its building, on this map ([buildings](buildings.md)). Portals and runes join the levels to the overworld exactly as before (`sim/portals.ts`, `sim/routes.ts`).
 
 ## Sites: how one big area is authored
 
@@ -17,6 +17,7 @@ The overworld is not one hand-made map. It is **composed** from sites (`world/co
 - A site is an ordinary area builder (`town.ts`, `surface.ts`, `oldRoad.ts`). It lays out its own ground in its own coordinates, as if it were alone in the world. Westwake's builder still thinks its north-west corner is (0, 0).
 - `content/places.ts: SITE_AT` is the only place that says where a site lies. `overworld.ts: COUNTRY_SITES` lists the sites: builder, name, kind, id prefix.
 - The compositor copies each site into the big grid and translates everything it made: tiles, props, lights, decals, loose items, portals, spots, rooms, NPC spawns. Ground no site covers is plain meadow. `seams` open the few tiles where one site's road runs into the next through what used to be a map edge.
+- Westwake, the west road and the villages are **inset** (`compose.ts: insetSites`): set down once the land is finished, in place of whatever lies under them. The land grows from one seed, tile after tile, and saves are kept against it, so a town can be made larger without the country round it changing. `content/places.ts: CLEARINGS` are where the villages first stood, and never change.
 
 This is the answer to hard-coded positions. A position written in a site's builder, or against it (the census's `door.watch`, the lamplighter's "east of x = 720", `RUNE_T`), can only be local to that site, and the site's origin is added in one place. Moving Westwake, or adding a kingdom two thousand tiles south, is a row in `SITE_AT` and a builder. Nothing else is renumbered.
 

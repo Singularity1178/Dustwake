@@ -1,8 +1,10 @@
 # How to add a room or an area kind
 
-> Index: [docs/index.md](../index.md). Background: [world/areas.md](../world/areas.md), [world/dynamic-areas.md](../world/dynamic-areas.md).
+> Index: [docs/index.md](../index.md). Background: [world/buildings.md](../world/buildings.md), [world/areas.md](../world/areas.md), [world/dynamic-areas.md](../world/dynamic-areas.md).
 
-**An authored room** (a shop interior, a hall): write a deterministic builder returning `AreaData` (`townInteriors.ts` shows the pattern: `areaKit(w, h)`, a floor rect, walls, props with `Pt`, spots, a portal pair) and add it to `AREAS` in `world/areas.ts`. The area must be at least the widest view (40 x 22.5 tiles) so the camera never runs off its edge. Declare portals in pairs: the room's door and the street's door point at each other. Keep ids stable: saves diff against the builder.
+**A room in a building** (a shop, a hall, a home): it is part of the building, on the surface, and as big as the building less its walls. Give the building's row a door and an `interior`, and write a `ROOMS` layout in `townInteriors.ts`. The steps are in [buildings](../world/buildings.md#adding-one). Do not make it an area.
+
+**An authored area** (a level of its own): write a deterministic builder returning `AreaData` (`areaKit(w, h)`, a floor rect, walls, props with `Pt`, spots, a portal pair) and add it to `AREAS` in `world/areas.ts`. The area must be at least the widest view (40 x 22.5 tiles) so the camera never runs off its edge. Declare portals in pairs. Keep ids stable: saves diff against the builder.
 
 **A room in the dungeon**: read [the sanctum's rules](../world/sanctum.md#rules) first (one floor, no water to manage, lines never through stone, twenty years of damage). Carve it in `works.ts: addWorks`, in the tiles of the dungeon's drawing, and give everything an id that begins `w.`. The map's size and `HALLS_AT` are in `content/geography.ts`. Moving the halls again would move every saved position, so grow the map only if you must, with a migration like v54's.
 

@@ -1,18 +1,17 @@
-// The shell of a lived-in room (townInteriors.ts): its north wall, two tiles high from skirting to wall plate, in the
-// house's own material, and the cut tops of the walls round it, so that a room reads as the inside of a building and not
-// as a floor with a strip of paint above it. Presentation only, and a pure function of the map and the pixel's place.
+// The walls of a house as they are seen from inside it (houseRooms.ts), in the house's own material: the face of the north
+// wall and of any that part its rooms, and the cut tops of the others. (From the street: houses/shell.ts.) Presentation
+// only, and a pure function of the map and the pixel's place.
 //
-// How the builder lays one out: the row of wall next to the floor is T.FRONT in the room's wall style (solid, but light
-// passes it, so a lamp lights the wall right up to the ceiling), the row above it is T.WALL in the same style, and a ring
-// of T.WALL in that style goes round the lot. A wall standing in the room, one tile of T.WALL with floor in front of it
-// (the end of a partition), is as high as one tile: the lower half of the same wall for its face, and its cut top behind. Which part a tile is follows from its neighbours.
+// A house's wall is one tile of T.WALL in a room's style. With floor in front of it a tile shows the lower half of its
+// wall, down to the skirting; what is higher rises over the tile behind (tiles.ts: bakeRise). One without shows its top,
+// cut through. Which it is follows from its neighbours.
 import { TS, T, WS, wallRises } from "../content/tiles";
 import { hash2 } from "../util";
 
 type C3 = [number, number, number];
 interface RoomMap { w: number; h: number; grid: Uint8Array; style: Uint8Array }
 
-export const isRoomWS = (s: number) => s >= WS.PLASTER && s < 40 && s !== WS.RAMPART;
+export const isRoomWS = (s: number) => s >= WS.PLASTER && s < WS.HOUSE && s !== WS.RAMPART;
 const k3 = (c: C3, f: number): C3 => [c[0] * f, c[1] * f, c[2] * f];
 const mix = (a: C3, b: C3, k: number): C3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 function noise(x: number, y: number, kx: number, ky: number, s: number): number {
@@ -141,18 +140,15 @@ export function cutPix(st: number, d: number, along: number): C3 {
   return k3(c, lit * g * (st === WS.LOGS ? [1, 1.05, 1.16, 1.12, 1, 0.84, 0.7][d - 1] : 1) * (noise(along, d, 15, 2, 334) > 0.66 ? 0.86 : 1));
 }
 
-/** The colour of a wall tile that belongs to a room's shell, or null for one that does not. */
+/** The colour of a house's wall tile, seen from inside, or null for one that is not that. */
 export function roomPix(m: RoomMap, tx: number, ty: number, lx: number, ly: number): C3 | null {
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= m.w || y >= m.h ? -1 : y * m.w + x), i = at(tx, ty), st = m.style[i];
   if (!isRoomWS(st)) return null;
-  const face = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.FRONT && isRoomWS(m.style[j]); };
-  if (m.grid[i] === T.FRONT) return wallPix(st, tx * TS + lx, ly + TS);
   if (m.grid[i] !== T.WALL) return null;
-  if (face(tx, ty + 1)) return wallPix(st, tx * TS + lx, ly);
-  const floor = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.FLOOR; };
+  const floor = (x: number, y: number) => { const j = at(x, y); return j >= 0 && (m.grid[j] === T.FLOOR || m.grid[j] === T.WATER); };
   const front = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.WALL && isRoomWS(m.style[j]) && floor(x, y + 1); };
   if (front(tx, ty)) return (lx === 0 && floor(tx - 1, ty)) || (lx === 15 && floor(tx + 1, ty)) ? INK : wallPix(st, tx * TS + lx, ly + TS);
-  const open = (x: number, y: number) => { const j = at(x, y); return j >= 0 && ((m.grid[j] === T.FLOOR && !wallRises(m, x, y + 1)) || face(x, y) || (m.grid[j] === T.WALL && face(x, y + 1))); };
+  const open = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.FLOOR && !wallRises(m, x, y + 1); };
   const L = open(tx - 1, ty) || front(tx - 1, ty), R = open(tx + 1, ty) || front(tx + 1, ty), U = open(tx, ty - 1), D = open(tx, ty + 1) || front(tx, ty + 1);
   let d = 99;
   if (L) d = Math.min(d, lx); if (R) d = Math.min(d, 15 - lx); if (U) d = Math.min(d, ly); if (D) d = Math.min(d, 15 - ly);
@@ -160,5 +156,7 @@ export function roomPix(m: RoomMap, tx: number, ty: number, lx: number, ly: numb
   if (!R && !U && open(tx + 1, ty - 1)) d = Math.min(d, Math.max(15 - lx, ly));
   if (!L && !D && open(tx - 1, ty + 1)) d = Math.min(d, Math.max(lx, 15 - ly));
   if (!R && !D && open(tx + 1, ty + 1)) d = Math.min(d, Math.max(15 - lx, 15 - ly));
-  return d === 99 ? null : cutPix(st, d, (L || R) && !(U || D) ? ty * TS + ly : tx * TS + lx);
+  // (a wall one tile thick has no dark middle, and where it runs into another's raised top the two are one)
+  if (floor(tx - 1, ty) && floor(tx + 1, ty)) d = Math.min(d, 6);
+  return d === 99 ? null : cutPix(st, d, (L || R || d === 6) && !(U || D) ? ty * TS + ly : tx * TS + lx);
 }

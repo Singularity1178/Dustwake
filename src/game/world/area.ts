@@ -6,7 +6,8 @@
 // Tile/decal changes also publish a dirty tile rectangle
 // so views can re-bake background and re-trace light visibility locally.
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
-import { TS, T, TILE_INTERACT } from "../content/tiles";
+import { TS, T, TILE_INTERACT, isDoorT } from "../content/tiles";
+import { houseOn, housesOf } from "./houses";
 import { BLOCK, blocksIn } from "../core/blocks";
 import { propDef } from "../content/props";
 import { damageAt } from "../content/durability";
@@ -63,6 +64,10 @@ const LAYOUT_PAD = 2 * TS;
 
 const NO_PROPS: readonly PropInst[] = [];
 
+/** Does something hang on the wall of tile (tx, ty)? What does is anchored at the foot of that wall. */
+export const hangsOn = (p: { kind: string; x: number; y: number }, tx: number, ty: number) =>
+  Math.floor(p.x / TS) === tx && Math.floor((p.y - 1) / TS) === ty && !!propDef(p.kind).wallMounted;
+
 export class Area {
   readonly id: string;
   readonly base: AreaData;
@@ -78,6 +83,7 @@ export class Area {
   readonly trails: AreaData["trails"];
   /** The tile its art counts from (looks only; from the builder). */
   readonly artAt: AreaData["artAt"];
+  readonly houses: AreaData["houses"];
   props: PropInst[];
   loose: LooseInst[];
   /** base.decals followed by decals added during play (append-only). */
@@ -186,11 +192,45 @@ export class Area {
     this.style = base.style;
     this.tvar = base.tvar;
     this.trails = base.trails;
-    this.artAt = base.artAt;
+    this.artAt = base.artAt; this.houses = base.houses;
     this.decals = base.decals.slice();
     this.lights = base.lights;
     this.props = base.props.map((p) => this.instProp(p));
     this.loose = base.loose.map((l) => ({ ...l, taken: false }));
+  }
+
+  /** Doors standing open now, by tile index, and when they were last wanted open (sim/doors.ts). Never saved. */
+  readonly openDoors = new Map<number, number>();
+  /**
+   * Open or shut a door (sim/doors.ts). It lets light and sight through or stops them, and it is drawn afresh, but the way
+   * through it is a way through it either way: nothing anybody has worked out about where they can walk is thrown away.
+   */
+  setDoor(tx: number, ty: number, open: boolean) {
+    const i = ty * this.w + tx;
+    if (!isDoorT(this.grid[i]) || (this.grid[i] === T.DOORWAY) === open) return;
+    this.grid[i] = open ? T.DOORWAY : T.DOOR;
+    this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD, false);
+  }
+  /** The tiles of houses' walls that have been knocked through, and the style each had as wall. Derived: never saved. */
+  private breached = new Map<number, number>();
+  private breach(i: number, floor: number) { if (!this.breached.has(i)) this.breached.set(i, this.style[i]); this.style[i] = floor; }
+  /** Where a house's wall has gone, its floor shows: the ground's own style there was the wall's. (After a load, and as each one falls.) */
+  floorBreaches() {
+    for (const h of housesOf(this.base)) for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) {
+      const i = y * this.w + x;
+      if (this.grid[i] === T.FLOOR && this.base.grid[i] !== T.FLOOR) this.breach(i, h.floor);
+    }
+  }
+  /** Has this tile of a house's wall been knocked through? */
+  isBreach(tx: number, ty: number) { return this.breached.has(ty * this.w + tx); }
+  /** Put back the wall that stood on a tile, and what the builder had hung on it (sim/breaking.ts: rebuild). */
+  closeBreach(tx: number, ty: number) {
+    const i = ty * this.w + tx, was = this.breached.get(i);
+    if (was === undefined) return;
+    this.breached.delete(i);
+    this.style[i] = was;
+    this.setTile(tx, ty, this.base.grid[i]);
+    for (const def of this.base.props) if (Math.floor(def.x / TS) === tx && hangsOn(def, tx, ty) && !this.propIndex.has(def.id)) this.stand(def);
   }
 
   private instProp(p: PropDef, dyn = false): PropInst {
@@ -321,7 +361,10 @@ export class Area {
     const i = ty * this.w + tx;
     // (the list is a walk of the whole area to make, so it is only thrown away when this tile comes into it or out of it)
     if (TILE_INTERACT[this.grid[i]] || TILE_INTERACT[t]) this.interactiveCells = undefined;
+    const was = this.grid[i];
     this.grid[i] = t;
+    // (what is left where a house's wall was knocked out is more of its floor)
+    if (t === T.FLOOR && was !== T.FLOOR && this.base.houses) { const h = houseOn(this.base, tx, ty); if (h) this.breach(i, h.floor); }
     this.tileDmg.delete(ty * this.w + tx);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD);
   }
@@ -332,6 +375,8 @@ export class Area {
     this.tileDmg.set(i, (this.tileDmg.get(i) ?? 0) + n);
     this.touch("state");
   }
+  /** The work done on a tile so far comes to nothing. */
+  mendTile(tx: number, ty: number) { if (this.tileDmg.delete(ty * this.w + tx)) this.touch("state"); }
   addDecal(d: DecalDef) {
     this.decals.push(d);
     const tx = Math.floor(d.x / TS), ty = Math.floor(d.y / TS);
@@ -436,10 +481,14 @@ export class Area {
   restoreSlot(id: string): PropInst | undefined {
     const def = this.treeSlot(id);
     if (!def || this.propIndex.has(id)) return undefined;
-    const inst = this.instProp(def);
-    this.props.push(inst);
     this.vacated.delete(id);
     this.endGrowth(id);
+    return this.stand(def);
+  }
+  /** One of the builder's props, gone since, stands where it was again. */
+  private stand(def: PropDef): PropInst {
+    const inst = this.instProp(def);
+    this.props.push(inst);
     this.bumpBox(inst);
     this.touch("layout");
     return inst;

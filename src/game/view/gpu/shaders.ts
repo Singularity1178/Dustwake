@@ -11,7 +11,7 @@
 // The numbers shared with the CPU engine (the tile size, the dither matrix, the bloom's knee and cap) are written
 // into the source from the engine's own constants, so they cannot drift apart.
 import { TS } from "../../content/tiles";
-import { BAYER, BLOOM_KNEE, BLOOM_CAP, SHADOW_EYE } from "../../light";
+import { BAYER, BLOOM_KNEE, BLOOM_CAP, SHADOW_EYE, ZONE } from "../../light";
 
 /** A number as a GLSL float literal. */
 const fl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
@@ -56,16 +56,18 @@ layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aPosRad;   // x, y, radius, n (the side of its visibility grid)
 layout(location = 2) in vec4 aColor;    // r, g, b (times its strength), and their sum
 layout(location = 3) in vec4 aGrid;     // the grid's origin in tiles (ox, oy), and its place in the atlas (x, y)
+layout(location = 4) in vec4 aCover;    // the shut roof it stands under (x0, y0, x1, y1): none of its light is seen in there
 uniform vec2 uCam;
 uniform vec2 uView;
 flat out vec4 vPosRad;
 flat out vec4 vColor;
 flat out vec4 vGrid;
+flat out vec4 vCover;
 void main() {
   vec2 lo = floor(aPosRad.xy - aPosRad.z - uCam);
   vec2 hi = ceil(aPosRad.xy + aPosRad.z - uCam) + 1.0;
   vec2 px = mix(lo, hi, aCorner);
-  vPosRad = aPosRad; vColor = aColor; vGrid = aGrid;
+  vPosRad = aPosRad; vColor = aColor; vGrid = aGrid; vCover = aCover;
   gl_Position = vec4(px / uView * 2.0 - 1.0, 0.0, 1.0);
 }
 `;
@@ -81,6 +83,7 @@ uniform vec2 uCam;
 flat in vec4 vPosRad;
 flat in vec4 vColor;
 flat in vec4 vGrid;
+flat in vec4 vCover;
 layout(location = 0) out vec4 oLight;
 ${dir ? "layout(location = 1) out vec4 oDir;" : ""}
 float visAt(ivec2 g) { return texelFetch(uVis, ivec2(vGrid.zw) + g, 0).r; }
@@ -89,6 +92,7 @@ void main() {
   vec2 d = w - vPosRad.xy;
   float rad = vPosRad.z, n = vPosRad.w, d2 = dot(d, d);
   if (d2 >= rad * rad) discard;
+  if (all(greaterThanEqual(w, vCover.xy)) && all(lessThan(w, vCover.zw))) discard;
   vec2 g = w / ${fl(TS)} - 0.5 - vGrid.xy;
   vec2 g0 = floor(g);
   if (g0.x < 0.0 || g0.y < 0.0 || g0.x >= n - 1.0 || g0.y >= n - 1.0) discard;
@@ -260,6 +264,7 @@ uniform sampler2D uLamp;
 uniform sampler2D uAo;
 uniform sampler2D uSurf;
 uniform sampler2D uBloom;
+uniform sampler2D uZone;
 uniform ivec2 uSize;
 uniform ivec2 uBSize;
 uniform ivec2 uCam;
@@ -285,6 +290,9 @@ uniform vec4 uAoBy;
 uniform vec2 uSunDir;
 uniform vec3 uSky;
 uniform vec3 uDirect;
+uniform bool uHasZone;
+uniform vec3 uRoomAmb;
+uniform float uRoomGain;
 out vec4 o;
 const float BAYER[16] = float[16](${BAYER.map(fl).join(", ")});
 ${RC}
@@ -300,18 +308,25 @@ void main() {
   if (uFlip) p.y = uSize.y - 1 - p.y;
   vec3 scene = floor(texelFetch(uScene, p, 0).rgb * 255.0 + 0.5);
   vec3 emit = floor(texelFetch(uEmit, p, 0).rgb * 255.0 + 0.5);
-  vec3 lit = texelFetch(uLight, p, 0).rgb;
+  int rc = uMode == 0 ? 0 : rcAt(p);
+  // under a roof, on one, or the upper part of a wall's face (light.ts: ZONE)
+  int zone = uHasZone ? int(texelFetch(uZone, p, 0).r * 255.0 + 0.5) : 0;
+  if (rc == 1) zone &= ${ZONE.room};
+  bool inside = (zone & ${ZONE.room}) != 0;
+  vec3 ambient = inside ? uRoomAmb : uAmb;
+  float gain = (zone & ${ZONE.roof}) != 0 ? 0.0 : (inside ? uRoomGain : uGain);
+  ivec2 lp = ivec2(p.x, min(p.y + (zone >> 3), uSize.y - 1));
+  vec3 lit = texelFetch(uLight, lp, 0).rgb;
   ivec2 bo = uCam & 3;
   float bay = BAYER[((p.y + bo.y) & 3) * 4 + ((p.x + bo.x) & 3)];
   // the dithered band each channel falls in, a whole number: the light is band / steps
   vec3 band;
   if (uMode == 0) {
-    band = min(floor((uAmb + lit * uGain) * uSteps + bay), vec3(1.5 * uSteps));
+    band = min(floor((ambient + lit * gain) * uSteps + bay), vec3(1.5 * uSteps));
   } else {
-    int rc = rcAt(p);
     // the shadow this pixel stands in: the floor's own, or for a sprite the one at its foot
     float s = 0.0;
-    if (uHasSun) {
+    if (uHasSun && !inside) {
       if (rc == 0) s = texelFetch(uSun, p, 0).r * uSunK;
       else if (uHasSpr && rc == 1) s = texelFetch(uSurf, p, 0).r * uSprK;
     }
@@ -320,18 +335,18 @@ void main() {
     float sunN = 1.0;
     if (uHasNorm && rc != 0) {
       nrm = texelFetch(uSurf, p, 0).gb / 127.0;
-      sunN = clamp(1.0 + 0.45 * dot(nrm, uSunDir), 0.6, 1.3);
+      if (!inside) sunN = clamp(1.0 + 0.45 * dot(nrm, uSunDir), 0.6, 1.3);
     }
     vec3 a;
-    if (uSplit) {
+    if (uSplit && !inside) {
       float kd = (1.0 - s) * sunN, ks = 1.0 - s * 0.12;
       a = uSky * ks + uDirect * kd;
     } else {
-      a = uAmb;
+      a = ambient;
       if (s > 0.0) a *= vec3(1.0 - s, 1.0 - s * 0.94, 1.0 - s * 0.8);
       if (sunN != 1.0) a *= 1.0 + (sunN - 1.0) * 0.5;
     }
-    float lf = uGain;
+    float lf = gain;
     // (the lamps' shadows: uLamp is the light they keep off; the darker, the more of the light there is their own lamp's: light.ts, unshadowed)
     vec3 lamps = lit;
     if (uHasLamp && rc == 0) {
@@ -342,7 +357,7 @@ void main() {
     // which way it faces the lamps
     if (uHasNorm && rc != 0) {
       float tot = lit.r + lit.g + lit.b;
-      if (tot > 0.004) lf *= clamp(1.0 + 0.55 * (dot(nrm, texelFetch(uDir, p, 0).rg) / tot), 0.5, 1.45);
+      if (tot > 0.004) lf *= clamp(1.0 + 0.55 * (dot(nrm, texelFetch(uDir, lp, 0).rg) / tot), 0.5, 1.45);
     }
     vec3 l = a + lamps * lf;
     float m = 1.0;

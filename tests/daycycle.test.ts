@@ -8,6 +8,8 @@
 // the crossing skipped at every stage (and the world left the same as when it
 // is watched), R at the chapter card, and the town's lamps following the hour.
 import { tendedAt } from "../src/game/world/zones";
+import { doorIn } from "../src/game/world/houses";
+import { isHome } from "../src/game/content/homes";
 import { buildTown } from "../src/game/town";
 import { OVER, townStart } from "./support/places";
 import { test } from "node:test";
@@ -130,16 +132,17 @@ test("settlements and the Throne Road are tended, and the charter stone's rune n
   // on the overworld it is Westwake's ground that is tended (world/zones.ts), not the whole surface; and the Throne Road,
   // whose rune lamps the town's own labourers keep (the empire pays for them, as it pays for the road)
   const over = AREAS.surface(), zones = over.zones!;
-  assert.deepEqual(zones.filter((z) => z.tended).map((z) => z.id), ["westwake", "throneroad", "bracken", "dale", "marshend"]);
+  assert.deepEqual(zones.filter((z) => z.tended).map((z) => z.id).sort(), ["bracken", "dale", "marshend", "throneroad", "westwake"]);
   const ww = zones.find((z) => z.id === "westwake")!;
   assert.ok(tendedAt(over, ww.anchor.x, ww.anchor.y) && !tendedAt(over, over.start.x, over.start.y), "lamps are kept inside the town, not at the rune");
-  assert.ok(!AREAS.town_tavern().tended, "a room keeps its own lamps lit");
+  const tavern = doorIn(over.houses!.find((h) => h.id === "town_tavern")!);
+  assert.ok(!tendedAt(over, tavern.x, tavern.y), "a room keeps its own lamps lit");
   assert.equal(propDef("rune_lamp").habit, "rune"); assert.equal(propDef("rune_sconce").habit, "rune");
   for (const k of ["lantern", "torch", "torch_post", "brazier"]) assert.equal(propDef(k).habit, "fire", k);
   for (const k of ["winglow", "winglow_rune", "winglow_up"]) assert.equal(propDef(k).habit, "window", k);
   assert.equal(propDef("marketcross").habit, undefined, "THE LIGHT RUNE AT ITS HEAD HAS NEVER GONE OUT");
   assert.ok(propDef("marketcross").light);
-  assert.ok(tended("rune").length > 20 && tended("fire").length > 15 && tended("window").length > 40);
+  assert.ok(tended("rune").length > 20 && tended("fire").length > 15 && tended("window").length > 25);
 });
 
 test("the town puts its lights out in the morning and lights them at dusk, each kind in its own way", () => {
@@ -172,7 +175,7 @@ test("the town puts its lights out in the morning and lights them at dusk, each 
 
 // ------------------------------------------------------------------ saving
 test("save v13: the clock is saved; an older save resumes at night in the halls, at its first morning on the surface", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   const w = newWorld();
   advanceDayTo(w, 15.25);
   const s = serialize(w);
@@ -185,7 +188,7 @@ test("save v13: the clock is saved; an older save resumes at night in the halls,
     return o;
   };
   const halls = migrate(old(false)) as { version: number; day: number }, up = migrate(old(true)) as { version: number; day: number };
-  assert.equal(halls.version, 61); assert.ok(near(hourOf(halls.day), START_HOUR));
+  assert.equal(halls.version, 62); assert.ok(near(hourOf(halls.day), START_HOUR));
   assert.ok(near(hourOf(up.day), FIRST_MORNING_HOUR));
   const loaded = deserialize(old(true));
   for (let i = 0; i < 30; i++) stepWorld(loaded, 1 / 60);
@@ -375,12 +378,14 @@ test("host: the town's lamps follow the hour, the charter stone never sleeps, an
   const g = new Game(canvas(), canvas()), w = newWorld(), s = townStart(w);
   enterArea(w, player(w), OVER, s.x, s.y);
   g.resume(w);
-  const lamps = () => [...g.view.lights.values()].filter((L) => L.habit);
+  // (a home's go by who is in and up: tests/homes.test.ts)
+  const own = (L: { habit?: string; house?: string }) => !!L.habit && !(L.house && isHome(L.house));
+  const lamps = () => [...g.view.lights.values()].filter(own);
   // Each lamp's level is its habit's by the hour (content/daycycle.ts). The host brings the lights that can reach the
   // view up to the hour each frame, not every light of the land (view/areaView.ts: lightsNear), so: every lamp by
   // the rule, and the ones in view by what the host has set on them.
   const level = (L: { habit?: string; owner?: string }) => litLevel(L.habit as "rune", L.owner!, worldHour(w));
-  const inView = () => g.view.lightsNear(g.cam.x, g.cam.y, g.cam.x + g.vw, g.cam.y + g.vh).filter((L) => L.habit);
+  const inView = () => g.view.lightsNear(g.cam.x, g.cam.y, g.cam.x + g.vw, g.cam.y + g.vh).filter(own);
   const hostAgrees = () => { const v = inView(); assert.ok(v.length > 0, "lamps in view"); for (const L of v) assert.ok(Math.abs((L.day ?? 1) - level(L)) < 1e-9, `${L.owner}: the host set ${L.day}, the hour says ${level(L)}`); };
   const lit = (habit: string) => { hostAgrees(); return lamps().filter((L) => L.habit === habit && level(L) > 0.5).length; };
   const count = (habit: string) => lamps().filter((L) => L.habit === habit).length;

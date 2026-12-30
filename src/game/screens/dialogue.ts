@@ -27,6 +27,7 @@ import { DIALOGUE, END, LEAVE, type DialogueOption, type DialoguePage, type Dial
 import type { FolkMood } from "../content/talk";
 import { barredBy, dialogueBeat, finishSegment, isAwake, pageAfter, pageOptions, segmentPages } from "../sim/dialogue";
 import { actorById } from "../world/world";
+import { houseAt } from "../world/houses";
 import { tendedAt } from "../world/zones";
 import { worldHour } from "../sim/daytime";
 import { DIALOGUE_BOX as BOX, DIALOGUE_LINES, layoutDialogue, windowH, type DialogueScreenPage } from "../ui/dialogueLayout";
@@ -281,8 +282,8 @@ export class DialogueUi {
   /** What is behind them in the portrait: where they are standing. */
   private scene(): Scene {
     const { area, world } = this.g, a = actorById(world, this.dlg!.npc);
-    if (area.base.outdoor) return a && tendedAt(area, a.x, a.y) ? "town" : "wild";
-    return area.base.interior ? "room" : "halls";
+    if (!area.base.outdoor) return "halls";
+    return a && houseAt(area, a.x, a.y) ? "room" : a && tendedAt(area, a.x, a.y) ? "town" : "wild";
   }
 
   private render() {

@@ -9,7 +9,7 @@ import { damageNpc } from "./combat";
 import { folkPresent } from "./folk";
 import { struckGoblin } from "./goblins";
 import { keeperPresent } from "./shops";
-import { clearLine } from "./senses";
+import { clearReach } from "./senses";
 import { isTribal } from "./tribes";
 
 /**
@@ -21,7 +21,7 @@ import { isTribal } from "./tribes";
 export function strikeNpcs(w: World, by: Actor, area: Area, at: { x: number; y: number }, within: number): { hit: number; killed: number; raiders: number; property?: { x: number; y: number } } {
   const reached = actorsIn(w, area.id).filter((a) =>
     a !== by && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal && a.area === area.id && folkPresent(a) && keeperPresent(a)
-    && Math.hypot(a.x - at.x, a.y - at.y) <= within && clearLine(area, by.x, by.y, a.x, a.y));
+    && Math.hypot(a.x - at.x, a.y - at.y) <= within && clearReach(area, by.x, by.y, a.x, a.y));
   let killed = 0, raiders = 0, property: { x: number; y: number } | undefined;
   for (const a of reached) {
     const { taken, dead } = damageNpc(w, a, golemBlow(by));

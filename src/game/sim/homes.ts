@@ -15,12 +15,14 @@ import { ARCHETYPES, type RoutineBlock } from "../content/folk";
 import { HOMES, HOME_DEEDS, HOME_HOURS, TRADE_POSES, homeAt, isHome, type Home, type HomeDeedId } from "../content/homes";
 import { HOME_EARS } from "../content/reactions";
 import { MUTTERS } from "../content/talk";
-import { HOME_BUILDERS } from "../homeInteriors";
-import type { Portal, Spot } from "../map";
+import type { House, Spot } from "../map";
+import { TS } from "../content/tiles";
 import type { Area } from "../world/area";
-import { actorsIn } from "../world/presence";
+import { doorStands, houseUnder, housesOf, roomAt } from "../world/houses";
+import { actorsInRoom, roomOf } from "../world/rooms";
+import { spotsIn } from "../world/zones";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
-import { doorstep } from "./doors";
+import type { Box } from "./reach";
 import { STALE, blocksOf, claimed, dial, isFolk, shiftOf, type FolkPose } from "./folk";
 import { consider, hear, seesGolem } from "./reactions";
 import { excused } from "./justice";
@@ -31,29 +33,15 @@ import { clearLine } from "./senses";
 /** The home behind this person's front door. Undefined for a camp bed, a room over a shop, or a made thing. */
 export const homeOf = (a: Actor): Home | undefined => (a.person && !ARCHETYPES[a.person.archetype]?.construct ? homeAt(a.person.zone, a.person.home) : undefined);
 export const homeRoom = (a: Actor): string | null => homeOf(a)?.id ?? null;
-/** In their own house (not in somebody else's, nor in a shop). */
-export const atHome = (a: Actor) => isHome(a.area) && homeRoom(a) === a.area;
-/** Whoever is in `area` and lives there. */
-const inHouse = (w: World, area: string) => actorsIn(w, area).filter((a) => a.area === area && isFolk(a) && atHome(a));
+/** In their own house (not in somebody else's, nor in a shop, nor out on its step). */
+export const atHome = (w: World, a: Actor) => { const own = homeRoom(a); return !!own && roomOf(w, a) === own; };
+/** Whoever is in the house `room` and lives there. */
+const inHouse = (w: World, area: Area, room: string) => actorsInRoom(w, area, room).filter((a) => isFolk(a) && homeRoom(a) === room);
 const asleep = (a: Actor) => a.life!.pose === "lie";
 
-/**
- * `Life.home` of somebody in a room of their own that nobody has walked into yet. The room is not built for them: a town
- * has a house for nearly everyone in it, and one that is never entered need not exist (or be saved). They are set down in
- * it by the hour when somebody comes in (sim/folk.ts: settle).
- */
-export const UNSEEN = "";
-const plans = new Map<string, readonly Spot[]>();
-/** The places in a home's room, whether or not this world has built it: the builder is pure, so its plan is the same in every world. */
-function placesOf(id: string): readonly Spot[] {
-  let s = plans.get(id);
-  if (!s) plans.set(id, (s = HOME_BUILDERS[id]().spots ?? []));
-  return s;
-}
-
 /** "NELL HALE'S COTTAGE": what the golem is told it has walked into. */
-export function homeLabel(w: World, area: string): string {
-  const h = HOMES[area];
+export function homeLabel(w: World, room: string): string {
+  const h = HOMES[room];
   if (!h) return "";
   if (h.kind === "barracks") return h.label;
   const names = h.people.map((id) => actorById(w, id)?.person?.name).filter((n): n is string => !!n);
@@ -98,7 +86,7 @@ function layOut(w: World, a: Actor, home: Home, s: Stretch, day: number): HomeSt
   const hit = laid.get(key);
   if (hit) return hit;
   if (laid.size > 3000) laid.clear();
-  const T = HOME_HOURS, spots = placesOf(home.id), shift = shiftOf(w, a, day);
+  const T = HOME_HOURS, spots = spotsIn(getArea(w, p.origin), home.id), shift = shiftOf(w, a, day);
   const H = (salt: number) => hash01(`${w.seed}:${a.id}:home:${day}:${s.from.toFixed(1)}`, salt), house = (salt: number) => hash01(`${w.seed}:${home.id}:${day}`, salt);
   const has = (id: HomeDeedId) => HOME_DEEDS[id].at.some((q) => spots.some((x) => x.id.startsWith(q)));
   const out: HomeStep[] = [];
@@ -184,7 +172,7 @@ export function homeStepAt(w: World, a: Actor, dayValue = w.day): HomeStep | nul
 export function homePlace(w: World, a: Actor, area: Area): Spot | null {
   const st = homeStepAt(w, a), home = homeOf(a), L = a.life!;
   if (!st || !home) return null;
-  const mine = home.people.indexOf(a.id), held = claimed(w, a, area.id), spots = area.base.spots ?? [], deed = HOME_DEEDS[st.deed];
+  const mine = home.people.indexOf(a.id), held = claimed(w, a, home.id), spots = spotsIn(area, home.id), deed = HOME_DEEDS[st.deed];
   if (st.deed === "sleep") {
     if (mine >= 0) return spots.find((s) => s.id === `bed.${mine}`) ?? null;
     return spots.find((s) => s.id === L.on) ?? spots.find((s) => s.id.startsWith("seat.") && !held.has(s.id)) ?? null;
@@ -214,23 +202,37 @@ export const homeMutter = (w: World, a: Actor): string | undefined => { const st
 
 // ---------------------------------------------------------------- lamps and the fire, for the host
 /** Somebody is in and up. */
-const upIn = (w: World, area: string) => inHouse(w, area).some((a) => !asleep(a));
+const upIn = (w: World, area: Area, room: string) => inHouse(w, area, room).some((a) => !asleep(a));
 /** Are the candles lit in this house: dark outside, and somebody up to need them. The last to bed blows them out. */
-export const lampsOf = (w: World, area: string) => sunLevel(hourOf(w.day)) < 0.55 && upIn(w, area);
+export const lampsOf = (w: World, area: Area, room: string) => sunLevel(hourOf(w.day)) < 0.55 && upIn(w, area, room);
 /** Is the fire up: somebody is in and up. Otherwise it is raked over, and only the embers show. */
-export const fireOf = (w: World, area: string) => upIn(w, area);
+export const fireOf = (w: World, area: Area, room: string) => upIn(w, area, room);
 
 // ---------------------------------------------------------------- bolted doors
 const bolts = new WeakMap<World, Map<string, number>>();
 const boltsOf = (w: World) => { let m = bolts.get(w); if (!m) bolts.set(w, (m = new Map())); return m; };
 /** Somebody has seen the golem out of this house, and shot the bolt behind it. */
-export const boltDoor = (w: World, area: string, seconds: number) => { boltsOf(w).set(area, w.time + seconds); };
-/** Is this door barred to the golem: bolted behind it, or with somebody hiding on the other side? (Everyone else is let in.) */
-export function barred(w: World, p: Portal): boolean {
-  if (!isHome(p.to.area)) return false;
-  if ((boltsOf(w).get(p.to.area) ?? -1) > w.time) return true;
-  const at = doorstep(p);
-  return w.actors.some((a) => a.life?.duty?.label === "hiding" && a.life.state === "indoors" && a.area !== p.to.area && Math.hypot(a.x - at.x, a.y - at.y) < 16);
+export const boltDoor = (w: World, room: string, seconds: number) => { boltsOf(w).set(room, w.time + seconds); };
+/**
+ * Is this house's door barred to the golem: bolted behind it, or with somebody hiding on the other side? (Everyone else is
+ * let in, and there is nothing to keep it from drawing the bolt from the inside.) A door that has been broken down bars nobody.
+ */
+export function barred(w: World, area: Area, h: House): boolean {
+  if (!isHome(h.id) || !doorStands(area, h)) return false;
+  const pl = player(w);
+  if (houseUnder(area, pl.x, pl.y) === h) return false;
+  return (boltsOf(w).get(h.id) ?? -1) > w.time || actorsInRoom(w, area, h.id).some((a) => a.life?.duty?.label === "hiding");
+}
+/** The barred doors the golem is up against, as boxes it cannot walk into (sim/step.ts). */
+export function boltedDoors(w: World, area: Area, pl: Actor): Box[] {
+  if (!area.base.houses?.length) return [];
+  const out: Box[] = [];
+  for (const h of housesOf(area)) {
+    const x0 = h.door.x * TS, x1 = (h.door.x + h.door.w) * TS, y0 = h.door.y * TS, y1 = y0 + TS;
+    if (pl.x < x0 - 24 || pl.x > x1 + 24 || pl.y < y0 - 24 || pl.y > y1 + 28 || !barred(w, area, h)) continue;
+    out.push([x0, y0, x1, y1]);
+  }
+  return out;
 }
 /** The golem pushes on a door that is barred: it says so, once in a while. */
 export function tryDoor(w: World, a: Actor) {
@@ -240,7 +242,7 @@ export function tryDoor(w: World, a: Actor) {
 }
 
 // ---------------------------------------------------------------- the golem in the house
-interface Visit { area: string; at: number; ears: number; mumbled: Set<string> }
+interface Visit { room: string; at: number; ears: number; mumbled: Set<string> }
 const visits = new WeakMap<World, Visit>();
 
 /** How much it takes to wake someone tonight: what they are like, and how the night is going. */
@@ -257,10 +259,10 @@ export function wake(w: World, a: Actor, at?: { x: number; y: number }) {
   emit(w, { t: "folkChat", folk: a.id, icon: "bang" });
 }
 
-/** Everyone in the house within `reach` px of a crash at `at` is woken by it (a wall takes some of it). */
-export function wakeAll(w: World, area: Area, at: { x: number; y: number }, reach: number) {
-  if (!isHome(area.id)) return;
-  for (const a of inHouse(w, area.id)) {
+/** Everyone abed in the house `room` (the one `at` is in) within `reach` px of a crash at `at` is woken by it (a wall takes some of it). */
+export function wakeAll(w: World, area: Area, at: { x: number; y: number }, reach: number, room = roomAt(area, at.x, at.y)) {
+  if (!isHome(room)) return;
+  for (const a of inHouse(w, area, room)) {
     const d = Math.hypot(a.x - at.x, a.y - at.y) * (clearLine(area, a.x, a.y, at.x, at.y) ? 1 : 1.6);
     if (asleep(a) && d <= reach) wake(w, a, at);
   }
@@ -271,15 +273,16 @@ export function tickHomes(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
   let v = visits.get(w);
-  if (!isHome(pl.area) || excused(w)) { if (v) visits.delete(w); return; }
-  const area = getArea(w, pl.area), arrived = v?.area !== pl.area;
-  if (arrived) visits.set(w, (v = { area: pl.area, at: w.time, ears: 0, mumbled: new Set() }));
+  const room = roomOf(w, pl);
+  if (!isHome(room) || excused(w)) { if (v) visits.delete(w); return; }
+  const area = getArea(w, pl.area), arrived = v?.room !== room;
+  if (arrived) visits.set(w, (v = { room, at: w.time, ears: 0, mumbled: new Set() }));
   const go = Math.hypot(pl.vx, pl.vy) > 6 && pl.moving, E = HOME_EARS, tread = !go ? 0 : pl.sprinting ? E.run : E.walk;
   v!.ears += dt;
   const listen = v!.ears >= E.every;
   if (listen) v!.ears = 0;
-  for (const a of [...actorsIn(w, area.id)]) {
-    if (a.area !== area.id || !isFolk(a)) continue;
+  for (const a of actorsInRoom(w, area, room)) {
+    if (!isFolk(a)) continue;
     const L = a.life!, d = Math.hypot(a.x - pl.x, a.y - pl.y) * (clearLine(area, a.x, a.y, pl.x, pl.y) ? 1 : 1.7);
     if (asleep(a)) {
       if (arrived) L.stir = E.latchStir * Math.max(0, 1 - d / E.latch);
@@ -306,22 +309,20 @@ export function tickHomes(w: World, dt: number) {
  */
 export function finds(w: World, a: Actor) {
   // (unless it was put there: sim/justice.ts)
-  if (isHome(a.area) && a.area === player(w).area && !excused(w)) consider(w, a, ["trespass"]);
+  const room = roomOf(w, a);
+  if (isHome(room) && room === roomOf(w, player(w)) && !excused(w)) consider(w, a, ["trespass"]);
 }
 
 /** Does anyone in this house know the golem is in it: telling it so, running from it, or after it? */
-export const knownIn = (w: World, area: string) =>
-  actorsIn(w, area).some((a) => a.area === area && (a.life?.fight?.unseen === 0 || (!!a.reaction && a.reaction.stimulus !== "noise" && a.reaction.stimulus !== "asked")));
+export const knownIn = (w: World, area: Area, room: string) =>
+  actorsInRoom(w, area, room).some((a) => (a.life?.fight?.unseen === 0 || (!!a.reaction && a.reaction.stimulus !== "noise" && a.reaction.stimulus !== "asked")));
 
-/** Somebody up and in behind a street door, to come to it if it is knocked at. Null: nobody is, or they are all abed. */
-export function answersAt(w: World, area: string): Actor | null {
-  for (const id of HOMES[area]?.people ?? []) {
-    const a = actorById(w, id);
-    if (!a || a.area !== area) continue;
-    // (nobody has been in to see: the clock says whether they are up, and the room need not be built to ask it)
-    if (a.life!.home === UNSEEN) { if (!a.reaction && homeStepAt(w, a) && homeStepAt(w, a)!.deed !== "sleep") return a; continue; }
+/** Somebody up and in behind a street door, to come to it if it is knocked at: one of the house, or anybody hiding there. Null: nobody is, or they are all abed. */
+export function answersAt(w: World, area: Area, room: string): Actor | null {
+  const up = (a: Actor) => {
     if (w.time - a.life!.seen > STALE) REACTORS.get(a.kind)?.rouse?.(w, a);
-    if (a.area === area && !asleep(a) && !a.reaction && !a.life!.fight) return a;
-  }
-  return null;
+    return roomOf(w, a) === room && !asleep(a) && !a.reaction && !a.life!.fight;
+  };
+  for (const id of HOMES[room]?.people ?? []) { const a = actorById(w, id); if (a?.life && a.area === area.id && up(a)) return a; }
+  return actorsInRoom(w, area, room).find((a) => isFolk(a) && a.life!.duty?.label === "hiding" && up(a)) ?? null;
 }

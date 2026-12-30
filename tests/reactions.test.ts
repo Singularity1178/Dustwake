@@ -16,6 +16,8 @@ import { COMMON_LINES, REACT, REACTION_PROFILES, RESPONSE, SOUNDS, STIMULI, type
 import { ARCHETYPES } from "../src/game/content/folk";
 import { LINE_MAX } from "../src/game/content/talk";
 import { stopOf } from "../src/game/sim/justice";
+import { keeperOf } from "../src/game/sim/shops";
+import { spotIn } from "../src/game/world/zones";
 import { golemHp } from "../src/game/sim/combat";
 import { folkArtPose } from "../src/game/view/actors";
 import { T } from "../src/game/content/tiles";
@@ -25,9 +27,9 @@ import { events, frames, punchAt, slamDown } from "./helpers";
 import { OVER, RUINS, TOWN_AT, townStart } from "./support/places";
 
 /** A clear stretch of Westwake's high street, west of the East Gate. */
-const AT = { x: TOWN_AT.x + 1116, y: TOWN_AT.y + 508 };
+const AT = { x: TOWN_AT.x + 1500, y: TOWN_AT.y + 684 };
 /** A town tree with open ground on its west side. */
-const TREE = "westwake/towntree@79,37";
+const TREE = "westwake/towntree@89,50";
 
 interface Stage { w: World; pl: Actor; add(archetype: string, dx: number, dy: number, facing: Facing): Actor; put(x: number, y: number, facing?: Facing): void }
 
@@ -745,7 +747,7 @@ test("losing sight breaks off a thrust but not the run; a search slows to a bris
   frames(scene.w, 2);
   assert.ok(!guard.life!.fight!.advance, "nothing to thrust at");
   assert.ok(speed() > 60 && running(), `still at a run: ${speed()}`);
-  assert.ok(until(scene, 20, () => guard.life!.fight?.phase === "search" && guard.moving));
+  assert.ok(until(scene, 20, () => guard.life!.fight?.phase === "search" && guard.moving && !guard.life!.fight.door));
   assert.ok(speed() < fightOf("watch").chase - 10 && speed() > ARCHETYPES.watch.speed * 1.5, `a jog to begin with: ${speed()}`);
   assert.ok(until(scene, PURSUIT.tire + 20, () => guard.life!.fight?.phase === "search" && guard.moving && guard.life!.fight.spent > PURSUIT.tire && speed() > 1));
   assert.ok(speed() <= ARCHETYPES.watch.speed * PURSUIT.plod + 1 && !running(), `then a brisk walk: ${speed()}`);
@@ -841,15 +843,16 @@ test("someone who cannot see the golem does not know where it has gone", () => {
 
 test("a shopkeeper has something to say about a slam in the shop, and stays at the counter", () => {
   const w = createWorld(7), pl = player(w);
-  const room = getArea(w, "town_smithy"), k = w.actors.find((a) => a.kind === "keeper" && a.area === room.id)!;
+  const area = getArea(w, OVER), k = keeperOf(w, "town_smithy")!;
   advanceDayTo(w, 10);
-  const s = room.base.spots!.find((x) => x.id === "keeper" || x.kind === "keeper")!;
-  assert.ok(teleportTo(w, pl, room.id, s.x, s.y + 40));
+  const s = spotIn(area, "keeper", "town_smithy")!;
+  w.actors = w.actors.filter((a) => !isFolk(a)); presenceChanged(); // (no customers, and nobody passing)
+  assert.ok(teleportTo(w, pl, OVER, s.x, s.y + 40));
   frames(w, 60 * 2);
   const at = { x: k.x, y: k.y };
   fixed("keeper", "slam", ["confront"], () => fixed("keeper", "disturbance", ["confront"], () => {
     events(w);
-    witness(w, room, { strike: { x: pl.x, y: pl.y } });
+    witness(w, area, { strike: { x: pl.x, y: pl.y } });
     assert.ok(k.reaction, "noticed");
     assert.ok(said(w).some((e) => e.folk === k.id));
     frames(w, 60 * 5);

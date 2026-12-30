@@ -238,7 +238,7 @@ export const SHOP_HABITS: Record<string, ShopHabit> = {
 };
 
 /** Shop trips: the shortest block that holds one (hours), a block long enough for two, a trip's length, and the share of it spent walking there. */
-export const TRIP = { minBlock: 0.9, twoIn: 3.6, len: [1.8, 2.6] as [number, number], lead: 0.28, margin: 0.06, /** The shortest trip worth making when a shop's hours cut one short. */ minTrip: 1.2 } as const;
+export const TRIP = { minBlock: 0.9, twoIn: 4, len: [2.1, 3] as [number, number], lead: 0.35, margin: 0.06, /** The shortest trip worth making when a shop's hours cut one short. */ minTrip: 1.4 } as const;
 
 /**
  * The guild's contract board, and the town's notice board outdoors: where people stand to read them and how they
@@ -247,8 +247,8 @@ export const TRIP = { minBlock: 0.9, twoIn: 3.6, len: [1.8, 2.6] as [number, num
 export const BOARD = {
   /** Spot id prefix of the places in front of a board, in the guild hall and in the square. */
   spots: "idle.board",
-  /** The guild's room. */
-  area: "town_guild",
+  /** The guild's house. */
+  room: "town_guild",
   /** How it is read, in turn. The grumpy shake their heads where others nod. */
   gestures: READ as VisitPose[],
 } as const;

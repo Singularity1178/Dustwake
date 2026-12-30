@@ -37,6 +37,7 @@ import { computeVis, makeLight, lightOpts, type Light } from "../light";
 import type { Area, TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
+import { houseUnder } from "../world/houses";
 
 interface LightWant { key: string; make: () => Light }
 /** Tiles per side of a background chunk. */
@@ -323,8 +324,8 @@ export class AreaView {
         key: "area" + i + dimmed(k),
         make: () => {
           const L = dim(makeLight(l.x, l.y, l.rad, l.col, l.int, l.flick, l.id), k);
-          if (habit) { L.owner = l.owner; L.habit = habit; }
           const p = l.owner ? a.prop(l.owner) : undefined;
+          if (habit) { L.owner = l.owner; L.habit = habit; if (p) L.house = houseUnder(a, p.x, p.y)?.id; }
           if (p) { L.src = p.id; standOn(L, p.x, p.y); }
           if (l.sky) L.sky = [l.col[0], l.col[1], l.col[2]];
           return L;

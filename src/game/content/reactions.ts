@@ -30,6 +30,7 @@ export type Stimulus =
   | "chase"        // the watch is after the golem, here, in view
   | "harvest"      // cutting or breaking what the town owns (OWNED_ZONES)
   | "property"     // breaking something else that is somebody's: a labour golem, a bench, a street lamp
+  | "wreck"        // breaking into somebody's house: its wall, its door, a window
   | "livestock"    // hitting a flock that has an owner
   | "disturbance"  // a slam among people, hitting nobody
   | "dread"        // the golem coming close to someone who knows what it can do (sim/memory.ts)
@@ -50,6 +51,7 @@ export const STIMULI: Record<Stimulus, { severity: number; fallback?: Stimulus }
   assault: { severity: 4, fallback: "disturbance" },
   chase: { severity: 3.5 },
   livestock: { severity: 3.2, fallback: "property" },
+  wreck: { severity: 3.15, fallback: "property" },
   property: { severity: 3.1, fallback: "harvest" },
   harvest: { severity: 3 },
   trespass: { severity: 2.6 },
@@ -89,6 +91,7 @@ export type ReactionStep =
   | "report"   // run to a member of the watch and tell them (out into the street to find one, if they are in a room)
   | "attack"   // the watch: turn on the golem
   | "shadow"   // the watch: keep it in view, from a few paces off
+  | "open"     // somebody is knocking: go to the door and open it (then "answer")
   | "answer"   // wait for one of the watch who is coming over, and tell them what they saw
   | "listen"      // stop and turn towards a sound
   | "investigate" // walk to where it came from
@@ -365,7 +368,7 @@ export const REACTION_PROFILES: Record<string, ReactionProfile> = {
     on: WATCH_RULES,
     lines: {
       stare: ["OBSERVING."], "stare.rush": ["EXCESSIVE SPEED NOTED."], confront: ["CEASE."],
-      "warn.harvest": ["CEASE. TOWN PROPERTY."], "warn.property": ["CEASE. TOWN PROPERTY."], "warn.livestock": ["CEASE. LIVESTOCK IS PROTECTED."],
+      "warn.harvest": ["CEASE. TOWN PROPERTY."], "warn.property": ["CEASE. TOWN PROPERTY."], "warn.wreck": ["CEASE. PRIVATE DWELLING."], "warn.livestock": ["CEASE. LIVESTOCK IS PROTECTED."],
       "warn.disturbance": ["CEASE. CITIZENS PRESENT."],
       "warn.trespass": ["PRIVATE DWELLING. LEAVE."], "warn.breakin": ["PRIVATE DWELLING. LEAVE."], goin: ["UNLAWFUL ENTRY. ENTERING."],
       caution: ["COMPLAINT LOGGED. DO NOT REPEAT."], call: ["ACKNOWLEDGED. ISSUING ORDER."], arms: ["ASSAULT REPORTED. ENGAGING."],
@@ -421,6 +424,10 @@ export const COMMON_LINES: ReactionLines = {
   "stare.rush": ["WHERE'S THE FIRE?", "IT CAN RUN?!"],
   "confront.harvest": ["WHAT IS IT DOING?!", "HEY! WHAT'S IT DOING TO THAT?"],
   "confront.property": ["THAT ISN'T YOURS!", "HEY! SOMEBODY OWNS THAT!"],
+  "confront.wreck": ["THAT'S SOMEBODY'S HOUSE!", "WHAT IS IT DOING TO THAT WALL?!"],
+  "warn.wreck": ["GET AWAY FROM THAT HOUSE!", "LEAVE THAT WALL ALONE. NOW."],
+  "caution.wreck": ["YOU LEAVE PEOPLE'S HOUSES STANDING.", "HIT ONE MORE WALL AND I'LL TAKE YOU IN."],
+  "stare.wreck": ["IT'S PULLING THE HOUSE DOWN!"],
   "confront.livestock": ["GET AWAY FROM THOSE SHEEP!", "THOSE ARE OUR EWES, YOU BRUTE!"],
   "confront.rush": ["WATCH WHERE YOU'RE GOING!"],
   "confront.dread": ["YOU KEEP AWAY FROM ME.", "WE ALL KNOW WHAT YOU DID."],
@@ -436,6 +443,8 @@ export const COMMON_LINES: ReactionLines = {
   "report.assault": ["THE GOLEM'S HURTING PEOPLE!", "IT HIT SOMEONE! COME QUICK!"],
   "report.harvest": ["THE GOLEM'S TEARING UP THE TOWN!", "THAT GOLEM'S HELPING ITSELF!"],
   "report.property": ["THE GOLEM'S BREAKING THINGS!"],
+  "report.wreck": ["THE GOLEM'S BREAKING INTO A HOUSE!", "IT'S KNOCKING SOMEBODY'S WALL IN!"],
+  "flee.wreck": ["IT'S COMING THROUGH THE WALL!"],
   "report.livestock": ["THE GOLEM'S AT THE SHEEP!"],
   report: ["IT'S THE GOLEM! COME QUICK!"],
   "report.chase": ["THE WATCH IS AFTER THE GOLEM!"],
@@ -644,6 +653,8 @@ export const ASK = {
   range: 124, reach: 22, counter: 48,
   /** Someone who sees them coming this near stops and waits, for this long at most; and the longest they take to get there. */
   hail: 72, wait: 7, approach: 5,
+  /** Coming to the door when somebody knocks: the longest it takes them, from wherever in the house they are. */
+  door: 9,
   /** Waiting for the answer, taking it in, and how long the one who gave it stands pointing. */
   listen: 0.9, digest: 0.7, point: 1.9,
   /** How long what someone saw is worth telling, and how long before anyone asks the same person again. */

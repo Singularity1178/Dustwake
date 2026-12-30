@@ -5,13 +5,14 @@
 // it may do about that is ArrestAnswer. A killing is another matter: nobody offers terms for that.
 
 import { SILVER } from "./money";
+import { OVERWORLD_ID } from "./places";
 
 /** `quiet`: it said nothing (to a person it can say nothing), and is taken at that. */
 export type ArrestAnswer = "fine" | "jail" | "resist" | "quiet";
 
 /** What it is held for, by what they saw (content/reactions.ts: Stimulus); else by how bad it was. */
 export const CHARGES: Record<string, string> = {
-  trespass: "TRESPASS", breakin: "HOUSEBREAKING", harvest: "CUTTING WHAT IS NOT YOURS", property: "BREAKING THE TOWN'S PROPERTY",
+  trespass: "TRESPASS", breakin: "HOUSEBREAKING", wreck: "HOUSEBREAKING", harvest: "CUTTING WHAT IS NOT YOURS", property: "BREAKING THE TOWN'S PROPERTY",
   livestock: "HARMING THE FLOCK", struck: "ASSAULT", assault: "ASSAULT", disturbance: "DISTURBING THE PEACE",
 };
 export const chargeOf = (stimulus: string | undefined, level: number) => CHARGES[stimulus ?? ""] ?? (level >= 2 ? "ASSAULT" : "DISTURBING THE PEACE");
@@ -60,7 +61,7 @@ export const JUSTICE = {
 } as const;
 
 /** The one cell there is: in the watch house at Westwake's gate (homeInteriors.ts). Everyone the watch of any settlement takes ends up in it. */
-export const JAIL = { area: "home_westwake_watch", zone: "westwake", door: "celldoor", rail: "cellrail", cot: "cellcot", spots: { in: "cell.in", guard: "cell.guard" } } as const;
+export const JAIL = { area: OVERWORLD_ID, room: "home_westwake_watch", zone: "westwake", door: "celldoor", rail: "cellrail", cot: "cellcot", spots: { in: "cell.in", guard: "cell.guard" } } as const;
 
 /** Being held (saved: World.custody). Days are World.day. */
 export interface Custody {
@@ -115,7 +116,7 @@ export const JUSTICE_LINES = {
   resist: { watch: ["IT'S RESISTING! TAKE IT DOWN!"], construct: ["RESISTANCE. FORCE AUTHORIZED."] },
   march: { watch: ["COME ON. WALK.", "THIS WAY. NICE AND SLOW."], construct: ["PROCEED."] },
   paid: { watch: ["PAID. OFF YOU GO."], construct: ["ACCOUNT SETTLED."] },
-  noise: { watch: ["QUIET IN THERE!", "OI! LEAVE THE DOOR ALONE!"], construct: ["CEASE."] },
+  noise: { watch: ["QUIET IN THERE!", "OI! LEAVE THAT ALONE!"], construct: ["CEASE."] },
   noise2: { watch: ["I SAID QUIET!", "DON'T MAKE ME COME OVER THERE.", "THAT'S IRON. YOU'RE ONLY STONE."], construct: ["CEASE. SECOND NOTICE."] },
   stop: { watch: ["RIGHT. THAT'S TWO MORE HOURS."], construct: ["SENTENCE EXTENDED."] },
   last: { watch: ["TWO MORE. AND I WON'T SAY IT AGAIN.", "LAST WARNING. NEXT TIME I COME IN."], construct: ["SENTENCE EXTENDED. FINAL NOTICE."] },

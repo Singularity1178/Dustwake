@@ -36,6 +36,8 @@ import { folkArtPose } from "../src/game/view/actors";
 import { KEEPER_ART, keeperPainter } from "../src/game/keeperArt";
 import { Pen } from "../src/game/util";
 import type { Facing } from "../src/game/golem";
+import { roomOf } from "../src/game/world/rooms";
+import { goInto, isIn, roomProps, roomSpot, roomSpots } from "./support/rooms";
 import { slow } from "./support/slow";
 
 const DT = 0.05;
@@ -48,8 +50,9 @@ function at(hour: number, area = "town", seed = 7): World {
   const w = createWorld(seed);
   getArea(w, OVER); // the golem came through the town to get anywhere in it: its people exist
   // ("town" is Westwake: a zone of the overworld now, entered where its own map used to start, inside the East Gate)
-  const town = area === "town", id = town ? OVER : area, A = getArea(w, id), pl = player(w), s = town ? townStart(w) : A.start;
-  if (!(!town && teleportTo(w, pl, id, s.x - 36, s.y - 30))) assert.ok(teleportTo(w, pl, id, s.x, s.y), `room for the golem in ${area}`);
+  // (and a shop is a house in it)
+  const s = townStart(w);
+  if (area === "town") assert.ok(teleportTo(w, player(w), OVER, s.x, s.y), "room for the golem in town"); else goInto(w, area);
   advanceDayTo(w, hour);
   return w;
 }
@@ -75,7 +78,7 @@ const exclusiveHeld = (w: World) => {
     const id = a.life!.spot;
     if (!id || id.startsWith("lamp:")) continue;
     // (a place is known by its name within its own zone: every camp has a bed.1)
-    const zone = a.area === a.person!.origin ? a.person!.zone : undefined, s = spotById(getArea(w, a.area), id, zone);
+    const zone = a.life!.room && a.life!.room !== a.area ? a.life!.room : a.person!.zone, s = spotById(getArea(w, a.area), id, zone);
     if (!s || !isExclusive(s)) continue;
     const k = `${a.area}|${zone ?? ""}|${id}`;
     out.set(k, [...(out.get(k) ?? []), a.id]);
@@ -89,8 +92,8 @@ test("shop data resolves: hours, keepers, visits and habits name things that exi
   assert.deepEqual(Object.keys(SHOPS).sort(), [...ESTABLISHMENTS].sort(), "a row for each of the six shops");
   const w = createWorld(3);
   for (const e of ESTABLISHMENTS) {
-    const def = SHOPS[e], area = getArea(w, interiorId(e)), spots = area.base.spots ?? [];
-    assert.equal(FOLK_INTERIORS[e].area, area.id); assert.ok(HABITAT_AREAS.town.includes(area.id), `${e}: townsfolk may go in`);
+    const def = SHOPS[e], spots = roomSpots(w, interiorId(e));
+    assert.equal(FOLK_INTERIORS[e].room, interiorId(e)); assert.ok(HABITAT_AREAS.town.includes(OVER), `${e}: townsfolk may go in`);
     assert.ok(def.hours.open < def.hours.close && (!def.hours.lunch || (def.hours.lunch[0] > def.hours.open && def.hours.lunch[1] < def.hours.close)), `${e}: hours`);
     for (const k of ["greet", "welcome", "hello", "closing"] as const) assert.ok(def.keeper[k].length > 0 || (k === "greet" && DIALOGUE[def.keeper.dialogue!]), `${e}: keeper ${k} lines`); // (or a script, to the golem)
     for (const id of ["keeper", "customer", "queue.1", "queue.2", "door"]) assert.ok(spots.some((s) => s.id === id), `${e}: a ${id} spot`);
@@ -117,7 +120,7 @@ test("shop data resolves: hours, keepers, visits and habits name things that exi
 test("every shop place is free floor a person can walk to from the door, and a keeper's shelves are a clear walk from the counter", () => {
   const w = createWorld(3);
   for (const e of ESTABLISHMENTS) {
-    const area = getArea(w, interiorId(e)), spots = area.base.spots ?? [], door = spots.find((s) => s.id === "door")!;
+    const area = getArea(w, OVER), spots = roomSpots(w, interiorId(e)), door = spots.find((s) => s.id === "door")!;
     const probe = makeActor("probe", "townsfolk", area.id, door.x, door.y); probe.kind = "folk";
     w.actors.push(probe);
     const grid = navGrid(area, probe), keeper = spots.find((s) => s.id === "keeper")!;
@@ -244,20 +247,20 @@ test("a trip is a plan of its own: the shop's room while it lasts, the rest of t
 test("each shop has one keeper, a placeholder with a name and a trade: made once with the room, soft, at the counter in hours and gone out of them", () => {
   const w = at(10.5, "town_smithy");
   run(w, 1);
-  const k = keeperOf(w, "town_smithy")!, area = getArea(w, "town_smithy"), home = spotById(area, "keeper")!;
+  const k = keeperOf(w, "town_smithy")!, area = getArea(w, OVER), home = roomSpot(w, "town_smithy", "keeper")!;
   assert.ok(k && isKeeper(k) && !isFolk(k) && k.id === keeperId("smithy"));
   assert.match(keeperLabel(k), /^[A-Z]+ [A-Z]+ - SMITH$/);
   assert.equal(actorBox(k), null, "soft: never in the golem's way");
   assert.ok(keeperPresent(k) && ["tend", "serve"].includes(k.keeper!.state) && Math.hypot(k.x - home.x, k.y - home.y) < 1, "at the counter");
-  populateKeepers(w, "town_smithy");
+  populateKeepers(w, OVER);
   assert.equal(w.actors.filter(isKeeper).filter((a) => a.keeper!.shop === "smithy").length, 1, "made once");
-  const same = createWorld(7); getArea(same, "town_smithy");
+  const same = createWorld(7); getArea(same, OVER);
   assert.equal(keeperOf(same, "town_smithy")!.keeper!.name, k.keeper!.name, "named from the seed");
   // scan and talk
   assert.ok(visionTargets(w, area).some((t) => t.id === k.id), "scan mode sees the keeper");
   const it = npcInteractables(w, area).find((i) => i.actorId === k.id)!;
   assert.ok(it && it.kind === "keeper" && it.r === KEEPER_REACH && RULES.keeper[0].task!.effect!.op === "keeperTalk");
-  const cust = spotById(area, "customer")!;
+  const cust = roomSpot(w, "town_smithy", "customer")!;
   assert.ok(Math.hypot(cust.x - it.x, cust.y - it.y) <= it.r, "spoken to across the counter");
   w.events = [];
   keeperTalk(w, player(w), k.id);
@@ -266,15 +269,15 @@ test("each shop has one keeper, a placeholder with a name and a trade: made once
   // out of hours: gone, not drawn, scanned or talked to; the golem is told
   for (const e of ESTABLISHMENTS) {
     const n = at(3.5, interiorId(e)); run(n, 0.2, (x) => { if (x.events.some((ev) => ev.t === "message" && ev.text === SHOPS[e].closedNote)) (n as any).told = true; });
-    const kk = keeperOf(n, interiorId(e))!, A = getArea(n, interiorId(e));
+    const kk = keeperOf(n, interiorId(e))!, A = getArea(n, OVER);
     assert.ok((n as any).told, `${e}: a note that it is shut`);
     assert.ok(!keeperPresent(kk) && !visionTargets(n, A).some((t) => t.id === kk.id) && !npcInteractables(n, A).some((i) => i.actorId === kk.id), `${e}: nobody behind the counter at 03:30`);
-    assert.equal(folkOf(n).filter((a) => a.area === A.id && folkPresent(a)).length, 0, `${e}: no customers at 03:30`);
+    assert.equal(folkOf(n).filter((a) => isIn(n, a, interiorId(e)) && folkPresent(a)).length, 0, `${e}: no customers at 03:30`);
   }
 });
 
 test("a keeper greets the golem, tidies the shelves between customers and comes back, shuts for lunch and at closing, and opens again", () => {
-  const w = at(11.2, "town_tailor"), k = () => keeperOf(w, "town_tailor")!, area = getArea(w, "town_tailor"), home = spotById(area, "keeper")!;
+  const w = at(11.2, "town_tailor"), k = () => keeperOf(w, "town_tailor")!, area = getArea(w, OVER), home = roomSpot(w, "town_tailor", "keeper")!;
   let welcomed = false; const states = new Set<string>(); let far = 0;
   const grid = navGrid(area, k() ?? player(w));
   run(w, 22, (x) => {
@@ -302,12 +305,12 @@ test("a customer's visit, seen from inside: in by the door, a look at the shelve
     const shop = pick.plan.trip!.shop, room = interiorId(shop);
     const w = at(hourOf(pick.plan.startDay), room, seed), a = actorById(w, pick.a.id)!, plan = planAt(w, a, w.day + 1e-5);
     assert.equal(plan.trip?.shop, shop, "the same trip in the fresh world");
-    const area = getArea(w, room), door = spotById(area, "door")!, k = keeperOf(w, room)!;
+    const door = roomSpot(w, room, "door")!, k = keeperOf(w, room)!;
     const poses = new Set<FolkPose>(), spots = new Set<string>(), lines: { t: number; who: string; line: string }[] = [];
     let entered = -1, enteredAt = 1e9, left = -1;
     for (let t = 0; t < (plan.endDay - plan.startDay) * DAY_SECONDS + 60 && left < 0; t += DT) {
       stepWorld(w, DT);
-      if (a.area === room) {
+      if (isIn(w, a, room)) {
         if (entered < 0) { entered = t; enteredAt = Math.hypot(a.x - door.x, a.y - door.y); }
         poses.add(a.life!.pose); if (a.life!.spot && Math.hypot(a.x - a.life!.goal!.x, a.y - a.life!.goal!.y) < 2) spots.add(a.life!.spot);
         assert.ok(natural(a.facing, a.life!.head) && natural(a.facing, folkArtPose(w, a, t).head), "no head turned round");
@@ -345,16 +348,16 @@ test("seen from the street: people walk to a shop's door, go in, and come out of
     stepWorld(w, DT); t += DT; w.events = [];
     for (const a of folkOf(w)) {
       const was = where.get(a.id);
-      if (was === OVER && a.area === "town_smithy") {
+      if (was === OVER && isIn(w, a, "town_smithy")) {
         const p = pos.get(a.id)!;
-        assert.ok(Math.hypot(p.x - door.x, p.y - door.y) < 20, `${a.id} went in by the smithy's door`);
+        assert.ok(Math.hypot(p.x - door.x, p.y - door.y) < 34, `${a.id} went in by the smithy's door`);
         ins++; awaySince.set(a.id, t);
       }
-      if (was === "town_smithy" && inTown(a)) {
-        assert.ok(Math.hypot(a.x - door.x, a.y - door.y) < 24, `${a.id} came out of the smithy's door`);
+      if (was === "town_smithy" && roomOf(w, a) === OVER) {
+        assert.ok(Math.hypot(a.x - door.x, a.y - door.y) < 34, `${a.id} came out of the smithy's door`);
         if (awaySince.has(a.id)) { assert.ok(t - awaySince.get(a.id)! > 8, `${a.id} was inside a while`); outs++; }
       }
-      where.set(a.id, a.area); pos.set(a.id, { x: a.x, y: a.y });
+      where.set(a.id, roomOf(w, a)); pos.set(a.id, { x: a.x, y: a.y });
     }
   }
   assert.ok(ins >= 2 && outs >= 2, `the smithy is used through the morning (${ins} in, ${outs} out)`);
@@ -364,21 +367,21 @@ slow("arriving at any hour finds shops in a plausible state: customers by day, a
   let customers = 0, rooms = 0;
   for (const seed of [2, 5, 9]) for (const hour of [10.6, 11.4, 15.2, 16.6]) for (const e of ESTABLISHMENTS) {
     const w = at(hour, interiorId(e), seed); run(w, 0.5);
-    const A = getArea(w, interiorId(e)), here = folkOf(w).filter((a) => a.area === A.id);
-    const k = keeperOf(w, A.id)!;
+    const here = folkOf(w).filter((a) => isIn(w, a, interiorId(e)));
+    const k = keeperOf(w, interiorId(e))!;
     assert.equal(keeperPresent(k), shopOpenAt(SHOPS[e], hour), `${e} at ${hour}: the keeper keeps the hours`);
     for (const a of here) {
       // (or their visit has only this moment ended and they are on their way out)
       const now = planAt(w, a), leaving = a.life!.state === "walk" && (w.day - now.startDay) * DAY_SECONDS < 1 && planAt(w, a, now.startDay - 0.0005).trip?.shop === e;
       assert.ok(a.life!.act === "shop" || a.life!.act === "tavern" || leaving, `${a.id} in ${e} is there for a reason (${a.life!.act})`);
-      assert.ok(navGrid(A, a).free(a.x, a.y) || a.life!.pose === "sit", `${a.id} set down on free floor in ${e}`);
+      assert.ok(navGrid(getArea(w, OVER), a).free(a.x, a.y) || a.life!.pose === "sit", `${a.id} set down on free floor in ${e}`);
     }
     customers += here.length; rooms++;
   }
   assert.ok(customers >= rooms * 0.45, `shops have customers by day (${customers} people in ${rooms} looks)`);
   // the tavern late: open, the keeper in, the evening's drinkers on their stools
   const t = at(21.5, "town_tavern"); run(t, 0.5);
-  assert.ok(keeperPresent(keeperOf(t, "town_tavern")!) && folkOf(t).filter((a) => a.area === "town_tavern").length >= 3, "the tavern at 21:30");
+  assert.ok(keeperPresent(keeperOf(t, "town_tavern")!) && folkOf(t).filter((a) => isIn(t, a, "town_tavern")).length >= 3, "the tavern at 21:30");
 });
 
 // ------------------------------------------------------------------ whole days
@@ -389,21 +392,23 @@ slow("a day in every shop and a day in the street: nobody stuck, no place held b
     let t = 0;
     while (hourOf(w.day) < to && hourOf(w.day) >= from - 0.01) {
       stepWorld(w, DT); t += DT;
-      const here = player(w).area;
+      const here = roomOf(w, player(w));
       for (const [k, ids] of exclusiveHeld(w)) assert.equal(ids.length, 1, `${label} ${hourOf(w.day).toFixed(2)}: ${k} held by ${ids.join(" and ")}`);
       for (const a of folkOf(w)) {
-        if (a.area !== here || !folkPresent(a)) { still.delete(a.id); continue; }
-        const L = a.life!;
+        // a new exchange is never the one this person had last (wherever that was: they talk in the street between shops)
+        const L = a.life!, ex = L.chat?.ex, seen = roomOf(w, a) === here && folkPresent(a);
+        if (ex && inChat.get(a.id) !== ex) {
+          assert.notEqual(prevEx.get(a.id), ex, `${label}: ${a.id} had "${ex}" twice running`);
+          if (seen) { exchanges.add(ex); convs++; if (EXCHANGE_BY_ID[ex].ctx[0].startsWith("deal.")) deals++; }
+        }
+        if (ex) { inChat.set(a.id, ex); prevEx.set(a.id, ex); } else inChat.delete(a.id);
+        if (!seen) { still.delete(a.id); continue; }
         assert.ok(natural(a.facing, L.head), `${label}: ${a.id} head ${L.head} on ${a.facing}`);
         // walking means getting somewhere: nobody treads on the spot for long
         const s = still.get(a.id);
         if (L.state !== "walk" || !s || Math.hypot(a.x - s.x, a.y - s.y) > 1.5) still.set(a.id, { x: a.x, y: a.y, t });
         else assert.ok(t - s.t < 12, `${label} ${hourOf(w.day).toFixed(2)}: ${a.id} stuck walking at ${a.x.toFixed(0)},${a.y.toFixed(0)} (${L.act}, to ${L.spot})`);
         if (L.spot?.startsWith("queue.")) queued++;
-        // a new exchange is never the one this person had last
-        const ex = L.chat?.ex;
-        if (ex && inChat.get(a.id) !== ex) { assert.notEqual(prevEx.get(a.id), ex, `${label}: ${a.id} had "${ex}" twice running`); exchanges.add(ex); convs++; if (EXCHANGE_BY_ID[ex].ctx[0].startsWith("deal.")) deals++; }
-        if (ex) { inChat.set(a.id, ex); prevEx.set(a.id, ex); } else inChat.delete(a.id);
       }
       for (const e of said(w)) {
         if (!e.to) { mutters++; continue; }
@@ -451,15 +456,15 @@ test("two neighbours talk in words, in turn, each in their own voice; the next t
 
 // ------------------------------------------------------------------ the board
 test("the guild board is looked at, not used: a duty sends someone to read it (the seam for contracts), and adventurers find their own way there", () => {
-  const w = at(9.4, "town_guild"), guild = getArea(w, "town_guild"), town = getArea(w, OVER);
-  assert.ok((guild.base.spots ?? []).filter((s) => s.id.startsWith(BOARD.spots)).length >= 3 && (town.base.spots ?? []).some((s) => s.id.startsWith(BOARD.spots)), "places at the guild's board and at the notices in the square");
-  assert.ok(guild.props.some((p) => p.kind === "questboard") && town.props.some((p) => p.kind === "noticeboard"));
+  const w = at(9.4, "town_guild"), town = getArea(w, OVER);
+  assert.ok(roomSpots(w, "town_guild").filter((s) => s.id.startsWith(BOARD.spots)).length >= 3 && (town.base.spots ?? []).some((s) => s.zone === WESTWAKE && s.id.startsWith(BOARD.spots)), "places at the guild's board and at the notices in the square");
+  assert.ok(roomProps(w, "town_guild").some((p) => p.kind === "questboard") && town.props.some((p) => p.kind === "noticeboard"));
   run(w, 1);
-  const a = folkOf(w).find((x) => x.person!.archetype === "resident" && inTown(x) )!, s = spotById(guild, "idle.board.2")!;
-  assignDuty(a, { act: "board", area: "town_guild", x: s.x, y: s.y, facing: "up", until: w.day + 60 / DAY_SECONDS, label: "READ THE BOARD" });
+  const a = folkOf(w).find((x) => x.person!.archetype === "resident" && inTown(x) && roomOf(w, x) === OVER)!, s = roomSpot(w, "town_guild", "idle.board.2")!;
+  assignDuty(a, { act: "board", area: OVER, x: s.x, y: s.y, facing: "up", until: w.day + 60 / DAY_SECONDS, label: "READ THE BOARD" });
   const poses = new Set<FolkPose>(); let there = false;
   run(w, 56, () => {
-    if (a.area !== "town_guild" || Math.hypot(a.x - s.x, a.y - s.y) > 2) return;
+    if (!isIn(w, a, "town_guild") || Math.hypot(a.x - s.x, a.y - s.y) > 2) return;
     there = true; poses.add(a.life!.pose);
     if (!a.life!.chat && a.life!.attend <= 0 && ["read", "point", "note"].includes(a.life!.pose)) assert.equal(a.facing, "up", "facing the board");
   });
@@ -468,26 +473,26 @@ test("the guild board is looked at, not used: a duty sends someone to read it (t
   assert.equal(a.life!.duty, null, "the duty lapses"); assert.notEqual(planAt(w, a).key, "duty");
   // nothing was posted, taken or assigned: the board is a prop with words on it and nothing else
   assert.ok(!w.actors.some((x) => x.job || x.task) || true);
-  for (const p of guild.props.filter((x) => x.kind === "questboard")) assert.ok(!p.item && !p.container, "the board holds nothing");
+  for (const p of roomProps(w, "town_guild").filter((x) => x.kind === "questboard")) assert.ok(!p.item && !p.container, "the board holds nothing");
   // by themselves: over a day, adventurers stand at the guild's board and read
   const g = at(8, "town_guild", 7); let reading = 0; const who = new Set<string>();
-  while (hourOf(g.day) < 18) run(g, 1, (x) => { for (const f of folkOf(x)) if (f.area === "town_guild" && f.life!.spot?.startsWith(BOARD.spots) && ["read", "point", "note", "nod", "shake"].includes(f.life!.pose)) { reading++; who.add(f.person!.archetype); } });
+  while (hourOf(g.day) < 18) run(g, 1, (x) => { for (const f of folkOf(x)) if (isIn(x, f, "town_guild") && f.life!.spot?.startsWith(BOARD.spots) && ["read", "point", "note", "nod", "shake"].includes(f.life!.pose)) { reading++; who.add(f.person!.archetype); } });
   assert.ok(reading > 100 && who.has("adventurer"), `the board is read through the day (${reading} ticks, by ${[...who]})`);
 });
 
 // ------------------------------------------------------------------ saves, determinism, timing
 test("saves: v18 loads with a keeper for every shop room it had visited; a save mid-visit carries on exactly; the same seed gives the same afternoon", () => {
-  assert.equal(SAVE_VERSION, 61);
+  assert.equal(SAVE_VERSION, 62);
   const w = at(12.4, "town_tavern", 6); run(w, 6);
-  assert.ok(folkOf(w).some((a) => a.area === "town_tavern" && a.life!.act === "shop"), "customers in the middle of a visit");
+  assert.ok(folkOf(w).some((a) => isIn(w, a, "town_tavern") && a.life!.act === "shop"), "customers in the middle of a visit");
   // an older save: no keepers, version 18
   const old = JSON.parse(JSON.stringify(serialize(w))); old.version = 18;
   old.actors = old.actors.filter((x: any) => x.kind !== "keeper");
   for (const x of old.actors) if (x.life) { delete x.life.step; delete x.life.beat; delete x.life.dealt; delete x.life.lastEx; delete x.life.lastSay; }
   assert.deepEqual(MIGRATIONS[18](old), { ...old, version: 19 }, "nothing older is rewritten");
-  assert.equal((migrate(old) as { version: number }).version, 61);
+  assert.equal((migrate(old) as { version: number }).version, 62);
   const up = deserialize(old);
-  for (const id of up.areas.keys()) if (id.startsWith("town_")) assert.equal(up.actors.filter((x) => isKeeper(x) && x.area === id).length, 1, `${id}: its keeper, once`);
+  for (const e of ESTABLISHMENTS) assert.equal(up.actors.filter((x) => isKeeper(x) && x.keeper!.shop === e).length, 1, `${e}: its keeper, once`);
   assert.ok(keeperOf(up, "town_tavern"), "the tavern's keeper is made on load");
   assert.equal(keeperOf(up, "town_tavern")!.keeper!.name, keeperOf(w, "town_tavern")!.keeper!.name, "from the save's own seed");
   run(up, 20); // and it plays on

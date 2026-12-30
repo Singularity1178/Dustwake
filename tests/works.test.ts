@@ -15,6 +15,7 @@ import { isDamaged } from "../src/game/content/durability";
 import { propDef } from "../src/game/content/props";
 import { T, TS } from "../src/game/content/tiles";
 import { asV53Layout, deserialize, migrate, serialize } from "../src/game/world/save";
+import { migrateStill } from "./support/preOverworld";
 import { getArea, player, type World } from "../src/game/world/world";
 import { siteFor } from "../src/game/sim/build";
 import { isDeepFall } from "../src/game/sim/rubble";
@@ -160,7 +161,7 @@ test("save v53: the halls and all that was done in them move twenty rows down th
   assert.equal(old.corpses[0].y, now.corpses[0].y - PY - 20 * TS);
   assert.deepEqual(old.zoning.zones[0].runs.slice(0, 2), [30, 33]);
   // and as it is now
-  const { version: _v, ...rest } = migrate(old) as any, { version: _w, ...today } = now;
+  const { version: _v, ...rest } = migrateStill(old) as any, { version: _w, ...today } = now;
   assert.deepEqual(rest, today);
   const up = deserialize(migrate(before(w))), b = getArea(up, "dungeon");
   assert.equal(b.tile(fall.x, fall.y), T.FLOOR);
