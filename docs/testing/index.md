@@ -2,6 +2,8 @@
 
 > Index: [docs/index.md](../index.md).
 
+**[The latest results](results.md) are kept in the repo.** Read them instead of running the tests before a change, and update them in every commit.
+
 ## Running them
 
 ```bash

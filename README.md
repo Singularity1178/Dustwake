@@ -277,6 +277,8 @@ The build uses [`vite-plugin-singlefile`](https://github.com/richardtallent/vite
 
 ## Tests
 
+The results as of the last commit: [docs/testing/results.md](docs/testing/results.md). Read them instead of running a baseline; every commit updates them.
+
 ```bash
 npm test                  # every test but the slow ones
 npm test -- ui            # one group: world, folk, play, ui, gfx, core
