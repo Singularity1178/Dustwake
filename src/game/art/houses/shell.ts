@@ -2,7 +2,7 @@
 // and plain rectangles. Whoever paints them properly does it here, and nowhere else:
 //
 //   houseShell(b)   building `b` with its roof on, at its own size. THE GAME DOES NOT SHOW IT: a house is seen as its walls,
-//                   with what is inside them dark (view/roofs.ts). The debug menu lays the roofs on (VIEW > ROOFS).
+//                   with what is inside them under a haze (view/roofs.ts). The debug menu lays the roofs on (VIEW > ROOFS).
 //   ringPix         a wall tile of a house on its street side, as it is always seen: the wall, or a pane in it.
 // The wall itself, on the shell and on the tile, is houses/street.ts; the doors are houses/doors.ts.
 //

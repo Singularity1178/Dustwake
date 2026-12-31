@@ -13,7 +13,10 @@ import { SHOPS } from "../src/game/content/shops";
 import { HOMES } from "../src/game/content/homes";
 import { computeVis, makeLight } from "../src/game/light";
 import { boxFree } from "../src/game/sim/collision";
-import { seenInto } from "../src/game/sim/explore";
+import { SEEN_PER, blocksSight, seenInto } from "../src/game/sim/explore";
+import { BLOOM_KNEE } from "../src/game/light";
+import { Haze } from "../src/game/view/haze";
+import { RoomSight } from "../src/game/view/roomSight";
 import { doorstep, farSide, wayById, wayIn } from "../src/game/sim/doors";
 import { assignDuty } from "../src/game/sim/folk";
 import { barred, boltDoor } from "../src/game/sim/homes";
@@ -123,7 +126,13 @@ test("seeing in: a window from close to, glass and a hole from well off, an open
   assert.ok(sees(glass, 6) > 0, "and from the street"); assert.equal(sees(glass, 12), 0, "but not from anywhere");
   // it is a line of sight, not the whole room: what is seen lies on the floor, and never past a wall
   const at = before(win, 1), seen = seenInto(a, win.h, at.x, at.y - 4)!;
-  for (let i = 0; i < seen.length; i++) if (seen[i]) assert.ok(isInner(win.h, win.h.x + (i % win.h.w), win.h.y + Math.floor(i / win.h.w)));
+  const cw = (win.h.w - 2) * SEEN_PER;
+  assert.equal(seen.length, cw * (win.h.h - 2) * SEEN_PER);
+  for (let i = 0; i < seen.length; i++) if (seen[i]) assert.ok(!blocksSight(a.tile(win.h.x + 1 + Math.floor((i % cw) / SEEN_PER), win.h.y + 1 + Math.floor(i / cw / SEEN_PER))));
+  // and it is cut by the line, not by the tile: some tile is seen in part
+  const parts = new Map<string, number>();
+  for (let i = 0; i < seen.length; i++) { const k = `${Math.floor((i % cw) / SEEN_PER)},${Math.floor(i / cw / SEEN_PER)}`; parts.set(k, (parts.get(k) ?? 0) + seen[i]); }
+  assert.ok([...parts.values()].some((n) => n > 0 && n < SEEN_PER * SEEN_PER), "it has the shape of a line of sight");
   // a house with its windows walled up: nothing at its wall, something at its door while it is open, and through a hole what lies behind it
   const { h: blank, tx } = frontOf(a, T.WALL, 12);
   for (const [x, y] of ringOf(blank)) if (SEE_THROUGH[a.tile(x, y)]) a.setTile(x, y, T.WALL);
@@ -166,7 +175,7 @@ test("somebody indoors sees the golem at their window, and not through their wal
   if (Math.abs(blind - p.tx) > 1) assert.ok(!seesGolem(t.w, who), "at the wall");
 });
 
-const settle = (r: Roofs, a: Area, t: Stage) => { for (let i = 0; i < 40; i++) r.update(a, t.pl.x, t.pl.y, 1 / 60); };
+const settle = (r: Roofs, a: Area, t: Stage) => { for (let i = 0; i < 150; i++) r.update(a, t.pl.x, t.pl.y, 1 / 60); };
 
 test("a roof is off while the golem is under it, and on again when it goes; everybody else's stays on", () => {
   const t = stage(), a = getArea(t.w, OVER), r = new Roofs(), h = houseById(a, "town_tavern")!, other = houseById(a, "town_smithy")!;
@@ -184,21 +193,55 @@ test("a roof is off while the golem is under it, and on again when it goes; ever
   assert.ok(r.shut(h) && r.covers(a, bar.x, bar.y));
 });
 
-test("a roof is cut away over just what is seen through an opening", () => {
+test("the haze clears over just what is seen through an opening", () => {
   const t = stage(), a = getArea(t.w, OVER), r = new Roofs(), p = frontOf(a, T.WINDOW), at = before(p, 1);
   t.put(at.x, at.y); frames(t.w, 1); t.put(at.x, at.y); settle(r, a, t);
   const seen = seenInto(a, p.h, at.x, at.y - 4)!, f = floorOf(p.h);
   let shown = 0, hid = 0;
   for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) {
-    const v = !!seen[(y - p.h.y) * p.h.w + x - p.h.x];
-    assert.equal(r.covers(a, x * TS + 8, y * TS + 8), !v, `${x},${y}`);
-    if (v) shown++; else hid++;
+    // (the edge is soft: only what is well to either side of it is sure)
+    const cw = f.w * SEEN_PER, cells: number[] = [];
+    for (let j = -2; j < SEEN_PER + 2; j++) for (let i = -2; i < SEEN_PER + 2; i++) { const cx = (x - f.x) * SEEN_PER + i, cy = (y - f.y) * SEEN_PER + j; if (cx >= 0 && cy >= 0 && cx < cw && cy < f.h * SEEN_PER) cells.push(seen[cy * cw + cx]); }
+    const some = cells.reduce((q, v) => q + v, 0);
+    if (some && some < cells.length) continue;
+    assert.equal(r.covers(a, x * TS + 8, y * TS + 8), !some, `${x},${y}`);
+    if (some) shown++; else hid++;
   }
-  assert.ok(shown > 3 && hid > 3, `${shown} tiles seen, ${hid} still under the roof`);
+  assert.ok(shown > 0 && hid > 3, `${shown} tiles seen, ${hid} still hidden`);
   assert.equal(r.shut(p.h), false);
   const off = before(p, 6);
   t.put(off.x, off.y); settle(r, a, t);
   assert.ok(r.shut(p.h), "it closes behind whoever walks on");
+});
+
+test("going in from a peek goes on from it: nothing that was seen is hidden again, and the rest clears by degrees", () => {
+  const t = stage(), a = getArea(t.w, OVER), h = houseById(a, "town_tavern")!, s = new RoomSight(h), out = doorOut(h), inn = doorIn(h);
+  for (const [x, y] of doorTiles(h)) a.setDoor(x, y, true);
+  s.aim(a, seenInto(a, h, out.x, out.y - 4));
+  for (let i = 0; i < 150; i++) s.ease(1 / 60, out.x, out.y);
+  assert.ok(s.any && !s.all && s.at(inn.x, inn.y - 8) > 0.9, "the peek");
+  s.aim(a, "all");
+  let n = 0, last = Float32Array.from(s.now);
+  for (; !s.all && n < 300; n++) {
+    s.ease(1 / 60, inn.x, inn.y);
+    for (let i = 0; i < last.length; i++) assert.ok(s.now[i] >= last[i] - 1e-6 && s.now[i] - last[i] < 0.12, `frame ${n}: ${last[i]} to ${s.now[i]}`);
+    last = Float32Array.from(s.now);
+  }
+  assert.ok(n > 30 && n < 150, `all of it is seen, in ${n} frames`);
+  s.aim(a, null);
+  for (let i = 0; i < 150; i++) s.ease(1 / 60, out.x, out.y);
+  assert.ok(!s.any, "and hidden again when it leaves");
+});
+
+test("the haze never glows, is never black, and drifts", () => {
+  const z = new Haze();
+  for (const light of [[1.2, 1.2, 1.2], [0, 0, 0]]) {
+    z.update(0, light);
+    for (const c of z.px) for (const v of [c & 255, (c >> 8) & 255, (c >> 16) & 255]) assert.ok(v <= BLOOM_KNEE && v > 4, `${v}`);
+  }
+  const was = Uint32Array.from(z.px), ver = z.ver;
+  z.update(0.01, [0, 0, 0]); assert.equal(z.ver, ver, "not made again for nothing");
+  z.update(4, [0, 0, 0]); assert.ok(z.px.some((v, i) => v !== was[i]));
 });
 
 test("a lamp under a shut roof is left out of the frame, but for what of it shines out by a window; with the roof off it is all there", () => {
@@ -288,7 +331,7 @@ test("a bolt holds every door of a home, a blow breaks only the one it falls on,
   } finally { delete h.more; }
 });
 
-test("from outside a house is its walls, and dark within; the roofs are there for the debug menu, over all of it", () => {
+test("from outside a house is its walls, and a haze within; the roofs are there for the debug menu, over all of it", () => {
   const t = stage(), a = getArea(t.w, OVER), r = new Roofs(), h = houseById(a, STABLE)!, W = (h.w + 4) * TS, H = (h.h + 4) * TS, cx = (h.x - 2) * TS, cy = (h.y - 2) * TS;
   const zoneAt = (px: number, py: number) => { const cls = new Uint8Array(W * H), z = r.zones(a, cx, cy, W, H, cls)!, i = (py - cy) * W + px - cx; return [z.zone[i] & 3, cls[i]]; };
   const look = () => { settle(r, a, t); r.prepare(a, cx, cy, W, H); };

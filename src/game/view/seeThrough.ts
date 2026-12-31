@@ -54,7 +54,7 @@ export class SeeThrough {
     const y0 = Math.max(1, Math.floor(camY / TS)), y1 = Math.min(area.h - 1, Math.floor((camY + H - 1 + WALL_RISE) / TS));
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
       if (!wallRises(area, tx, ty)) continue;
-      // (behind the south wall of a house that is not seen into there is only the dark: view/roofs.ts)
+      // (behind the south wall of a house that is not seen into there is only the haze: view/roofs.ts)
       const house = houseOn(area, tx, ty);
       if (house && shut(house, ty)) continue;
       const x = Math.max(0, tx * TS - camX), y = Math.max(0, ty * TS - WALL_RISE - camY);

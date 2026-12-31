@@ -231,7 +231,7 @@ export class DebugUi {
       { key: "npcboxes", label: "NPC HITBOXES", ...onOff(g.debugNpcBoxes), desc: "OUTLINE THE BODY BOX OF EVERY NPC IN THE AREA, IN RED." },
       { key: "npcpaths", label: "NPC PATHFINDING", ...onOff(g.debugNpcPaths), desc: "DRAW THE PATH EACH NPC IS FOLLOWING, IN BLUE, ENDING IN A WHITE DOT AT ITS NEXT STOP." },
       { key: "npcsight", label: "NPC SIGHT", ...onOff(g.debugNpcSight), desc: "OUTLINE WHAT EACH NPC CAN SEE, IN YELLOW. IT TURNS RED WHEN THAT NPC CAN SEE THE GOLEM." },
-      { key: "roofs", label: "ROOFS", ...onOff(g.debugRoofs), desc: "PUT THE ROOFS ON THE HOUSES. IN PLAY THEY ARE NOT SHOWN: A HOUSE IS ITS WALLS, AND DARK INSIDE UNTIL THE GOLEM LOOKS OR GOES IN." },
+      { key: "roofs", label: "ROOFS", ...onOff(g.debugRoofs), desc: "PUT THE ROOFS ON THE HOUSES. IN PLAY THEY ARE NOT SHOWN: A HOUSE IS ITS WALLS, AND HAZE INSIDE UNTIL THE GOLEM LOOKS OR GOES IN." },
       { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, step: "on", desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
       { key: "touch", label: "TOUCH PAD BUTTON", ...onOff(g.debugTouchButton), desc: "SHOW THE PAD BUTTON AT THE TOP RIGHT OF THE SCREEN. IT TURNS THE TOUCH CONTROLS ON AND OFF. HIDING IT LEAVES THEM AS THEY ARE." },
     ];

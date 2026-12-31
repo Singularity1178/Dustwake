@@ -52,22 +52,24 @@ export function exploreFrom(w: World, area: Area, x: number, y: number, x0: numb
   }
 }
 
+/** Cells to a tile's side in what is seen into a house, and the px across one. */
+export const SEEN_PER = 4;
+const SEEN_CELL = TS / SEEN_PER;
 /**
- * What of a house's floor somebody out of doors at (x, y) can see: 1 for each tile of its footprint (rows of `h.w`) that
- * a clear line comes to through a gap in its walls, a window, a stretch of glass or a door that stands open, each no
- * further off than it shows things from (content/tiles.ts: SEE_THROUGH, HOLE_SHOWS). Null: nothing. The tiles of the wall behind a floor tile that is seen are for the view to add.
+ * What of a house's floor somebody out of doors at (x, y) can see: 1 for each cell of the floor inside its walls (rows of
+ * `(h.w - 2) * SEEN_PER`) that a clear line comes to through a gap in its walls, a window, a stretch of glass or a door that
+ * stands open, each no further off than it shows things from (content/tiles.ts: SEE_THROUGH, HOLE_SHOWS). By cells and not
+ * by tiles, so that it has the shape of a line of sight. Null: nothing.
  */
 export function seenInto(area: Area, h: House, x: number, y: number): Uint8Array | null {
-  // the openings near enough to look through
-  const near: [number, number][] = [];
-  for (const [tx, ty] of ringOf(h)) {
-    const reach = opens(area.grid[ty * area.w + tx]);
-    if (reach && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) <= reach * TS) near.push([tx, ty]);
-  }
-  if (!near.length) return null;
+  // is any opening near enough to look through?
+  if (![...ringOf(h)].some(([tx, ty]) => { const reach = opens(area.grid[ty * area.w + tx]); return reach > 0 && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) <= reach * TS; })) return null;
+  const cw = (h.w - 2) * SEEN_PER, ch = (h.h - 2) * SEEN_PER, x0 = (h.x + 1) * TS, y0 = (h.y + 1) * TS;
   let out: Uint8Array | null = null;
-  for (let ty = h.y + 1; ty < h.y + h.h - 1; ty++) for (let tx = h.x + 1; tx < h.x + h.w - 1; tx++)
-    if (!blocksSight(area.grid[ty * area.w + tx]) && AT.some(([ax, ay]) => lineInto(area, x, y, tx * TS + ax, ty * TS + ay))) (out ??= new Uint8Array(h.w * h.h))[(ty - h.y) * h.w + tx - h.x] = 1;
+  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+    const px = x0 + (cx + 0.5) * SEEN_CELL, py = y0 + (cy + 0.5) * SEEN_CELL;
+    if (!blocksSight(area.grid[Math.floor(py / TS) * area.w + Math.floor(px / TS)]) && lineInto(area, x, y, px, py)) (out ??= new Uint8Array(cw * ch))[cy * cw + cx] = 1;
+  }
   return out;
 }
 /** From how near (tiles) a wall tile that has been broken through, or that is glass, shows what is behind it. 0: it does not. */

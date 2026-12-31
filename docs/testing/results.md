@@ -20,17 +20,17 @@
 | | |
 |---|---|
 | Date | 2026-12-31 |
-| Code | The commit "A house is its walls, dark inside until looked into; doors in any wall, of one design" (it updated this page), but for its last lines in `world/save.ts`: see below |
-| What ran | Everything, slow tests too: 133 files, 1444 tests |
-| **Result** | **1443 passed, 1 failed, 0 skipped**. The one is `chunkView`'s known failure for want of memory; it passed when run by itself straight after |
+| Code | The commit "What cannot be seen of a house is a drifting haze, which clears smoothly and goes on from a peek" (it updated this page), but for one line of help text in `screens/debug.ts`: see below |
+| What ran | Everything, slow tests too: 133 files, 1446 tests |
+| **Result** | **1445 passed, 1 failed, 0 skipped**. The one is `chunkView`'s known failure for want of memory; it passed when run by itself afterwards |
 | Type check | Clean (`tsc --noEmit`) |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, then `chunkView` and `soak` by themselves: 728 s in all, with no limit on a file, and with a browser running the game beside it for the first few minutes. The time budgets (`soak`, `shops`) were kept.
+It ran seven files at a time, then `chunkView` and `soak` by themselves: 951 s in all, with no limit on a file, and with a browser running the game beside it. The time budgets (`soak`, `shops`) were kept.
 
-**After it**, a door that stands open was made to load shut from a save that holds a whole map as well (`world/save.ts: shutDoor`, and a check of it in `buildings`). On that code the `world` group ran again without its slow tests (351 passed, 2 skipped, 0 failed), and then `entrance` with them (10 of 10): those are the two that were skipped.
+**After it**, the wording of the ROOFS entry in the debug menu was changed, and `debugMenu` and `buildings` ran again with it: 41 of 41.
 
-**In a real browser** (NVIDIA RTX 2050): the two lighting engines side by side on the same code as the full run, by `dustwake.gpuCheck` in the page (`?debug`) and not by `scripts/gpuCheck.mjs`, all 8 scenes on High and on Epic. At least 99.998% of pixels within 2 levels and all within 8. The other presets were not compared.
+**In a real browser**: the two lighting engines side by side on the same code, by `dustwake.gpuCheck` in the page (`?debug`), on High and on Epic, in `square_noon`, `square_night`, `tavern_night` and `jeweller_dusk`. At least 99.999% of pixels within 2 levels and all within 8. The other four scenes and the other presets were not compared.
 
 ## Known failures
 

@@ -1,6 +1,6 @@
 # Buildings: as big inside as out (v62)
 
-> Index: [docs/index.md](../index.md). Code: `raiseHouse.ts` (puts one up), `houseRooms.ts` (which room goes in which building), `townInteriors.ts` and `homeInteriors.ts` (what is in them), `world/houses.ts` and `world/rooms.ts` (which house, which room), `content/houseWalls.ts`, `sim/breaking.ts`, `sim/breach.ts`, `sim/doors.ts`, `sim/explore.ts: seenInto`, `view/roofs.ts`, `art/houses/shell.ts`, `art/houses/doors.ts`. Tests: `tests/buildings.test.ts`, `tests/breaking.test.ts`, `tests/savesInside.test.ts`.
+> Index: [docs/index.md](../index.md). Code: `raiseHouse.ts` (puts one up), `houseRooms.ts` (which room goes in which building), `townInteriors.ts` and `homeInteriors.ts` (what is in them), `world/houses.ts` and `world/rooms.ts` (which house, which room), `content/houseWalls.ts`, `sim/breaking.ts`, `sim/breach.ts`, `sim/doors.ts`, `sim/explore.ts: seenInto`, `view/roofs.ts`, `view/roomSight.ts`, `view/haze.ts`, `art/houses/shell.ts`, `art/houses/doors.ts`. Tests: `tests/buildings.test.ts`, `tests/breaking.test.ts`, `tests/savesInside.test.ts`.
 
 ## The owner's rules
 
@@ -8,7 +8,7 @@
 2. **The room is on the surface itself**, where the building stands. It is not another area behind a door.
 3. **The walls are real tiles, and the player and NPCs can break them.** Through the gap one can see in, and walk in.
 4. **Some things are there to be seen through**: windows, and walls of glass.
-5. **From outside, a house is its walls, and dark inside.** What is in it shows when the player looks in or goes in, and not before.
+5. **From outside, a house is its walls, and a haze inside.** What is in it shows when the player looks in or goes in, and not before. The haze must say "you cannot see in here": never a flat black area, which says "there is nothing here". It clears and closes smoothly, never at a stroke and never in squares, and going in carries on from what a peek had already cleared.
 6. **The roofs are kept in the code, whole and at full size, and are not shown in play.** The debug menu lays them on.
 7. **There is one door.** Every door of every house is of the same design, in whichever wall it stands. One in a side wall is seen edge on. A door takes a tile, in line with the wall, and needs nothing round it to show that it is there.
 8. **A wall looks the same from the street as from the room**, and it is the room's look that counts: walls the player builds join on to it.
@@ -56,20 +56,22 @@ To somebody giving chase, a house's door is a `Way`, like a ladder or a stair (`
 
 ## What is seen of a house
 
-Its walls, always, with the doors and windows in them. The floor is dark, and nothing on it shows, people, words and lamps included, except:
+Its walls, always, with the doors and windows in them. Over the floor lies a haze, and nothing under it shows, people, words and lamps included, except:
 
 | Where the golem is | What it sees |
 | --- | --- |
-| in the house, or on its threshold | all of it: the dark dissolves in a quarter of a second, and comes back as it leaves |
+| in the house, or on its threshold | all of it: the haze clears from the golem outward in about a second, and closes again as it leaves |
 | at a window or an open door, within 3 tiles | the floor it has a clear line to through it |
 | within 10 tiles of a glass wall, or of a hole | the same |
 | at a shut door | nothing |
+
+What is seen is worked out every 4 px, not by tiles, so it has the shape of the view through the opening and swings as the golem moves. Its edge is soft. `RoomSight` eases each place from what it shows now to what it should show, whatever the reason: so a room that has been looked into goes on clearing from there when the golem steps in.
 
 The distances are `SEE_THROUGH` and `HOLE_SHOWS` in `content/tiles.ts`. A window's and a door's are short, so that rooms do not come and go all along a street as one walks by.
 
 It goes both ways. Somebody indoors sees the golem at their window and what it does out there, and has something to say about it.
 
-**The roofs** are laid on in place of the dark by the debug menu (VIEW > ROOFS; `Game.debugRoofs`). What is seen, and when, is the same with them on.
+**The roofs** are laid on in place of the haze by the debug menu (VIEW > ROOFS; `Game.debugRoofs`). What is seen, and when, is the same with them on.
 
 **To add something to see through** (a grille, a shop hatch): a tile in `T`, a row in `SEE_THROUGH` with its distance, and its answer in `isSolidT` and `isOpaqueT`. Sight, light and roofs all read those.
 
@@ -89,7 +91,7 @@ A wall takes a blow that met nothing else on its way. A bare fist is enough; a p
 
 - What hangs on the tile comes down with it. The tile becomes floor, and some of the wall is left lying there.
 - It is **housebreaking**: anybody who sees it reacts (`wreck`), and nobody in the house sleeps through it.
-- The room stays dark, but for what is seen through the hole, however much wall is gone.
+- The room stays hidden, but for what is seen through the hole, however much wall is gone.
 - Westwake's own wall and its towers are no house's, and take no harm.
 
 **Those who hunt the golem do it too** (`sim/breach.ts`): the watch, goblins and skeletons. If it is in a house and there is no way to it, or only one three times as long as the straight line, they go to the nearest wall and strike it until it opens. One strikes and the rest stand by. Townsfolk never do.
@@ -106,7 +108,7 @@ A wall takes a blow that met nothing else on its way. A bare fist is enough; a p
 
 **Roofs and panes** are still flat colours, to be painted over by somebody else, in `art/houses/shell.ts`: `ringPix` draws a window or a glass wall, and `houseShell(b)` the outside with its roof on, a colour by `RoofKind`, which only the debug menu shows. `Building.tint`, `dormers`, `low` and `stilts` are there for the painter; the flat stand-ins show none of them. The painters they replaced are in git at `e6bdab6` (`src/game/art/houses/`).
 
-The picture has to cover the footprint and `WALL_RISE` px above it, and be opaque all over. How roofs are laid and lit is in [rendering](../view/rendering.md#roofs-and-the-dark-in-a-house) and [lighting](../view/lighting.md#indoors-and-under-a-roof).
+The picture has to cover the footprint and `WALL_RISE` px above it, and be opaque all over. How roofs are laid and lit is in [rendering](../view/rendering.md#roofs-and-the-haze-in-a-house) and [lighting](../view/lighting.md#indoors-and-under-a-roof).
 
 ## Adding one
 

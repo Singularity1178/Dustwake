@@ -89,6 +89,12 @@ const SCENES: Scene[] = [
   ["doors_open", 12, FOUR, 4.5, 9.5, (_, w, h) => { const a = getArea(w, LOT); for (const d of doorsOf(h)) for (const [x, y] of doorTiles(h, d)) a.setDoor(x, y, true); }],
   ["doors_peek", 12, FOUR, -2.2, 3, (_, w, h) => { const a = getArea(w, LOT), d = h.more![1]; a.setDoor(d.x, d.y, true); a.openDoors.set(d.y * a.w + d.x, w.time); }, 20],
   ["doors_peeknight", 22, FOUR, -2.2, 3, (_, w, h) => { const a = getArea(w, LOT), d = h.more![1]; a.setDoor(d.x, d.y, true); a.openDoors.set(d.y * a.w + d.x, w.time); }, 20],
+  // looked into by the west door, then gone into: what the peek had cleared is to stay clear
+  ...[2, 8, 16, 30, 60].map((n): Scene => [`enter_${String(n).padStart(2, "0")}`, 12, FOUR, -2.2, 3, (g, w, h) => {
+    const a = getArea(w, LOT), d = h.more![1], hold = () => { a.setDoor(d.x, d.y, true); a.openDoors.set(d.y * a.w + d.x, w.time); };
+    hold(); for (let i = 0; i < 90; i++) { hold(); g.update(1 / 60); }
+    Object.assign(player(w), px(h, 0, 3));
+  }, n]),
   ["doors_roofs", 12, FOUR, 4.5, 9.5, (g) => { g.debugRoofs = true; }],
   ["house_two", 20, "home_westwake_house_w1", 6, 4], ["townhouse", 20, "home_westwake_townhouse_w", 7, 4],
 ];

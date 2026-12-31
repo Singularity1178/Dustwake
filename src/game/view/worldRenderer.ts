@@ -28,7 +28,7 @@ import { rockCrackSprite } from "../art/deep";
 import { mined } from "../sim/mining";
 import { gateRubbleSprite, gateEarthSprite, hallFallSprite, GATE_RUBBLE_VARIANTS, EARTH_N, EARTH_E, EARTH_S, EARTH_W } from "../art/fall";
 import { itemIcon, looseIcon } from "../art/items";
-import { Pen, Sprite, hash2, clamp, lerp } from "../util";
+import { Pen, Sprite, hash2, clamp, lerp, makeCanvas } from "../util";
 import { drawGolem, GolemPose } from "../golem";
 import { punchExt } from "../golem";
 import { PUNCH } from "../content/combat";
@@ -118,6 +118,8 @@ export class WorldRenderer {
   readonly shadows = new ShadowPass();
   /** What stands behind walls, and how it is kept in sight. */
   readonly seeThrough = new SeeThrough();
+  /** The bare ground with the haze of the houses over it, for the shadow pass. */
+  private hazed: ReturnType<typeof makeCanvas> | null = null;
   constructor(private g: Game) {}
 
   /** The camera's top-left (rounded, shaken) the last frame was drawn from: what the mouse is pointing into. */
@@ -484,14 +486,26 @@ export class WorldRenderer {
         list.push({ y: p.y, f: () => { sc.fillStyle = p.col; const s = p.size; sc.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); if (p.emit === false) { ec.fillStyle = "#000"; ec.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); } } });
       }
     }
-    // the dark in the houses: part of the ground, and over whoever is in them (view/roofs.ts)
+    // the haze in the houses, over whoever is in them (view/roofs.ts). It takes the light of the hour, and no lamp's.
     floor.push({ y: -Infinity, f: () => walls.stand(this.g.view, sc, ec, camX, camY) }, { y: Infinity, f: () => walls.lay(sc, ec) });
-    for (const s of roofs.layers(sc, ec, camX, camY)) { floor.push({ y: Infinity, f: s.whole }); list.push(s); }
+    const sky = ambientAt(area.base.ambient ?? BURIED_AMBIENT, hour, exposureOf(area)).map((v) => v * gfx.ambient);
+    const stains: ((on: CanvasRenderingContext2D) => void)[] = [];
+    for (const s of roofs.layers(area, sc, ec, camX, camY, this.g.envT, sky)) { if (s.floor) floor.push({ y: Infinity, f: s.floor }); if (s.stain) stains.push(s.stain); if (s.behind) list.push(s.behind); list.push(s); }
     floor.sort((a, b) => (a.y === b.y ? 0 : a.y - b.y));
     for (const d of floor) d.f();
     list.push(...walls.veil(sc, ec));
-    if (fx && gpu) gpu.keepGround(this.g.scene.c);
-    else if (fx) ground = sc.getImageData(0, 0, W, H).data;
+    if (fx) {
+      let bare = this.g.scene;
+      // (under a haze bare ground looks like the haze: it is laid over a copy, and over the frame itself when everybody is down)
+      if (stains.length) {
+        if (this.hazed?.c.width !== W || this.hazed.c.height !== H) this.hazed = makeCanvas(W, H);
+        bare = this.hazed;
+        bare.ctx.drawImage(this.g.scene.c, 0, 0);
+        for (const f of stains) f(bare.ctx);
+      }
+      if (gpu) gpu.keepGround(bare.c);
+      else ground = bare.ctx.getImageData(0, 0, W, H).data;
+    }
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
     for (const f of motes) f();
