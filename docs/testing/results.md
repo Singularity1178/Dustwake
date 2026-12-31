@@ -20,23 +20,25 @@
 | | |
 |---|---|
 | Date | 2026-12-31 |
-| Code | The commit "Every wall has one shape, can be built, and can be taken apart; things turn four ways" (it updated this page) |
-| What ran | Everything, slow tests too: 133 files, 1438 tests |
-| **Result** | **1438 passed, 0 failed, 0 skipped** |
+| Code | The commit "A house is its walls, dark inside until looked into; doors in any wall, of one design" (it updated this page), but for its last lines in `world/save.ts`: see below |
+| What ran | Everything, slow tests too: 133 files, 1444 tests |
+| **Result** | **1443 passed, 1 failed, 0 skipped**. The one is `chunkView`'s known failure for want of memory; it passed when run by itself straight after |
 | Type check | Clean (`tsc --noEmit`) |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, then `chunkView` and `soak` by themselves: 646 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
+It ran six files at a time, then `chunkView` and `soak` by themselves: 728 s in all, with no limit on a file, and with a browser running the game beside it for the first few minutes. The time budgets (`soak`, `shops`) were kept.
 
-**Not run on this code**: the two lighting engines side by side in a real browser (`scripts/gpuCheck.mjs`). The pictures of walls were judged from `scripts/wallPreview.mjs`, which draws with the CPU engine.
+**After it**, a door that stands open was made to load shut from a save that holds a whole map as well (`world/save.ts: shutDoor`, and a check of it in `buildings`). On that code the `world` group ran again without its slow tests (351 passed, 2 skipped, 0 failed), and then `entrance` with them (10 of 10): those are the two that were skipped.
+
+**In a real browser** (NVIDIA RTX 2050): the two lighting engines side by side on the same code as the full run, by `dustwake.gpuCheck` in the page (`?debug`) and not by `scripts/gpuCheck.mjs`, all 8 scenes on High and on Epic. At least 99.998% of pixels within 2 levels and all within 8. The other presets were not compared.
 
 ## Known failures
 
-None in the last full run. This one comes and goes:
+This one comes and goes. It failed in the last full run, and passed by itself:
 
 | Test | What happens | Why |
 |---|---|---|
-| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It has failed the same way since `ecdd0ab` at least, and **passes when run by itself**. It turns on how much memory is free: in the last full run the whole file passed |
+| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It has failed the same way since `ecdd0ab` at least, and **passes when run by itself**. It turns on how much memory is free: the whole file has passed in a full run too |
 
 ```bash
 TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out/tests/chunkView.test.js
@@ -50,5 +52,4 @@ TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out
 
 ## Since then
 
-- **Wall tops in their own material** (`art/topStuff.ts`): all 133 files, one at a time, without the slow tests, on Linux, 1 core, 3 GB, Node 22.24.0. 132 passed after the dungeon bake golden in `art` was updated on purpose (`art` alone run again: 3 of 3). `chunkView` fails here with `Array buffer allocation failed` in "the world changing under the view" and "memory is the view's", and does the same on the code without this change: memory. `tsc --noEmit` clean. Pictures judged from `scripts/wallPreview.mjs` (CPU engine).
-- **The jeweller's front is solid stone** (no glass wall; `breaking` and `buildings` now glaze a pane themselves): all 133 files, one at a time, without the slow tests, on Linux, 1 core, 3 GB, Node 22.24.0. 1416 passed, 20 skipped, 2 failed, both in `chunkView` with `Array buffer allocation failed` ("the world changing under the view" and "memory is the view's"): memory, as before. `tsc --noEmit` clean. Not looked at in a browser; `gpuCheck.mjs` not run.
+Nothing yet.

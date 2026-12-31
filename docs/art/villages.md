@@ -4,7 +4,7 @@
 
 The last step of improving the settlements' textures: every building in the land, the inside of every room, and nearly everything in Bracken, Dale and Marsh End. Props that Westwake's own passes had already redrawn were left as they are.
 
-> **Since v62 the outsides of houses are flat stand-ins, to be painted again** ([buildings](../world/buildings.md#how-it-is-painted)). A house is now as big outside as the room in it, and these painters could not follow. "Houses" and "How each place builds" below say how they looked, for whoever paints them next; the code is in git at `e6bdab6`. Rooms, villages and everything out of doors kept their art.
+> **Since v62 the roofs of houses are flat stand-ins, to be painted again, and are only shown by the debug menu** ([buildings](../world/buildings.md#how-it-is-painted)). A house is now as big outside as the room in it, and these painters could not follow. "Houses" and "How each place builds" below say how they looked, for whoever paints them next; the code is in git at `e6bdab6`. Rooms, villages and everything out of doors kept their art.
 
 To look at it: `node scripts/villagePreview.mjs [houses] [villages] [rooms] [sprites]` writes sheets to `.preview/village/` in about two seconds.
 

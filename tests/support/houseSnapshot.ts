@@ -18,7 +18,7 @@ import { teleportTo } from "../../src/game/sim/debug";
 import { areaKit } from "../../src/game/town";
 import { HI_H, HI_W } from "../../src/game/ui/scale";
 import { AREAS } from "../../src/game/world/areas";
-import { houseById, type House } from "../../src/game/world/houses";
+import { doorTiles, doorsOf, houseById, type House } from "../../src/game/world/houses";
 import { createWorld, getArea, player, setFlag, type World } from "../../src/game/world/world";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -50,7 +50,7 @@ export function everyHouse(): AreaData {
   }
   return lot("everyhouse", 100, y + low + 5, rows);
 }
-AREAS[LOT] = () => lot(LOT, 84, 34, [[building("smithy"), ZONE.westwake, 6, 8], [building("jeweler"), ZONE.westwake, 24, 9], [building("cot_well_w"), ZONE.westwake, 40, 10], [building("house_w1"), ZONE.westwake, 53, 9], [building("townhouse_w"), ZONE.westwake, 67, 9]]);
+AREAS[LOT] = () => lot(LOT, 84, 46, [[building("smithy"), ZONE.westwake, 6, 8], [building("jeweler"), ZONE.westwake, 24, 9], [building("cot_well_w"), ZONE.westwake, 40, 10], [building("house_w1"), ZONE.westwake, 53, 9], [building("townhouse_w"), ZONE.westwake, 67, 9], [{ ...building("house_n"), more: [{ side: "n", at: 5 }, { side: "w", at: 4 }, { side: "e", at: 4 }] }, ZONE.westwake, 8, 28]]);
 
 function at(x: number, y: number, hour: number, preset: string): { g: Game; w: World } {
   const g = new Game(mk(320, 180) as unknown as HTMLCanvasElement, mk(320, 180) as unknown as HTMLCanvasElement, mk(HI_W, HI_H) as unknown as HTMLCanvasElement), w = createWorld(7);
@@ -70,7 +70,7 @@ function shot(g: Game): RCanvas {
   return out;
 }
 
-const SMITHY = "town_smithy", JEWELER = "town_jeweler", COTTAGE = "home_westwake_cot_well_w";
+const SMITHY = "town_smithy", JEWELER = "town_jeweler", COTTAGE = "home_westwake_cot_well_w", FOUR = "home_westwake_house_n";
 const px = (h: House, cx: number, cy: number) => ({ x: (h.x + 1 + cx) * TS + 8, y: (h.y + 1 + cy) * TS + 12 });
 /** [name, hour, house, where in its room the golem stands (tiles), what is done to the place first, frames to run at the end] */
 type Scene = [string, number, string, number, number, ((g: Game, w: World, h: House) => void)?, number?];
@@ -84,6 +84,12 @@ const SCENES: Scene[] = [
   ["breach_front", 12, SMITHY, 9, 10, (_, w, h) => { getArea(w, LOT).setTile(h.x + 9, h.y + h.h - 1, T.FLOOR); getArea(w, LOT).setTile(h.x + 10, h.y + h.h - 1, T.FLOOR); }],
   ["dooropen_night", 23, SMITHY, 5, 9, (_, w, h) => getArea(w, LOT).setDoor(h.door.x, h.door.y, true)],
   ["fade_noon", 12, SMITHY, 6, 10, (_, w, h) => { const at = px(h, 6, 4); Object.assign(player(w), at); }, 8],
+  // the one with a door in every wall
+  ["doors_noon", 12, FOUR, 4.5, 9.5], ["doors_night", 23, FOUR, 4.5, 9.5], ["doors_inside", 12, FOUR, 5, 4], ["doors_north", 12, FOUR, 6, -3], ["doors_side", 12, FOUR, -4, 3],
+  ["doors_open", 12, FOUR, 4.5, 9.5, (_, w, h) => { const a = getArea(w, LOT); for (const d of doorsOf(h)) for (const [x, y] of doorTiles(h, d)) a.setDoor(x, y, true); }],
+  ["doors_peek", 12, FOUR, -2.2, 3, (_, w, h) => { const a = getArea(w, LOT), d = h.more![1]; a.setDoor(d.x, d.y, true); a.openDoors.set(d.y * a.w + d.x, w.time); }, 20],
+  ["doors_peeknight", 22, FOUR, -2.2, 3, (_, w, h) => { const a = getArea(w, LOT), d = h.more![1]; a.setDoor(d.x, d.y, true); a.openDoors.set(d.y * a.w + d.x, w.time); }, 20],
+  ["doors_roofs", 12, FOUR, 4.5, 9.5, (g) => { g.debugRoofs = true; }],
   ["house_two", 20, "home_westwake_house_w1", 6, 4], ["townhouse", 20, "home_westwake_townhouse_w", 7, 4],
 ];
 

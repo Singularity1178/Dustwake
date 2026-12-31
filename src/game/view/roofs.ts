@@ -1,19 +1,23 @@
-// The roofs of houses (presentation). docs/world/buildings.md: what is seen of a house, and when.
+// What is inside the houses, and whether it is seen (presentation). docs/world/buildings.md: what is seen of a house, and when.
 //
-// A house's walls and floor are part of the ground, and its outside is a picture laid over them (art/houses/shell.ts):
-//   - the house the golem is in has none: it dissolves as the golem goes in, and comes back as it leaves;
-//   - through a hole in a wall, a pane of glass or a window the golem stands at, the roof is cut away over exactly the
-//     floor it can see (sim/explore.ts: seenInto);
-//   - everywhere else it is whole, and nothing under it shows: not who is in there, nor their words, nor their lamps.
+// A house's walls are part of the ground and always there to see, the same from the street as from the room. What is inside
+// them is dark, and that dark is a picture laid over the floor:
+//   - over the house the golem is in there is none: it dissolves as the golem goes in, and comes back as it leaves;
+//   - through a hole in a wall, a pane of glass, or a window or an open door the golem stands at, it is cut away over
+//     exactly the floor it can see (sim/explore.ts: seenInto);
+//   - everywhere else it is whole, and nothing in there shows: not who it is, nor their words, nor their lamps.
+//
+// THE ROOFS (art/houses/shell.ts) are not shown. They are kept, whole and at full size, and `shown` lays them over the houses
+// in place of the dark (the debug menu: VIEW > ROOFS). All else here goes the same way for either.
 //
 // The picture is laid down twice in a frame (view/worldRenderer.ts): with the ground, so that the shadow pass takes it for
-// ground, and again in the depth order, at its south wall, over whoever is inside and behind. It dissolves in the pattern
-// the light bands are cut with, a pixel at a time, and never goes half clear: half a roof over a lit room would be neither
+// ground, and again in the depth order, at its south wall, over whoever is inside. It dissolves in the pattern
+// the light bands are cut with, a pixel at a time, and never goes half clear: half of it over a lit room would be neither
 // in the sun nor in the lamplight.
 //
-// It is also what tells the light engines what is under a roof (light.ts: ZONE): a room has its own ambient, by its own
-// windows; the top of a roof takes no lamplight.
-import { TS, T, WALL_RISE } from "../content/tiles";
+// It is also what tells the light engines what is indoors (light.ts: ZONE): a room has its own ambient, by its own
+// windows; the dark over it, and the top of a roof, take no lamplight.
+import { TS, T, WALL_RISE, isOpenDoorT } from "../content/tiles";
 import { VEIL } from "./seeThrough";
 import { ALL_BUILDINGS } from "../content/villages";
 import { doorRect, houseShell, type HouseShell } from "../art/houses/shell";
@@ -26,6 +30,8 @@ import { RECV } from "./shadows";
 
 /** Steps a roof dissolves in, and how long it takes to (s). */
 const STEPS = 16, FADE = 0.25;
+/** What is in a house that is not seen into: next to black by day, and black by night. */
+const DARK = [19, 18, 23] as const;
 
 type Canvas = ReturnType<typeof makeCanvas>;
 interface Look {
@@ -50,8 +56,10 @@ export class Roofs {
   /** The house whose room lights what is seen indoors in this frame. */
   private lit: House | null = null;
   private view: Look[] = [];
-  /** Off: every roof is whole or gone at once (the snapshots). */
+  /** Off: every room is dark or seen at once (the snapshots). */
   instant = false;
+  /** Debug: the roofs are on, over the walls and all. */
+  shown = false;
 
   private look(h: House): Look {
     let l = this.looks.get(h.id);
@@ -63,7 +71,7 @@ export class Roofs {
     return l;
   }
 
-  /** Once a frame: whose roof is off, and what is seen into. (x, y): the golem's feet. */
+  /** Once a frame: whose room is seen, and what is seen into. (x, y): the golem's feet. */
   update(area: Area, x: number, y: number, dt: number) {
     const fresh = area !== this.area;
     if (fresh) { this.area = area; this.looks.clear(); this.seenHouses.clear(); this.seenKey = ""; }
@@ -79,7 +87,7 @@ export class Roofs {
       if (!to && l.k === 0 && !l.seen && Math.hypot((l.h.x + l.h.w / 2) * TS - x, (l.h.y + l.h.h / 2) * TS - y) > 900) this.looks.delete(id);
     }
     // what is seen into goes by the tile the golem is on, and by what has become of the walls about it
-    const t = footTile(x, y), key = `${t.tx},${t.ty},${area.layoutRevision}`;
+    const t = footTile(x, y), key = `${t.tx},${t.ty},${area.layoutRevision},${[...area.openDoors.keys()].join()}`;
     if (key !== this.seenKey) {
       this.seenKey = key;
       const now = new Set<string>();
@@ -102,7 +110,7 @@ export class Roofs {
     }
   }
 
-  /** Is what stands at the px point (x, y) out of sight, under a roof? */
+  /** Is what stands at the px point (x, y) out of sight, in a room that is not seen into? */
   covers(area: Area, x: number, y: number): boolean {
     const t = footTile(x, y), h = houseOn(area, t.tx, t.ty);
     if (!h || !isInner(h, t.tx, t.ty)) return false;
@@ -114,11 +122,21 @@ export class Roofs {
   shut(h: House): boolean { const l = this.looks.get(h.id); return !l || (l.k === 0 && !l.seen); }
   /**
    * Is what stands (or hangs) at (x, y) shut away with the house it is in? The street side of its south wall is out of
-   * doors: a sign and a lamp hang there.
+   * doors: a sign and a lamp hang there. So is the outside of its west wall. `body`: it is somebody, or something on the
+   * ground, and so in plain sight if it is in a doorway or a gap in the wall.
+   *
+   * Of a house that is only looked into, what is well away from the floor that is seen is left out altogether: the dark
+   * lies over the floor, and a tall thing against the wall would stand up out of it.
    */
-  hides(area: Area, x: number, y: number): boolean {
+  hides(area: Area, x: number, y: number, body = false): boolean {
     const h = fittedIn(area, x, y);
-    return !!h && this.shut(h);
+    if (!h) return false;
+    const { tx, ty } = footTile(x, y), l = this.looks.get(h.id), cx = tx - h.x, cy = ty - h.y;
+    if (!this.shown && !isInner(h, tx, ty) && (body || cx === 0)) return false;
+    if (!l || (l.k === 0 && !l.seen)) return true;
+    if (l.k > 0 || this.shown) return false;
+    for (let j = Math.max(1, cy - 1); j <= Math.max(1, Math.min(h.h - 2, cy)); j++) for (let i = Math.max(1, cx - 1); i <= Math.min(h.w - 2, cx + 1); i++) if (l.seen![j * h.w + i]) return false;
+    return true;
   }
   private reach = new WeakMap<Light, { ver: number; h: House | null; out: boolean; cover: [number, number, number, number] | null }>();
   /**
@@ -161,36 +179,45 @@ export class Roofs {
   private refresh(area: Area, l: Look) {
     const { h, shell } = l, step = Math.floor(l.k * STEPS + 1e-6);
     let ring = "";
-    for (const [x, y] of ringOf(h)) { const t = area.grid[y * area.w + x]; if (t === T.FLOOR || t === T.DOORWAY) ring += `${x},${y},${t};`; }
-    const key = `${step}|${l.seen ? l.seenVer : 0}|${ring}`;
+    for (const [x, y] of ringOf(h)) { const t = area.grid[y * area.w + x]; if (open(t)) ring += `${x},${y},${t};`; }
+    const key = `${+this.shown}|${step}|${l.seen ? l.seenVer : 0}|${ring}`;
     if (key === l.key) return;
     l.key = key; l.ring = ring;
     const { w, h: ph, front } = shell, what = l.what, X0 = h.x * TS, Y0 = h.y * TS - WALL_RISE;
-    for (let y = 0; y < ph; y++) for (let x = 0; x < w; x++) what[y * w + x] = step && BAYER[((Y0 + y) & 3) * 4 + ((X0 + x) & 3)] < step / STEPS ? 0 : y < front ? RECV.top : RECV.face;
+    // (without the roof: the floor, up to where the top of the south wall stands over it, and the face of the north wall, which
+    // is not covered, but is as dark as the room it is in)
+    const south = new Uint8Array(h.w), roof = this.shown;
+    for (let c = 1; c < h.w - 1; c++) south[c] = +open(area.grid[(h.y + h.h - 1) * area.w + h.x + c]);
+    const is = (x: number, y: number) => {
+      if (roof) return y < front ? RECV.top : RECV.face;
+      if (x < TS || x >= w - TS || y < WALL_RISE) return 0;
+      return y < TS + WALL_RISE ? RECV.face : y < front + (south[x >> 4] ? WALL_RISE : 0) ? RECV.top : 0;
+    };
+    for (let y = 0; y < ph; y++) for (let x = 0; x < w; x++) what[y * w + x] = step && BAYER[((Y0 + y) & 3) * 4 + ((X0 + x) & 3)] < step / STEPS ? 0 : is(x, y);
     const cut = (x: number, y: number, cw: number, ch: number) => { for (let j = Math.max(0, y); j < Math.min(ph, y + ch); j++) what.fill(0, j * w + Math.max(0, x), j * w + Math.min(w, x + cw)); };
     if (step < STEPS) {
       // the wall that is gone, and the door that stands open
       for (const [tx, ty] of ringOf(h)) {
         const t = area.grid[ty * area.w + tx], x = (tx - h.x) * TS, y = (ty - h.y) * TS + WALL_RISE, end = ty === h.y || ty === h.y + h.h - 1;
-        if (t === T.FLOOR) cut(x, y - (end ? WALL_RISE : 0), TS, TS + (end ? WALL_RISE : 0));
+        if (t === T.FLOOR && (roof || ty === h.y)) cut(x, y - (end ? WALL_RISE : 0), TS, TS + (end ? WALL_RISE : 0));
       }
       const door = doorRect(ALL_BUILDINGS[h.art]);
-      if (door && area.grid[h.door.y * area.w + h.door.x] === T.DOORWAY) cut(door.x, front + door.y, door.w, door.h);
+      if (roof && door && area.grid[h.door.y * area.w + h.door.x] === T.DOORWAY) cut(door.x, front + door.y, door.w, door.h);
       // and the floor that is seen, with the wall behind it
       if (l.seen) for (let ty = 1; ty < h.h - 1; ty++) for (let tx = 1; tx < h.w - 1; tx++) {
         if (!l.seen[ty * h.w + tx]) continue;
         const y = ty * TS + WALL_RISE, up = ty === 1 ? TS + WALL_RISE : 0;
-        cut(tx * TS, y - up, TS, Math.min(TS, front - y) + up);
+        cut(tx * TS, y - up, TS, (roof ? Math.min(TS, front - y) : TS) + up);
       }
     }
     const img = l.pic.ctx.createImageData(w, ph), ink = l.ink.ctx.createImageData(w, ph), d = img.data, s = shell.d;
-    for (let i = 0, o = 0; i < what.length; i++, o += 4) if (what[i]) { d[o] = s[o]; d[o + 1] = s[o + 1]; d[o + 2] = s[o + 2]; d[o + 3] = 255; ink.data[o + 3] = 255; }
+    for (let i = 0, o = 0; i < what.length; i++, o += 4) if (roof ? what[i] : what[i] === RECV.top) { const c = roof ? s : DARK, k = roof ? o : 0; d[o] = c[k]; d[o + 1] = c[k + 1]; d[o + 2] = c[k + 2]; d[o + 3] = 255; ink.data[o + 3] = 255; }
     l.pic.ctx.putImageData(img, 0, 0); l.ink.ctx.putImageData(ink, 0, 0);
   }
 
   /**
-   * The houses to lay over this frame: `whole` with the ground, then `f` at `y` in the depth order. Behind a house, what its
-   * roof stands over shows through it, as behind any wall (view/seeThrough.ts).
+   * What to lay over the houses in this frame: `whole` with the ground, then `f` at `y` in the depth order. Behind a roof, what
+   * it stands over shows through it, as behind any wall (view/seeThrough.ts).
    */
   *layers(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, camX: number, camY: number): Generator<{ y: number; f: () => void; whole: () => void }> {
     for (const l of this.view) {
@@ -200,7 +227,7 @@ export class Roofs {
       const { w, h } = l.shell, part = (from: number, rows: number) => { sc.drawImage(l.pic.c, 0, from, w, rows, x, y + from, w, rows); ec.drawImage(l.ink.c, 0, from, w, rows, x, y + from, w, rows); };
       yield {
         y: (l.h.y + l.h.h - 1) * TS + 1.5, whole: () => part(0, h),
-        f: () => { sc.globalAlpha = ec.globalAlpha = VEIL; part(0, WALL_RISE); sc.globalAlpha = ec.globalAlpha = 1; part(WALL_RISE, h - WALL_RISE); },
+        f: () => { if (!this.shown) { part(0, h); return; } sc.globalAlpha = ec.globalAlpha = VEIL; part(0, WALL_RISE); sc.globalAlpha = ec.globalAlpha = 1; part(WALL_RISE, h - WALL_RISE); },
       };
     }
   }
@@ -224,6 +251,12 @@ export class Roofs {
         const f = y - shell.front, down = f >= 0 && f < LIT ? (LIT - f) << 3 : 0;
         for (let x = xa; x < xb; x++) {
           const v = what[y * shell.w + x], i = row + x;
+          if (!this.shown) {
+            // its walls are lit as any wall out of doors is, but for the side of the north one that is in the room
+            if (y < WALL_RISE) continue;
+            if (f >= WALL_RISE) { if (!open(area.grid[(h.y + h.h - 1) * area.w + h.x + (x >> 4)])) zone[i] = down; continue; }
+            if (v) { zone[i] = ZONE.roof; if (cls && v === RECV.top) cls[i] = v; continue; }
+          }
           if (v) { zone[i] = v === RECV.top ? ZONE.roof : down; if (cls) cls[i] = v; continue; }
           if (x < inX0 || x >= inX1) continue;
           if (y < inY1) { zone[i] = ZONE.room | (wall ? lift : 0); if (wall && cls) cls[i] = y < WALL_RISE ? RECV.top : RECV.face; }
@@ -235,4 +268,4 @@ export class Roofs {
     return { zone, house: this.lit };
   }
 }
-const open = (t: number) => t === T.FLOOR || t === T.DOORWAY;
+const open = (t: number) => t === T.FLOOR || isOpenDoorT(t);

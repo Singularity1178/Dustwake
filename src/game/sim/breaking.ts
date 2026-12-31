@@ -14,9 +14,9 @@ import { DOOR_WORK, FIST_PER_PICK, GLASS_WORK, HOUSE_WALLS, type HouseWall, type
 import { SLAM_WORK, slamming } from "../content/combat";
 import { SOUNDS } from "../content/reactions";
 import type { ItemId } from "../content/items";
-import { T, TS, isDoorT } from "../content/tiles";
+import { T, TS, isDoorT, isOpenDoorT, isOpeningT } from "../content/tiles";
 import { hangsOn, type Area } from "../world/area";
-import { doorTiles, houseOn, type House } from "../world/houses";
+import { doorAt, doorTiles, houseOn, type House } from "../world/houses";
 import { actorsIn } from "../world/presence";
 import { emit, type Actor, type World } from "../world/world";
 import { salvageOf } from "./build";
@@ -36,7 +36,7 @@ export const wallsOf = (h: House): HouseWall => HOUSE_WALLS[ALL_BUILDINGS[h.art]
 /** The part of a house that stands on a tile. Null: open ground, or nothing of any house's. */
 export function fabricAt(area: Area, tx: number, ty: number): Fabric | null {
   const t = area.tile(tx, ty);
-  if (t !== T.WALL && !(t >= T.DOOR && t <= T.GLASS)) return null;
+  if (t !== T.WALL && !isOpeningT(t)) return null;
   const house = houseOn(area, tx, ty);
   if (!house) return null;
   const m = wallsOf(house);
@@ -52,7 +52,7 @@ export function fabricAhead(area: Area, a: { x: number; y: number }, p: { x: num
   const x0 = a.x, y0 = a.y - 3, d = Math.hypot(p.x - x0, p.y - y0) || 1, far = d + radius;
   for (let s = 0; s <= far; s++) {
     const tx = Math.floor((x0 + ((p.x - x0) / d) * s) / TS), ty = Math.floor((y0 + ((p.y - y0) / d) * s) / TS), t = area.tile(tx, ty);
-    if (t === T.FLOOR || t === T.DOORWAY) continue;
+    if (t === T.FLOOR || isOpenDoorT(t)) continue;
     return fabricAt(area, tx, ty) ? { tx, ty } : null;
   }
   return null;
@@ -70,7 +70,7 @@ export function breakInto(w: World, by: Actor, area: Area, at: { tx: number; ty:
   const opened = (area.tileDmg.get(ty * area.w + tx) ?? 0) >= fabric.work;
   if (opened) {
     // (a door goes whole, both its leaves)
-    for (const [ox, oy] of what === "door" ? [...doorTiles(house)] : [[tx, ty]]) open(w, area, ox, oy);
+    for (const [ox, oy] of what === "door" ? [...doorTiles(house, doorAt(house, tx, ty) ?? undefined)] : [[tx, ty]]) open(w, area, ox, oy);
     if (gives) spawnLoose(area, gives.item, gives.n, x, ty * TS + 11, tossFrom(w, { x, y: y + 2 }, 8));
   }
   emit(w, { t: "houseHit", actor: by.id, area: area.id, house: house.id, what, x, y, tx, ty, opened });

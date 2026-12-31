@@ -24,7 +24,7 @@ import { populateKeepers } from "../sim/shops";
 import { rejoinShafts } from "../sim/shafts";
 import { UNDER2_ID, underHalls } from "../content/levels";
 import { SeededRng } from "../core/rng";
-import { T, TS, isSolidT } from "../content/tiles";
+import { T, TS, isDoorT, isOpeningT, isSolidT, swungDoor } from "../content/tiles";
 import { isGrowthKind, growthId, type GrowthStage } from "../content/regrowth";
 import { propDef } from "../content/props";
 import { damageAt } from "../content/durability";
@@ -1527,9 +1527,12 @@ function changed(a: Area): number[] {
   return out;
 }
 
+/** A tile as it is loaded: a door comes back shut, however it was saved. */
+const shutDoor = (t: number) => (isDoorT(t) ? swungDoor(t, false) : t);
 function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
   const base = a.base;
-  let tiles: [number, number][] = changed(a).map((i) => [i, a.grid[i]]);
+  // (a door that stands open is shut in a save)
+  let tiles: [number, number][] = changed(a).filter((i) => !(isDoorT(a.grid[i]) && isDoorT(a.base.grid[i]))).map((i) => [i, a.grid[i]]);
   const gridRle = spec?.store === "grid" || tiles.length > wholeGridPast(a.grid.length) ? rleEncode(a.grid) : undefined;
   if (gridRle) tiles = [];
   const props: AreaSave["props"] = {};
@@ -1576,10 +1579,10 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   for (const b of d.laid ?? []) a.layBlock(b);
   if (d.gridRle) {
     const g = rleDecode(d.gridRle, a.w * a.h);
-    for (let i = 0; i < g.length; i++) if (g[i] !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), g[i]);
+    for (let i = 0; i < g.length; i++) { const t = shutDoor(g[i]); if (t !== a.grid[i]) a.setTile(i % a.w, Math.floor(i / a.w), t); }
   }
-  for (const [i, t] of d.tiles ?? []) a.setTile(i % a.w, Math.floor(i / a.w), t);
-  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE || a.grid[i] === T.WALL || (a.grid[i] >= T.DOOR && a.grid[i] <= T.GLASS)) a.damageTile(i % a.w, Math.floor(i / a.w), n);
+  for (const [i, t] of d.tiles ?? []) a.setTile(i % a.w, Math.floor(i / a.w), shutDoor(t));
+  for (const [i, n] of d.tileDmg ?? []) if (a.grid[i] === T.RUBBLE || a.grid[i] === T.WALL || isOpeningT(a.grid[i])) a.damageTile(i % a.w, Math.floor(i / a.w), n);
   a.lastTicked = typeof d.lastTicked === "number" ? d.lastTicked : time;
   for (const [pid, st] of Object.entries(d.props)) {
     a.setPropState(pid, st);

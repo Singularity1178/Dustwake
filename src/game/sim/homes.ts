@@ -15,10 +15,10 @@ import { ARCHETYPES, type RoutineBlock } from "../content/folk";
 import { HOMES, HOME_DEEDS, HOME_HOURS, TRADE_POSES, homeAt, isHome, type Home, type HomeDeedId } from "../content/homes";
 import { HOME_EARS } from "../content/reactions";
 import { MUTTERS } from "../content/talk";
-import type { House, Spot } from "../map";
+import type { House, HouseDoor, Spot } from "../map";
 import { TS } from "../content/tiles";
 import type { Area } from "../world/area";
-import { doorStands, houseUnder, housesOf, roomAt } from "../world/houses";
+import { doorStands, doorsOf, frontDoor, houseUnder, housesOf, roomAt } from "../world/houses";
 import { actorsInRoom, roomOf } from "../world/rooms";
 import { spotsIn } from "../world/zones";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
@@ -214,11 +214,11 @@ const boltsOf = (w: World) => { let m = bolts.get(w); if (!m) bolts.set(w, (m = 
 /** Somebody has seen the golem out of this house, and shot the bolt behind it. */
 export const boltDoor = (w: World, room: string, seconds: number) => { boltsOf(w).set(room, w.time + seconds); };
 /**
- * Is this house's door barred to the golem: bolted behind it, or with somebody hiding on the other side? (Everyone else is
+ * Is a door of this house (its front one) barred to the golem: bolted behind it, or with somebody hiding on the other side? (Everyone else is
  * let in, and there is nothing to keep it from drawing the bolt from the inside.) A door that has been broken down bars nobody.
  */
-export function barred(w: World, area: Area, h: House): boolean {
-  if (!isHome(h.id) || !doorStands(area, h)) return false;
+export function barred(w: World, area: Area, h: House, d: HouseDoor = frontDoor(h)): boolean {
+  if (!isHome(h.id) || !doorStands(area, h, d)) return false;
   const pl = player(w);
   if (houseUnder(area, pl.x, pl.y) === h) return false;
   return (boltsOf(w).get(h.id) ?? -1) > w.time || actorsInRoom(w, area, h.id).some((a) => a.life?.duty?.label === "hiding");
@@ -227,9 +227,9 @@ export function barred(w: World, area: Area, h: House): boolean {
 export function boltedDoors(w: World, area: Area, pl: Actor): Box[] {
   if (!area.base.houses?.length) return [];
   const out: Box[] = [];
-  for (const h of housesOf(area)) {
-    const x0 = h.door.x * TS, x1 = (h.door.x + h.door.w) * TS, y0 = h.door.y * TS, y1 = y0 + TS;
-    if (pl.x < x0 - 24 || pl.x > x1 + 24 || pl.y < y0 - 24 || pl.y > y1 + 28 || !barred(w, area, h)) continue;
+  for (const h of housesOf(area)) for (const d of doorsOf(h)) {
+    const x0 = d.x * TS, x1 = (d.x + d.w) * TS, y0 = d.y * TS, y1 = y0 + TS;
+    if (pl.x < x0 - 24 || pl.x > x1 + 24 || pl.y < y0 - 24 || pl.y > y1 + 28 || !barred(w, area, h, d)) continue;
     out.push([x0, y0, x1, y1]);
   }
   return out;

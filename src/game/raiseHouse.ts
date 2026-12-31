@@ -6,7 +6,8 @@
 //
 //   - the ring: WALL in the room's own wall style, and its south side, which the street sees, in the house's
 //     (content/houseWalls.ts);
-//   - the door: DOOR tiles in the south wall, where the building's row puts it (content/town.ts: Building.door);
+//   - the doors: the front one in the south wall, where the building's row puts it (content/town.ts: Building.door), and any
+//     others in the other three (`Building.more`; a SIDE_DOOR in an east or a west wall);
 //   - the windows: `Building.win` in the south wall, a room's own `window()` in the north; `Building.glass`, a stretch of
 //     glass in the south wall. All are tiles that light and sight go through;
 //   - the room: `dress` puts everything in it, in room coordinates. What it makes is named after the house
@@ -16,7 +17,7 @@ import { HOUSE_HANG, houseWS } from "./content/houseWalls";
 import { hash01 } from "./content/daycycle";
 import { DOOR_TILES, SIGNS, WINDOW_FOOT, chimneyPx, type Building } from "./content/town";
 import { ALL_BUILDINGS } from "./content/villages";
-import type { House, PropDef, Spot } from "./map";
+import type { House, HouseDoor, PropDef, Spot } from "./map";
 import type { AreaKit } from "./town";
 
 /** What a room is, before and after anything is put in it. */
@@ -73,9 +74,14 @@ export function raiseHouse(k: AreaKit, zone: string, id: string, b: Building, sp
   for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) k.tvar[j * k.w + i] = 0;
   k.rect(door.x, south, doorW, 1, T.DOOR);
   for (const c of b.win ?? []) k.set(x + c, south, T.WINDOW);
+  const more = (b.more ?? []).map((d): HouseDoor => {
+    if (d.at < 1 || d.at > (d.side === "n" ? w : h) - 2) throw new Error(`house "${b.id}": a door in its corner`);
+    return d.side === "n" ? { x: x + d.at, y, w: 1, side: "n" } : { x: d.side === "w" ? x : x + w - 1, y: y + d.at, w: 1, side: d.side };
+  });
+  for (const d of more) k.set(d.x, d.y, d.side === "n" ? T.DOOR : T.SIDE_DOOR);
   if (b.glass) k.rect(x + b.glass.col, south, b.glass.w, 1, T.GLASS);
   const house: House = {
-    id, zone, building: b.id, ...(b.name ? { name: b.name } : {}), x, y, w, h, door, art: ALL_BUILDINGS.findIndex((q) => q.id === b.id), floor: spec.floor, ambient: spec.ambient, ...(spec.tended ? { tended: true } : {}),
+    id, zone, building: b.id, ...(b.name ? { name: b.name } : {}), x, y, w, h, door, ...(more.length ? { more } : {}), art: ALL_BUILDINGS.findIndex((q) => q.id === b.id), floor: spec.floor, ambient: spec.ambient, ...(spec.tended ? { tended: true } : {}),
   };
   k.houses.push(house);
 

@@ -37,7 +37,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Save format and migrations](world/saves.md)
 - [Breaking the dungeon's fallen stone](world/fallen-stone.md)
 - [Trees come back (v52)](world/regrowth.md)
-- [Buildings: as big inside as out, walls that break, windows and roofs (v62)](world/buildings.md)
+- [Buildings: as big inside as out, walls that break, doors in any wall, what is seen from outside (v62)](world/buildings.md)
 - [Westwake, day and night, the crossing](world/town.md)
 - [People's homes (v44)](world/homes.md)
 

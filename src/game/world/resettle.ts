@@ -12,6 +12,7 @@ import { CENSUS } from "../content/folk";
 import { propDef } from "../content/props";
 import { RECIPES, isBarePlan, isBlueprint, placeRule } from "../content/build";
 import { T, TS } from "../content/tiles";
+import { STEP } from "../content/facing";
 import { recipeAnchor, siteFor } from "../sim/build";
 import { boxFree } from "../sim/collision";
 import { enlist, isFolk, startOver } from "../sim/folk";
@@ -160,7 +161,8 @@ function place(w: World, area: Area, p: Built, putUp: PutUp): boolean {
 
 /** Is a tile on the step of somebody's door? */
 const houseDoors = (area: Area, tx: number, ty: number) =>
-  housesOf(area).some((h) => ty >= h.y + h.h && ty < h.y + h.h + 2 && tx >= h.door.x - 1 && tx <= h.door.x + h.door.w);
+  housesOf(area).some((h) => ty >= h.y + h.h && ty < h.y + h.h + 2 && tx >= h.door.x - 1 && tx <= h.door.x + h.door.w
+    || !!h.more?.some((d) => { const [dx, dy] = STEP[d.side]; return Math.abs(tx - d.x - dx) <= 1 && Math.abs(ty - d.y - dy) <= 1; }));
 
 /** Nowhere for it: what it was made of, and what was in it, on the ground. */
 function breakUp(area: Area, p: Built) {

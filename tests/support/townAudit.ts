@@ -28,7 +28,7 @@ import { decalBounds } from "../../src/game/art/decals";
 import { TS, T, FS, WS, isSolidT, isOpaqueT, isWallMassT } from "../../src/game/content/tiles";
 import { VILLAGES } from "../../src/game/content/villages";
 import { BUILDINGS, DOOR_TILES, TOWN_ID } from "../../src/game/content/town";
-import { doorOut, doorTiles, isRing } from "../../src/game/world/houses";
+import { doorIn, doorOut, doorTiles, doorsOf, isRing } from "../../src/game/world/houses";
 import { reachable, freeAt, cellFeet, type Box } from "../../src/game/sim/reach";
 import { propBlocks, boxFree } from "../../src/game/sim/collision";
 
@@ -140,11 +140,15 @@ export function auditArea(id: string): Finding[] {
 
   // ---- the houses: a whole ring, the room the ring leaves, and a door that can be stood before on both sides
   for (const h of data.houses ?? []) {
-    const doors = [...doorTiles(h)];
+    const doors = [...doorTiles(h)], more = doorsOf(h).slice(1);
     for (let y = h.y; y < h.y + h.h; y++) for (let x = h.x; x < h.x + h.w; x++) {
-      const t = tile(x, y), door = doors.some(([dx, dy]) => dx === x && dy === y);
+      const t = tile(x, y), door = doors.some(([dx, dy]) => dx === x && dy === y), other = more.find((d) => d.x === x && d.y === y);
       if (door) { if (t !== T.DOOR) say("house", `${h.id}: no door at ${x},${y}`); }
+      else if (other) { if (t !== (other.side === "n" ? T.DOOR : T.SIDE_DOOR)) say("house", `${h.id}: no door at ${x},${y}`); }
       else if (isRing(h, x, y)) { if (!isSolidT(t)) say("house", `${h.id}: its wall is open at ${x},${y}`); }
+    }
+    for (const d of more) for (const [p, where] of [[doorOut(h, d), "outside"], [doorIn(h, d), "inside"]] as const) {
+      if (!boxFree(a, p.x, p.y) || !reach[Math.floor(p.y / TS) * W + Math.floor(p.x / TS)]) say("door", `${h.id}: nobody can stand ${where} its ${d.side} door`);
     }
     const o = doorOut(h), step = [h.door.x * TS, (h.door.y + 1) * TS, (h.door.x + h.door.w) * TS, (h.door.y + 1) * TS + 10];
     if (!boxFree(a, o.x, o.y)) say("door", `${h.id}: nobody can stand on its doorstep`);

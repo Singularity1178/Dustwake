@@ -6,7 +6,7 @@
 // Tile/decal changes also publish a dirty tile rectangle
 // so views can re-bake background and re-trace light visibility locally.
 import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
-import { TS, T, TILE_INTERACT, isDoorT } from "../content/tiles";
+import { TS, T, TILE_INTERACT, isDoorT, isOpenDoorT, swungDoor } from "../content/tiles";
 import { houseOn, housesOf } from "./houses";
 import { BLOCK, blocksIn } from "../core/blocks";
 import { boxOf, propDef } from "../content/props";
@@ -211,8 +211,8 @@ export class Area {
    */
   setDoor(tx: number, ty: number, open: boolean) {
     const i = ty * this.w + tx;
-    if (!isDoorT(this.grid[i]) || (this.grid[i] === T.DOORWAY) === open) return;
-    this.grid[i] = open ? T.DOORWAY : T.DOOR;
+    if (!isDoorT(this.grid[i]) || isOpenDoorT(this.grid[i]) === open) return;
+    this.grid[i] = swungDoor(this.grid[i], open);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD, false);
   }
   /** The tiles of houses' walls that have been knocked through, and the style each had as wall. Derived: never saved. */

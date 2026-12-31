@@ -2,7 +2,7 @@
 // audio and rendering. It never mutates the World directly except through sim
 // entry points; it reacts to the World's events for sound and particles.
 import { isTribal } from "./sim/tribes";
-import { TS } from "./content/tiles";
+import { TS, WALL_RISE } from "./content/tiles";
 import { ITEMS, ITEM_NAMES, type ItemId } from "./content/items";
 import { hasItem } from "./sim/inventory";
 import { golemGlow } from "./sim/gear";
@@ -200,6 +200,9 @@ export class Game {
   debugNpcBoxes = false;
   debugNpcPaths = false;
   debugNpcSight = false;
+  /** Debug: the roofs of houses are on (view/roofs.ts). Not saved. */
+  get debugRoofs() { return this.roofs.shown; }
+  set debugRoofs(on: boolean) { this.roofs.shown = on; }
   debugMsg: { text: string; t: number } | null = null;
   /** The PAD button at the top right of the page (MobileControls.tsx). The debug menu shows or hides it. */
   private touchButton = readTouchPref("button");
@@ -321,7 +324,7 @@ export class Game {
   set shakeMag(v: number) { this.cam.shakeMag = v; }
   /** The world renderer (view/worldRenderer.ts) and the event-reaction layer (view/reactions.ts). */
   renderer = new WorldRenderer(this);
-  /** The roofs of houses: whose is off, and what is seen into (view/roofs.ts). */
+  /** What is inside the houses: whose room is seen, and what is seen into (view/roofs.ts). */
   roofs = new Roofs();
   reactions = new EventReactions(this);
   /** Bodies going through runes (view/runeBodies.ts), and the staging of the first crossing (view/crossingFx.ts). */
@@ -1395,10 +1398,11 @@ export class Game {
     for (const p of area.propsIn(this.cam.x - 40, this.cam.y - 70, this.cam.x + VW + 40, this.cam.y + VH + 70)) {
       const sm = propDef(p.kind).smoke;
       if (!sm || Math.abs(p.x - this.cam.x - VW / 2) > VW / 2 + 40 || Math.abs(p.y - this.cam.y - VH / 2) > VH / 2 + 70) continue;
-      // (it leaves the top of the stack; its foot is at the house's south wall, so that it is drawn over the roof it rises from)
-      const h = houseUnder(area, p.x, p.y), foot = h ? (h.y + h.h - 1) * TS + 4 : p.y;
+      // (from the top of the north wall, over the hearth; with the roofs on, from the top of the stack, its foot at the house's
+      // south wall so that it is drawn over the roof it rises from)
+      const h = houseUnder(area, p.x, p.y), on = this.debugRoofs, foot = h ? (on ? h.y + h.h - 1 : h.y) * TS + 4 : p.y, top = h && !on ? WALL_RISE + 6 : sm.z + foot - p.y;
       for (let n = this.rolls(sm.rate * hearthSmoke(hour)); n > 0; n--) // thick at breakfast and supper
-        this.spawn({ x: p.x + sm.dx + (Math.random() - 0.5) * 3, y: foot, z: sm.z + foot - p.y, vx: 3 + Math.random() * 4, vy: h ? 0 : (Math.random() - 0.5) * 1.5, vz: 7 + Math.random() * 5, life: 2.2 + Math.random() * 1.8, kind: "smoke", col: Math.random() < 0.5 ? "#6e6a70" : "#585460", g: -1, size: 2, emit: false });
+        this.spawn({ x: p.x + sm.dx + (Math.random() - 0.5) * 3, y: foot, z: top, vx: 3 + Math.random() * 4, vy: h ? 0 : (Math.random() - 0.5) * 1.5, vz: 7 + Math.random() * 5, life: 2.2 + Math.random() * 1.8, kind: "smoke", col: Math.random() < 0.5 ? "#6e6a70" : "#585460", g: -1, size: 2, emit: false });
     }
     // ambient dust motes
     for (let n = this.rolls(8 * this.zoom * this.zoom); n > 0; n--)

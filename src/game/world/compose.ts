@@ -67,7 +67,7 @@ export interface ComposeDef {
 /** The ids of what stands along the land's roads (overworld.ts: finishLand). */
 export const WAY = "way/";
 
-const houseTo = (h: House, ox: number, oy: number): House => ({ ...h, x: h.x + ox, y: h.y + oy, door: { ...h.door, x: h.door.x + ox, y: h.door.y + oy } });
+const houseTo = (h: House, ox: number, oy: number): House => ({ ...h, x: h.x + ox, y: h.y + oy, door: { ...h.door, x: h.door.x + ox, y: h.door.y + oy }, ...(h.more ? { more: h.more.map((d) => ({ ...d, x: d.x + ox, y: d.y + oy })) } : {}) });
 
 /** The zone a site becomes. */
 function zoneOf(s: SiteDef, d: AreaData): Zone {

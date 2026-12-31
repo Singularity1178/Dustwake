@@ -22,9 +22,9 @@ import type { Area } from "../world/area";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
 import { zoneAt } from "../world/zones";
 import { actorsIn } from "../world/presence";
-import { doorIn, doorMid, doorOut, houseById, houseUnder, roomAt } from "../world/houses";
+import { doorIn, doorMid, doorOut, doorsOf, houseById, houseUnder, roomAt } from "../world/houses";
 import { TS } from "../content/tiles";
-import type { House } from "../map";
+import type { House, HouseDoor } from "../map";
 import { actorsInRoom, roomOf, sameRoom } from "../world/rooms";
 import { nearestFree } from "./collision";
 import { golemDead } from "./combat";
@@ -944,7 +944,7 @@ function follow(w: World, a: Actor): Point {
 function outOfDoors(w: World, a: Actor, dt: number, from: Point | null): boolean {
   const R = a.reaction!, r = REACTORS.get(a.kind)!, area = getArea(w, a.area);
   if (R.out === undefined) {
-    const p = r.rooted ? undefined : wayOut(area, roomOf(w, a)), at = p && doorstep(p);
+    const p = r.rooted ? undefined : wayOut(area, roomOf(w, a), (h) => awayDoor(h, a, from)), at = p && doorstep(p);
     R.out = p && at && (!from || dist(from, at) > 30 || dist(a, at) < dist(from, at)) ? p.id : null;
   }
   const p = wayById(area, R.out);
@@ -955,6 +955,12 @@ function outOfDoors(w: World, a: Actor, dt: number, from: Point | null): boolean
   if (went === "stuck") { R.t = 0; return false; }
   gotOut(w, a, farSide(w, p));
   return true;
+}
+
+/** The door they would leave by: the nearest, but not one that what they are running from stands at. */
+function awayDoor(h: House, a: Point, from: Point | null): HouseDoor | undefined {
+  const free = doorsOf(h).filter((d) => { const at = doorIn(h, d); return !from || dist(from, at) > 30 || dist(a, at) < dist(from, at); });
+  return free.length > 1 ? free.reduce((p, q) => (dist(a, doorIn(h, q)) < dist(a, doorIn(h, p)) ? q : p)) : free[0];
 }
 
 /** Out in the street: what they are running from, and what they have to tell of, is behind that door. */

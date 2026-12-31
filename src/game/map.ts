@@ -163,6 +163,9 @@ export interface Trail {
   pts: { x: number; y: number; r: number }[];
 }
 
+/** A door of a house: its first tile, how many it takes, and which wall it is in (one in a side wall takes one). */
+export interface HouseDoor { x: number; y: number; w: number; side: Side }
+
 /**
  * A building that can be walked into (docs/world/buildings.md): a ring of wall one tile thick, and floor inside it, on the
  * area's own ground. As big inside as it is outside, less its walls.
@@ -176,8 +179,10 @@ export interface House {
   name?: string;
   /** Its footprint in tiles, walls and all. */
   x: number; y: number; w: number; h: number;
-  /** Its doorway: the first tile, in the south wall, and how many wide. */
+  /** Its front door: the first tile, in the south wall, and how many wide. */
   door: { x: number; y: number; w: number };
+  /** Any others, in whichever wall. */
+  more?: HouseDoor[];
   /** Its place in ALL_BUILDINGS (content/villages.ts): how the outside is painted (art/houses/shell.ts). */
   art: number;
   /** The floor (FS) that shows where a wall has been broken out. */

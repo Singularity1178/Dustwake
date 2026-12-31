@@ -28,8 +28,7 @@ import { isConstructing, stopConstructing } from "./construct";
 import { isRepairing, stopRepairing } from "./durability";
 import { portalAt, portalOpen, pushSpent, walkThrough } from "./portals";
 import { doorstep, tickDoors, wayById, wayIn, wayOut } from "./doors";
-import { footTile, houseById } from "../world/houses";
-import type { House } from "../map";
+import { doorAt, footTile, houseById } from "../world/houses";
 import { roomOf } from "../world/rooms";
 import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
@@ -260,14 +259,13 @@ function trackRoom(w: World, pl: Actor, area: Area, was: string, x0: number, y0:
   emit(w, { t: "roomEntered", actor: pl.id, area: area.id, room: now, from: was });
   if (now !== area.id) discover(w, area.id, now);
   const h = houseById(area, was === area.id ? now : was);
-  const by = h && (was === area.id ? wayIn(h) : wayOut(area, was));
+  const d = h && (doorAt(h, a.tx, a.ty) ?? doorAt(h, b.tx, b.ty)), by = h && (was === area.id ? wayIn(h, d ?? undefined) : wayOut(area, was, () => d ?? undefined));
   if (!h || !by) return;
   // (it went from the doorstep: the doorway itself is out of sight of anyone to the side of it. By a hole, from where it was)
-  const at = onDoor(h, a.tx, a.ty) || onDoor(h, b.tx, b.ty) ? doorstep(by) : { x: x0, y: y0 };
+  const at = d ? doorstep(by) : { x: x0, y: y0 };
   sawItLeave(w, area, was, by, at);
   skeletonsFollow(w, area, by, at);
 }
-const onDoor = (h: House, tx: number, ty: number) => ty === h.door.y && tx >= h.door.x && tx < h.door.x + h.door.w;
 
 /** How far inside a zone's edge/** How far inside a zone's edge (px) the player must be before it counts as entered: walking along a border names nothing twice. */
 const ZONE_EDGE = 20;

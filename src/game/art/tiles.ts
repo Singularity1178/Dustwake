@@ -3,7 +3,7 @@
 // props (rubble, the cracked wall, pillars, the locked door, gaol bars).
 // Presentation only.
 import type { AreaData } from "../map";
-import { TS, T, FS, WS, TV, WALL_RISE, isWallMassT, isGroundFS, wallRises } from "../content/tiles";
+import { TS, T, FS, WS, TV, WALL_RISE, isDoorT, isOpenDoorT, isOpeningT, isSideDoorT, isWallMassT, isGroundFS, wallRises } from "../content/tiles";
 import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
 import { cached, stoneBlob } from "./common";
@@ -17,6 +17,7 @@ import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
 import { INK, cutPix, isRoomWS, wallPix } from "./rooms";
+import { doorFacePix, sideLeafPix, sideSillPix } from "./houses/doors";
 import { ringPix } from "./houses/shell";
 import { streetStuff, streetTop } from "./houses/street";
 import { stuffTopPix } from "./topStuff";
@@ -262,7 +263,7 @@ function hallWall(st: number): number {
   return isHallWS(st) ? st : isHallFS(st) ? HALL_WALL_OF[st] ?? HW.ROUGH : 0;
 }
 /** Is a tile wall that is painted here: masonry, a door or a pane, and not a building with a picture of its own? */
-const isBuilt = (m: BakeSource, i: number) => { const t = m.grid[i]; return (t === T.WALL || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS)) && m.tvar?.[i] !== TV.HOUSE; };
+const isBuilt = (m: BakeSource, i: number) => { const t = m.grid[i]; return (t === T.WALL || t === T.CRACKED || (isOpeningT(t) && !isSideDoorT(t))) && m.tvar?.[i] !== TV.HOUSE; };
 /** What a wall tile is built of. A cracked one matches the masonry it stands in, without changing the floor it hides. */
 function builtOf(m: BakeSource, i: number): number {
   if (m.grid[i] === T.CRACKED) return hallWall(m.style[m.grid[i - m.w] === T.WALL ? i - m.w : i + m.w]) || hallWall(m.style[i]);
@@ -273,6 +274,11 @@ const lodeIn = (m: BakeSource, i: number) => (m.grid[i] === T.WALL ? lodeAt(m.tv
 /** A pixel of a wall tile's face: the south side of it, which fills its tile (content/tiles.ts: WALL_RISE has the shape of a wall). */
 function facePix(m: BakeSource, tx: number, ty: number, lx: number, ly: number): C3 {
   const i = ty * m.w + tx, t = m.grid[i], st = builtOf(m, i), openL = !isWall(m, tx - 1, ty), openR = !isWall(m, tx + 1, ty);
+  // (whatever the wall is of, and whichever side of the house it is, a door is a door)
+  if (isDoorT(t)) return doorFacePix(isOpenDoorT(t), lx, ly, tx > 0 && isDoorT(m.grid[i - 1]), tx + 1 < m.w && isDoorT(m.grid[i + 1]));
+  // (the leaf of a door in a side wall stands up in front of the end of the wall behind it)
+  const leaf = ty + 1 < m.h && m.grid[i + m.w] === T.SIDE_DOOR ? sideLeafPix(lx, ly - TS) : null;
+  if (leaf) return leaf;
   if (isHallWS(st)) {
     const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0), lode = lodeIn(m, i);
     const c = st === HW.ROCK ? rockFacePix(X, Y, lx, ly, openL, openR) : hallFacePix(st, X, Y, lx, ly, openL, openR);
@@ -280,7 +286,7 @@ function facePix(m: BakeSource, tx: number, ty: number, lx: number, ly: number):
   }
   if (isHouseWS(st)) return ringPix(t, st, tx, lx, ly, openL, openR);
   if (isRoomWS(st)) return (lx === 0 && openL) || (lx === 15 && openR) ? INK : wallPix(st, tx * TS + lx, ly + TS);
-  return st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : t >= T.DOOR && t <= T.GLASS ? ringPix(t, st, tx, lx, ly, openL, openR) : wallFacePix(tx, ty, lx, ly);
+  return st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : isOpeningT(t) ? ringPix(t, st, tx, lx, ly, openL, openR) : wallFacePix(tx, ty, lx, ly);
 }
 
 /** A pixel of the top of wall tile (tx, ty), `r` rows down it. (The top lies WALL_RISE px up the map from its tile.) */
@@ -419,7 +425,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
           else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
           else if (under) c = underTown ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly);
           else {
-            c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx - ax, ty - ay, lx, ly);
+            c = isSideDoorT(t) ? sideSillPix(lx, ly) : town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx - ax, ty - ay, lx, ly);
             if (trail) c = trailPix(trail, groundTexture, c, tx * TS + lx, ty * TS + ly);
             if (shore) c = shorePix(m, groundTexture, c, tx * TS + lx, ty * TS + ly);
             let f = 1;
@@ -437,6 +443,7 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
             }
             if (dirty) f *= 0.7;
             c = [c[0] * f, c[1] * f, c[2] * f];
+            if (t === T.SIDE_DOOR) c = sideLeafPix(lx, ly) ?? c;
           }
           const i = (((ty - y0) * TS + ly) * w + (tx - x0) * TS + lx) * 4;
           d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;

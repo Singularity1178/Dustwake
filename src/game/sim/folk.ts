@@ -78,7 +78,7 @@ import { keeperOf, keeperReady, keeperServe, shopStepAt, tripsOf, type Trip } fr
 import { lodDue, lodTier, stepIn, zoneAwake } from "./lod";
 import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/zones";
 import { isHome, roomAtDoor } from "../content/homes";
-import { doorIn, doorOut, fittedIn, houseById, houseUnder, housesOf, roomAt } from "../world/houses";
+import { doorIn, doorOut, fittedIn, houseById, houseUnder, housesOf, nearDoor, roomAt } from "../world/houses";
 import { roomOf } from "../world/rooms";
 import { atHome, finds, homeMutter, homePlace, homeRoams, homeRoom, homeStepAt, homeStop, wake } from "./homes";
 import { actorsIn, actorsNear, actorsWho, closeNear, movedFrom, nearLost, openNear, presenceChanged } from "../world/presence";
@@ -1339,7 +1339,7 @@ function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" 
       return path && { path, partial: false };
     };
     // (going about their business they come in at the door of a house, and think where to go in there once they are through it)
-    const there = a.reaction || L.fight ? null : houseUnder(area, g.x, g.y), by = there && roomOf(w, a) !== there.id ? doorIn(there) : null;
+    const there = a.reaction || L.fight ? null : houseUnder(area, g.x, g.y), by = there && roomOf(w, a) !== there.id ? doorIn(there, nearDoor(there, a.x, a.y)) : null;
     const leg = by && planPath(w, a, { x: by.x, y: by.y, range: 2 }, false);
     const planned = leg ? { path: leg.partial ? leg.path : [...leg.path, by!], partial: true }
       : (L.stall ? nearby() : null) ?? planPath(w, a, { x: g.x, y: g.y, range: 2 }, false) ?? (L.stall ? null : nearby());

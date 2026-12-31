@@ -4,7 +4,7 @@
 // bare fist is enough for any of them, given time: nobody builds a cottage to keep a stone golem out. A pick head on the
 // arm is a good deal quicker. The town wall and the gate towers are RAMPART and painted blocks, and are not in this table.
 import type { ItemId } from "./items";
-import { T, WS } from "./tiles";
+import { T, WS, isOpeningT } from "./tiles";
 import type { WallKind } from "./town";
 
 export interface HouseWall {
@@ -41,7 +41,7 @@ export const isHouseWS = (style: number) => style >= WS.HOUSE && style < WS.HOUS
 export const houseWallOf = (style: number): HouseWall => HOUSE_WALLS[HOUSE_WALL_KINDS[style - WS.HOUSE] ?? "timber"];
 
 /** Tiles a house's walls may be made of. */
-export const isHouseTile = (t: number) => t === T.WALL || (t >= T.DOOR && t <= T.GLASS);
+export const isHouseTile = (t: number) => t === T.WALL || isOpeningT(t);
 
 /** How far above the foot of a house's north wall what is hung on it hangs (px): over the wainscot, at eye level. */
 export const HOUSE_HANG = 3;

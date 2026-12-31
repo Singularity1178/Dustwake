@@ -40,7 +40,7 @@ export const FRONT_H = 32;
 export const DOOR_TILES = { plain: 1, double: 2, hauler: 2 } as const;
 
 /** The foot of a ground-floor window above the street (px): its frame is painted there, and what glows in it by night is set there. */
-export const WINDOW_FOOT = 12;
+export const WINDOW_FOOT = 7;
 
 /** The last three are the villages' own: fieldstone (Dale), whole logs (Bracken), tarred weatherboard (Marsh End). */
 export type WallKind = "timber" | "stone" | "brick" | "plank" | "daub" | "frame" | "tower" | "bays" | "rubble" | "log" | "lapped";
@@ -64,6 +64,8 @@ export interface Building {
   tint: number;
   /** Door column (tiles from x). A hauler door spans this column and the next. */
   door?: { col: number; kind?: DoorKind };
+  /** Other doors, a tile each, in the north, east or west wall: how many tiles along it from its north or west end. */
+  more?: readonly { side: "n" | "e" | "w"; at: number }[];
   /** Ground-floor window columns, and which of them show a light at night. */
   win?: number[];
   lit?: number[];
@@ -135,7 +137,7 @@ export const BUILDINGS: Building[] = [
   B("armory", 77, 31, 13, 10, "stone", "slate", 4, "rune", { door: { col: 6 }, win: [2, 10], lit: [2, 10], sign: "sign_armory", interior: "town_armory", name: "THE GILDED BUCKLER" }),
   B("watch", 92, 31, 17, 10, "stone", "slate", 1, "rune", { door: { col: 12 }, win: [2, 6, 15], lit: [15], barred: true, sign: "sign_watch" }),
   // ---- the low side: fronts on Low Street
-  B("stable", 7, 52, 14, 10, "plank", "shingle", 0, "none", { door: { col: 6, kind: "hauler" }, win: [2, 11], sign: "sign_stable", interior: "town_stable", name: "THE STABLE" }),
+  B("stable", 7, 52, 14, 10, "plank", "shingle", 0, "none", { door: { col: 6, kind: "hauler" }, more: [{ side: "n", at: 12 }, { side: "w", at: 3 }, { side: "e", at: 3 }], win: [2, 11], sign: "sign_stable", interior: "town_stable", name: "THE STABLE" }),
   B("house_l1", 24, 53, 11, 9, "timber", "shingle", 3, "torch", { door: { col: 6 }, win: [2, 9], lit: [9], chimney: 8 }),
   B("tavern", 36, 50, 18, 12, "timber", "tile", 1, "torch", { door: { col: 8, kind: "double" }, win: [2, 5, 12, 15], lit: [2, 5, 12, 15], chimney: 12, sign: "sign_tavern", interior: "town_tavern", name: "THE SUNKEN CROWN" }),
   B("smithy", 58, 52, 14, 10, "brick", "shingle", 0, "torch", { door: { col: 6 }, win: [2, 10], lit: [2, 10], chimney: 3, sign: "sign_smithy", interior: "town_smithy", name: "THE BLACK ANVIL" }),

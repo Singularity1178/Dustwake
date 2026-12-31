@@ -53,16 +53,17 @@ How it is laid into a frame: the floor under each fading top comes from `AreaVie
 
 Tests: `tests/wallRise.test.ts`. To look at it: `node scripts/wallPreview.mjs room,shapes_behind` (`room_tool` has the Remove tool in hand).
 
-## Roofs
+## Roofs, and the dark in a house
 
 What is seen of a house, and when, is in [buildings](../world/buildings.md#what-is-seen-of-a-house). How it is drawn (`view/roofs.ts: Roofs`):
 
-- A house's walls and floor are baked into the ground. Its outside is one picture (`art/houses/shell.ts: houseShell`) laid over them, `WALL_RISE` px taller than its footprint.
-- The picture is laid down twice in a frame: with the ground, so that the shadow pass takes it for ground, and again in the depth order at its south wall, over whoever is inside or behind.
+- A house's walls and floor are baked into the ground, and the walls always show. What hides the room is a dark picture laid over the floor inside them.
+- The roofs (`art/houses/shell.ts: houseShell`, `WALL_RISE` px taller than the footprint) are not shown in play. `Roofs.shown` (debug menu, VIEW > ROOFS) lays them on in place of the dark, over the walls as well.
+- Either picture is laid down twice in a frame: with the ground, so that the shadow pass takes it for ground, and again in the depth order at its south wall, over whoever is inside or behind.
 - It dissolves a pixel at a time, in the pattern the light bands are cut with, and is never half clear.
-- Holes, the open door and the floor that is seen from outside are cut out of it. It is made again only when one of those changes. What is seen is worked out again only when the golem changes tile or a wall changes.
-- What stands right behind a house shows through the edge of its roof, as behind any wall.
-- `hides` is asked before anything in a house is drawn, `covers` before a bubble, a health bar or a pointer.
+- The floor that is seen from outside is cut out of it, and so are a roof's holes and open doors. It is made again only when one of those changes. What is seen is worked out again only when the golem changes tile or a wall changes.
+- What stands right behind a house shows through the top of its wall, as behind any wall. The south wall of a house that is shut keeps still for whoever is inside (`seeThrough.ts: shut`).
+- `hides` is asked before anything in a house is drawn (of a house that is only looked into, what is away from the floor that is seen is left out, or it would stand up out of the dark), `covers` before a bubble, a health bar or a pointer.
 
 ## Lighting and shadows
 Contact shadows, sun and lamp cast shadows, bloom and the compose: [lighting.md](lighting.md).

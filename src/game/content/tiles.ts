@@ -23,6 +23,12 @@ export const T = {
   WINDOW: 13,
   /** A stretch of glass wall: solid, and clear from much further off. */
   GLASS: 14,
+  /**
+   * A door in a wall that runs north and south, shut and open: what DOOR and DOORWAY are in one that runs across. It is a
+   * tile of its own because it is seen edge on: the wall stops either side of it, and the leaf stands in the gap.
+   */
+  SIDE_DOOR: 15,
+  SIDE_DOORWAY: 16,
 } as const;
 
 /** Floor styles (background art). */
@@ -110,17 +116,24 @@ export const WS = {
 export const isGroundFS = (s: number) => s === FS.GRASS || s === FS.DIRT || s === FS.MOSS || s === FS.LEAF || s === FS.MUD || s === FS.EARTH || s === FS.ROAD;
 
 /** Can nobody stand on it? (A door is walked through, open or shut.) */
-export const isSolidT = (t: number) => t !== T.FLOOR && t !== T.DOOR && t !== T.DOORWAY;
+export const isSolidT = (t: number) => t !== T.FLOOR && !isDoorT(t);
 export const isOpaqueT = (t: number) =>
-  t === T.WALL || t === T.RUBBLE || t === T.CRACKED || t === T.LOCKED || t === T.PILLAR || t === T.THICKET || t === T.DOOR;
-export const isDoorT = (t: number) => t === T.DOOR || t === T.DOORWAY;
+  t === T.WALL || t === T.RUBBLE || t === T.CRACKED || t === T.LOCKED || t === T.PILLAR || t === T.THICKET || t === T.DOOR || t === T.SIDE_DOOR;
+export const isDoorT = (t: number) => t === T.DOOR || t === T.DOORWAY || isSideDoorT(t);
+export const isSideDoorT = (t: number) => t === T.SIDE_DOOR || t === T.SIDE_DOORWAY;
+/** Is it a door that stands open? */
+export const isOpenDoorT = (t: number) => t === T.DOORWAY || t === T.SIDE_DOORWAY;
+/** The same door, open or shut. */
+export const swungDoor = (t: number, open: boolean) => (isSideDoorT(t) ? (open ? T.SIDE_DOORWAY : T.SIDE_DOOR) : open ? T.DOORWAY : T.DOOR);
+/** What a house's ring may have in it besides plain wall: a door or a pane. */
+export const isOpeningT = (t: number) => t >= T.DOOR && t <= T.SIDE_DOORWAY;
 /**
  * What can be seen through, and from how near (tiles) the golem has to be for what is behind it to be shown: a window has
- * to be stepped up to, or every roof in a street would flicker open as it walked by. Sight and light go through all of
+ * to be stepped up to, or every room in a street would flicker into view as it walked by, and so has a door that stands open. Sight and light go through all of
  * them from anywhere (`isOpaqueT`), bodies, blows and thrown things through none (`isSolidT`, sim/senses.ts: clearReach).
  * Another such thing (a grille, a shop's hatch) is a tile and a row here.
  */
-export const SEE_THROUGH: Partial<Record<number, number>> = { [T.WINDOW]: 3, [T.GLASS]: 10 };
+export const SEE_THROUGH: Partial<Record<number, number>> = { [T.WINDOW]: 3, [T.GLASS]: 10, [T.DOORWAY]: 3, [T.SIDE_DOORWAY]: 3 };
 /** How far off (tiles) a hole broken in a wall shows what is behind it. */
 export const HOLE_SHOWS = 10;
 /**

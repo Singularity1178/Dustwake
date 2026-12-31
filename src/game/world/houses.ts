@@ -5,10 +5,11 @@
 // everything that used to ask which area somebody was in asks which room they are in now.
 //
 // Lookups go by a coarse cell index, built once per AreaData, as zones do (world/zones.ts).
+import { STEP } from "../content/facing";
 import { T, TS } from "../content/tiles";
-import type { AreaData, House } from "../map";
+import type { AreaData, House, HouseDoor } from "../map";
 
-export type { House } from "../map";
+export type { House, HouseDoor } from "../map";
 
 type HasBase = { base: AreaData } | AreaData;
 const baseOf = (a: HasBase): AreaData => ("base" in a ? a.base : a);
@@ -80,12 +81,30 @@ export function* ringOf(h: House): Generator<[number, number]> {
 }
 export const isRing = (h: House, tx: number, ty: number) => tx >= h.x && ty >= h.y && tx < h.x + h.w && ty < h.y + h.h && !isInner(h, tx, ty);
 
-/** The middle of its doorway (px), on the ground: inside the wall's own thickness. */
-export const doorMid = (h: House) => ({ x: (h.door.x + h.door.w / 2) * TS, y: h.door.y * TS + 10 });
-/** One step out of its door, and one step in. */
-export const doorOut = (h: House) => ({ x: (h.door.x + h.door.w / 2) * TS, y: (h.door.y + 1) * TS + 10 });
-export const doorIn = (h: House) => ({ x: (h.door.x + h.door.w / 2) * TS, y: h.door.y * TS - 4 });
-/** Its door's tiles. */
-export function* doorTiles(h: House): Generator<[number, number]> { for (let i = 0; i < h.door.w; i++) yield [h.door.x + i, h.door.y]; }
+const fronts = new WeakMap<House, HouseDoor>();
+/** Its front door, in the south wall. Every house has one, and it is the door meant where none is named. */
+export function frontDoor(h: House): HouseDoor {
+  let d = fronts.get(h);
+  if (!d) fronts.set(h, (d = { ...h.door, side: "s" }));
+  return d;
+}
+/** All its doors, the front one first. */
+export const doorsOf = (h: House): readonly HouseDoor[] => (h.more?.length ? [frontDoor(h), ...h.more] : [frontDoor(h)]);
+/** The door on a tile. */
+export const doorAt = (h: House, tx: number, ty: number): HouseDoor | null => doorsOf(h).find((d) => ty === d.y && tx >= d.x && tx < d.x + d.w) ?? null;
+/** The door nearest to somebody at the px point (x, y). */
+export function nearDoor(h: House, x: number, y: number): HouseDoor {
+  let best = frontDoor(h), least = Infinity;
+  if (h.more?.length) for (const d of doorsOf(h)) { const m = doorMid(h, d), far = Math.hypot(m.x - x, m.y - y); if (far < least) { least = far; best = d; } }
+  return best;
+}
+/** The middle of a doorway (px), on the ground: inside the wall's own thickness. */
+export const doorMid = (_h: House, d = frontDoor(_h)) => ({ x: (d.x + d.w / 2) * TS, y: d.y * TS + 10 });
+/** One step out of a door, and one step in. */
+export const doorOut = (_h: House, d = frontDoor(_h)) => stepFrom(d, STEP[d.side]);
+export const doorIn = (_h: House, d = frontDoor(_h)) => stepFrom(d, [-STEP[d.side][0], -STEP[d.side][1]]);
+const stepFrom = (d: HouseDoor, [dx, dy]: readonly number[]) => ({ x: (d.x + d.w / 2 + dx) * TS, y: dy > 0 ? (d.y + 1) * TS + 10 : dy < 0 ? d.y * TS - 4 : d.y * TS + 10 });
+/** A door's tiles. */
+export function* doorTiles(h: House, d = frontDoor(h)): Generator<[number, number]> { for (let i = 0; i < d.w; i++) yield [d.x + i, d.y]; }
 /** Is there still a door there to shut (nobody has broken it down)? */
-export const doorStands = (a: { tile(tx: number, ty: number): number }, h: House): boolean => { for (const [x, y] of doorTiles(h)) if (a.tile(x, y) === T.FLOOR) return false; return true; };
+export const doorStands = (a: { tile(tx: number, ty: number): number }, h: House, d = frontDoor(h)): boolean => { for (const [x, y] of doorTiles(h, d)) if (a.tile(x, y) === T.FLOOR) return false; return true; };

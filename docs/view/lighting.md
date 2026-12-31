@@ -72,14 +72,15 @@ An area has one ambient, and a house on the surface needs another. So where a ho
 
 | Bits | Means | The compose |
 | --- | --- | --- |
-| `room` | inside a house, with its roof off or cut away there | the room's own ambient and lamp gain; no sun, no moon and none of their shadows |
-| `roof` | the top of a roof | no lamplight: the lamps are under it |
+| `room` | inside a house, where it is seen | the room's own ambient and lamp gain; no sun, no moon and none of their shadows |
+| `roof` | the dark over a room that is not seen, and the inner face of its north wall; with the roofs on (debug), the top of a roof | no lamplight: the lamps are under it |
 | the rest (times 8) | how many px further down to read the lamplight | a wall's face is drawn taller than its tile, so what lights its foot lights all of it |
 
 - One room's light at a time: the golem's, or else the nearest it is looking into.
 - Lamplight stops at walls and shut doors, and goes through windows, glass, open doors and holes (`computeVis` asks `isOpaqueT`). So a lamp indoors lights the street through a window, on top of the glow of the lit pane itself (`winglow`).
 - A light behind a wall one tile thick does not light its face.
-- A lamp under a shut roof is left out of the frame, unless it shines out by a window, a glass wall or a hole; then only what falls outside is summed (`roofs.ts: shows`, `Light.cover`). In the town that is most of what the lamps give, and it is what keeps the town as cheap to light as it was.
+- The walls themselves are out of doors, and lit as any wall there.
+- A lamp in a room that is not seen is left out of the frame, unless it shines out by a window, a glass wall or a hole; then only what falls outside is summed (`roofs.ts: shows`, `Light.cover`). In the town that is most of what the lamps give, and it is what keeps the town as cheap to light as it was.
 - A frame with no house in view has no such map, and costs what it did.
 
 ## The bake

@@ -6,7 +6,7 @@
 import { GOBLIN } from "../content/goblins";
 import { shopOfRoom, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
-import { TS, T } from "../content/tiles";
+import { TS, T, isOpenDoorT, isOpeningT } from "../content/tiles";
 import { SeeThrough } from "./seeThrough";
 import { FLAME_AT } from "../art/propsTurned";
 import { propTile } from "../sim/build";
@@ -38,7 +38,7 @@ import { drawFallen } from "./fallen";
 import { golemDead } from "../sim/combat";
 import { punchGuard } from "../sim/punch";
 import type { Light, RoomLight } from "../light";
-import { houseOn } from "../world/houses";
+import { doorsOf, houseOn } from "../world/houses";
 import { CR } from "../circle";
 import { CORE_SLOT } from "../content/tasks";
 import { RUNE_NODES } from "../content/runes";
@@ -179,7 +179,7 @@ export class WorldRenderer {
     // with a building tool in hand the walls' tops fade, and the floor under them shows (view/seeThrough.ts)
     const walls = this.seeThrough;
     this.g.roofs.prepare(area, camX, camY, W, H);
-    walls.update(area, !!this.g.hud?.build.tool, this.g.t, (h) => this.g.roofs.shut(h), camX, camY, W, H);
+    walls.update(area, !!this.g.hud?.build.tool, this.g.t, (h, ty) => this.g.roofs.shut(h) && (this.g.roofs.shown || ty > h.y), camX, camY, W, H);
     walls.ground(this.g.view, sc, camX, camY);
     const spr = (s: Sprite, x: number, y: number) => {
       const dx = Math.round(x - s.ax - camX), dy = Math.round(y - s.ay - camY);
@@ -190,10 +190,20 @@ export class WorldRenderer {
     const daylight = sunLevel(hour), roofs = this.g.roofs;
     // ---- Graphics > Doorway daylight: by day a soft wedge of it spills a little way in at an open door, fanning out and fading
     if (gfx.doorLight && daylight > 0) for (const h of roofs.inView()) {
-      if (roofs.shut(h) || area.tile(h.door.x, h.door.y) !== T.DOORWAY) continue;
-      const x = h.door.x * TS - camX, y = h.door.y * TS - camY, ww = h.door.w * TS;
+      if (roofs.shut(h)) continue;
       sc.fillStyle = "#f4e8c4";
-      for (let step = 0; step < 5; step++) { sc.globalAlpha = daylight * (0.22 - step * 0.04); sc.fillRect(x - step, y - 3 - step * 3, ww + step * 2, 3); }
+      for (const d of doorsOf(h)) {
+        if (!isOpenDoorT(area.tile(d.x, d.y))) continue;
+        // (`out`: how far from the wall each band of it lies; `a`: along the wall)
+        const x = d.x * TS - camX, y = d.y * TS - camY, ww = d.w * TS;
+        for (let step = 0; step < 5; step++) {
+          const out = step * 3, a = step * 2;
+          sc.globalAlpha = daylight * (0.22 - step * 0.04);
+          if (d.side === "s") sc.fillRect(x - step, y - 3 - out, ww + a, 3);
+          else if (d.side === "n") sc.fillRect(x - step, y + TS + out, ww + a, 3);
+          else sc.fillRect(d.side === "w" ? x + TS + out : x - 3 - out, y - step, 3, TS + a);
+        }
+      }
       sc.globalAlpha = 1;
     }
     // ---- rune circle (floor layer)
@@ -283,7 +293,7 @@ export class WorldRenderer {
     for (const p of area.propsIn(cx0, cy0, cx1, cy1)) {
       const seen = drawn(p.x, p.y);
       const def = propDef(p.kind);
-      // (a chimney is part of the picture of its house's roof; the prop is where its smoke comes out)
+      // (a chimney is part of the picture of its house's roof; the prop is where its smoke comes from)
       if (def.smoke || roofs.hides(area, p.x, p.y)) continue;
       // (a wall somebody built is on the ground already, with its tile: only the blows it has taken are laid over it. While
       // the last of it is going in, it is drawn as its blueprint is, up to where it has got to)
@@ -335,7 +345,7 @@ export class WorldRenderer {
       });
     }
     for (const l of area.loose) {
-      if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1 || roofs.hides(area, l.x, l.y)) continue;
+      if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1 || roofs.hides(area, l.x, l.y, true)) continue;
       const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
       const air = l.toss ? tossAt(l.toss, landSpot(l), this.g.world.time) : null;
       const at = restSpot(l);
@@ -361,13 +371,13 @@ export class WorldRenderer {
         if (t === T.WATER && hash2(tx, ty, 994) < 0.055 && area.tile(tx - 1, ty) === T.WATER && area.tile(tx + 1, ty) === T.WATER) {
           eelRipple(sc, tx * TS + 8 - camX, ty * TS + 8 - camY, this.g.envT, tx + ty);
         }
-        const mine = t === T.WALL || (t >= T.DOOR && t <= T.GLASS) ? houseOn(area, tx, ty) : null;
+        const mine = t === T.WALL || isOpeningT(t) ? houseOn(area, tx, ty) : null;
         // a wall somebody has begun to dig through (sim/mining.ts)
         if ((t === T.WALL || mine) && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
           const k = mined(area, tx, ty);
           if (k > 0) {
             const crack = () => sc.drawImage(rockCrackSprite(k < 0.4 ? 1 : k < 0.7 ? 2 : 3, Math.floor(hash2(tx, ty, 7) * 8)), tx * TS - camX, ty * TS - camY);
-            // (in a house's wall it shows on the outside of the house as well, which is laid over the ground)
+            // (in a house's wall it shows on its roof's picture as well, where the roofs are on)
             if (mine) { floor.push({ y: Infinity, f: crack }); list.push({ y: (mine.y + mine.h - 1) * TS + 1.6, f: crack }); } else crack();
           }
         }
@@ -419,11 +429,11 @@ export class WorldRenderer {
     };
     // the dead, on the ground under everything that stands (view/fallen.ts)
     for (const c of this.g.world.corpses) {
-      if (c.area === area.id && drawn(c.x, c.y) && !roofs.hides(area, c.x, c.y)) floor.push({ y: c.y, f: () => drawFallen(sc, ec, c, camX, camY, this.g.hits.get(c.id)) });
+      if (c.area === area.id && drawn(c.x, c.y) && !roofs.hides(area, c.x, c.y, true)) floor.push({ y: c.y, f: () => drawFallen(sc, ec, c, camX, camY, this.g.hits.get(c.id)) });
     }
     // NPCs (one generic path: art looked up by NpcDef id)
     for (const a of this.g.world.actors) {
-      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1 || roofs.hides(area, a.x, a.y)) continue;
+      if (a.id === this.g.world.playerId || a.area !== area.id || a.x < cx0 || a.x > cx1 || a.y < cy0 || a.y > cy1 || roofs.hides(area, a.x, a.y, true)) continue;
       const tr = drawn(a.x, a.y) ? this.g.bodies.of(a) : null;
       if (tr) passing(tr, a.x, a.y);
       else if (drawn(a.x, a.y)) list.push({ y: a.y, f: () => this.drawNpc(a, camX, camY) });
@@ -474,7 +484,7 @@ export class WorldRenderer {
         list.push({ y: p.y, f: () => { sc.fillStyle = p.col; const s = p.size; sc.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); if (p.emit === false) { ec.fillStyle = "#000"; ec.fillRect(Math.round(p.x - camX), Math.round(p.y - p.z - camY), s, s); } } });
       }
     }
-    // the outsides of the houses: part of the ground, and over whoever is in them (view/roofs.ts)
+    // the dark in the houses: part of the ground, and over whoever is in them (view/roofs.ts)
     floor.push({ y: -Infinity, f: () => walls.stand(this.g.view, sc, ec, camX, camY) }, { y: Infinity, f: () => walls.lay(sc, ec) });
     for (const s of roofs.layers(sc, ec, camX, camY)) { floor.push({ y: Infinity, f: s.whole }); list.push(s); }
     floor.sort((a, b) => (a.y === b.y ? 0 : a.y - b.y));

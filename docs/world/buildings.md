@@ -1,6 +1,6 @@
 # Buildings: as big inside as out (v62)
 
-> Index: [docs/index.md](../index.md). Code: `raiseHouse.ts` (puts one up), `houseRooms.ts` (which room goes in which building), `townInteriors.ts` and `homeInteriors.ts` (what is in them), `world/houses.ts` and `world/rooms.ts` (which house, which room), `content/houseWalls.ts`, `sim/breaking.ts`, `sim/breach.ts`, `sim/doors.ts`, `sim/explore.ts: seenInto`, `view/roofs.ts`, `art/houses/shell.ts`. Tests: `tests/buildings.test.ts`, `tests/breaking.test.ts`, `tests/savesInside.test.ts`.
+> Index: [docs/index.md](../index.md). Code: `raiseHouse.ts` (puts one up), `houseRooms.ts` (which room goes in which building), `townInteriors.ts` and `homeInteriors.ts` (what is in them), `world/houses.ts` and `world/rooms.ts` (which house, which room), `content/houseWalls.ts`, `sim/breaking.ts`, `sim/breach.ts`, `sim/doors.ts`, `sim/explore.ts: seenInto`, `view/roofs.ts`, `art/houses/shell.ts`, `art/houses/doors.ts`. Tests: `tests/buildings.test.ts`, `tests/breaking.test.ts`, `tests/savesInside.test.ts`.
 
 ## The owner's rules
 
@@ -8,7 +8,11 @@
 2. **The room is on the surface itself**, where the building stands. It is not another area behind a door.
 3. **The walls are real tiles, and the player and NPCs can break them.** Through the gap one can see in, and walk in.
 4. **Some things are there to be seen through**: windows, and walls of glass.
-5. Later on, a player is to put up buildings of their own with rooms in them, and to come up into one from below. Nothing here may stand in the way of that.
+5. **From outside, a house is its walls, and dark inside.** What is in it shows when the player looks in or goes in, and not before.
+6. **The roofs are kept in the code, whole and at full size, and are not shown in play.** The debug menu lays them on.
+7. **There is one door.** Every door of every house is of the same design, in whichever wall it stands. One in a side wall is seen edge on. A door takes a tile, in line with the wall, and needs nothing round it to show that it is there.
+8. **A wall looks the same from the street as from the room**, and it is the room's look that counts: walls the player builds join on to it.
+9. Later on, a player is to put up buildings of their own with rooms in them, and to come up into one from below. Nothing here may stand in the way of that.
 
 ## What a building is
 
@@ -16,7 +20,9 @@ A row of `BUILDINGS` (`content/town.ts`) or of a village's `houses` (`content/vi
 
 - **A ring of wall one tile thick**, all round. Its south side is in the building's own material (`WS.HOUSE`), the rest in the room's. They are [walls like any other](../view/rendering.md#a-wall-has-one-shape), and as tall.
 - **Floor** everywhere inside it. A large room may be parted by a wall of its own, on what would be its floor.
-- **A door** in the south wall, one tile wide or two, never at a corner.
+- **A front door** in the south wall, one tile wide or two (`door`). It is the one meant wherever no door is named.
+- **Other doors**, a tile each, in the north, east or west wall, where the row says (`more: [{ side: "w", at: 3 }]`: so many tiles along the wall from its north or west end). The stable has one in every wall.
+- No door is at a corner.
 - **Windows** in the south wall where the row says (`win`), and in the north where the room asks (`window()`). `glass: { col, w }` makes a stretch of the south wall glass; no building has one (glass is rare, and the jeweller's front is solid stone).
 
 Six buildings have no door and so no room: the four gate towers, the golem stands and the house going up.
@@ -24,10 +30,12 @@ Six buildings have no door and so no room: the four gate towers, the golem stand
 | Tile | Walk through | See and shine through | Notes |
 | --- | --- | --- | --- |
 | `T.WALL` | no | no | |
-| `T.DOOR` | yes | no | shut |
-| `T.DOORWAY` | yes | yes | open: somebody is in it |
+| `T.DOOR`, `T.SIDE_DOOR` | yes | no | shut. The second is one in an east or a west wall |
+| `T.DOORWAY`, `T.SIDE_DOORWAY` | yes | yes | the same, open: somebody is in it |
 | `T.WINDOW` | no | yes | |
 | `T.GLASS` | no | yes | |
+
+Code that asks whether a tile is a door asks `isDoorT`, `isOpenDoorT` or `isOpeningT` (`content/tiles.ts`), never `=== T.DOOR`: there are four of them. A side door is no wall mass, so the wall is drawn with an end on either side of it.
 
 A pane stops hands, blows, thrown things and words. So there are two questions, and code has to ask the right one (`sim/senses.ts`): `clearLine` is *can they see it*, `clearReach` is *can they get at it*.
 
@@ -42,24 +50,26 @@ A pane stops hands, blows, thrown things and words. So there are two questions, 
 
 ## Doors
 
-A door opens for whoever walks up to it and falls shut behind them (`tickDoors`). Only a bolted one stops anybody, and only the golem. A door that has been broken down is a gap, and cannot be bolted.
+A door opens for whoever walks up to it and falls shut behind them (`tickDoors`). Only a bolted one stops anybody, and only the golem. A bolt holds every door of the house. A door that has been broken down is a gap, and cannot be bolted. An open door is [saved](saves.md) shut.
 
-To somebody giving chase, a house's door is a `Way`, like a ladder or a stair (`sim/doors.ts`). They go in by it on foot, or by a hole if that is nearer.
+To somebody giving chase, a house's door is a `Way`, like a ladder or a stair (`sim/doors.ts`). The front door's way is `in:<house>`, another's has its number after a bar (`in:town_stable|1`). They go in by it on foot, or by a hole if that is nearer. People going about their business come in by the door nearest to them (`world/houses.ts: nearDoor`).
 
 ## What is seen of a house
 
-The roof covers everything in it, people, words and lamps included, except:
+Its walls, always, with the doors and windows in them. The floor is dark, and nothing on it shows, people, words and lamps included, except:
 
 | Where the golem is | What it sees |
 | --- | --- |
-| in the house, or on its threshold | all of it: the roof fades in a quarter of a second, and comes back as it leaves |
-| at a window, within 3 tiles | the floor it has a clear line to through the pane |
+| in the house, or on its threshold | all of it: the dark dissolves in a quarter of a second, and comes back as it leaves |
+| at a window or an open door, within 3 tiles | the floor it has a clear line to through it |
 | within 10 tiles of a glass wall, or of a hole | the same |
-| at a door, open or shut | nothing: it opens for everybody, and roofs would come and go all along a street |
+| at a shut door | nothing |
 
-The distances are `SEE_THROUGH` and `HOLE_SHOWS` in `content/tiles.ts`. The windows' is short so that roofs do not flicker as one walks by.
+The distances are `SEE_THROUGH` and `HOLE_SHOWS` in `content/tiles.ts`. A window's and a door's are short, so that rooms do not come and go all along a street as one walks by.
 
 It goes both ways. Somebody indoors sees the golem at their window and what it does out there, and has something to say about it.
+
+**The roofs** are laid on in place of the dark by the debug menu (VIEW > ROOFS; `Game.debugRoofs`). What is seen, and when, is the same with them on.
 
 **To add something to see through** (a grille, a shop hatch): a tile in `T`, a row in `SEE_THROUGH` with its distance, and its answer in `isSolidT` and `isOpaqueT`. Sight, light and roofs all read those.
 
@@ -79,7 +89,7 @@ A wall takes a blow that met nothing else on its way. A bare fist is enough; a p
 
 - What hangs on the tile comes down with it. The tile becomes floor, and some of the wall is left lying there.
 - It is **housebreaking**: anybody who sees it reacts (`wreck`), and nobody in the house sleeps through it.
-- The roof stays up however much wall is gone.
+- The room stays dark, but for what is seen through the hole, however much wall is gone.
 - Westwake's own wall and its towers are no house's, and take no harm.
 
 **Those who hunt the golem do it too** (`sim/breach.ts`): the watch, goblins and skeletons. If it is in a house and there is no way to it, or only one three times as long as the straight line, they go to the nearest wall and strike it until it opens. One strikes and the rest stand by. Townsfolk never do.
@@ -90,15 +100,19 @@ A wall takes a blow that met nothing else on its way. A bare fist is enough; a p
 
 ## How it is painted
 
-The walls are painted (`art/houses/street.ts: streetPix`: the eight materials, one painter for the front with its roof on and for the wall tile without it). The roofs, doors and windows are still flat colours, to be painted over by somebody else. `art/houses/shell.ts` is the one place: `houseShell(b)` is the outside, a roof colour by `RoofKind` over the painted front, with plain rectangles for doors, windows and glass. The room's side of the walls is `art/rooms.ts`, and kept its art. `Building.tint`, `dormers`, `low` and `stilts` are there for the painter; the flat stand-ins show none of them. The painters they replaced are in git at `e6bdab6` (`src/game/art/houses/`).
+**Walls.** Baked into the ground, the same whether the golem is in the house or out of it. The south one is seen from the street and is in the building's own material (`art/houses/street.ts: streetPix`, eight of them); the other three are in the room's (`art/rooms.ts`). So a house with a stone front may have wooden sides.
 
-The picture has to cover the footprint and `WALL_RISE` px above it, and be opaque all over. How roofs are laid and lit is in [rendering](../view/rendering.md#roofs) and [lighting](../view/lighting.md#indoors-and-under-a-roof).
+**Doors** (`art/houses/doors.ts`). One design. In a north or south wall the leaf fills the wall's face between two posts and the wall's top runs on over it; the back door is the same picture as the front one. In a side wall the leaf is seen edge on: a thin upright slab in a gap, with a handle on either side and the end of the wall showing behind it. Two tiles of door side by side are two leaves with no post between them.
+
+**Roofs and panes** are still flat colours, to be painted over by somebody else, in `art/houses/shell.ts`: `ringPix` draws a window or a glass wall, and `houseShell(b)` the outside with its roof on, a colour by `RoofKind`, which only the debug menu shows. `Building.tint`, `dormers`, `low` and `stilts` are there for the painter; the flat stand-ins show none of them. The painters they replaced are in git at `e6bdab6` (`src/game/art/houses/`).
+
+The picture has to cover the footprint and `WALL_RISE` px above it, and be opaque all over. How roofs are laid and lit is in [rendering](../view/rendering.md#roofs-and-the-dark-in-a-house) and [lighting](../view/lighting.md#indoors-and-under-a-roof).
 
 ## Adding one
 
 A building row with a door, in `BUILDINGS` or a village's `houses`. Somebody whose census row calls it home gives it a home by itself ([homes](homes.md)); for any other room write a layout in `townInteriors.ts: ROOMS`, in room tiles (0,0 is the floor's north-west corner), and name it in the row's `interior`. It must be at least 3 x 3. Then:
 
 - `node scripts/townAudit.mjs` says what stands in a wall, in something else, or out of reach.
-- `node scripts/housePreview.mjs` draws a street of houses through the real renderer: shut, open, looked into and broken into.
+- `node scripts/housePreview.mjs` draws a street of houses through the real renderer: shut, open, looked into and broken into, and (`doors_*`) one with a door in every wall.
 
 Moving a building that is already there breaks nothing in a new save, but an older one was saved round the old place: it needs a migration ([saves](saves.md)).

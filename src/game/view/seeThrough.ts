@@ -43,7 +43,7 @@ export class SeeThrough {
   get faded() { return this.k; }
 
   /** The walls in view. `tool`: is one of the build menu's in hand, so that they are to fade? */
-  update(area: Area, tool: boolean, now: number, shut: (h: House) => boolean, camX: number, camY: number, W: number, H: number) {
+  update(area: Area, tool: boolean, now: number, shut: (h: House, ty: number) => boolean, camX: number, camY: number, W: number, H: number) {
     if (area !== this.area) { this.area = area; this.k = 0; this.last = now - 1; }
     const dt = Math.max(0, Math.min(1, now - this.last)), want = tool ? 1 : 0;
     this.last = now;
@@ -54,9 +54,9 @@ export class SeeThrough {
     const y0 = Math.max(1, Math.floor(camY / TS)), y1 = Math.min(area.h - 1, Math.floor((camY + H - 1 + WALL_RISE) / TS));
     for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
       if (!wallRises(area, tx, ty)) continue;
-      // (the roof of a house nobody is in lies over its walls: view/roofs.ts)
+      // (behind the south wall of a house that is not seen into there is only the dark: view/roofs.ts)
       const house = houseOn(area, tx, ty);
-      if (house && shut(house)) continue;
+      if (house && shut(house, ty)) continue;
       const x = Math.max(0, tx * TS - camX), y = Math.max(0, ty * TS - WALL_RISE - camY);
       const w = Math.min(W, tx * TS + TS - camX) - x, h = Math.min(H, ty * TS - camY) - y;
       if (w > 0 && h > 0) this.strips.push({ tx, ty, x, y, w, h });

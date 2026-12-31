@@ -8,10 +8,11 @@ import { newWorld } from "./helpers";
 import { ALL_BUILDINGS, VILLAGES } from "../src/game/content/villages";
 import { BUILDINGS, DOOR_TILES, roofH } from "../src/game/content/town";
 import { HOUSE_HANG, houseWallOf, isHouseWS } from "../src/game/content/houseWalls";
-import { T, TS, TV, isWallMassT, wallRises } from "../src/game/content/tiles";
+import { T, TS, TV, WS, isWallMassT, wallRises } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { paintHouse, PAD } from "../src/game/art/houses";
 import { SHELL_FRONT, houseShell, ringPix } from "../src/game/art/houses/shell";
+import { bakeRegion } from "../src/game/art/tiles";
 import { Raster } from "../src/game/art/raster";
 import { isRoomWS } from "../src/game/art/rooms";
 import { waterPix } from "../src/game/art/water";
@@ -89,6 +90,24 @@ test("a house's walls: one tile all round, in the room's material but for the st
     assert.ok(d.tvar.some((t) => t === TV.VILLAGE_GROUND), `${v.id}: its open ground is blended`);
     for (const p of d.props) assert.ok(propDef(p.kind), p.kind);
   }
+});
+
+test("one door for every wall: the same picture in a wall of any style, and a side door is seen edge on, in the gap between two ends of wall", () => {
+  const grid = new Uint8Array(7 * 7).fill(T.FLOOR), style = new Uint8Array(7 * 7), W = 7 * TS;
+  for (let i = 1; i < 6; i++) for (const [x, y, st] of [[i, 1, WS.PLASTER], [1, i, WS.PLASTER], [5, i, WS.PLASTER], [i, 5, WS.HOUSE]]) { grid[y * 7 + x] = T.WALL; style[y * 7 + x] = st; }
+  grid[1 * 7 + 3] = grid[5 * 7 + 3] = T.DOOR; grid[3 * 7 + 1] = grid[3 * 7 + 5] = T.SIDE_DOOR;
+  const bake = () => { let out: Uint8ClampedArray = new Uint8ClampedArray(0); const ctx = { createImageData: (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData: (img: { width: number; data: Uint8ClampedArray }) => { if (img.width === W) out = img.data; }, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, translate() {}, fillRect() {}, fillStyle: "" };
+    bakeRegion(ctx as never, { w: 7, h: 7, grid, style, tvar: new Uint8Array(49), decals: [] } as never, 0, 0, 6, 6); return out; };
+  const tile = (d: Uint8ClampedArray, tx: number, ty: number, rows = TS) => { const o: number[] = []; for (let y = 0; y < rows; y++) o.push(...d.subarray(((ty * TS + y) * W + tx * TS) * 4, ((ty * TS + y) * W + tx * TS + TS) * 4)); return o; };
+  const shut = bake();
+  assert.deepEqual(tile(shut, 3, 1), tile(shut, 3, 5), "the back door is the front door");
+  assert.deepEqual(tile(shut, 1, 3), tile(shut, 5, 3), "and the west one the east one");
+  const leaf = (d: Uint8ClampedArray) => [...Array(TS).keys()].map((x) => { const i = ((3 * TS - 4) * W + TS + x) * 4; return d[i]; });
+  for (const [x, y, t] of [[3, 1, T.DOORWAY], [3, 5, T.DOORWAY], [1, 3, T.SIDE_DOORWAY], [5, 3, T.SIDE_DOORWAY]]) grid[y * 7 + x] = t;
+  const open = bake(), was = leaf(shut), now = leaf(open);
+  assert.deepEqual([...Array(TS).keys()].filter((x) => was[x] !== now[x]).filter((x) => x < 4 || x > 11), [], "the leaf is thin, and down the middle of the wall");
+  assert.ok(was[7] !== now[7], "and gone when it is open");
+  assert.deepEqual(tile(open, 3, 1), tile(open, 3, 5));
 });
 
 test("rooms: the wall is painted in one material, and a lamp lights it from the floor up, and nothing past it", () => {

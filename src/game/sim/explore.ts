@@ -10,7 +10,7 @@ import { houseOn, isRing, ringOf, type House } from "../world/houses";
 import type { World } from "../world/world";
 import type { Area } from "../world/area";
 
-export const blocksSight = (t: number) => t === T.WALL || t === T.LOCKED || t === T.CRACKED || t === T.RUBBLE || t === T.THICKET || t === T.DOOR;
+export const blocksSight = (t: number) => t === T.WALL || t === T.LOCKED || t === T.CRACKED || t === T.RUBBLE || t === T.THICKET || t === T.DOOR || t === T.SIDE_DOOR;
 
 /** Points of a tile a line is tried to (px from its corner): the middle, then near each corner. */
 const AT = [[8, 8], [2, 2], [14, 2], [2, 14], [14, 14]] as const;
@@ -54,9 +54,8 @@ export function exploreFrom(w: World, area: Area, x: number, y: number, x0: numb
 
 /**
  * What of a house's floor somebody out of doors at (x, y) can see: 1 for each tile of its footprint (rows of `h.w`) that
- * a clear line comes to through a gap in its walls, a window or a stretch of glass, each no further off than it shows
- * things from (content/tiles.ts: SEE_THROUGH, HOLE_SHOWS). A door never does it, open or shut: it opens and shuts with
- * whoever goes through. Null: nothing. The tiles of the wall behind a floor tile that is seen are for the view to add.
+ * a clear line comes to through a gap in its walls, a window, a stretch of glass or a door that stands open, each no
+ * further off than it shows things from (content/tiles.ts: SEE_THROUGH, HOLE_SHOWS). Null: nothing. The tiles of the wall behind a floor tile that is seen are for the view to add.
  */
 export function seenInto(area: Area, h: House, x: number, y: number): Uint8Array | null {
   // the openings near enough to look through
@@ -74,7 +73,7 @@ export function seenInto(area: Area, h: House, x: number, y: number): Uint8Array
 /** From how near (tiles) a wall tile that has been broken through, or that is glass, shows what is behind it. 0: it does not. */
 const opens = (t: number) => (t === T.FLOOR ? HOLE_SHOWS : SEE_THROUGH[t] ?? 0);
 
-/** `clearLine`, where every pane on the way has to be near enough to (x, y) to be looked through, and no doorway is. */
+/** `clearLine`, where every pane and doorway on the way has to be near enough to (x, y) to be looked through. */
 function lineInto(area: Area, x: number, y: number, px: number, py: number): boolean {
   let tx = Math.floor(x / TS), ty = Math.floor(y / TS);
   const ex = Math.floor(px / TS), ey = Math.floor(py / TS), dx = px - x, dy = py - y;
@@ -84,7 +83,7 @@ function lineInto(area: Area, x: number, y: number, px: number, py: number): boo
     if (nextX < nextY) { tx += sx; nextX += stepX; } else { ty += sy; nextY += stepY; }
     if (tx === ex && ty === ey) return true;
     const t = area.grid[ty * area.w + tx];
-    if (blocksSight(t) || t === T.DOORWAY) return false;
+    if (blocksSight(t)) return false;
     const reach = SEE_THROUGH[t];
     if (reach !== undefined && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) > reach * TS) return false;
     if (t === T.FLOOR && Math.hypot(tx * TS + 8 - x, ty * TS + 8 - y) > HOLE_SHOWS * TS) { const o = houseOn(area, tx, ty); if (o && isRing(o, tx, ty)) return false; }
