@@ -10,6 +10,7 @@ import { hash2 } from "../../util";
 import { HW, HALL_ANCHORS as A } from "../../content/halls";
 import { type C3, add, course, cobbles, mix, mod, vn } from "./noise";
 import type { Rim } from "../wallTop";
+import { type TopStuff, stuffTopPix } from "../topStuff";
 
 interface WallLook {
   /** Capping stones: along the head of a face and round every side seen from above. */
@@ -370,11 +371,19 @@ export function hallFacePix(ws: number, tx: number, ty: number, lx: number, ly: 
 /** Width of the coping seen from above, px. */
 const COPE = 5;
 
+/** The styles whose top is laid in their own material; the rest wear a coping of capstones. */
+const TOP_STUFF: Partial<Record<number, TopStuff>> = {
+  [HW.ROUGH]: "stonebrick", [HW.FORGE]: "firebrick", [HW.DUNGEON]: "wetstone", [HW.GROTTO]: "rocks",
+};
+
 /** A pixel of a hall wall's top (`q`: how far it is from the wall's edges, art/wallTop.ts). */
 export function hallTopPix(ws: number, tx: number, ty: number, lx: number, ly: number, q: Rim): C3 {
   const L = look(ws), wx = tx * 16 + lx, wy = ty * 16 + ly, { side } = q, d = q.thin ? Math.min(q.d, COPE - 2) : q.d;
   const n = (hash2(wx, wy, 9) - 0.5) * 7;
   if (d < COPE) {
+    const stuff = TOP_STUFF[ws];
+    // (the dark line where the top gives onto the wall's middle is every top's)
+    if (stuff && d < COPE - 1) return stuffTopPix(stuff, wx, wy, d, q);
     const along = side === "l" || side === "r" ? wy + tx * 5 : wx + ty * 7;
     const stone = Math.floor(along / 11);
     const t = (hash2(stone, ty * 3 + tx, 451) - 0.5) * 6 + (hash2(stone, side === "l" || side === "r" ? tx : ty, 452) - 0.5) * 12;
