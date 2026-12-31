@@ -21,7 +21,8 @@ import { reachable, type Box } from "../src/game/sim/reach";
 import { propBlocks, boxFree } from "../src/game/sim/collision";
 import { player, enterArea, getArea } from "../src/game/world/world";
 import { saveToStorage, loadFromStorage, serialize, deserialize } from "../src/game/world/save";
-import { rampartTopPix, RAMPART_OPEN } from "../src/game/art/tilesTown";
+import { rampartTopPix } from "../src/game/art/tilesTown";
+import { NO_RIM, type Rim } from "../src/game/art/wallTop";
 import { AUDIT_AREAS, auditArea } from "./support/townAudit";
 import { frame, newWorld } from "./helpers";
 
@@ -129,15 +130,15 @@ test("houses are painted over the ground decals round them, and the wall-walk ha
   assert.ok(first > 0, "ground decals come first");
   assert.ok(t.decals.slice(first).every((d) => d.kind === "building"), "then every building, last");
   assert.equal(t.decals.length - first, BUILDINGS.filter((b) => !b.door).length, "those with a room in them are walls and a floor, not a picture on the ground");
-  const O = RAMPART_OPEN, px = (lx: number, ly: number, open: number) => rampartTopPix(3, 3, lx, ly, open).join();
-  const cases: [number, number, number][] = [[O.L, 1, 8], [O.R, 14, 8], [O.U, 8, 1], [O.D, 8, 14], [O.UL, 1, 1], [O.UR, 14, 1], [O.DL, 1, 14], [O.DR, 14, 14]];
-  for (const [bit, lx, ly] of cases) {
-    assert.notEqual(px(lx, ly, bit), px(lx, ly, 0), `open side ${bit}: a parapet at ${lx},${ly}`);
-    assert.equal(px(8, 8, bit), px(8, 8, 0), `open side ${bit}: the middle of the walk is still paving`);
+  // (`q`: how far the pixel is from each side that drops away, art/wallTop.ts)
+  const px = (lx: number, ly: number, q: Partial<Rim> = {}) => rampartTopPix(3, 3, lx, ly, { ...NO_RIM, ...q }).join();
+  const cases: [Rim["side"], number, number, (x: number, y: number) => Partial<Rim>][] = [["l", 1, 8, (x) => ({ l: x, d: x })], ["r", 14, 8, (x) => ({ r: 15 - x, d: 15 - x })], ["u", 8, 1, (_, y) => ({ u: y, d: y })], ["d", 8, 14, (_, y) => ({ dn: 15 - y, d: 15 - y })]];
+  for (const [side, lx, ly, q] of cases) {
+    assert.notEqual(px(lx, ly, { ...q(lx, ly), side }), px(lx, ly), `open side ${side}: a parapet at ${lx},${ly}`);
+    assert.equal(px(8, 8, { ...q(8, 8), side }), px(8, 8), `open side ${side}: the middle of the walk is still paving`);
   }
-  // an inner corner's post fills only its own corner of the tile
-  assert.equal(px(1, 14, O.DR), px(1, 14, 0));
-  assert.equal(px(14, 1, O.DR), px(14, 1, 0));
+  // an inner corner has a post
+  assert.notEqual(px(1, 1, { d: 1, corner: true }), px(1, 1));
 });
 
 test("a save from before the wall: a golem saved where masonry now stands is set down on free ground beside it", () => {

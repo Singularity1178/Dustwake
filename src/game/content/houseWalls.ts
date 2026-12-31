@@ -44,4 +44,4 @@ export const houseWallOf = (style: number): HouseWall => HOUSE_WALLS[HOUSE_WALL_
 export const isHouseTile = (t: number) => t === T.WALL || (t >= T.DOOR && t <= T.GLASS);
 
 /** How far above the foot of a house's north wall what is hung on it hangs (px): over the wainscot, at eye level. */
-export const HOUSE_HANG = 6;
+export const HOUSE_HANG = 3;

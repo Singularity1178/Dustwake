@@ -4,6 +4,8 @@
 
 Underground, a wall is rock, and a pick goes into it. What was wall is floor, and what was in it lies there to be picked up.
 
+A wall somebody [built](building.md#walls) is no rock, though it stands underground: it is broken down by blows, or taken apart. A dressed wall of the halls can be mined, or [taken apart](building.md#old-walls) for what it is made of; while it is marked for that, a pick is only a blow to it.
+
 ## Rules
 
 1. **It is the attack.** No mode and no extra key: a [pick head](inventory.md) on an arm, and a wall in front of the fist. Two heads do twice the work, and the slam three times, as with fallen stone.

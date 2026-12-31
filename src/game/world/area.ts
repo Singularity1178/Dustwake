@@ -9,9 +9,10 @@ import type { AreaData, DecalDef, LightDef, LooseItem, PropDef } from "../map";
 import { TS, T, TILE_INTERACT, isDoorT } from "../content/tiles";
 import { houseOn, housesOf } from "./houses";
 import { BLOCK, blocksIn } from "../core/blocks";
-import { propDef } from "../content/props";
+import { boxOf, propDef } from "../content/props";
+import { mountTile, type Side } from "../content/facing";
 import { damageAt } from "../content/durability";
-import { planOf, type Cost } from "../content/build";
+import { RECIPES, planOf, type Cost } from "../content/build";
 import { REGROWING, type Growth } from "../content/regrowth";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
@@ -64,9 +65,12 @@ const LAYOUT_PAD = 2 * TS;
 
 const NO_PROPS: readonly PropInst[] = [];
 
-/** Does something hang on the wall of tile (tx, ty)? What does is anchored at the foot of that wall. */
-export const hangsOn = (p: { kind: string; x: number; y: number }, tx: number, ty: number) =>
-  Math.floor(p.x / TS) === tx && Math.floor((p.y - 1) / TS) === ty && !!propDef(p.kind).wallMounted;
+/** Does something hang on the wall of tile (tx, ty), on any side of it? What does is anchored at the foot of that side (content/facing.ts). */
+export const hangsOn = (p: { kind: string; x: number; y: number; dir?: Side }, tx: number, ty: number) => {
+  if (!propDef(p.kind).wallMounted) return false;
+  const t = mountTile(p);
+  return t.tx === tx && t.ty === ty;
+};
 
 export class Area {
   readonly id: string;
@@ -230,13 +234,13 @@ export class Area {
     this.breached.delete(i);
     this.style[i] = was;
     this.setTile(tx, ty, this.base.grid[i]);
-    for (const def of this.base.props) if (Math.floor(def.x / TS) === tx && hangsOn(def, tx, ty) && !this.propIndex.has(def.id)) this.stand(def);
+    for (const def of this.base.props) if (hangsOn(def, tx, ty) && !this.propIndex.has(def.id)) this.stand(def);
   }
 
   private instProp(p: PropDef, dyn = false): PropInst {
     // (`openBox`: a footprint that only blocks once the prop is open; sim/collision.ts: propBlocks decides.
     // A blueprint claims the footprint of the thing it is a plan of.)
-    const shape = propDef(planOf(p)?.prop ?? p.kind), bx = shape.box ?? shape.openBox ?? shape.shutBox;
+    const of = planOf(p)?.prop ?? p.kind, shape = propDef(of), bx = boxOf(of, p.dir) ?? shape.openBox ?? shape.shutBox;
     const { startHp, ...def } = p;
     const inst: PropInst = { ...def, open: !!p.open, taken: false, dmg: startHp === undefined ? 0 : damageAt(p.kind, startHp), box: bx ? [p.x - bx[0] / 2, p.y - bx[1], p.x + bx[0] / 2, p.y] : null };
     const storage = propDef(p.kind).storage;
@@ -456,8 +460,41 @@ export class Area {
     const inst = this.instProp({ v: 0, ...o, id: pid, kind, x, y }, true);
     this.props.push(inst);
     this.bumpBox(inst);
+    if (propDef(kind).tile) this.raiseWall(inst);
     this.touch("layout");
     return inst;
+  }
+  // ---- walls built in play
+  /** The walls that have been built, by tile: which prop each is, and the ground it stands on. The tile only follows the prop, so a save holds nothing else of it. */
+  private walls = new Map<number, { p: PropInst; style: number; tvar: number; old: boolean }>();
+  /** The built wall on a tile, if that is what stands there. */
+  wallAt(tx: number, ty: number): PropInst | undefined { return this.walls.get(ty * this.w + tx)?.p; }
+  /**
+   * Is this the prop of a wall that stood there before the golem did, and was given one to be taken apart by (sim/commands.ts:
+   * orderRemoveWall)? What was built knows what went into it (`refund`); such a wall never does, so a save tells them apart.
+   */
+  isOldWall(p: PropInst): boolean { const t = this.walls.get(Math.floor((p.y - 1) / TS) * this.w + Math.floor(p.x / TS)); return t?.p === p && t.old; }
+  /** Such a wall is to be let be after all: it is only a tile again, as it was. */
+  releaseWall(p: PropInst) {
+    if (!this.isOldWall(p)) return;
+    const i = Math.floor((p.y - 1) / TS) * this.w + Math.floor(p.x / TS), was = this.walls.get(i)!;
+    this.walls.delete(i);
+    this.style[i] = was.style; this.tvar[i] = was.tvar;
+    this.removeProp(p.id);
+  }
+  private raiseWall(p: PropInst) {
+    const tx = Math.floor(p.x / TS), ty = Math.floor((p.y - 1) / TS), i = ty * this.w + tx, old = this.grid[i] === T.WALL && !p.refund;
+    this.walls.set(i, { p, style: this.style[i], tvar: this.tvar[i], old });
+    this.style[i] = (p.recipe && RECIPES[p.recipe]?.wall) || p.v;
+    if (!old) this.tvar[i] = 0;
+    this.setTile(tx, ty, T.WALL);
+  }
+  private lowerWall(p: PropInst) {
+    const tx = Math.floor(p.x / TS), ty = Math.floor((p.y - 1) / TS), i = ty * this.w + tx, was = this.walls.get(i);
+    if (was?.p !== p) return;
+    this.walls.delete(i);
+    this.setTile(tx, ty, T.FLOOR);
+    this.style[i] = was.style; this.tvar[i] = was.tvar;
   }
   /**
    * Remove a prop (deconstruction). Built props simply vanish; for authored
@@ -473,6 +510,7 @@ export class Area {
     this.bucket(p, false);
     this.index(p, false);
     this.bumpBox(p);
+    if (propDef(p.kind).tile) this.lowerWall(p);
     this.touch("layout");
     this.vacate(id);
     return p;

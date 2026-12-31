@@ -9,6 +9,7 @@
 import { hash2 } from "../../util";
 import { HW, HALL_ANCHORS as A } from "../../content/halls";
 import { type C3, add, course, cobbles, mix, mod, vn } from "./noise";
+import type { Rim } from "../wallTop";
 
 interface WallLook {
   /** Capping stones: along the head of a face and round every side seen from above. */
@@ -366,25 +367,13 @@ export function hallFacePix(ws: number, tx: number, ty: number, lx: number, ly: 
   return c;
 }
 
-/** Which sides of a wall-top tile look down on something: floor or a face there gets coping along that edge. */
-export interface TopOpen { l: boolean; r: boolean; u: boolean; d: boolean; ul: boolean; ur: boolean; dl: boolean; dr: boolean }
-
 /** Width of the coping seen from above, px. */
 const COPE = 5;
 
-export function hallTopPix(ws: number, tx: number, ty: number, lx: number, ly: number, o: TopOpen): C3 {
-  const L = look(ws), wx = tx * 16 + lx, wy = ty * 16 + ly;
+/** A pixel of a hall wall's top (`q`: how far it is from the wall's edges, art/wallTop.ts). */
+export function hallTopPix(ws: number, tx: number, ty: number, lx: number, ly: number, q: Rim): C3 {
+  const L = look(ws), wx = tx * 16 + lx, wy = ty * 16 + ly, { side } = q, d = q.thin ? Math.min(q.d, COPE - 2) : q.d;
   const n = (hash2(wx, wy, 9) - 0.5) * 7;
-  // depth in from each open edge
-  const dl = o.l ? lx : 99, dr = o.r ? 15 - lx : 99, du = o.u ? ly : 99, dd = o.d ? 15 - ly : 99;
-  let d = Math.min(dl, dr, du, dd);
-  let side = d === dl ? "l" : d === dr ? "r" : d === du ? "u" : "d";
-  if (d >= COPE) {
-    // outside corners: only the diagonal looks down
-    const c = [o.ul ? Math.max(lx, ly) : 99, o.ur ? Math.max(15 - lx, ly) : 99, o.dl ? Math.max(lx, 15 - ly) : 99, o.dr ? Math.max(15 - lx, 15 - ly) : 99];
-    const m = Math.min(...c);
-    if (m < COPE) { d = m; side = m === c[0] || m === c[1] ? "u" : "d"; }
-  }
   if (d < COPE) {
     const along = side === "l" || side === "r" ? wy + tx * 5 : wx + ty * 7;
     const stone = Math.floor(along / 11);
@@ -392,7 +381,7 @@ export function hallTopPix(ws: number, tx: number, ty: number, lx: number, ly: n
     if (d === COPE - 1) return add([20, 17, 22], n * 0.4);
     if (mod(along, 11) === 10) return L.joint;
     // a capstone gone, now and then
-    if (hash2(stone, side === "l" || side === "r" ? tx : ty, 453) < 0.045 && d > 0) return add([26, 21, 22], n);
+    if (hash2(stone, side === "l" || side === "r" ? tx : ty, 453) < 0.045 && d > 0) return add(L.cap, -58 + n);
     const lift = d === 0 ? 4 : d === 1 ? -10 : d === 2 ? -18 : -30;
     let c = add(L.cap, lift + t + n);
     if ((side === "d" || side === "r") && d === 0) c = add(c, -14);

@@ -258,6 +258,10 @@ interface Shape { x0: number; y0: number; w: number; h: number; a: Float32Array 
 /** The most pixels of lamp shadow shapes kept (a still lamp over a still thing throws the same shape every frame). */
 const SHAPE_CACHE = 3_000_000;
 
+/** Is a pixel something else than it was? (A wall's top laid over itself, half clear, may come out a shade off: view/seeThrough.ts. The GPU's test is the same: gpu/shaders.ts FS_RECV.) */
+const SAME = 2;
+const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray, o: number) => Math.abs(a[o] - b[o]) > SAME || Math.abs(a[o + 1] - b[o + 1]) > SAME || Math.abs(a[o + 2] - b[o + 2]) > SAME;
+
 export class ShadowPass {
   W = 0; H = 0;
   sun = new Float32Array(0);
@@ -304,6 +308,8 @@ export class ShadowPass {
     this.wallSun.set(this.sun);
   }
 
+  /** The area's tile variants (content/tiles.ts: wallRises asks). */
+  tvar: ArrayLike<number> | undefined;
   /** Writes what is laid over the ground into `cls` (the roofs of houses: view/roofs.ts). */
   over: ((cls: Uint8Array) => void) | null = null;
   /**
@@ -325,8 +331,8 @@ export class ShadowPass {
       const x0 = Math.max(0, tx * TS - camX), x1 = Math.min(W, tx * TS + TS - camX), y0 = Math.max(0, ty * TS - camY), y1 = Math.min(H, ty * TS + TS - camY);
       for (let y = y0; y < y1; y++) cls.fill(v, y * W + x0, y * W + x1);
     }
-    // (the top of a one-tile wall stands over the ground behind it)
-    const area = { w: aw, h: ah, grid };
+    // (the top of a wall stands over the ground behind it)
+    const area = { w: aw, h: ah, grid, tvar: this.tvar };
     for (let ty = Math.max(1, ty0); ty <= Math.min(ah - 1, ty1 + 1); ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (!wallRises(area, tx, ty)) continue;
       const x0 = Math.max(0, tx * TS - camX), x1 = Math.min(W, tx * TS + TS - camX), y1 = Math.min(H, ty * TS - camY);
@@ -362,9 +368,9 @@ export class ShadowPass {
     const n = recv.length;
     if (before.byteOffset % 4 === 0 && after.byteOffset % 4 === 0 && before.length >= n * 4 && after.length >= n * 4) {
       const b32 = new Uint32Array(before.buffer, before.byteOffset, n), a32 = new Uint32Array(after.buffer, after.byteOffset, n);
-      for (let i = 0; i < n; i++) if (b32[i] !== a32[i]) recv[i] = RECV.sprite;
+      for (let i = 0; i < n; i++) if (b32[i] !== a32[i] && differs(before, after, i * 4)) recv[i] = RECV.sprite;
     } else for (let i = 0, o = 0; i < n; i++, o += 4) {
-      if (before[o] !== after[o] || before[o + 1] !== after[o + 1] || before[o + 2] !== after[o + 2]) recv[i] = RECV.sprite;
+      if (differs(before, after, o)) recv[i] = RECV.sprite;
     }
   }
 

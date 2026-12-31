@@ -8,7 +8,10 @@ installFakeCanvas();
 const g0 = globalThis as unknown as { localStorage?: unknown };
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { Game, W, H } from "../src/game/game";
-import { createWorld } from "../src/game/world/world";
+import { createWorld, setFlag } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
+import { HW } from "../src/game/content/halls";
+import { inDungeon } from "../src/game/content/levels";
 import { MENUS, ICON_SIZE, type MenuId } from "../src/game/ui/menus";
 import { RAIL, HUD_LEFT } from "../src/game/view/menuRail";
 import { MONO } from "../src/game/ui/monologue";
@@ -16,6 +19,8 @@ import { UI_SCALE_IDS } from "../src/game/ui/scale";
 import { textWidth2, fitsFont2 } from "../src/game/ui/font2";
 import type { Rect } from "../src/game/ui/gui";
 import { textTap } from "../src/game/ui/text";
+import { T, TS } from "../src/game/content/tiles";
+import { learnAllPlans } from "../src/game/sim/debug";
 
 const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
 function host(scale = "large") {
@@ -336,4 +341,70 @@ test("a window over the speed bar takes its clicks; a notice is never hidden und
   rail.close();
   const [x0, x1] = at();
   assert.ok(Math.abs((x0 + x1) / 2 - L.lw / 2) < 2, "and back mid screen without one");
+});
+
+test("building with the mouse: a run of wall is dragged out in a line, Shift makes it a room, and R turns what is in hand", () => {
+  const g = host(), a = g.area, pl = g.pl;
+  learnAllPlans(g.world);
+  // open ground right of the golem, clear of the window
+  const X = Math.floor(pl.x / TS) + 2, Y = Math.floor(pl.y / TS) - 2;
+  for (let y = Y - 2; y <= Y + 7; y++) for (let x = X - 4; x <= X + 8; x++) a.setTile(x, y, T.FLOOR);
+  for (const p of [...a.props]) if (Math.abs(p.x - X * TS) < 200 && Math.abs(p.y - Y * TS) < 160) a.removeProp(p.id);
+  g.hud.rail.open("build"); step(g, 30);
+  const at = (tx: number, ty: number): [number, number] => { const c = g.renderer.lastView; return [((tx * TS + 8 - c.x) * W) / g.vw, ((ty * TS + 8 - c.y) * H) / g.vh]; };
+  const drag = (from: [number, number], to: [number, number]) => { g.pointerMove(...at(...from)); step(g, 2); g.pointerDown(0, ...at(...from)); step(g); g.pointerMove(...at(...to)); step(g); };
+  const plans = () => a.props.filter((p) => p.kind === "blueprint" || p.kind === "blueprint_wall");
+  const tiles = () => plans().map((p) => `${Math.floor(p.x / TS) - X},${Math.floor((p.y - 1) / TS) - Y}`).sort();
+  g.hud.build.pick("wall_rough"); step(g);
+  // off the line a little: it keeps to the way it has gone further
+  drag([X, Y], [X + 4, Y + 1]);
+  assert.equal(plans().length, 0, "nothing is set down while it is held"); assert.equal(g.hud.build.stretch().length, 5);
+  g.pointerUp(0, ...at(X + 4, Y + 1)); step(g, 2);
+  assert.deepEqual(tiles(), ["0,0", "1,0", "2,0", "3,0", "4,0"]);
+  // a room: its four walls, joined to what is planned already
+  g.keyDown("shift");
+  drag([X, Y], [X + 4, Y + 3]);
+  g.pointerUp(0, ...at(X + 4, Y + 3)); step(g, 2); g.keyUp("shift");
+  assert.equal(plans().length, 14); assert.ok(!tiles().includes("2,1"), "with nothing in the middle");
+  // Esc takes back a run half dragged out, and keeps the plan in hand
+  drag([X + 6, Y], [X + 6, Y + 4]);
+  press(g, "escape");
+  g.pointerUp(0, ...at(X + 6, Y + 4)); step(g, 2);
+  assert.equal(plans().length, 14); assert.equal(g.hud.build.tool?.kind, "place");
+  // R turns a chair, a quarter at a time, and it goes down that way
+  g.hud.build.pick("chair"); g.pointerMove(...at(X + 6, Y)); step(g, 2);
+  press(g, "r"); press(g, "r");
+  g.pointerDown(0, ...at(X + 6, Y)); step(g); g.pointerUp(0, ...at(X + 6, Y)); step(g);
+  assert.equal(plans().find((p) => p.recipe === "chair")!.dir, "n");
+  // on a wall it goes round the sides that will take it
+  a.setTile(X + 7, Y + 4, T.WALL); a.setTile(X + 8, Y + 4, T.WALL); step(g);
+  g.hud.build.pick("wall_torch"); g.pointerMove(...at(X + 7, Y + 4)); step(g, 2);
+  const seen: string[] = [];
+  for (let i = 0; i < 4; i++) { seen.push(g.hud.build.wayAt({ tx: X + 7, ty: Y + 4 })); press(g, "r"); }
+  assert.deepEqual([...new Set(seen)].sort(), ["n", "s", "w"], "never the side the next wall is on");
+});
+
+test("Remove, held down along the halls' own walls, marks each of them; a click on one lets it be", () => {
+  const g = host(), a = g.area, pl = g.pl;
+  setFlag(g.world, FLAGS.tutorialDone);
+  g.hud.rail.open("build"); step(g, 30);
+  // open ground right of the golem, clear of the window, and a stretch of the great hall's wall in it
+  const X = Math.floor(pl.x / TS) + 2, Y = Math.floor(pl.y / TS) - 2;
+  assert.ok(inDungeon(a.id, X, Y) && inDungeon(a.id, X + 8, Y + 7));
+  for (let y = Y - 2; y <= Y + 7; y++) for (let x = X - 4; x <= X + 8; x++) a.setTile(x, y, T.FLOOR);
+  for (const p of [...a.props]) if (Math.abs(p.x - X * TS) < 200 && Math.abs(p.y - Y * TS) < 160) a.removeProp(p.id);
+  for (let x = X; x <= X + 4; x++) { a.style[(Y + 1) * a.w + x] = HW.COLONNADE; a.setTile(x, Y + 1, T.WALL); }
+  const at = (tx: number, ty: number, dy = 8): [number, number] => { const c = g.renderer.lastView; return [((tx * TS + 8 - c.x) * W) / g.vw, ((ty * TS + dy - c.y) * H) / g.vh]; };
+  const marks = () => a.marked().map((p) => Math.floor(p.x / TS) - X).sort();
+  g.hud.build.toggleRemove(); step(g);
+  g.pointerMove(...at(X, Y + 1)); step(g, 2);
+  assert.deepEqual(g.hud.build.oldWall(), { tx: X, ty: Y + 1 });
+  g.pointerDown(0, ...at(X, Y + 1)); step(g); g.pointerMove(...at(X + 3, Y + 1)); step(g); g.pointerUp(0, ...at(X + 3, Y + 1)); step(g);
+  assert.deepEqual(marks(), [0, 1, 2, 3]);
+  // the top of one, over the floor behind it, is the wall too
+  g.pointerMove(...at(X + 4, Y, 12)); step(g, 2);
+  assert.deepEqual(g.hud.build.oldWall(), { tx: X + 4, ty: Y + 1 });
+  g.pointerMove(...at(X + 1, Y + 1)); step(g, 2);
+  g.pointerDown(0, ...at(X + 1, Y + 1)); step(g); g.pointerUp(0, ...at(X + 1, Y + 1)); step(g);
+  assert.deepEqual(marks(), [0, 2, 3]); assert.equal(a.wallAt(X + 1, Y + 1), undefined);
 });

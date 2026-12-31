@@ -13,6 +13,7 @@
 // not be told for a chair. `missingShare` has the numbers. Presentation only; the hit points are content/durability.ts.
 import { BROKEN_UNDER, durabilityOf, hpShare, isBroken, isDamaged } from "../content/durability";
 import { propDef } from "../content/props";
+import type { Side } from "../content/facing";
 import { hash2, mulberry } from "../core/rng";
 import { makeCanvas, type Sprite } from "../util";
 import { propSprite } from "./props";
@@ -157,10 +158,10 @@ function wear(s: Sprite, missing: number, lost: number, broken: boolean, hangs: 
 }
 
 /** The sprite of a kind with `left` (0..1) of its hit points: whole, damaged or broken. `pattern`: which way the damage lies. */
-export function damagedSprite(kind: string, v: number, alt: boolean, left: number, pattern = 0): Sprite | null {
+export function damagedSprite(kind: string, v: number, alt: boolean, left: number, pattern = 0, dir?: Side): Sprite | null {
   const d = durabilityOf(kind), stage = Math.floor(left * WEAR_STAGES + 1e-6), broken = d?.end === "breaks" && left < BROKEN_UNDER - 1e-9;
   if (broken && d.brokenArt) return propSprite(d.brokenArt, v, false);
-  const s = propSprite(kind, v, alt && !broken);
+  const s = propSprite(kind, v, alt && !broken, dir);
   if (!s || !d || stage >= WEAR_STAGES) return s;
   let looks = worn.get(s);
   if (!looks) worn.set(s, (looks = new Map()));
@@ -179,5 +180,5 @@ export function patternOf(id: string): number {
 }
 
 /** A prop's sprite as it is now, damage and all: what everything that draws one asks for. `v`, `alt`: as for `propSprite`. */
-export const propArt = (p: { id: string; kind: string; dmg: number }, v: number, alt: boolean): Sprite | null =>
-  isDamaged(p) || isBroken(p) ? damagedSprite(p.kind, v, alt, hpShare(p), patternOf(p.id)) : propSprite(p.kind, v, alt);
+export const propArt = (p: { id: string; kind: string; dmg: number; dir?: Side }, v: number, alt: boolean): Sprite | null =>
+  isDamaged(p) || isBroken(p) ? damagedSprite(p.kind, v, alt, hpShare(p), patternOf(p.id), p.dir) : propSprite(p.kind, v, alt, p.dir);

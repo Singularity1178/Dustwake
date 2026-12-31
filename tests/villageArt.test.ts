@@ -8,12 +8,12 @@ import { newWorld } from "./helpers";
 import { ALL_BUILDINGS, VILLAGES } from "../src/game/content/villages";
 import { BUILDINGS, DOOR_TILES, roofH } from "../src/game/content/town";
 import { HOUSE_HANG, houseWallOf, isHouseWS } from "../src/game/content/houseWalls";
-import { T, TS, TV } from "../src/game/content/tiles";
+import { T, TS, TV, isWallMassT, wallRises } from "../src/game/content/tiles";
 import { propDef } from "../src/game/content/props";
 import { paintHouse, PAD } from "../src/game/art/houses";
 import { SHELL_FRONT, houseShell, ringPix } from "../src/game/art/houses/shell";
 import { Raster } from "../src/game/art/raster";
-import { isRoomWS, roomPix, wallPix } from "../src/game/art/rooms";
+import { isRoomWS } from "../src/game/art/rooms";
 import { waterPix } from "../src/game/art/water";
 import { livelyLook, VILLAGE_ART } from "../src/game/art/propsVillage";
 import { Area } from "../src/game/world/area";
@@ -100,7 +100,8 @@ test("rooms: the wall is painted in one material, and a lamp lights it from the 
     for (let x = h.x + 1; x < h.x + h.w - 1; x++) {
       if (d.grid[at(x, h.y)] !== T.WALL || d.grid[at(x, h.y + 1)] !== T.FLOOR) continue;
       assert.equal(d.style[at(x, h.y)], st);
-      assert.deepEqual(roomPix(d, x, h.y, 5, 9), wallPix(st, x * TS + 5, 9 + TS), `${h.id}: the face of the wall`);
+      // (or it backs onto another wall, and the two are one)
+      assert.ok(wallRises(d, x, h.y) || isWallMassT(d.grid[at(x, h.y - 1)]), `${h.id}: as tall as any wall`);
       plain++;
       const L = makeLight(x * TS + 8, (h.y + 1) * TS + 6, 90, [1, 1, 1], 1, 0);
       computeVis(L, a);
@@ -113,7 +114,7 @@ test("rooms: the wall is painted in one material, and a lamp lights it from the 
   }
   // from the street the wall is the building's own, whatever the room's is
   const smithy = d.houses!.find((h) => h.id === "town_smithy")!, street = d.style[at(smithy.x, smithy.y + smithy.h - 1)];
-  assert.ok(isHouseWS(street)); assert.equal(ringPix(T.WALL, street, 5, 5).length, 3);
+  assert.ok(isHouseWS(street)); assert.equal(ringPix(T.WALL, street, 0, 5, 5).length, 3);
 });
 
 test("the player's own torch goes up in a room at the height of the room's fittings, and never over one", () => {

@@ -24,17 +24,34 @@ Two layers carry it. The colour grade (saturate / brightness / contrast) is a CS
 
 The world layer's ground is not one canvas per area. `view/areaView.ts` keeps a bounded cache of 128 px chunk canvases: `prepare` (what the camera sees, baked before the frame), `draw` (one whole-pixel copy per chunk under the camera), `idle` (one chunk a frame of a two-chunk margin, the side the camera is heading toward first). Props and lights for the frame come from spatial lookups (`Area.propsIn`, `AreaView.lightsNear`), in the same order a walk of the whole area would give, so a frame costs what is near the camera. Details and the tests that hold it pixel-identical to the old single canvas: [world/overworld.md](../world/overworld.md#the-view-at-scale-a-cache-of-chunk-canvases).
 
-## A wall is a solid thing: a face and a top
+## A wall has one shape
 
-**Rule: no wall is ever drawn as a flat strip.** Every wall shows a face and, behind it, its top seen from above, however thin it is and whatever it is built of, indoors and out. Walls that can be built are to follow it as they are.
+**Rule: every wall in the game is 1 tile wide and 1.5 tall, whatever it is built of and however it stands.** Alone, in a run, at a corner, two deep, a side of a room cut out of rock, indoors and out, there from the first or built by the golem. The numbers are in one place, `content/tiles.ts: WALL_RISE`.
 
-- Two tiles deep or more, the front tile is the face and the tile behind it is the top.
-- **One tile deep, the whole tile is the face, and the top stands up over the ground behind it**, `WALL_RISE` (12 px) of that tile. The corner where such a wall turns south rises with it. `content/tiles.ts: wallRises` says which tiles do; the bake (`art/tiles.ts: bakeRise`), the depth order, the light's classes and the discovery fog all ask it.
-- It is a picture only. The tile behind is free: it can be walked on, and 4 px of it still show, so a wall one tile deep can be told from one two deep.
-- Whoever stands behind the wall is hidden by it to the waist: the top is laid again over them in the depth order. A loose thing that lies there is drawn at the back edge of the top, in sight (`view/toss.ts: restSpot`).
-- A room's own style (`art/rooms.ts`) has a face for a one-tile wall too: the lower half of the room's wall. Houses are walled so all round ([buildings](../world/buildings.md)), and a shut door and a window stand to the same height.
+| Part | Size | Where |
+| --- | --- | --- |
+| Face | 16 px, the whole tile | wherever the tile to the south is open |
+| Top | seen from above; it lies `WALL_RISE` (8 px) up the map from the tiles it is the top of | so along the north side of any wall it stands 8 px over the ground behind it |
 
-Tests: `tests/wallRise.test.ts`.
+- Nothing beside, behind or in front of a wall changes either number. Take a wall away, and those that are left stay as tall as they were.
+- `wallRises(m, x, y)` says whether a tile's top stands over the one behind it (yes, if that is open ground). The bake, the see-through, the light's classes and the fog all ask it.
+- It is a picture only. The tile behind is free, and can be walked on.
+- **How it is painted.** `art/wallTop.ts: rimAt` says which pixels are top and how far each is from an edge that looks down on something. Every painter of a top goes by it: the halls (`art/halls/walls.ts`), bare rock (`art/deep.ts`), the town wall (`art/tilesTown.ts`), rooms (`art/rooms.ts: cutPix`) and the street side of houses (`art/houses/street.ts`). A wall one tile thick is solid all the way across; only a block of two each way or more has the dark middle.
+- **A new wall style** wants a face (`facePix` in `art/tiles.ts`), a top, and a row in `content/walls.ts`, which makes it a thing that can be built.
+
+Tests: `tests/wallRise.test.ts` measures every style in every arrangement. `node scripts/wallPreview.mjs` draws them all.
+
+## Nothing is lost behind a wall
+
+A wall's top covers the near half of the tile behind it. `view/seeThrough.ts` keeps what is there in sight, for every wall alike:
+
+- **A wall is solid wherever nothing is behind it**, whether or not the golem is in the room.
+- **The veil.** Whoever and whatever is behind a wall is drawn whole, and the wall's top is laid over it like tinted glass (`VEIL`, 38% wall). It does not matter where the golem is. Nothing asks who is behind what: a top laid over itself changes nothing.
+- **The fade.** With one of the build menu's tools in hand every top thins to an outline with the floor showing under it, so that no tile is hidden from the pointer. They stand up again when it is put away. To light and shadow a faded top is still a top: taken for floor, it caught the shadow of the side walls, which left a dark notch in each corner.
+
+How it is laid into a frame: the floor under each fading top comes from `AreaView.floorBehind` (the ground baked without the tops); then the tops, whole or as thin as they are, over any zone's wash; then what lies flat, and the tops again over that, at `VEIL`; that look is kept, and laid once more over whoever stands behind, in the depth order. Laid over itself half clear, a pixel may come out a shade off, so the shadow pass takes a difference of up to 2 for none (`shadows.ts: differs`, and the same in `gpu/shaders.ts: FS_RECV`).
+
+Tests: `tests/wallRise.test.ts`. To look at it: `node scripts/wallPreview.mjs room,shapes_behind` (`room_tool` has the Remove tool in hand).
 
 ## Roofs
 
@@ -44,6 +61,7 @@ What is seen of a house, and when, is in [buildings](../world/buildings.md#what-
 - The picture is laid down twice in a frame: with the ground, so that the shadow pass takes it for ground, and again in the depth order at its south wall, over whoever is inside or behind.
 - It dissolves a pixel at a time, in the pattern the light bands are cut with, and is never half clear.
 - Holes, the open door and the floor that is seen from outside are cut out of it. It is made again only when one of those changes. What is seen is worked out again only when the golem changes tile or a wall changes.
+- What stands right behind a house shows through the edge of its roof, as behind any wall.
 - `hides` is asked before anything in a house is drawn, `covers` before a bubble, a health bar or a pointer.
 
 ## Lighting and shadows

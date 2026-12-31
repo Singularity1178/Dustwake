@@ -127,12 +127,13 @@ const DEFS: SettingDef[] = [
 DEFS.forEach(registerSetting);
 
 /** The play screen's remappable actions. */
-export type Action = "up" | "down" | "left" | "right" | "sprint" | "slam" | "interact" | "core" | "scan" | "pack" | "schematic" | "save" | "load" | "pause";
+export type Action = "up" | "down" | "left" | "right" | "sprint" | "slam" | "interact" | "core" | "scan" | "turn" | "pack" | "schematic" | "save" | "load" | "pause";
 
 export const ACTIONS: { id: Action; label: string }[] = [
   { id: "up", label: "Move up" }, { id: "down", label: "Move down" }, { id: "left", label: "Move left" }, { id: "right", label: "Move right" }, { id: "sprint", label: "Sprint" },
   { id: "slam", label: "Slam (both arms)" },
   { id: "interact", label: "Interact / use" }, { id: "core", label: "Slot / remove core" }, { id: "scan", label: "Vision mode" },
+  { id: "turn", label: "Turn what is being placed" },
   { id: "pack", label: "Pack" }, { id: "schematic", label: "Schematic" },
   { id: "save", label: "Quick save" }, { id: "load", label: "Continue (load latest)" }, { id: "pause", label: "Pause / resume" },
 ];
@@ -140,7 +141,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
 /** The keys every action had before remapping existed (KeyboardEvent.key, lowercased). */
 export const DEFAULT_KEYS: Record<Action, string[]> = {
   up: ["w", "arrowup"], down: ["s", "arrowdown"], left: ["a", "arrowleft"], right: ["d", "arrowright"], sprint: ["shift"], slam: [" "],
-  interact: ["e", "enter"], core: ["c"], scan: ["z"], pack: ["i", "tab"], schematic: ["m"],
+  interact: ["e", "enter"], core: ["c"], scan: ["z"], turn: ["r"], pack: ["i", "tab"], schematic: ["m"],
   save: ["k"], load: ["l"], pause: ["p"],
 };
 

@@ -75,11 +75,7 @@ export const TV = {
    * the ground it was built on shows (the tile keeps that ground's style), in the shade of the eaves.
    */
   HOUSE: 4,
-  /**
-   * The north wall of a house, one tile thick like the rest of it: seen from inside, its face goes on up over the ground
-   * behind it instead of showing a top (art/tiles.ts: bakeRise), so a room has a wall to hang things on.
-   */
-  TALL: 5,
+  // (5 was TALL, a house's north wall drawn higher than other walls; retired: walls have one height)
 } as const;
 
 /**
@@ -134,24 +130,32 @@ export const HOLE_SHOWS = 10;
  * shaded as beside any wall.
  */
 export const isWallMassT = (t: number) => t === T.WALL || t === T.LOCKED || t === T.FRONT || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS);
-/** Tiles that stand to a wall's height: a one-tile wall of them shows a top (`wallRises`), a shut door and a window in it their lintel. An open door is a gap. */
+/** Tiles that stand to a wall's height, and so have a top: a shut door and a window have their lintel. An open door is a gap. */
 const stands = (t: number) => t === T.WALL || t === T.CRACKED || t === T.DOOR || t === T.WINDOW || t === T.GLASS;
 
-/** How far the top of a one-tile wall stands up over the ground behind it (px). Whole cells of the discovery fog (4 px). */
-export const WALL_RISE = 12;
 /**
- * Does the wall tile (tx, ty) show its top over the tile north of it? A wall is a solid thing: a face, and a top seen
- * from above. Where it is two tiles deep the back one is the top. Where it is one deep its whole tile is the face, so
- * the top stands up behind it, over the ground there. The corner where such a wall turns south rises with it.
- * What draws it, sorts it, lights it and fogs it all ask this. It changes nothing in the sim: the tile behind is free.
+ * THE SHAPE OF A WALL. There is one, for every wall there is, of whatever it is built and however it stands: alone, in a
+ * run, at a corner, or as the side of a room cut out of solid rock. A tile of it is 16 px wide and 24 px tall (1 x 1.5):
+ *
+ *   its face   the whole of its tile (16 px), wherever the tile south of it is open;
+ *   its top    what is seen of it from above. It lies WALL_RISE px higher on the map than the tiles it is the top of, so
+ *              along the north side of any wall it stands that far over the ground behind it.
+ *
+ * Nothing about the wall behind, in front or beside changes either number, so taking a wall away never changes the height
+ * of the ones left (tests/wallRise.test.ts). How the top is painted is art/wallTop.ts. Whole cells of the discovery fog (4 px).
  */
-export function wallRises(m: { w: number; h: number; grid: ArrayLike<number> }, tx: number, ty: number): boolean {
+export const WALL_RISE = 8;
+/**
+ * Does the top of the wall tile (tx, ty) stand over the tile north of it? Yes, if that tile is open ground. What draws
+ * walls, sorts them, lights them, fogs them and lets things behind them show through (view/seeThrough.ts) all ask this.
+ * It changes nothing in the sim: the tile behind is free.
+ */
+export function wallRises(m: { w: number; h: number; grid: ArrayLike<number>; tvar?: ArrayLike<number> }, tx: number, ty: number): boolean {
   const { w, h, grid } = m;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? T.WALL : grid[y * w + x]);
-  const up = (x: number) => x >= 0 && x < w && ty > 0 && ty < h && stands(at(x, ty)) && !isWallMassT(at(x, ty - 1)) && at(x, ty - 1) !== T.THICKET;
-  const thin = (x: number) => up(x) && !isWallMassT(at(x, ty + 1));
-  if (!up(tx)) return false;
-  return thin(tx) || (!isWallMassT(at(tx - 1, ty + 1)) && !isWallMassT(at(tx + 1, ty + 1)) && (thin(tx - 1) || thin(tx + 1)));
+  if (tx < 0 || tx >= w || ty <= 0 || ty >= h) return false;
+  const i = ty * w + tx, behind = grid[i - w];
+  // (a building painted whole, with no room in it, is no wall: its picture has a height of its own)
+  return stands(grid[i]) && !isWallMassT(behind) && behind !== T.THICKET && m.tvar?.[i] !== TV.HOUSE;
 }
 
 /**

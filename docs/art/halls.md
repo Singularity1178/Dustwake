@@ -17,6 +17,7 @@ tile plan, the falls, the door, the cracked wall and every item and prop id are 
 - `art/halls/walls.ts`: a face per room (pilasters, blind arches, signs cut in slate panels, wainscot, firebrick,
   niches, a frieze, iron bands, a peg rail, boarding, wet undressed stone, glazed dado) and the coping stones seen from
   above along every wall edge, so rooms read as built masonry. Water runs, spalling and moss are common to all.
+- The shape of these walls, and where their coping goes, is [every wall's](../view/rendering.md#a-wall-has-one-shape) (`art/wallTop.ts`). Each style can be [built](../sim/building.md#walls).
 - `art/halls/decals.ts`: inlays, rugs, the royal runner and dais, stains, fallen blocks and timber, rotted floor holes,
   webs, bones, straw, shards, wax, tally marks, drains and gutters. `art/decals.ts` hands these kinds over.
 - `map.ts`: `HW`/`HF` assigned to rooms and passages; every wall takes the style of the room it faces; the dressing of

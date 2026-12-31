@@ -5,6 +5,7 @@
 // Two builders make it. `buildHalls` (here) lays out the twelve old rooms the game begins in, in tiles of their own.
 // works.ts adds the works that feed the place (the mana reserve, the quarry's head, the stores, the garden with its
 // spring) and lays the mana lines through all of it. `buildDungeon` puts them on one map.
+import type { Side } from "./content/facing";
 import { mulberry } from "./core/rng";
 import { TS, T, FS } from "./content/tiles";
 import type { ItemId } from "./content/items";
@@ -38,6 +39,8 @@ export interface PropDef {
   container?: boolean;
   /** Starts open (e.g. a chest looted long ago). Uses the prop's alternate "open" sprite. */
   open?: boolean;
+  /** Which way it is turned, or for what hangs on a wall, which side of the wall it hangs on (content/facing.ts). Absent: south, toward the viewer. */
+  dir?: Side;
   /** A name the player gave it (storage chests). Absent: it goes by its default label, e.g. "DUNGEON CHEST 2" (sim/orders.ts: propName). */
   name?: string;
   /** Built props: the recipe that built it. */

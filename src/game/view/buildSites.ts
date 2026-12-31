@@ -16,6 +16,7 @@ import type { PropInst } from "../world/area";
 import type { Sprite } from "../util";
 import type { Game } from "../game";
 import { planLook } from "./manaLook";
+import { wallPlan } from "./wallPlans";
 
 /** A unit's flight (s), how high it is lobbed (px), and how fast the thing rises to meet it (share of what is left a second). */
 const FLIGHT = 0.24, LOB = 11, RISE = 16;
@@ -48,11 +49,11 @@ export class BuildSites {
   /** The sprite a prop is drawn with while it is a blueprint, or still going up. Null: its own art. */
   art(p: PropInst): Sprite | null {
     const look = this.looks.size ? this.looks.get(p.id) : undefined;
-    if (look) return blueprintSprite(look.recipe, look.shown * STAGES, { hot: look.to - look.shown > 0.004 || this.flying.some((f) => f.site === p.id), v: this.lie(p, look.recipe) });
-    return isBlueprint(p) && p.recipe ? blueprintSprite(p.recipe, builtShare(p) * STAGES, { v: this.lie(p, p.recipe) }) : null;
+    if (look) return blueprintSprite(look.recipe, look.shown * STAGES, { hot: look.to - look.shown > 0.004 || this.flying.some((f) => f.site === p.id), v: this.lie(p, look.recipe), dir: p.dir });
+    return isBlueprint(p) && p.recipe ? blueprintSprite(p.recipe, builtShare(p) * STAGES, { v: this.lie(p, p.recipe), dir: p.dir }) : null;
   }
-  /** The variant that suits where it stands: a mana line runs to what is beside it. */
-  private lie(p: PropInst, recipe: string) { const t = propTile(p); return planLook(this.g.area, recipe, t.tx, t.ty); }
+  /** The variant that suits where it stands: a mana line runs to what is beside it, and a wall joins it. */
+  private lie(p: PropInst, recipe: string) { const t = propTile(p); return wallPlan(this.g.area, recipe, t.tx, t.ty) ?? planLook(this.g.area, recipe, t.tx, t.ty); }
   /** Is the thing finished, but not yet to the eye? (Its fire waits to be lit.) */
   rising(p: PropInst): boolean { return this.looks.size > 0 && this.looks.has(p.id) && !isBlueprint(p); }
 

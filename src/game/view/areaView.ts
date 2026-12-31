@@ -28,8 +28,9 @@
 // Lights are indexed by a coarse grid as well: what is traced, flickered and
 // accumulated each frame is what reaches the view (`lightsNear`), in registry
 // order, not a walk of every light the area holds.
-import { TS } from "../content/tiles";
+import { TS, WALL_RISE } from "../content/tiles";
 import { propDef } from "../content/props";
+import type { Side } from "../content/facing";
 import { glow } from "../content/mana";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
@@ -38,6 +39,9 @@ import type { Area, TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
 import { houseUnder } from "../world/houses";
+
+/** From where a lamp hangs on a wall to where its light starts, by the side of the wall. (South: as the kind has it.) */
+const HUNG_LIGHT: Partial<Record<Side, readonly [number, number]>> = { e: [6, -6], w: [-6, -6], n: [0, -7] };
 
 interface LightWant { key: string; make: () => Light }
 /** Tiles per side of a background chunk. */
@@ -52,6 +56,9 @@ const SLACK = 2;
 const MAX_PENDING = 64;
 /** Side of a light index cell (px), and how far past its radius a light is entered (its traced window reaches a tile or two further). */
 const LCELL = 256, LPAD = 2 * TS + 32;
+
+/** Strips of floor a side of their canvas holds: more of them than a view has walls. */
+const FLOORS = 24;
 
 type Canvas = { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D };
 interface Chunk extends Canvas { cx: number; cy: number; /** The `prepare` it was last wanted by. */ used: number }
@@ -93,8 +100,23 @@ export class AreaView {
   /** Trace every light again when it is next in view (how lights are traced changed: light.ts lightOpts). */
   retraceLights() { for (const L of this.lights.values()) { L.n = 0; L.vx = -999; } }
 
+  // ---- the floor behind walls
+  /** The strips of floor that walls' tops stand over, each baked when it is first wanted, in one canvas. */
+  private floors: { cv: Canvas; at: Map<number, number> } | null = null;
+  /** The floor under the top of wall tile (tx, ty) (content/tiles.ts: wallRises): TS x WALL_RISE px, and where in its canvas they lie. */
+  floorBehind(tx: number, ty: number): { c: HTMLCanvasElement; x: number; y: number } {
+    const f = (this.floors ??= { cv: makeCanvas(FLOORS * TS, FLOORS * TS), at: new Map() }), k = ty * this.area.w + tx;
+    let n = f.at.get(k);
+    if (n === undefined) {
+      if (f.at.size >= FLOORS * FLOORS) f.at.clear();
+      n = f.at.size; f.at.set(k, n);
+      bakeRegion(f.cv.ctx, this.area, tx, ty - 1, tx, ty - 1, (tx - (n % FLOORS)) * TS, (ty - 1 - Math.floor(n / FLOORS)) * TS, false);
+    }
+    return { c: f.cv.c, x: (n % FLOORS) * TS, y: Math.floor(n / FLOORS) * TS + TS - WALL_RISE };
+  }
+
   /** Drop every baked chunk: the next prepare bakes them again (the floor's bake style changed: art/tiles.ts bakeStyle). */
-  rebake() { for (const [k, ch] of [...this.chunks]) this.drop(k, ch); }
+  rebake() { this.floors = null; for (const [k, ch] of [...this.chunks]) this.drop(k, ch); }
 
   /** Chunks held right now, and the most the cache will hold for the last prepared view before it starts dropping. */
   get chunkCount() { return this.chunks.size; }
@@ -210,6 +232,7 @@ export class AreaView {
     const rects = this.pending;
     if (!rects.length) return false;
     this.pending = [];
+    this.floors?.at.clear();
     const flood = rects.length > MAX_PENDING, retrace = new Set<Light>();
     for (const r of flood ? [rects.reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))] : rects) {
       // the cached chunks the change touches (those not cached read the world when they are baked)
@@ -341,8 +364,9 @@ export class AreaView {
     // Props built during play emit their kind's light (torches), reconciled like everything else.
     for (const p of a.props) {
       if (!p.dyn) continue;
-      const L = propDef(p.kind).light, k = glow(p);
-      if (L && k && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id + dimmed(k), make: () => held(dim(makeLight(p.x + L.dx, p.y + L.dy, L.rad, L.col, L.int, L.flick), k), p.id, p.x, p.y) });
+      // (what hangs on the west, north or east of a wall lights the ground on that side of it)
+      const L = propDef(p.kind).light, k = glow(p), off = p.dir && propDef(p.kind).wallMounted ? HUNG_LIGHT[p.dir] : undefined;
+      if (L && k && (L.when === "always" || p.lit)) out.push({ key: "prop:" + p.id + dimmed(k), make: () => held(dim(makeLight(p.x + (off?.[0] ?? L.dx), p.y + (off?.[1] ?? L.dy), L.rad, L.col, L.int, L.flick), k), p.id, p.x, p.y) });
     }
     return out;
   }

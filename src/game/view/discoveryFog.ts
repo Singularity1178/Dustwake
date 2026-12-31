@@ -138,7 +138,7 @@ export class Sight {
   private mid: Float32Array;
   private seen: Uint8Array;
   private solid: Uint8Array;
-  /** Open ground with the top of a one-tile wall over its lower part (content/tiles.ts: wallRises): that part is rock. */
+  /** Open ground with the top of a wall over its lower part (content/tiles.ts: wallRises): that part is rock. */
   private risen: Uint8Array;
   /** How well the ground is seen, for its own sake (0 in rock): kept, so a change is worked out only where it reaches. */
   private ground: Float64Array;
@@ -273,6 +273,12 @@ export class Sight {
       const cx = x + x0, cy = y + y0;
       if (!solid(cx, cy)) { lit[i] = ground[cy * cw + cx]; all[i] = 1; continue; }
       const foot = cy + PER - (cy % PER); // (the first row of the tile below)
+      // (a wall's top over the ground behind it is seen from either side of the wall: by who sees that ground, and by who sees its face)
+      if (this.risen[Math.floor(cy / PER) * this.w + Math.floor(cx / PER)]) {
+        const fore = foot + PER;
+        lit[i] = Math.max(ground[(foot - WALL_RISE / CELL - 1) * cw + cx], fore < ch && !solid(cx, fore) ? ground[fore * cw + cx] : 0); all[i] = 1;
+        continue;
+      }
       if (foot < ch && !solid(cx, foot)) lit[i] = all[i] = ground[foot * cw + cx];
     }
     const at = { x0: b.x0 - x0, y0: b.y0 - y0, x1: b.x1 - x0, y1: b.y1 - y0 };

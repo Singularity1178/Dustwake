@@ -19,22 +19,24 @@
 
 | | |
 |---|---|
-| Date | 2026-12-30 |
-| Code | The commit "Buildings are as big inside as out: rooms on the surface, behind walls that break" (it updated this page) |
-| What ran | Everything, slow tests too: 132 files, 1418 tests |
-| **Result** | **1417 passed, 1 failed (known, below), 0 skipped** |
+| Date | 2026-12-31 |
+| Code | The commit "Every wall has one shape, can be built, and can be taken apart; things turn four ways" (it updated this page) |
+| What ran | Everything, slow tests too: 133 files, 1438 tests |
+| **Result** | **1438 passed, 0 failed, 0 skipped** |
 | Type check | Clean (`tsc --noEmit`) |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, then `chunkView` and `soak` by themselves: 747 s in all. `watch` was cut off by a limit of 580 s a file put on that run, and was run again by itself with no limit: all 6 passed (390 s).
+It ran six files at a time, then `chunkView` and `soak` by themselves: 646 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
 
-Measured on the same code: the 300-actor soak at 3.2 ms a tick (the budget is 4), and the two lighting engines the same on 40 frames in a real browser ([gpu-lighting](../view/gpu-lighting.md)).
+**Not run on this code**: the two lighting engines side by side in a real browser (`scripts/gpuCheck.mjs`). The pictures of walls were judged from `scripts/wallPreview.mjs`, which draws with the CPU engine.
 
 ## Known failures
 
+None in the last full run. This one comes and goes:
+
 | Test | What happens | Why |
 |---|---|---|
-| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It has failed the same way since `ecdd0ab` at least, and **passes when run by itself**: |
+| `chunkView`: "the world changing under the view: only what a change touches is baked again..." | `RangeError: Array buffer allocation failed` when the whole file is run | Memory, not the game. It holds a picture of the whole overworld, and the test before it has just held another. It has failed the same way since `ecdd0ab` at least, and **passes when run by itself**. It turns on how much memory is free: in the last full run the whole file passed |
 
 ```bash
 TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out/tests/chunkView.test.js

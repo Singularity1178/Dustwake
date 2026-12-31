@@ -8,6 +8,7 @@ import type { StationId } from "./crafting";
 import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP } from "./geography";
 import { VILLAGES } from "./villages";
 import { MANA_COL } from "./mana";
+import type { Side } from "./facing";
 
 export interface PropLightDef {
   dx: number; dy: number; rad: number; col: [number, number, number]; int: number; flick: number;
@@ -24,6 +25,10 @@ export interface PropKindDef {
   art?: string;
   /** Collision footprint [w, h], centred on x, ending at y. */
   box?: [number, number];
+  /** Its footprint when it is turned to face west or east. Absent: as it is. */
+  turned?: [number, number];
+  /** It is a wall tile (content/walls.ts): the tile is what is drawn, stands in the way and stops light, and it follows the prop. */
+  tile?: boolean;
   /** A footprint that only blocks while the prop is open: a stairwell is flat ground until it is dug out, then a hole. */
   openBox?: [number, number];
   /** A footprint that only blocks while the prop is shut: a barred door. */
@@ -127,14 +132,14 @@ const TOWN_PROPS: Record<string, PropKindDef> = {
   towntree: { box: [10, 6], art: "tree", alt: "taken", sway: true },
   // ---- what the town shares with the halls only by sight. The halls' anvil is a working station and their racks
   // and stands are what an age left of them; the town's are whole, and nobody's to use yet (the town is appearance only).
-  townanvil: { box: [14, 6], art: "anvil" }, shoprack: { box: [24, 6] }, shopstand: { box: [10, 5] },
+  townanvil: { box: [14, 6], turned: [8, 11], art: "anvil" }, shoprack: { box: [24, 6] }, shopstand: { box: [10, 5] },
   // ---- shop fittings (interiors)
   counter: { box: [46, 9] }, bar: { box: [78, 10] }, goodshelf: { wallMounted: true }, displaycase: { box: [14, 7] },
   mannequin: { box: [10, 5] }, clothrack: { box: [28, 6] }, loom: { box: [28, 9] }, mirror: { wallMounted: true }, screen: { box: [24, 5] },
   kegrack: { box: [32, 9] }, roundtable: { box: [18, 9] }, stool: { box: [6, 4] }, stairs_up: { box: [20, 12] }, dummy: { box: [8, 4] },
   roundtable_lit: { box: [18, 9], art: "roundtable", light: { dx: 0, dy: -8, rad: 70, col: FIRE_COL, int: 0.6, flick: 0.12, when: "always" } },
   fireplace: { box: [38, 8], light: { dx: 0, dy: 4, rad: 168, col: [1, 0.56, 0.26], int: 0.95, flick: 0.24, when: "always" } },
-  smithforge: { box: [34, 12], light: { dx: 0, dy: 2, rad: 160, col: [1, 0.48, 0.2], int: 0.95, flick: 0.28, when: "always" } },
+  smithforge: { box: [34, 12], turned: [14, 30], light: { dx: 0, dy: 2, rad: 160, col: [1, 0.48, 0.2], int: 0.95, flick: 0.28, when: "always" } },
   quench: { box: [16, 7] }, toolrack: { wallMounted: true }, coalbin: { box: [14, 7] }, ingots: { box: [12, 5] }, grindstone: { box: [12, 6] },
   shieldwall: { wallMounted: true }, armordisplay: { box: [10, 5] }, gembench: { box: [28, 9] }, trophy: { wallMounted: true },
   bellows: { box: [18, 8], examine: "THE GREAT BELLOWS. ITS CRANK IS SET HIGH AND STIFF, AND THE FLAGSTONE UNDER IT IS WORN INTO TWO FLAT HOLLOWS. NO APPRENTICE TURNS THIS." },
@@ -276,7 +281,7 @@ const QUARRY_PROPS: Record<string, PropKindDef> = {
 };
 
 export const PROPS: Record<string, PropKindDef> = {
-  bookshelf: { box: [16, 8] }, shelfrow: { box: [16, 10] }, shelf_fallen: { box: [28, 10] }, table: { box: [28, 10] },
+  bookshelf: { box: [16, 8] }, shelfrow: { box: [16, 10] }, shelf_fallen: { box: [28, 10] }, table: { box: [28, 10], turned: [12, 28] },
   lectern: { box: [10, 6] }, chair: { box: [8, 5] }, bed: { box: [14, 26] }, footlocker: { box: [12, 6] },
   // the cell in the watch house (sim/justice.ts): a run of bars, a door in it, and something to lie down on
   cellbars: { box: [16, 4] }, cellrail: { box: [4, 67] }, celldoor: { shutBox: [18, 4], strength: 260 }, cellcot: { box: [26, 9], use: "cot" }, slopbucket: { box: [8, 4] },
@@ -285,7 +290,7 @@ export const PROPS: Record<string, PropKindDef> = {
   throne: { box: [30, 14] }, maptable: { box: [28, 10], alt: "taken" }, altar: { box: [30, 10] }, pew: { box: [36, 6] },
   // The workbench is the crafting station: the dungeon's authored one and the buildable CRAFTING BENCH are the same prop.
   // While something rests on it (the dungeon's chisel) taking that comes first; see deriveInteractables.
-  workbench: { box: [32, 10], itemDx: -6, station: "crafting" }, cradle: { box: [28, 5] },
+  workbench: { box: [32, 10], turned: [12, 30], itemDx: -6, station: "crafting" }, cradle: { box: [28, 5] },
   // The smelter (kind `forge`, the id it has always had) and the anvil: stations with their own screens. Both can be
   // read with golem vision and built (content/build.ts); reading the smelter also teaches smelting.
   forge: { box: [32, 12], station: "smelting" }, anvil: { box: [14, 6], station: "smithing" },
@@ -311,7 +316,7 @@ export const PROPS: Record<string, PropKindDef> = {
   stairlight: { flat: true, alt: "lit", light: { dx: 0, dy: 0, rad: 120, col: [0.55, 0.68, 1], int: 0.9, flick: 0.02, when: "lit" } },
   slab: { box: [36, 10] }, hearth: { box: [36, 10] }, longtable: { box: [50, 10] }, bench: { box: [44, 4] },
   chest: { box: [16, 8] }, pot: { box: [10, 6] }, fountain: { box: [32, 14] },
-  storage_chest: { box: [14, 8], storage: { slots: 32 }, art: "chest" },
+  storage_chest: { box: [14, 8], turned: [11, 10], storage: { slots: 32 }, art: "chest" },
   sack: { box: [10, 5] }, parts: { box: [16, 5] },
   brazier: {
     box: [12, 6], alt: "lit", habit: "fire",
@@ -340,7 +345,9 @@ export const PROPS: Record<string, PropKindDef> = {
   cart: { box: [30, 10] },
   // ---- buildables (content/build.ts)
   /** Sharpened stakes: blocks the whole tile width. */
-  barricade: { box: [16, 7] },
+  barricade: { box: [16, 7], turned: [8, 16] },
+  // walls that have been built (content/walls.ts); `v` is the style of the tile
+  stonewall: { box: [16, 14], tile: true }, woodwall: { box: [16, 14], tile: true, art: "stonewall" },
   // A plan waiting to be built, or part built (content/build.ts: BLUEPRINT_KIND). Its footprint is that of the thing it
   // is a plan of (world/area.ts), and its look is made from that thing's own sprite (art/blueprints.ts).
   blueprint: {}, blueprint_wall: { wallMounted: true },
@@ -428,4 +435,8 @@ const NONE: PropKindDef = {};
 export const propDef = (kind: string): PropKindDef => PROPS[kind] ?? NONE;
 
 /** Interaction radius used for props (matches the original tuning). */
+/** Its footprint as it is turned. */
+export const boxOf = (kind: string, dir?: Side): [number, number] | undefined => { const d = propDef(kind); return (dir === "w" || dir === "e" ? d.turned : undefined) ?? d.box; };
+/** The middle of what one reaches for: its foot, or for something long turned end on, half way along it. */
+export const heartOf = (p: { x: number; y: number; kind: string; dir?: Side }) => ({ x: p.x, y: (p.dir === "w" || p.dir === "e") && (propDef(p.kind).turned?.[1] ?? 0) > 20 ? p.y - 11 : p.y });
 export const propReach = (kind: string) => Math.min(30, 12 + (propDef(kind).box?.[0] ?? 12) / 2);

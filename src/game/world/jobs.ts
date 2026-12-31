@@ -38,6 +38,8 @@ export interface Job extends JobOrder {
    * for it, and the materials it has picked up for building (put in storage once there is no more use for them).
    */
   site?: PropRef;
+  /** ...and where to stand at it, for what can be got at from several sides (a built wall: sim/construct.ts: workSpots). */
+  siteAt?: Point;
   fetch?: Supply;
   carry?: ItemId[];
   /** A spot the order has picked for itself and is making for (a place in a zone, where a followed body was). Saved. */

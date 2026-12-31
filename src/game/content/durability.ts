@@ -46,6 +46,9 @@ export const DURABILITY: Record<string, Durability> = {
   anvil: { hp: 300, end: "breaks" },
   // ---- defense
   barricade: { hp: 120, end: "destroyed" },
+  // ---- walls (content/walls.ts): what is hung on one comes down with it
+  stonewall: { hp: 260, end: "destroyed" },
+  woodwall: { hp: 130, end: "destroyed" },
   // ---- furniture and decor
   table: { hp: 60, end: "destroyed" },
   chair: { hp: 30, end: "destroyed" },

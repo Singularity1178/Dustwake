@@ -14,15 +14,16 @@
 //   finished   the last unit puts the real prop in its place, which remembers what went into it (its refund).
 //   called off what was put in comes back out onto the ground beside it. Nothing is ever lost.
 import { planOf, unitTime, costUnits, isBarePlan, isBlueprint, type Cost, type Recipe } from "../content/build";
-import { propDef, propReach } from "../content/props";
+import { heartOf, propDef, propReach } from "../content/props";
+import { SIDES, STEP, asDir, mountFront } from "../content/facing";
 import { ITEM_NAMES } from "../content/items";
-import { TS } from "../content/tiles";
+import { TS, isSolidT } from "../content/tiles";
 import { actorDef, capable } from "../content/actors";
 import type { Target, Task, TaskSpec } from "../content/tasks";
 import { areaOf, emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
-import { solidActors } from "../world/presence";
-import { actorBox, actorBoxes, boxFree } from "./collision";
+import { actorsIn, solidActors } from "../world/presence";
+import { actorBox, actorBoxes, boxFree, nearestFree } from "./collision";
 import { BLOCK_TEXT, overlaps, propTile } from "./build";
 import { SHAFTS, isShaft, openShaft, shaftBlock, shaftId } from "./shafts";
 import { countItem, removeItems, spawnLoose, tileFree, tossFrom } from "./inventory";
@@ -58,10 +59,22 @@ export const unitsCarried = (a: Actor, p: PropInst) => lacking(p).reduce((n, c) 
 export const needText = (p: PropInst) => `NEEDS ${lacking(p).map((c) => `${c.n} ${ITEM_NAMES[c.item]}`).join(", ")}`;
 
 // ---------------------------------------------------------------- where it is worked at
-/** The point a body works a prop from near: its foot, or for something on a wall the floor under it (nobody reaches into a wall). */
-export function workSpot(p: PropInst): { x: number; y: number } {
-  if (!propDef(p.kind).wallMounted) return { x: p.x, y: p.y };
-  return { x: p.x, y: (propTile(p).ty + 1) * TS + 4 };
+/**
+ * The point a body works a prop from near: its foot, or for something on a wall the floor in front of it (nobody reaches
+ * into a wall). A built wall is worked from whichever side `from` is on: the point is the nearest just outside its tile.
+ */
+export function workSpot(p: PropInst, from?: { x: number; y: number }): { x: number; y: number } {
+  const def = propDef(p.kind);
+  if (def.wallMounted) return mountFront(p);
+  if (!def.tile || !from) return heartOf(p);
+  const { tx, ty } = propTile(p), clamp = (v: number, at: number) => Math.min(at + TS + 1, Math.max(at - 1, v));
+  return { x: clamp(from.x, tx * TS), y: clamp(from.y, ty * TS) };
+}
+/** Where a body may go to work at a prop: its work spot, or for a built wall the middle of each open tile beside it. */
+export function workSpots(area: Area, p: PropInst): { x: number; y: number }[] {
+  if (!propDef(p.kind).tile) return [workSpot(p)];
+  const { tx, ty } = propTile(p);
+  return SIDES.filter((d) => !isSolidT(area.tile(tx + STEP[d][0], ty + STEP[d][1]))).map((d) => ({ x: (tx + STEP[d][0]) * TS + 8, y: (ty + STEP[d][1]) * TS + 11 }));
 }
 /** How near its work spot a builder comes (a blueprint is as wide as what it is a plan of). */
 export const workReach = (p: PropInst) => propReach(planOf(p)?.prop ?? p.kind) + 2;
@@ -106,9 +119,19 @@ function finish(w: World, a: Actor, area: Area, p: PropInst, r: Recipe) {
   stopConstructing(a);
   area.removeProp(p.id);
   const t = propTile(p), id = isShaft(r.prop) ? shaftId(SHAFTS[r.prop], t.tx, t.ty) : undefined;
-  const made = area.addProp(r.prop, p.x, p.y, { recipe: p.recipe, refund: p.placed!.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) }, id);
+  const made = area.addProp(r.prop, p.x, p.y, { ...asDir(p.dir ?? "s"), recipe: p.recipe, refund: p.placed!.map((c) => ({ ...c })), ...(r.v ? { v: r.v } : {}), ...(r.lit ? { lit: true } : {}) }, id);
   if (id) openShaft(w, area, made);
+  if (r.wall !== undefined) clearTile(w, area, t.tx, t.ty);
   emit(w, { t: "built", actor: a.id, prop: made.id, from: p.id, recipe: p.recipe!, x: made.x, y: made.y });
+}
+
+/** A wall has gone up on this tile: whatever lay there, and whoever has strayed onto it since it was begun, is beside it now. */
+function clearTile(w: World, area: Area, tx: number, ty: number) {
+  const on = (q: { x: number; y: number }) => Math.floor(q.x / TS) === tx && Math.floor((q.y - 1) / TS) === ty, near = () => groundNear(w, area, { x: tx * TS + 8, y: ty * TS + 11 });
+  for (const l of area.loose) if (!l.taken && on(l)) Object.assign(l, near());
+  for (const c of w.corpses) if (c.area === area.id && on(c)) Object.assign(c, near());
+  for (const a of actorsIn(w, area.id)) if (on(a)) Object.assign(a, nearestFree(area, a.x, a.y) ?? near());
+  area.touch("interaction");
 }
 
 /** Call a blueprint off. What had been put into it is thrown out onto the ground beside it. */

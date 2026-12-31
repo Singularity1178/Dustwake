@@ -179,7 +179,7 @@ export class HiHud {
       if (wx >= b[0] && wx <= b[2] && wy >= Math.min(b[1], p.y - 14) && wy <= b[3] && p.y > by) { best = { kind: "prop", p }; by = p.y; }
     }
     for (const l of area.loose) {
-      const at = restSpot(l, area); // (where it is drawn, so the pointer finds what it sees)
+      const at = restSpot(l); // (where it is drawn, so the pointer finds what it sees)
       if (!l.taken && Math.abs(wx - at.x) <= 5 && wy >= at.y - 6 && wy <= at.y + 4 && at.y > by) { best = { kind: "loose", id: l.id, item: l.item, x: at.x, y: at.y }; by = at.y; }
     }
     // (nothing under the discovery fog can be pointed at: its name would give it away)

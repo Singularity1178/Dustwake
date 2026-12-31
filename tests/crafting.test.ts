@@ -254,7 +254,8 @@ test("build menu: cost lines, the can-build filter and the cost sort handle craf
   const w = newWorld(); frame(w); know(w); setFlag(w, FLAGS.knowMasonry);
   const pl = player(w);
   addItems(w, pl, "planks", 2);
-  const list = catalogEntries(w, pl);
+  // (walls are a list of their own: tests/walls.test.ts)
+  const entries = () => catalogEntries(w, pl).filter((e) => e.recipe.category !== "walls"), list = entries();
   const table = list.find((e) => e.id === "table")!, chair = list.find((e) => e.id === "chair")!;
   assert.deepEqual(table.lines, [{ item: "planks", need: 4, have: 2 }]);
   assert.equal(table.status, "cost"); assert.equal(entryReason(table), "NEED 2 PLANKS MORE");
@@ -262,7 +263,7 @@ test("build menu: cost lines, the can-build filter and the cost sort handle craf
   const q = { tab: "all", search: "", sort: "category" as const, affordableOnly: true, favorites: new Set<string>() };
   assert.deepEqual(queryCatalog(list, q).map((e) => e.id), ["chair"]);
   addItems(w, pl, "wood", 3);
-  assert.deepEqual(queryCatalog(catalogEntries(w, pl), q).map((e) => e.id).sort(), ["barricade", "chair"]);
+  assert.deepEqual(queryCatalog(entries(), q).map((e) => e.id).sort(), ["barricade", "chair"]);
   // search finds buildables by crafted material names
   const hits = (s: string) => list.filter((e) => matchesSearch(e, s)).map((e) => e.id).sort();
   assert.deepEqual(hits("planks"), ["chair", "storage_chest", "table", "wall_banner"]);

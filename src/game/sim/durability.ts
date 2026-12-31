@@ -10,14 +10,14 @@
 //            got (sim/step.ts).
 import { REPAIR, durabilityOf, isBroken, isDamaged, maxHpOf } from "../content/durability";
 import { roomIn } from "../content/mana";
-import { BUILD_REACH } from "../content/build";
+import { BUILD_REACH, isBlueprint } from "../content/build";
 import { TS, T } from "../content/tiles";
 import { propDef } from "../content/props";
 import { capable } from "../content/actors";
 import type { Target, TaskSpec } from "../content/tasks";
 import { areaOf, emit, type Actor, type World } from "../world/world";
 import type { Area, PropInst } from "../world/area";
-import { propTile } from "./build";
+import { hungOn, propTile } from "./build";
 import { groundNear, workSpot } from "./construct";
 import { spawnLoose, tossFrom } from "./inventory";
 import { harvestPower, powered } from "./actorStats";
@@ -41,7 +41,7 @@ export const working = (p: PropInst | undefined): PropInst | undefined => (p && 
 // ---------------------------------------------------------------- damage
 /** What of a thing a fist can meet: its footprint; the front of what hangs on a wall; its tile, for what lies flat. */
 function bodyBox(p: PropInst): Box {
-  if (propDef(p.kind).wallMounted) return [p.x - 6, p.y - 14, p.x + 6, p.y];
+  if (propDef(p.kind).wallMounted) return p.dir === "n" ? [p.x - 6, p.y - 8, p.x + 6, p.y] : p.dir === "e" ? [p.x, p.y - 14, p.x + 8, p.y] : p.dir === "w" ? [p.x - 8, p.y - 14, p.x, p.y] : [p.x - 6, p.y - 14, p.x + 6, p.y];
   return p.box ?? [p.x - 5, p.y - 6, p.x + 5, p.y];
 }
 const buried = (area: Area, p: PropInst) => { const t = propTile(p); return area.tile(t.tx, t.ty) === T.RUBBLE; };
@@ -55,7 +55,7 @@ export function buildablesHit(area: Area, by: { x: number; y: number }, at: { x:
   for (const p of area.propsIn(at.x - m, at.y - m, at.x + m, at.y + m)) {
     if (!durabilityOf(p.kind) || (propDef(p.kind).flat && !ground) || buried(area, p)) continue;
     const b = bodyBox(p), d = Math.hypot(Math.max(b[0] - at.x, 0, at.x - b[2]), Math.max(b[1] - at.y, 0, at.y - b[3]));
-    if (d <= radius && lineOfSight(area, by, workSpot(p))) found.push({ p, d });
+    if (d <= radius && lineOfSight(area, by, workSpot(p, by))) found.push({ p, d });
   }
   return found.sort((a, b) => a.d - b.d || (a.p.id < b.p.id ? -1 : 1)).map((f) => f.p);
 }
@@ -84,6 +84,12 @@ export function hurtBuildable(w: World, area: Area, p: PropInst, amount: number,
 /** It falls to pieces, and gives nothing back; but what it held is on the ground beside it, to the last item. */
 export function wreck(w: World, area: Area, p: PropInst) {
   const held = p.item && !p.taken ? [{ item: p.item, n: 1 }] : [];
+  // (a wall takes what hangs on it with it, and a plan for more gives back what was in it)
+  if (propDef(p.kind).tile) for (const q of hungOn(area, p)) {
+    if (!isBlueprint(q)) { wreck(w, area, q); continue; }
+    area.removeProp(q.id);
+    for (const c of q.placed ?? []) { const at = workSpot(q); spawnLoose(area, c.item, c.n, at.x, at.y, tossFrom(w, q, 6)); }
+  }
   const inside = p.inventory?.flatMap((s) => (s ? [{ item: s.item, n: s.n }] : [])) ?? [];
   area.removeProp(p.id);
   for (const s of [...held, ...inside]) {
@@ -100,7 +106,7 @@ export function repairCheck(a: Actor, area: Area, p: PropInst | undefined): keyo
   if (!capable(a, "build") || !powered(a)) return "unable";
   if (buried(area, p)) return "buried";
   const t = propTile(p), tx = Math.floor(a.x / TS), ty = Math.floor((a.y - 3) / TS);
-  return Math.max(Math.abs(tx - t.tx), Math.abs(ty - t.ty)) > BUILD_REACH || !lineOfSight(area, a, workSpot(p)) ? "far" : null;
+  return Math.max(Math.abs(tx - t.tx), Math.abs(ty - t.ty)) > BUILD_REACH || !lineOfSight(area, a, workSpot(p, a)) ? "far" : null;
 }
 
 const stroke = (a: Actor): TaskSpec => ({ kind: "repair", dur: REPAIR.dur / Math.max(0.1, harvestPower(a)), effect: { op: "repair" } });

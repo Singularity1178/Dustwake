@@ -6,7 +6,8 @@ import { isHostile } from "./tribes";
 import { KEEPER_REACH, isKeeper, keeperPresent } from "./shops";
 import { LOOT_REACH } from "../content/corpses";
 import { TS, TILE_INTERACT } from "../content/tiles";
-import { propDef, propReach } from "../content/props";
+import { propDef, heartOf, propReach } from "../content/props";
+import { mountFront } from "../content/facing";
 import { isBroken } from "../content/durability";
 import { HARVEST } from "../content/harvest";
 import { runeAt } from "../content/runes";
@@ -17,7 +18,7 @@ import { emit, hasFlag, type Actor, type World } from "../world/world";
 import { FLAGS } from "../content/flags";
 import { npcDef } from "../content/npcs";
 import { meets } from "./requirements";
-import type { Area } from "../world/area";
+import type { Area, PropInst } from "../world/area";
 import { walledOff } from "./senses";
 import { isBlueprint, planOf } from "../content/build";
 import { condemned } from "./build";
@@ -47,10 +48,14 @@ export function interactables(area: Area): Interactable[] {
   return list;
 }
 
+/** Where a hand meets what hangs on the west, north or east of a wall. */
+const hungAt = (p: PropInst) => { const f = mountFront(p); return { x: (p.x + f.x) / 2, y: (p.y + f.y) / 2 }; };
+
 function deriveInteractables(area: Area): Interactable[] {
   const I: Interactable[] = [];
-  for (const p of area.props) {
-    const def = propDef(p.kind);
+  for (const q of area.props) {
+    // (something long turned end on is reached for at its middle, and something on a wall in front of it)
+    const p = q.dir ? { ...q, ...(propDef(q.kind).wallMounted ? hungAt(q) : heartOf(q)) } : q, def = propDef(p.kind);
     if (def.rune) {
       // The dungeon circle only becomes a usable rune once its core is seated (before that its centre is the "center" spot).
       if (!(area.ritual && !area.ritual.core)) I.push({ kind: "rune", x: p.x, y: p.y, r: 18, propId: p.id });

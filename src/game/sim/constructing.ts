@@ -11,14 +11,14 @@
 //              loose stack another is after. So several bodies share a big job, or go to different ones.
 import { BLUEPRINT_KIND, isBlueprint, planOf, type Cost } from "../content/build";
 import type { ItemId } from "../content/items";
-import { PROPS, propReach } from "../content/props";
+import { PROPS, propDef, propReach } from "../content/props";
 import { isBroken } from "../content/durability";
 import type { Area, PropInst } from "../world/area";
 import { knownAt } from "../world/discovery";
 import type { PropRef, Supply } from "../world/jobs";
 import type { Actor, World } from "../world/world";
 import { condemned } from "./build";
-import { lacking, workReach, workSpot } from "./construct";
+import { lacking, workReach, workSpots } from "./construct";
 import { countItem, roomFor } from "./inventory";
 import { reachable } from "./navigation";
 import { canReach } from "./orders";
@@ -95,6 +95,8 @@ export function nextFetch(w: World, a: Actor, ref: PropRef, p: PropInst, skip: R
 // ---------------------------------------------------------------- sites
 export interface SiteChoice {
   ref: PropRef | null;
+  /** Where to stand at it, if there is a choice. */
+  at?: { x: number; y: number };
   /** With none to go to: some blueprint waits only for materials there are none of; for some there are, but the pack has no room for them. */
   short: boolean; full: boolean;
 }
@@ -118,8 +120,10 @@ export function findSite(w: World, a: Actor, skip: ReadonlySet<string>): SiteCho
           if (!got.some((c) => roomFor(w, a, c.item) > 0)) { full = true; continue; }
         }
       } else if (othersAt(w, a, ref).length) continue;
-      if (here && !reachable(w, a, { ...workSpot(p), range: workReach(p) })) continue;
-      return { ref, short, full };
+      // (a wall is taken down from a side the body can get to: which one goes with the order)
+      const spot = here ? workSpots(area, p).find((s) => reachable(w, a, { ...s, range: workReach(p) })) : workSpots(area, p)[0];
+      if (!spot) continue;
+      return { ref, ...(propDef(p.kind).tile ? { at: spot } : {}), short, full };
     }
   }
   return { ref: null, short, full };

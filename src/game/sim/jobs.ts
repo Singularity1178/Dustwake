@@ -430,10 +430,10 @@ const SKIP_FOR = 20;
  */
 function construct(w: World, a: Actor, j: Job, dt: number, skip: ReadonlySet<string>, leave: (ref: PropRef) => void): boolean {
   const ref = j.site!, area = w.areas.get(ref.area), p = area?.prop(ref.prop);
-  const quit = () => { j.site = j.fetch = undefined; j.phase = "gather"; j.target = null; j.nav = null; return false; };
+  const quit = () => { j.site = j.siteAt = j.fetch = undefined; j.phase = "gather"; j.target = null; j.nav = null; return false; };
   if (!area || !isSite(p) || skip.has(skipKey(ref))) return quit();
   const take = (items: ItemId[]) => { j.carry = [...new Set([...(j.carry ?? []), ...items])]; };
-  const goal = { area: area.id, ...workSpot(p), range: workReach(p) }, giveUp = () => { leave(ref); quit(); };
+  const goal = { area: area.id, ...(j.siteAt ?? workSpot(p)), range: workReach(p) }, giveUp = () => { leave(ref); quit(); };
 
   if (!isBlueprint(p)) {
     j.phase = "dismantle"; j.target = ref;
@@ -494,7 +494,7 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
   if (sig !== j.sig) {
     j.sig = sig;
     if (j.phase !== "deposit") { j.phase = "gather"; j.target = null; j.nav = null; }
-    j.site = j.fetch = undefined;
+    j.site = j.siteAt = j.fetch = undefined;
     j.retryAt = 0;
   }
   if (j.phase === "wait") {
@@ -536,7 +536,7 @@ function autoWork(w: World, a: Actor, j: Job, dt: number) {
         const at = findSite(w, a, skip);
         full ||= at.full; short ||= at.short;
         if (!at.ref) continue;
-        j.site = at.ref; j.work = t.id; j.idle = undefined; j.phase = "fetch"; j.fetch = undefined;
+        j.site = at.ref; j.siteAt = at.at; j.work = t.id; j.idle = undefined; j.phase = "fetch"; j.fetch = undefined;
         if (construct(w, a, j, dt, skip, leave)) return;
         continue;
       }

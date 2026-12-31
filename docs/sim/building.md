@@ -12,6 +12,7 @@
 **The golem has always known how to build; it starts knowing no recipes.** Nothing teaches building itself: no book, no flag. The build window, the Remove tool, the crafting bench and the anvil work from the first minute of a new game, and every plan is locked until the golem has read it off an example (golem vision, or taking one apart). So every row needs an `analysis` key and something standing in the world to read it from (`tests/rollout.test.ts` checks both).
 
 **Catalog (data).** `content/build.ts` is the build catalog. `RECIPES` maps an id to `{name, category, desc, prop, v?, cost, requires?, analysis, learnFrom?, unknown?, place?, lit?, dur?, order?}`. `BUILD_CATEGORIES` gives the tab order. `requires` is a normal `Requirement`, for what a plan takes besides being read (`know.masonry`). While it isn't met, an entry shows as locked (`unknown: "locked"`, the default, with "UNKNOWN RECIPE") or is left out of the menu (`"hidden"`), so an NPC can unlock recipes later just by setting a flag. Adding a buildable means adding a row here, its `PROPS` entry if the kind is new, and a `PROP_ART` sprite. The current rows (*scan*: what to scan for the plan):
+- WALLS: every wall there is in the game, 35 of them ([below](#walls)). No plan to scan: known from the first
 - LIGHT: torch post (raw: 2 wood + 1 stone; floor; scan a torch post: the town and the villages have them), wall torch (1 cut stone + 1 wood; wall; scan a wall torch), brazier (4 cut stone + 2 wood; floor; scan a brazier, and it needs `know.masonry`, which nothing teaches yet, so it shows locked)
 - CRAFT: crafting bench (raw: 6 wood + 2 stone; scan the artificery's workbench)
 - DEFENSE: barricade (raw: 3 wood; blocks movement; none stands anywhere, so its plan is read off the stakes in front of a goblin camp: `learnFrom`)
@@ -26,7 +27,32 @@ Most of these reuse existing prop kinds and art. The crafting bench builds the d
 
 **Placement rules.** `sim/build.ts` holds the rules. `placement()` = knowledge (`canPlan`), then `siteFor()` by `place` rule. How far off the tile is does not matter, nor whether the materials are to hand:
 - `floor`: the anchor tile and every tile under the prop's collision box must be open floor (`footprint()`; the bench and table span three tiles). No prop may be anchored in the footprint or block it. It may not overlap the rune or circle rings, or a body that cannot step aside (`rootedIn`).
-- `wall`: the dungeon builder already anchors its wall torches, banners and chains this way, so "on a wall" means the **visible south face of a plain `WALL` tile with open floor directly below**. The prop anchors at the bottom edge of the wall tile (`tx*16+8, ty*16+16`), so it sorts like the authored ones (`wallMounted`). Side and back faces aren't drawn in this 3/4 view, so they never take props. Doors, cracked walls, pillars, rubble and thicket don't count as walls, so tutorial walls can never be covered. One wall-mounted prop is allowed per face (an authored torch or banner occupies its face). The surface has no masonry walls, so wall torches are dungeon-only for now; the torch post is the outdoor light.
+- `wall`: on **any side of a plain `WALL` tile that open floor lies against**, one thing to a side. On the south that is the face, where the dungeon builder hangs its own torches, banners and chains; the other sides are [turned](#turning). Doors, cracked walls, pillars, rubble and thicket don't count as walls, so tutorial walls can never be covered. The torch post is the light for open ground.
+- A wall (`Recipe.wall`) goes on open floor like anything else, but not inside somebody's house.
+
+<a id="turning"></a>**Turning.** Whatever is placed can face south, west, north or east. `R` (Settings > Controls: "Turn what is being placed") turns it a quarter as it is held over the map, and an arrowhead shows which way it faces. The way is kept from one plan to the next.
+
+- `content/facing.ts` has it all: the four sides, where something hangs on each side of a wall (`mountPoint`, and back: `mountTile`), and where one stands to get at it (`mountFront`). A prop keeps its way in `PropDef.dir`; none means south, which is how everything the map's builders place stands.
+- **On the floor** a row says `turns`. Turned end on, a thing takes the ground of `PropKindDef.turned`: a table that is three tiles across takes two up the map, from the tile it is set on. The barricade makes a fence that way.
+- **On a wall** the pointer goes to the wall, and the thing to the side it was last turned to, or to whichever will take it (`fitting`). Every side it would fit is marked round the pointer. A torch lights the ground on its own side.
+- **Pictures** of the back and of the side are in `art/propsTurned.ts`; west is east in a mirror. A thing with no picture for a side looks the same from there (a table's back is its front).
+
+## Walls
+
+`content/walls.ts` has a row for every wall style in the game: the halls' rooms, the bare rock, the town wall, the rooms of houses and the eight materials houses are built of. Each is a plan in the build menu's **Walls**, with a cost in what it is made of. `tests/walls.test.ts` fails if a style has none.
+
+- **Laying them out.** Drag, and a run of plans follows the pointer in a straight line; hold **Shift**, and it is the four walls of a room. The tag by the pointer counts tiles and materials. Nothing is set down until the button is let go; Esc or a right-click takes it back. Plans are drawn joined to each other and to the walls that stand (`view/wallPlans.ts`). The Remove tool can be dragged too, and marks what it is taken over.
+- **What a built wall is.** A prop like anything built (`stonewall`, `woodwall`), and that prop is all that is kept of it: what it is marked, damaged, repaired, taken apart and saved by. The tile follows the prop (`Area.raiseWall`): a `WALL` of the row's style while it stands, and what was there before once it is gone. `Area.wallAt` answers which prop a tile is.
+- **Going up** it needs its tile clear. What lies there, and anybody who has wandered on, is put beside it.
+- **Coming down.** It is taken apart from whichever side there is a way to (`workSpots`), or broken by blows (260 hit points in stone, 130 in wood). A pick does not mine it, underground either: it is no rock. What hangs on it comes down first: taken apart, that gives back what it is made of; broken, it goes too.
+- <a id="old-walls"></a>**The halls' own walls can be taken apart too**, once the tutorial is over (`FLAGS.tutorialDone`): any dressed wall of the dungeon with an open side to it (`sim/build.ts: oldWallAt`).
+  - Remove on one (`sim/commands.ts: orderRemoveWall`) gives its tile a prop, as a built wall has, and marks it. From then on it is worked, broken and saved like any other. It gives back what it would cost to build (`content/walls.ts: planOfWall`), and leaves the floor a pick would.
+  - **It waits for what hangs on it** (`removeCheck`): that has to be taken down first, and nothing more can be hung on it once it is marked. What hangs in the halls is a thing by itself, and may be one that cannot go.
+  - Let be again, it is only a tile, as it was, and nothing of it is saved (`Area.releaseWall`). One that has taken blows meanwhile keeps its prop, and its wear.
+  - The two are told apart by `refund`: what was built knows what went into it, and a wall of the halls never does (`Area.isOldWall`).
+- **Not these**: bare rock, and ore in any wall, is [mined](mining.md); a house's walls are its owner's, and are [broken](../world/buildings.md#breaking-in).
+
+There is no door to build yet: leave a gap.
 
 **Blueprints.** `orderBlueprint` (`sim/commands.ts`) sets one down at once and for nothing: a prop of kind `blueprint` or `blueprint_wall` that names its `recipe`. Building it is putting the materials in, a unit at a time (`sim/construct.ts`, the `construct` task): the golem with `E`, or a worker on Auto-Work's Constructing (`sim/constructing.ts` chooses the site and where to fetch what is missing). The last unit puts the real prop in its place, which remembers what went into it. Called off, a blueprint gives back what was put in. Built props' lights are reconciled by `AreaView` from `area.revision`.
 
@@ -44,9 +70,7 @@ Removing a prop bumps `revision`. Prop-owned area lights (`LightDef.owner`) and 
 **Build UI** (`view/buildUi.ts`, with `view/buildOverlay.ts` for what it shows on the map). A window on the management rail, not a screen: the world runs on, and it takes the mouse only, except while its search field is typed in.
 - *The window*: categories, a scrolling grid of plans, the picked plan's needs, search, sort, a can-build filter and favorites. Favorites are a presentation preference in `localStorage`, not world state.
 - *A plan in hand*: a ghost under the pointer, and a click sets a blueprint down. With Repeat on it stays in hand, and a plan with `Recipe.row` is laid in a row by dragging. A plan looks like its recipe's own sprite (`art/blueprints.ts`), except a mana line's, which turns to join what is beside it (`view/manaLook.ts`: `planLook`).
-- *Remove*: calls blueprints off, and marks things to be taken apart.
-
-Rotation is deferred, since every sprite has a single orientation.
+- *Remove*: calls blueprints off, and marks things to be taken apart. Held down, it marks whatever it is taken over, the [halls' own walls](#old-walls) with the rest. Of those only the one under the pointer is picked out; it can be pointed at by its face or by its top.
 
 **Work stations and crafting.** `PropKindDef.station` (`workbench: "crafting"`) makes `deriveInteractables` emit a `station` interactable. `RULES.station` runs a short task whose `useStation` effect emits `openStation`, and the host pushes `screens/crafting.ts` (player only), so the sim has no special case. The crafting bench you build and the dungeon's authored workbench are the same `workbench` prop. While something rests on a station prop, picking that up is offered first (`propItem`), so the dungeon workbench still hands over its chisel (the tutorial needs that) and is a bench from then on. **Knowledge**: `STATION_REQUIRES` (`content/crafting.ts`) says what a crafter must know to read a station's plans (`know.smelt` for the smelter; the bench and the anvil ask for nothing). Without it the station still opens, but the screen is greyed out: `craftEntries` returns nothing and CRAFT only reports the station's `lockedText`. No craft at the bench or the anvil, rune carving included, is gated.
 

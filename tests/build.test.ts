@@ -86,7 +86,7 @@ test("catalog data: every recipe has a prop kind with art, a known category, and
   // Every kind a recipe builds opts in among authored props (derived from the catalog), but for the mana works, whose
   // own parts stay where they were set (tests/manaWorks.test.ts); and the looted stores' racks, which no recipe builds.
   assert.deepEqual(Object.keys(AUTHORED_SALVAGE).sort(), [...Object.values(RECIPES).filter((r) => !r.fixture).map((r) => r.prop), ...Object.keys(EXTRA_SALVAGE)].sort());
-  assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].fixture).sort(), ["collector", "conduit", "manacrystal"]);
+  assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].fixture && RECIPES[id].wall === undefined).sort(), ["collector", "conduit", "manacrystal"]);
   // The crafting bench IS the dungeon's workbench: same prop kind, same sprite, one station. No second kind.
   assert.equal(RECIPES.craftbench.prop, "workbench");
   assert.equal(PROPS.workbench.station, "crafting");
@@ -541,5 +541,6 @@ test("the real catalog lists all recipes for a builder and reflects carried mate
   assert.equal(chair.status, "ok");
   assert.deepEqual(chair.lines, [{ item: "planks", need: 2, have: 2 }]);
   assert.equal(list.find((e) => e.id === "wall_torch")!.status, "cost", "needs cut stone, which isn't carried");
-  assert.deepEqual(queryCatalog(list, Q({ affordableOnly: true })).map((e) => e.id).sort(), ["barricade", "chair"]);
+  assert.deepEqual(queryCatalog(list, Q({ affordableOnly: true })).filter((e) => e.recipe.category !== "walls").map((e) => e.id).sort(), ["barricade", "chair"]);
+  assert.ok(queryCatalog(list, Q({ tab: "walls", affordableOnly: true })).some((e) => e.id === "wall_plank"));
 });

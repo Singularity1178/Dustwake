@@ -4,14 +4,14 @@
 // `w` x `h` holds a room of (w - 2) x (h - 2), and its door, its windows and what stands in it are where they are on the
 // map. docs/world/buildings.md has the rules; this is the one place they are laid down:
 //
-//   - the ring: WALL in the room's own wall style, its north side TALL (art/tiles.ts), and its south side, which the
-//     street sees, in the house's (content/houseWalls.ts);
+//   - the ring: WALL in the room's own wall style, and its south side, which the street sees, in the house's
+//     (content/houseWalls.ts);
 //   - the door: DOOR tiles in the south wall, where the building's row puts it (content/town.ts: Building.door);
 //   - the windows: `Building.win` in the south wall, a room's own `window()` in the north; `Building.glass`, a stretch of
 //     glass in the south wall. All are tiles that light and sight go through;
 //   - the room: `dress` puts everything in it, in room coordinates. What it makes is named after the house
 //     (`town_smithy/townanvil@3,3`), so a town may be laid out again without anything in a room changing its name.
-import { T, TS, TV, WS } from "./content/tiles";
+import { T, TS, WS } from "./content/tiles";
 import { HOUSE_HANG, houseWS } from "./content/houseWalls";
 import { hash01 } from "./content/daycycle";
 import { DOOR_TILES, SIGNS, WINDOW_FOOT, chimneyPx, type Building } from "./content/town";
@@ -70,7 +70,7 @@ export function raiseHouse(k: AreaKit, zone: string, id: string, b: Building, sp
   // the ring and the floor
   k.rect(x, y, w, h, T.WALL, spec.wall); k.rect(x, south, w, 1, T.WALL, street);
   k.rect(x + 1, y + 1, w - 2, h - 2, T.FLOOR, spec.floor);
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) k.tvar[j * k.w + i] = j === y ? TV.TALL : 0;
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) k.tvar[j * k.w + i] = 0;
   k.rect(door.x, south, doorW, 1, T.DOOR);
   for (const c of b.win ?? []) k.set(x + c, south, T.WINDOW);
   if (b.glass) k.rect(x + b.glass.col, south, b.glass.w, 1, T.GLASS);
@@ -98,7 +98,7 @@ export function raiseHouse(k: AreaKit, zone: string, id: string, b: Building, sp
     window: (cx, v = 0) => {
       const c = Math.round(cx);
       k.set(rx + c, y, T.WINDOW);
-      room.Q("roomwindow", c, -1.2, { v });
+      room.Q("roomwindow", c, -1.05, { v });
       sky(X(c) + 8, Y(0) + 14, 60, 0.24);
     },
     hearth: (cx) => { room.Q("chimneybreast", cx, -1.12); room.Q("fireplace", cx, 0.55); },

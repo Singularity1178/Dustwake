@@ -3,6 +3,7 @@
 // here for styles it does not know, so the dungeon's and the wild's pixels never
 // move. The walls of its rooms are art/rooms.ts's.
 // Presentation only.
+import type { Rim } from "./wallTop";
 import { TS, FS } from "../content/tiles";
 import { hash2 } from "../util";
 
@@ -121,42 +122,32 @@ export function rampartFacePix(tx: number, ty: number, lx: number, ly: number): 
   return [116 * f + n * 0.5, 110 * f + n * 0.5, 100 * f + n * 0.4];
 }
 
-/** Neighbour bits for rampartTopPix: the sides and corners of a wall-walk tile that drop away from it. */
-export const RAMPART_OPEN = { L: 1, R: 2, U: 4, D: 8, UL: 16, UR: 32, DL: 64, DR: 128 } as const;
-
 /**
- * The top of the town wall: a paved wall-walk inside its parapets. `open` (RAMPART_OPEN bits) says which
- * sides are not wall-walk: each gets a 4 px parapet of merlons and gaps, and an inner corner of the ring
- * (only the diagonal open) gets the block that joins the two runs meeting there.
+ * The top of the town wall: a paved wall-walk inside its parapets. Each side that looks down on something (`q`:
+ * art/wallTop.ts) gets a 4 px parapet of merlons and gaps, and an inner corner of the ring (only the diagonal open) the
+ * block that joins the two runs meeting there. One tile thick it is all parapet, and nobody walks it.
  */
-export function rampartTopPix(tx: number, ty: number, lx: number, ly: number, open: number): C3 {
-  const wx = tx * TS + lx, wy = ty * TS + ly, O = RAMPART_OPEN;
-  const l = (open & O.L) !== 0 && lx < 4, r = (open & O.R) !== 0 && lx > 11, u = (open & O.U) !== 0 && ly < 4, d = (open & O.D) !== 0 && ly > 11;
-  if (l || r || u || d) {
+export function rampartTopPix(tx: number, ty: number, lx: number, ly: number, q: Rim): C3 {
+  const wx = tx * TS + lx, wy = ty * TS + ly;
+  if (q.d < 4 && !q.corner) {
     // parapet: merlons and gaps, 4 px each along the run of the wall
-    const along = l || r ? wy : wx;
-    const outer = (l && lx === 0) || (r && lx === 15) || (u && ly === 0) || (d && ly === 15);
-    const inner = (l && lx === 3) || (r && lx === 12) || (u && ly === 3) || (d && ly === 12);
-    if (outer) return [30, 28, 28];
+    const along = q.side === "l" || q.side === "r" ? wy : wx, inner = q.d === 3;
+    if (q.d === 0) return [30, 28, 28];
     // merlons eight px long with a gap of four between them, each capped, lit on its west and north
-    const p = ((along % 12) + 12) % 12, k = 0.92 + hash2(Math.floor(along / 12), l ? 1 : r ? 2 : u ? 3 : 4, 96) * 0.18;
+    const p = ((along % 12) + 12) % 12, k = 0.92 + hash2(Math.floor(along / 12), "lrud".indexOf(q.side) + 1, 96) * 0.18;
     if (p < 8) return p === 0 ? [168 * k, 160 * k, 146 * k] : p === 7 ? [72, 67, 63] : inner ? [82 * k, 77 * k, 72 * k] : [138 * k, 131 * k, 120 * k];
     return inner ? [44, 41, 40] : [86, 81, 75];
   }
-  const cx = lx < 4 ? -1 : lx > 11 ? 1 : 0, cy = ly < 4 ? -1 : ly > 11 ? 1 : 0;
-  if (cx && cy && open & (cy < 0 ? (cx < 0 ? O.UL : O.UR) : cx < 0 ? O.DL : O.DR)) {
-    // the corner post where two parapets meet on the inside of the ring
-    const edge = lx === 0 || lx === 15 || ly === 0 || ly === 15, lip = lx === 3 || lx === 12 || ly === 3 || ly === 12;
-    return edge ? [30, 28, 28] : lip ? [70, 66, 62] : [128, 122, 112];
-  }
+  // the corner post where two parapets meet on the inside of the ring
+  if (q.d < 4) return q.d === 0 ? [30, 28, 28] : q.d === 3 ? [70, 66, 62] : [128, 122, 112];
   // the walk: flags in broken courses, dished down the middle by the watch, moss where nobody treads
-  const row = Math.floor(wy / 9), v = wy - row * 9, sh = wx + (row & 1 ? 6 : 0), k = Math.floor(sh / 13), q = sh - k * 13;
+  const row = Math.floor(wy / 9), v = wy - row * 9, sh = wx + (row & 1 ? 6 : 0), k = Math.floor(sh / 13), u = sh - k * 13;
   const moss = soft(wx, wy, 13, 11, 97);
-  if (v === 8 || q === 12) return moss > 0.62 ? [52, 64, 38] : [48, 45, 43];
+  if (v === 8 || u === 12) return moss > 0.62 ? [52, 64, 38] : [48, 45, 43];
   if (moss > 0.78 && hash2(wx, wy, 98) < 0.4) return [68, 82, 48];
   let f = 0.88 + hash2(k, row, 88) * 0.2 + (soft(wx, wy, 17, 13, 99) - 0.5) * 0.12 + (hash2(wx, wy, 100) - 0.5) * 0.08;
-  if (v === 0 || q === 0) f *= 1.12; else if (v === 7 || q === 11) f *= 0.87;
+  if (v === 0 || u === 0) f *= 1.12; else if (v === 7 || u === 11) f *= 0.87;
   // (the parapet stands over it: its shade falls along the wall's inner side)
-  if ((open & O.L && lx < 7) || (open & O.U && ly < 7)) f *= 0.78;
+  if (q.l < 7 || q.u < 7) f *= 0.78;
   return [100 * f, 95 * f, 88 * f];
 }

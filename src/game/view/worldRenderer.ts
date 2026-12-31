@@ -6,7 +6,11 @@
 import { GOBLIN } from "../content/goblins";
 import { shopOfRoom, shopOpen } from "../sim/shops";
 import { drawClosedSign } from "../keeperArt";
-import { TS, T, WALL_RISE, wallRises } from "../content/tiles";
+import { TS, T } from "../content/tiles";
+import { SeeThrough } from "./seeThrough";
+import { FLAME_AT } from "../art/propsTurned";
+import { propTile } from "../sim/build";
+import { hpShare } from "../content/durability";
 import { spotIn } from "../world/zones";
 import { inGateFall } from "../content/geography";
 import { ITEMS } from "../content/items";
@@ -112,6 +116,8 @@ function skySplit(amb: RGB, hour: number, sun: number): { sky: RGB; dir: RGB } {
 export class WorldRenderer {
   /** The frame's shadow masks (view/shadows.ts). */
   readonly shadows = new ShadowPass();
+  /** What stands behind walls, and how it is kept in sight. */
+  readonly seeThrough = new SeeThrough();
   constructor(private g: Game) {}
 
   /** The camera's top-left (rounded, shaken) the last frame was drawn from: what the mouse is pointing into. */
@@ -170,6 +176,11 @@ export class WorldRenderer {
     this.g.view.prepare(camX, camY, W, H);
     this.g.view.draw(sc, camX, camY, W, H);
     this.g.view.idle();
+    // with a building tool in hand the walls' tops fade, and the floor under them shows (view/seeThrough.ts)
+    const walls = this.seeThrough;
+    this.g.roofs.prepare(area, camX, camY, W, H);
+    walls.update(area, !!this.g.hud?.build.tool, this.g.t, (h) => this.g.roofs.shut(h), camX, camY, W, H);
+    walls.ground(this.g.view, sc, camX, camY);
     const spr = (s: Sprite, x: number, y: number) => {
       const dx = Math.round(x - s.ax - camX), dy = Math.round(y - s.ay - camY);
       if (dx > W || dy > H || dx + s.w < 0 || dy + s.h < 0) return;
@@ -177,7 +188,6 @@ export class WorldRenderer {
       ec.drawImage(s.e, dx, dy);
     };
     const daylight = sunLevel(hour), roofs = this.g.roofs;
-    roofs.prepare(area, camX, camY, W, H);
     // ---- Graphics > Doorway daylight: by day a soft wedge of it spills a little way in at an open door, fanning out and fading
     if (gfx.doorLight && daylight > 0) for (const h of roofs.inView()) {
       if (roofs.shut(h) || area.tile(h.door.x, h.door.y) !== T.DOORWAY) continue;
@@ -252,7 +262,7 @@ export class WorldRenderer {
     // (read once the things lying flat on the floor are down too: see `floor` below)
     let ground: Uint8ClampedArray | null = null;
     const sh = this.shadows;
-    if (fx) sh.begin(W, H);
+    if (fx) { sh.begin(W, H); sh.tvar = area.tvar; }
     // the houses in view, and what of them is shut away under a roof (view/roofs.ts)
     type CastOpts = { id?: string; castK?: number; ao?: number; under?: number; bw?: number; self?: boolean };
     const cast = (m: ShadowMask | null, x: number, y: number, depth: number, o?: CastOpts) => { if (fx && m) sh.add({ m, x, y, depth, ...o }); };
@@ -275,6 +285,13 @@ export class WorldRenderer {
       const def = propDef(p.kind);
       // (a chimney is part of the picture of its house's roof; the prop is where its smoke comes out)
       if (def.smoke || roofs.hides(area, p.x, p.y)) continue;
+      // (a wall somebody built is on the ground already, with its tile: only the blows it has taken are laid over it. While
+      // the last of it is going in, it is drawn as its blueprint is, up to where it has got to)
+      if (def.tile) {
+        const t = propTile(p), lost = 1 - hpShare(p);
+        if (seen && lost > 0) sc.drawImage(rockCrackSprite(lost < 0.4 ? 1 : lost < 0.7 ? 2 : 3, Math.floor(hash2(t.tx, t.ty, 7) * 8)), t.tx * TS - camX, t.ty * TS - camY);
+        if (!this.g.sites.rising(p)) continue;
+      }
       // Where people keep the lights, a lamp is as lit as the hour says (content/daycycle.ts): a doused torch shows
       // its unlit art, a rune or a lantern stops glowing, and a dark window is just the painted window under it.
       const lvl = def.daylit ? daylight : def.habit ? this.g.tendedLevel(p, hour) : 1;
@@ -320,8 +337,8 @@ export class WorldRenderer {
     for (const l of area.loose) {
       if (l.taken || l.x < cx0 || l.x > cx1 || l.y < cy0 || l.y > cy1 || roofs.hides(area, l.x, l.y)) continue;
       const icon = looseIcon(l.item), bare = fx || !gfx.painted ? groundSprite(icon) : icon, ic = gfx.painted ? icon : bare;
-      const air = l.toss ? tossAt(l.toss, landSpot(l, area), this.g.world.time) : null;
-      const at = restSpot(l, area);
+      const air = l.toss ? tossAt(l.toss, landSpot(l), this.g.world.time) : null;
+      const at = restSpot(l);
       // (a stack that was already lying there stays while the new pieces fly in)
       if (!air || l.toss!.merged) {
         cast(spriteMask(bare), at.x, at.y + 2, 3, { ao: 0.7, under: 0.42, bw: 5 });
@@ -344,16 +361,7 @@ export class WorldRenderer {
         if (t === T.WATER && hash2(tx, ty, 994) < 0.055 && area.tile(tx - 1, ty) === T.WATER && area.tile(tx + 1, ty) === T.WATER) {
           eelRipple(sc, tx * TS + 8 - camX, ty * TS + 8 - camY, this.g.envT, tx + ty);
         }
-        // the top of a one-tile wall (baked with the ground: art/tiles.ts) stands over the ground behind it, so it is laid
-        // again over what lies there, and once more, in its turn, over whoever stands there. Before what hangs on its face.
-        const mine = t === T.WALL || (t >= T.DOOR && t <= T.GLASS) ? houseOn(area, tx, ty) : null, shut = !!mine && roofs.shut(mine);
-        if (!shut && (t === T.WALL || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS)) && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1 && wallRises(area, tx, ty)) {
-          const X = Math.max(0, tx * TS - camX), Y = Math.max(0, ty * TS - WALL_RISE - camY), w = Math.min(W, tx * TS + TS - camX) - X, h = Math.min(H, ty * TS - camY) - Y;
-          if (w > 0 && h > 0) {
-            const top = () => { this.g.view.draw(sc, camX + X, camY + Y, w, h, X, Y); ec.fillStyle = "#000"; ec.fillRect(X, Y, w, h); };
-            floor.push({ y: Infinity, f: top }); list.push({ y: ty * TS + 1, f: top });
-          }
-        }
+        const mine = t === T.WALL || (t >= T.DOOR && t <= T.GLASS) ? houseOn(area, tx, ty) : null;
         // a wall somebody has begun to dig through (sim/mining.ts)
         if ((t === T.WALL || mine) && area.tileDmg.size && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) {
           const k = mined(area, tx, ty);
@@ -467,9 +475,11 @@ export class WorldRenderer {
       }
     }
     // the outsides of the houses: part of the ground, and over whoever is in them (view/roofs.ts)
-    for (const s of roofs.layers(sc, ec, camX, camY)) { floor.push({ y: Infinity, f: s.f }); list.push(s); }
+    floor.push({ y: -Infinity, f: () => walls.stand(this.g.view, sc, ec, camX, camY) }, { y: Infinity, f: () => walls.lay(sc, ec) });
+    for (const s of roofs.layers(sc, ec, camX, camY)) { floor.push({ y: Infinity, f: s.whole }); list.push(s); }
     floor.sort((a, b) => (a.y === b.y ? 0 : a.y - b.y));
     for (const d of floor) d.f();
+    list.push(...walls.veil(sc, ec));
     if (fx && gpu) gpu.keepGround(this.g.scene.c);
     else if (fx) ground = sc.getImageData(0, 0, W, H).data;
     list.sort((a, b) => a.y - b.y);
@@ -672,7 +682,7 @@ export class WorldRenderer {
 
   drawFlame(p: PropInst, big: boolean, camX: number, camY: number) {
     const ec = this.g.emit.ctx;
-    const bx = Math.round(p.x - camX), by = Math.round(p.y - camY - 15 + (propDef(p.kind).fire?.dy ?? 0));
+    const [ox, oy] = FLAME_AT[p.dir ?? "s"], bx = Math.round(p.x + ox - camX), by = Math.round(p.y + oy - camY - 15 + (propDef(p.kind).fire?.dy ?? 0));
     const t = this.g.envT * 12 + p.x;
     const cols = ["#ff5a10", "#ff9a30", "#ffd060", "#fff0b0"];
     const w = big ? 8 : 3;

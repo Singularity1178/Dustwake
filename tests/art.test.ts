@@ -85,7 +85,7 @@ const LEGACY_ITEMS: ItemId[] = ["chisel", "arm", "key", "core", "schematic", "cr
 // unmoved.
 // The glyphs left the game: `pedestal` and the four glyph stones went from the two lists. props was "7f40f9e8", items was
 // "207d5142"; compared sprite by sprite with the tree as it was, no other one moved. bake: unmoved.
-const GOLDEN = { props: "b13ea1f0", items: "69d77662", bake: "7ed2793" };
+const GOLDEN = { props: "b13ea1f0", items: "69d77662", bake: "55c3acac" };
 
 test("legacy prop sprites are pixel-identical", () => {
   resetTrace();

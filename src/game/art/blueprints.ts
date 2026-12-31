@@ -11,9 +11,11 @@
 // Presentation only. How far it is comes from the world (sim/construct.ts: builtShare), eased by view/buildSites.ts.
 import { RECIPES, placeRule, type Recipe } from "../content/build";
 import { propDef } from "../content/props";
+import type { Side } from "../content/facing";
 import { hash2 } from "../core/rng";
 import { makeCanvas, type Sprite } from "../util";
 import { propSprite } from "./props";
+import { WALL_JOINS } from "./wallSprite";
 
 /** Stages a sprite goes up in (0: only the plan; STAGES: the thing itself). */
 export const STAGES = 40;
@@ -33,9 +35,9 @@ const INK: Record<"plan" | "bad", Ink> = {
 };
 const HOT: RGB = [255, 226, 160];
 
-/** The finished look of what a recipe builds (`v`: another variant of it than the recipe's own). */
-export function recipeSprite(r: Recipe, v = r.v ?? 0): Sprite | null {
-  return propSprite(r.prop, v, propDef(r.prop).alt === "lit" ? !!r.lit : false);
+/** The finished look of what a recipe builds (`v`: another variant of it than the recipe's own; `dir`: turned that way). */
+export function recipeSprite(r: Recipe, v = r.v ?? 0, dir?: Side): Sprite | null {
+  return propSprite(r.prop, v, propDef(r.prop).alt === "lit" ? !!r.lit : false, dir);
 }
 
 interface Plan {
@@ -50,15 +52,17 @@ const plans = new Map<string, Plan | null>();
 const looks = new Map<string, Sprite>();
 
 /** Read a recipe's sprite once: which pixel goes in when, and which are lines in the drawing. */
-function planFor(id: string, v?: number): Plan | null {
-  const key = `${id}|${v ?? ""}`, known = plans.get(key);
+function planFor(id: string, v?: number, dir?: Side): Plan | null {
+  const key = `${id}|${v ?? ""}|${dir ?? ""}`, known = plans.get(key);
   if (known !== undefined) return known;
-  const r = RECIPES[id], s = r ? recipeSprite(r, v) : null;
+  const r = RECIPES[id], s = r ? recipeSprite(r, v, dir) : null;
   let plan: Plan | null = null;
   if (r && s) {
     const read = (c: HTMLCanvasElement) => c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, s.w, s.h).data;
     const a = read(s.a), e = read(s.e), n = s.w * s.h, part = new Uint8Array(n), at = new Float32Array(n).fill(NaN);
-    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < s.w && y < s.h && a[(y * s.w + x) * 4 + 3] >= SOLID;
+    // (a wall runs on into the ones beside it, with no line between: `v` says which sides those are on)
+    const on = r.wall !== undefined && v ? v : 0, more = (x: number, y: number) => (x < 0 && on & WALL_JOINS.w) || (x >= s.w && on & WALL_JOINS.e) || (y < 0 && on & WALL_JOINS.n) || (y >= s.h && on & WALL_JOINS.s);
+    const solid = (x: number, y: number) => !!more(x, y) || x >= 0 && y >= 0 && x < s.w && y < s.h && a[(y * s.w + x) * 4 + 3] >= SOLID;
     const lum = (x: number, y: number) => { const i = (y * s.w + x) * 4; return a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11; };
     const down = placeRule(r) === "wall", order: { i: number; k: number }[] = [], inside: { i: number; step: number }[] = [];
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
@@ -83,15 +87,15 @@ function planFor(id: string, v?: number): Plan | null {
 
 /**
  * A recipe's thing at a stage of being built. `hot`: work is going on, and what went in last glows. `bad`: the plan as
- * it shows over ground it does not fit. `v`: a variant other than the recipe's (view/manaLook.ts: planLook). Null: a
+ * it shows over ground it does not fit. `v`: a variant other than the recipe's (view/manaLook.ts: planLook; view/wallPlans.ts). `dir`: which way it is turned. Null: a
  * recipe (or its art) that is not there.
  */
-export function blueprintSprite(id: string, stage: number, o: { hot?: boolean; bad?: boolean; v?: number } = {}): Sprite | null {
-  const plan = planFor(id, o.v);
+export function blueprintSprite(id: string, stage: number, o: { hot?: boolean; bad?: boolean; v?: number; dir?: Side } = {}): Sprite | null {
+  const plan = planFor(id, o.v, o.dir);
   if (!plan) return null;
   const n = Math.max(0, Math.min(STAGES, Math.round(stage)));
   if (n === STAGES && !o.hot) return plan.s;
-  const key = `${id}|${o.v ?? ""}|${n}|${o.hot ? "h" : ""}${o.bad ? "b" : ""}`, had = looks.get(key);
+  const key = `${id}|${o.v ?? ""}|${o.dir ?? ""}|${n}|${o.hot ? "h" : ""}${o.bad ? "b" : ""}`, had = looks.get(key);
   if (had) return had;
   const { s, at, part } = plan, A = makeCanvas(s.w, s.h), E = makeCanvas(s.w, s.h), oa = A.ctx.createImageData(s.w, s.h), oe = E.ctx.createImageData(s.w, s.h);
   const share = n / STAGES, ink = INK[o.bad ? "bad" : "plan"];

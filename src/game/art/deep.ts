@@ -7,7 +7,7 @@ import { hash2, makeCanvas } from "../util";
 import { LODES, type LodeId } from "../content/geology";
 import { HW } from "../content/halls";
 import { type C3, add, cobbles, mix, mod, vn } from "./halls/noise";
-import type { TopOpen } from "./halls/walls";
+import { FAR, type Rim } from "./wallTop";
 
 export const isRockWS = (s: number) => s === HW.ROCK || s === HW.CUT;
 
@@ -42,11 +42,11 @@ export function rockFacePix(tx: number, ty: number, lx: number, ly: number, open
 }
 
 /** The mass of it from above: broken edge wherever it looks down on something, dark behind. */
-export function rockTopPix(tx: number, ty: number, lx: number, ly: number, o: TopOpen): C3 {
-  const wx = tx * 16 + lx, wy = ty * 16 + ly, n = (hash2(wx, wy, 9) - 0.5) * 7, d = rimDepth(lx, ly, o), rim = 3 + vn(wx, wy, 5, 821) * 4.4;
+export function rockTopPix(tx: number, ty: number, lx: number, ly: number, q: Rim): C3 {
+  const wx = tx * 16 + lx, wy = ty * 16 + ly, n = (hash2(wx, wy, 9) - 0.5) * 7, { d } = q, rim = q.thin ? FAR : 3 + vn(wx, wy, 5, 821) * 4.4;
   if (d < rim) {
-    const lit = (o.u && ly < 7) || (o.l && lx < 7) ? 4 : -9;
-    let c = add([96, 90, 93], lit - d * 6.5 + (vn(wx, wy, 3, 822) - 0.5) * 30 + n);
+    const lit = q.side === "u" || q.side === "l" ? 4 : -9;
+    let c = add([96, 90, 93], lit - Math.min(d, 6) * 6.5 + (vn(wx, wy, 3, 822) - 0.5) * 30 + n);
     if (d === 0) c = add(c, lit > 0 ? 9 : -12);
     return c;
   }
@@ -57,29 +57,22 @@ export function rockTopPix(tx: number, ty: number, lx: number, ly: number, o: To
   return [18 + t + n * 0.35, 16 + t + n * 0.35, 21 + t + n * 0.35];
 }
 
-/** How far in from the nearest open edge a pixel of a wall's top is (99: it has none). */
-function rimDepth(lx: number, ly: number, o: TopOpen): number {
-  const d = Math.min(o.l ? lx : 99, o.r ? 15 - lx : 99, o.u ? ly : 99, o.d ? 15 - ly : 99);
-  if (d < 99) return d;
-  return Math.min(o.ul ? Math.max(lx, ly) : 99, o.ur ? Math.max(15 - lx, ly) : 99, o.dl ? Math.max(lx, 15 - ly) : 99, o.dr ? Math.max(15 - lx, 15 - ly) : 99);
-}
-
 const rgb = (hex: string): C3 => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as C3;
 const LOOK = Object.fromEntries(Object.entries(LODES).map(([id, l]) => [id, l.look.map(rgb)])) as unknown as Record<LodeId, [C3, C3, C3]>;
 /** Where the gems of a tile are set, from its own hash: a handful of points well inside it. */
 const points = (tx: number, ty: number, n: number, seed: number) => Array.from({ length: n }, (_, k) => ({ x: 2 + Math.floor(hash2(tx * 7 + k, ty, seed) * 11), y: Math.floor(hash2(tx, ty * 7 + k, seed + 1) * 100) / 100, s: hash2(tx + k, ty - k, seed + 2) }));
 
 /** What is in the rock, over the pixel `c` it would have been. */
-export function lodePix(lode: LodeId, face: boolean, tx: number, ty: number, lx: number, ly: number, o: TopOpen, c: C3): C3 {
+export function lodePix(lode: LodeId, face: boolean, tx: number, ty: number, lx: number, ly: number, q: Rim, c: C3): C3 {
   const [dark, body, lit] = LOOK[lode], lies = LODES[lode].lies, wx = tx * 16 + lx, wy = ty * 16 + ly;
   if (!face) {
     // from above it shows along the broken edge, and in the edge's own light
-    const d = rimDepth(lx, ly, o);
+    const { d, open: o } = q;
     if (d > 6) return c;
     if (lies === "seam") { const s = vn(wx, wy, 5, 831); return s > 0.52 ? mix(c, s > 0.66 ? lit : body, d < 4 ? 0.8 : 0.45) : c; }
     for (const p of points(tx, ty, 5, 833)) {
       // (each stone sits on the nearest open edge, whichever that is)
-      const at = [o.u ? [p.x, 1 + p.y * 3] : null, o.l ? [1 + p.y * 3, p.x] : null, o.r ? [14 - p.y * 3, p.x] : null, o.d ? [p.x, 14 - p.y * 3] : null].filter(Boolean) as number[][];
+      const at = [o.u ? [p.x, 1 + p.y * 3] : null, o.l ? [1 + p.y * 3, p.x] : null, o.r ? [14 - p.y * 3, p.x] : null, o.d ? [p.x, q.rows - 2 - p.y * 3] : null].filter(Boolean) as number[][];
       for (const [x, y] of at) { const dx = lx - Math.floor(x), dy = ly - Math.floor(y); if (dx >= 0 && dy >= 0 && dx < 2 && dy < 2) return dx + dy === 0 ? lit : dx + dy === 2 ? dark : body; }
     }
     return c;

@@ -40,12 +40,14 @@ import type { ItemId } from "./items";
 import type { Requirement } from "./interactions";
 import { FLAGS } from "./flags";
 import { rawValue } from "./crafting";
+import { WALLS, WALL_KIND } from "./walls";
 
 export interface Cost { item: ItemId; n: number }
 
 /** Build menu categories, in tab order. */
 export const BUILD_CATEGORIES = [
   { id: "light", name: "LIGHT" },
+  { id: "walls", name: "WALLS" },
   { id: "craft", name: "CRAFT" },
   { id: "defense", name: "DEFENSE" },
   { id: "furniture", name: "FURNITURE" },
@@ -58,9 +60,9 @@ export const categoryIndex = (c: string) => BUILD_CATEGORIES.findIndex((k) => k.
 /**
  * Where a recipe may be placed (rules in sim/build.ts):
  *  - "floor": on open floor; the prop's whole collision footprint must be clear.
- *  - "wall":  on the visible (south) face of a plain wall tile, i.e. a WALL tile
- *             with open floor directly below it, exactly like the dungeon's
- *             authored wall torches and banners. Wall props have no footprint.
+ *  - "wall":  on any side of a plain wall tile that open floor lies against: its
+ *             south face, like the dungeon's authored wall torches and banners,
+ *             or its west, north or east side. Wall props have no footprint.
  */
 export type PlaceRule = "floor" | "wall";
 
@@ -98,6 +100,10 @@ export interface Recipe {
   place?: PlaceRule;
   /** The ones that came with the place are part of it and are not taken apart. What is built still is. */
   fixture?: boolean;
+  /** It can stand facing any of four ways (content/facing.ts). What hangs on a wall always can, by the side it hangs on. */
+  turns?: boolean;
+  /** It is a wall: the tile itself, of this style (content/walls.ts). */
+  wall?: number;
   /** Laid in a row by dragging, as walls are: a blueprint on every tile the pointer is taken over. Default: one a click. */
   row?: boolean;
   /** Initial prop state. */
@@ -118,7 +124,7 @@ export const RECIPES: Record<string, Recipe> = {
   },
   wall_torch: {
     name: "WALL TORCH", category: "light", order: 1, prop: "torch", lit: true, place: "wall", dur: 0.7,
-    desc: ["AN IRON SCONCE FOR WALLS. HANGS", "ON THE LIT FACE OF A WALL", "WITH FLOOR IN FRONT OF IT."],
+    desc: ["AN IRON SCONCE FOR WALLS. HANGS", "ON ANY SIDE OF ONE, WITH FLOOR", "IN FRONT OF IT."],
     cost: [{ item: "cut_stone", n: 1 }, { item: "wood", n: 1 }], analysis: "wall_torch",
   },
   brazier: {
@@ -128,49 +134,49 @@ export const RECIPES: Record<string, Recipe> = {
   },
   craftbench: {
     // Builds the same `workbench` prop the dungeon's artificery has (same sprite, same station).
-    name: "CRAFTING BENCH", category: "craft", order: 0, prop: "workbench", dur: 2.4,
+    name: "CRAFTING BENCH", category: "craft", order: 0, prop: "workbench", dur: 2.4, turns: true,
     desc: ["A STURDY BENCH TO WORK AT.", "USE IT TO OPEN THE CRAFTING", "PLANS. TAKES THREE TILES."],
     cost: [{ item: "wood", n: 6 }, { item: "stone", n: 2 }], analysis: "craftbench",
   },
   smelter: {
     // Builds the artificery's own `forge` prop (same sprite, same station). Stone only: iron comes out of it.
-    name: "SMELTER", category: "craft", order: 1, prop: "forge", dur: 3.0,
+    name: "SMELTER", category: "craft", order: 1, prop: "forge", dur: 3.0, turns: true,
     desc: ["A STONE FURNACE. MELTS ORE", "INTO INGOTS OVER A WOOD FIRE.", "TAKES THREE TILES."],
     cost: [{ item: "cut_stone", n: 6 }, { item: "stone", n: 4 }], analysis: "smelter", teaches: FLAGS.knowSmelt,
   },
   anvil: {
-    name: "ANVIL", category: "craft", order: 2, prop: "anvil", dur: 2.1,
+    name: "ANVIL", category: "craft", order: 2, prop: "anvil", dur: 2.1, turns: true,
     desc: ["AN IRON ANVIL ON AN OAK BLOCK.", "FORGE, REPAIR AND TEMPER TOOLS", "AND SET RUNES IN THEM."],
     cost: [{ item: "iron_ingot", n: 5 }, { item: "wood", n: 2 }], analysis: "anvil",
   },
   barricade: {
     // None stands anywhere: its plan is read off the sharpened stakes at the front of a goblin camp.
-    name: "BARRICADE", category: "defense", order: 0, prop: "barricade", dur: 1.0, row: true,
+    name: "BARRICADE", category: "defense", order: 0, prop: "barricade", dur: 1.0, row: true, turns: true,
     desc: ["SHARPENED STAKES. NOTHING", "WALKS THROUGH IT. BLOCK A", "DOOR OR A PASSAGE."],
     cost: [{ item: "wood", n: 3 }],
     analysis: "barricade", learnFrom: [{ kind: "goblin_stakes", name: "GOBLIN STAKE" }],
   },
   table: {
-    name: "TABLE", category: "furniture", order: 0, prop: "table", dur: 1.4,
+    name: "TABLE", category: "furniture", order: 0, prop: "table", dur: 1.4, turns: true,
     desc: ["A PLAIN PLANK TABLE.", "TAKES THREE TILES OF FLOOR."],
     cost: [{ item: "planks", n: 4 }], analysis: "table",
   },
   chair: {
-    name: "CHAIR", category: "furniture", order: 1, prop: "chair", dur: 0.7,
+    name: "CHAIR", category: "furniture", order: 1, prop: "chair", dur: 0.7, turns: true,
     desc: ["SOMEWHERE TO SIT, IF A", "GOLEM EVER NEEDED TO."],
     cost: [{ item: "planks", n: 2 }], analysis: "chair",
   },
   storage_chest: {
     // Its own kind (sharing only the looted chest's art), never the dungeon's `chest`: those stay out of
     // AUTHORED_SALVAGE. No storage chest stands in the dungeon, so its plan is read off the looted ones.
-    name: "STORAGE CHEST", category: "furniture", order: 2, prop: "storage_chest", dur: 1.4,
+    name: "STORAGE CHEST", category: "furniture", order: 2, prop: "storage_chest", dur: 1.4, turns: true,
     desc: ["A PLANK CHEST WITH 32 SLOTS", "FOR KEEPING MATERIALS. TAKES", "ONE TILE OF FLOOR."],
     cost: [{ item: "planks", n: 4 }],
     analysis: "storage_chest", learnFrom: [{ kind: "chest", name: "OLD CHEST" }],
   },
   wall_banner: {
     name: "WALL BANNER", category: "decor", order: 0, prop: "banner", v: 3, place: "wall", dur: 0.7,
-    desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON A WALL FACE."],
+    desc: ["A CRIMSON BANNER ON AN IRON", "ROD. HANGS ON ANY SIDE OF A", "WALL."],
     cost: [{ item: "planks", n: 1 }, { item: "cut_stone", n: 1 }], analysis: "wall_banner",
   },
   // ---- ways between the world's levels (sim/shafts.ts): each stands on its tile, and the other end of it on the very same
@@ -206,6 +212,11 @@ export const RECIPES: Record<string, Recipe> = {
     cost: [{ item: "cut_stone", n: 1 }, { item: "iron_ingot", n: 1 }],
     requires: { flags: [FLAGS.knowMana] }, unknown: "hidden",
   },
+  // ---- walls: every one there is (content/walls.ts). They have no plan to scan: stones on stones is something a golem
+  // has always known. (`fixture`: the walls a place came with are dug through or broken down, not taken apart.)
+  ...Object.fromEntries(Object.entries(WALLS).map(([id, r], i): [string, Recipe] => [`wall_${id}`, {
+    name: r.name, category: "walls", order: i, prop: WALL_KIND[r.of], v: r.style, wall: r.style, cost: r.cost, desc: r.desc, dur: 0.8, row: true, fixture: true,
+  }])),
 };
 
 /** What the build menu tells the player to scan for a plan: the first `learnFrom` example, else the thing itself. */
@@ -214,6 +225,8 @@ export function scanHint(r: Recipe): string {
   return `${/^[AEIOU]/.test(name) ? "AN" : "A"} ${name}`;
 }
 export const placeRule = (r: Recipe): PlaceRule => r.place ?? "floor";
+/** Is it something with a side to it, that the turn key turns as it is placed? */
+export const turns = (r: Recipe) => !!r.turns || placeRule(r) === "wall";
 
 /**
  * What a plan stands in the world as until it is built: one prop kind for things on the floor and one for things on a

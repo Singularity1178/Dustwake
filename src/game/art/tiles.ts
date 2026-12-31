@@ -16,14 +16,16 @@ import { flightPix } from "./stairs";
 import { townGroundPix, resetTownGround } from "./townGround";
 import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
-import { cutPix, isRoomWS, roomPix, wallPix } from "./rooms";
-import { ringPix, ringTopPix } from "./houses/shell";
+import { INK, cutPix, isRoomWS, wallPix } from "./rooms";
+import { ringPix } from "./houses/shell";
+import { streetTop } from "./houses/street";
+import { FAR, NO_RIM, rimAt, resetRim } from "./wallTop";
 import { isHouseWS } from "../content/houseWalls";
 import { isHallFS, isHallWS, HALL_WALL_OF, HF, HW } from "../content/halls";
 import { lodeAt } from "../content/geology";
 import { isRockWS, lodePix, rockFacePix, rockTopPix } from "./deep";
 import { hallFloorPix } from "./halls/floors";
-import { hallFacePix, hallTopPix, type TopOpen } from "./halls/walls";
+import { hallFacePix, hallTopPix } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
@@ -31,8 +33,6 @@ export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals">
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
-/** Open ground, with no wall's top standing over it from the south (wallRises). */
-const isBare = (m: BakeSource, x: number, y: number) => !isWall(m, x, y) && !wallRises(m, x, y + 1);
 
 function floorPix(style: number, tx: number, ty: number, lx: number, ly: number): C3 {
   const wx = tx * TS + lx, wy = ty * TS + ly;
@@ -253,35 +253,6 @@ function wallFacePix(tx: number, ty: number, lx: number, ly: number): C3 {
   return [66 + t + n, 60 + t + n, 70 + t + n];
 }
 
-/** A town-wall tile showing its south face (the tile below it is open ground). */
-const isRampartFace = (m: BakeSource, x: number, y: number) =>
-  x >= 0 && y >= 0 && x < m.w && y < m.h && m.grid[y * m.w + x] === T.WALL && m.style[y * m.w + x] === WS.RAMPART && !isWall(m, x, y + 1);
-/**
- * Which of a wall-walk tile's eight neighbours drop away from it: open ground,
- * or the wall's own south face. Those sides (and inner corners) get a parapet.
- * Bits as tilesTown.ts RAMPART_OPEN. Memoised: the bake visits a tile's pixels together.
- */
-const RAMP_N: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
-let rampM: BakeSource | null = null, rampTx = -1, rampTy = -1, rampOpen = 0;
-function rampartOpen(m: BakeSource, tx: number, ty: number): number {
-  if (m !== rampM || tx !== rampTx || ty !== rampTy) {
-    rampM = m; rampTx = tx; rampTy = ty; rampOpen = 0;
-    RAMP_N.forEach(([dx, dy], k) => { if ((dy > 0 ? !isWall(m, tx + dx, ty + dy) : isBare(m, tx + dx, ty + dy)) || isRampartFace(m, tx + dx, ty + dy)) rampOpen |= 1 << k; });
-  }
-  return rampOpen;
-}
-
-function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: number): C3 {
-  const n = hash2(tx * 16 + lx, ty * 16 + ly, 9) * 4;
-  if (m.style[ty * m.w + tx] === WS.RAMPART) return rampartTopPix(tx, ty, lx, ly, rampartOpen(m, tx, ty));
-  const L = isBare(m, tx - 1, ty), R = isBare(m, tx + 1, ty), U = isBare(m, tx, ty - 1);
-  const rim = (L && lx === 0) || (R && lx === 15) || (U && ly === 0);
-  const rim2 = (L && lx === 1) || (R && lx === 14) || (U && ly === 1);
-  if (rim) return [50, 45, 56];
-  if (rim2) return [30, 26, 34];
-  return [16 + n, 13 + n, 19 + n];
-}
-
 /**
  * The wall style of a tile that bakes as wall in the old halls, or 0 if it is not one of theirs. A cracked wall and a
  * locked door carry a floor style (what shows once they are gone), so theirs is the style that goes with that floor.
@@ -289,50 +260,60 @@ function wallTopPix(m: BakeSource, tx: number, ty: number, lx: number, ly: numbe
 function hallWall(st: number): number {
   return isHallWS(st) ? st : isHallFS(st) ? HALL_WALL_OF[st] ?? HW.ROUGH : 0;
 }
-/** Which neighbours of a hall wall-top tile it looks down on: open ground, or the head of a wall's face. */
-let hallM: BakeSource | null = null, hallTx = -1, hallTy = -1;
-const hallOpen: TopOpen = { l: false, r: false, u: false, d: false, ul: false, ur: false, dl: false, dr: false };
-function hallTopOpen(m: BakeSource, tx: number, ty: number): TopOpen {
-  if (m !== hallM || tx !== hallTx || ty !== hallTy) {
-    hallM = m; hallTx = tx; hallTy = ty;
-    const open = (x: number, y: number) => isBare(m, x, y);
-    // (south of a top is also open where the tile below shows a face: the coping above it gives the wall its depth)
-    const below = (x: number, y: number) => !isWall(m, x, y) || !isWall(m, x, y + 1);
-    hallOpen.l = open(tx - 1, ty); hallOpen.r = open(tx + 1, ty); hallOpen.u = open(tx, ty - 1); hallOpen.d = below(tx, ty + 1);
-    hallOpen.ul = open(tx - 1, ty - 1); hallOpen.ur = open(tx + 1, ty - 1); hallOpen.dl = below(tx - 1, ty + 1); hallOpen.dr = below(tx + 1, ty + 1);
+/** Is a tile wall that is painted here: masonry, a door or a pane, and not a building with a picture of its own? */
+const isBuilt = (m: BakeSource, i: number) => { const t = m.grid[i]; return (t === T.WALL || t === T.CRACKED || (t >= T.DOOR && t <= T.GLASS)) && m.tvar?.[i] !== TV.HOUSE; };
+/** What a wall tile is built of. A cracked one matches the masonry it stands in, without changing the floor it hides. */
+function builtOf(m: BakeSource, i: number): number {
+  if (m.grid[i] === T.CRACKED) return hallWall(m.style[m.grid[i - m.w] === T.WALL ? i - m.w : i + m.w]) || hallWall(m.style[i]);
+  return m.grid[i] === T.WALL ? hallWall(m.style[i]) || m.style[i] : m.style[i];
+}
+const lodeIn = (m: BakeSource, i: number) => (m.grid[i] === T.WALL ? lodeAt(m.tvar?.[i]) : undefined);
+
+/** A pixel of a wall tile's face: the south side of it, which fills its tile (content/tiles.ts: WALL_RISE has the shape of a wall). */
+function facePix(m: BakeSource, tx: number, ty: number, lx: number, ly: number): C3 {
+  const i = ty * m.w + tx, t = m.grid[i], st = builtOf(m, i), openL = !isWall(m, tx - 1, ty), openR = !isWall(m, tx + 1, ty);
+  if (isHallWS(st)) {
+    const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0), lode = lodeIn(m, i);
+    const c = st === HW.ROCK ? rockFacePix(X, Y, lx, ly, openL, openR) : hallFacePix(st, X, Y, lx, ly, openL, openR);
+    return lode ? lodePix(lode, true, X, Y, lx, ly, NO_RIM, c) : c;
   }
-  return hallOpen;
+  if (isHouseWS(st)) return ringPix(t, st, tx, lx, ly, openL, openR);
+  if (isRoomWS(st)) return (lx === 0 && openL) || (lx === 15 && openR) ? INK : wallPix(st, tx * TS + lx, ly + TS);
+  return st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : t >= T.DOOR && t <= T.GLASS ? ringPix(t, st, tx, lx, ly, openL, openR) : wallFacePix(tx, ty, lx, ly);
 }
 
-/** The top of a one-tile wall, over the tile north of it (wallRises): WALL_RISE rows of the same top a deeper wall has. */
+/** A pixel of the top of wall tile (tx, ty), `r` rows down it. (The top lies WALL_RISE px up the map from its tile.) */
+function topPix(m: BakeSource, tx: number, ty: number, lx: number, r: number): C3 {
+  const i = ty * m.w + tx, q = rimAt(m, tx, ty, lx, r), st = builtOf(m, i);
+  if (isHallWS(st)) {
+    const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0), lode = lodeIn(m, i);
+    const c = isRockWS(st) ? rockTopPix(X, Y, lx, r, q) : hallTopPix(st, X, Y, lx, r, q);
+    return lode ? lodePix(lode, false, X, Y, lx, r, q, c) : c;
+  }
+  if (st === WS.RAMPART) return rampartTopPix(tx, ty, lx, r, q);
+  const cut = isHouseWS(st) ? streetTop(st) : isRoomWS(st) ? st : 0;
+  // (a wall one tile thick is one plank or one course all the way across: it has no dark middle)
+  if (cut && (q.thin || q.d < FAR)) return cutPix(cut, q.thin ? Math.min(q.d, 6) : q.d, q.side === "l" || q.side === "r" ? ty * TS + r : tx * TS + lx);
+  const n = hash2(tx * TS + lx, ty * TS + r, 9) * 4;
+  return q.d === 0 ? [50, 45, 56] : q.d === 1 ? [30, 26, 34] : [16 + n, 13 + n, 19 + n];
+}
+
+/** All of a wall tile as it is seen, into `d` (RGBA, TS x (TS + WALL_RISE)): its top from WALL_RISE px above the tile, and its face (art/wallSprite.ts). */
+export function wallImage(m: BakeSource, tx: number, ty: number, d: Uint8ClampedArray) {
+  resetRim();
+  const face = !isWall(m, tx, ty + 1);
+  for (let y = 0, k = 0; y < TS + WALL_RISE; y++) for (let lx = 0; lx < TS; lx++, k += 4) {
+    const c = y >= WALL_RISE && face ? facePix(m, tx, ty, lx, y - WALL_RISE) : y < TS ? topPix(m, tx, ty, lx, y) : topPix(m, tx, ty + 1, lx, y - TS);
+    d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+  }
+}
+
+/** What of a wall's top stands over the ground behind it (wallRises): its first WALL_RISE rows, put down over the tile to the north. */
 function bakeRise(ctx: CanvasRenderingContext2D, m: BakeSource, tx: number, ty: number, ox: number, oy: number) {
-  const img = ctx.createImageData(TS, WALL_RISE), i = ty * m.w + tx, face = !isWall(m, tx, ty + 1), cracked = m.grid[i] === T.CRACKED;
-  const joins = (x: number) => isWall(m, x, ty - 1) || wallRises(m, x, ty);
-  const o: TopOpen = { l: !joins(tx - 1), r: !joins(tx + 1), u: true, d: face, ul: false, ur: false, dl: false, dr: false };
-  // (the north wall of a house: more of its face, up to the plate the roof sits on)
-  const st = m.style[i], tall = m.tvar?.[i] === TV.TALL && isRoomWS(st), street = isHouseWS(st), hw = hallWall(st), lode = hw && !cracked ? lodeAt(m.tvar?.[i]) : undefined;
-  const X = tx - (m.artAt?.x ?? 0), Y = ty - (m.artAt?.y ?? 0) - 1;
-  for (let r = 0; r < WALL_RISE; r++) {
-    // (both edges whole, and the middle of the tile left out; round a corner it runs on into the tile below)
-    const ly = face && r >= WALL_RISE / 2 ? r + TS - WALL_RISE : r;
-    for (let lx = 0; lx < TS; lx++) {
-      let c: C3;
-      if (tall) c = wallPix(st, tx * TS + lx, TS - WALL_RISE + r);
-      else if (street) c = ringTopPix(st, lx, r, o.l, o.r);
-      else if (hw) {
-        c = isRockWS(hw) ? rockTopPix(X, Y, lx, ly, o) : hallTopPix(hw, X, Y, lx, ly, o);
-        if (lode) c = lodePix(lode, false, X, Y, lx, ly, o, c);
-      } else if (st === WS.RAMPART) c = rampartTopPix(tx, ty - 1, lx, ly, (o.l ? 1 : 0) | (o.r ? 2 : 0) | 4 | (o.d ? 8 : 0));
-      else if (isRoomWS(st)) {
-        const side = Math.min(o.l ? lx : 99, o.r ? 15 - lx : 99), d = Math.min(side, ly, o.d ? 15 - ly : 99, 6); // (a plank all the way across: a thin wall has no dark middle)
-        c = cutPix(st, d, side < Math.min(ly, 15 - ly) ? ty * TS + r : tx * TS + lx);
-      } else {
-        const d = Math.min(o.l ? lx : 9, o.r ? 15 - lx : 9, ly, o.d ? 15 - ly : 9), n = hash2(tx * TS + lx, ty * TS + ly, 9) * 4;
-        c = d === 0 ? [50, 45, 56] : d === 1 ? [30, 26, 34] : [16 + n, 13 + n, 19 + n];
-      }
-      const k = (r * TS + lx) * 4;
-      img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
-    }
+  const img = ctx.createImageData(TS, WALL_RISE);
+  for (let r = 0, k = 0; r < WALL_RISE; r++) for (let lx = 0; lx < TS; lx++, k += 4) {
+    const c = topPix(m, tx, ty, lx, r);
+    img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2]; img.data[k + 3] = 255;
   }
   ctx.putImageData(img, tx * TS - ox, ty * TS - WALL_RISE - oy);
 }
@@ -375,12 +356,14 @@ const housesIn = (m: BakeSource, x0: number, y0: number, x1: number, y1: number)
 // (view/areaView.ts), each a small window on a large area; with the origin at 0 this is the bake it always was,
 // and with any other the same pixels land `ox`, `oy` up and left. Tiles go down with putImageData, which takes no
 // transform, so the origin is subtracted there; decals draw through the context, so it is translated for them.)
-export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: number, y0: number, x1: number, y1: number, ox = 0, oy = 0) {
+// (`tops` false: the ground as it is behind the walls, without what stands over it. The view shows that through a wall's
+// top while a building tool is in hand: view/seeThrough.ts.)
+export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: number, y0: number, x1: number, y1: number, ox = 0, oy = 0, tops = true) {
   const MW = m.w; x0 = clamp(x0, 0, m.w - 1); y0 = clamp(y0, 0, m.h - 1); x1 = clamp(x1, 0, m.w - 1); y1 = clamp(y1, 0, m.h - 1);
   const w = (x1 - x0 + 1) * TS, h = (y1 - y0 + 1) * TS;
   const img = ctx.createImageData(w, h);
   const d = img.data;
-  resetTownGround();
+  resetTownGround(); resetRim();
   const shade = WALL_SHADE[bakeStyle.wallShade];
   // the tile the art counts from (AreaData.artAt): stone and boards are cut from noise and set out from fixed points in
   // those tiles, so what is painted for a place does not change when the place is moved about on its map
@@ -391,13 +374,10 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const index = ty * MW + tx;
       const shore = t === T.FLOOR && byWater(m, tx, ty);
       // a cracked wall bakes as the wall it is part of; its damage is the tile sprite drawn over it (rubbleSprite)
-      const wall = t === T.WALL || t === T.CRACKED;
-      const face = wall && !isWall(m, tx, ty + 1);
+      const wall = t === T.WALL || t === T.CRACKED, face = !isWall(m, tx, ty + 1);
       const st = m.style[ty * MW + tx];
-      // Match the masonry directly above/below the breach without changing the floor it reveals.
-      const flank = t === T.CRACKED ? (m.grid[index - MW] === T.WALL ? index - MW : index + MW) : index;
-      const hw = wall ? hallWall(m.style[flank]) || hallWall(st) : 0;
-      const lode = hw && t === T.WALL ? lodeAt(m.tvar?.[index]) : undefined;
+      // (what of a wall's top lies on this tile: the lower half of its own, and the upper half of the next one's)
+      const built = isBuilt(m, index), next = built && !face && ty + 1 < m.h && isBuilt(m, index + MW) ? ty + 1 : ty;
       // (the edge of the map casts no shadow: where ground runs to it, the tiles simply end)
       const aoU = !wall && ty > 0 && isWall(m, tx, ty - 1);
       // (a house's painting brings its own shade down its sides: art/houses)
@@ -413,14 +393,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const aoD = !!shade.south && !wall && ty < m.h - 1 && behind(tx);
       const aoDL = !!shade.south && !wall && !aoD && !aoL && tx > 0 && ty < m.h - 1 && behind(tx - 1);
       const aoDR = !!shade.south && !wall && !aoD && !aoR && tx < MW - 1 && ty < m.h - 1 && behind(tx + 1);
-      const cr = shade.cornerR ?? 5;
+      const covered = aoD && wallRises(m, tx, ty + 1), cr = shade.cornerR ?? 5;
       const dirty = t === T.RUBBLE || t === T.CRACKED;
       // the market town's open ground is one blended surface (art/townGround.ts), not styles picked tile by tile
       const tv = m.tvar?.[ty * MW + tx], village = tv === TV.VILLAGE_GROUND;
       const town = bakeStyle.townBlend && !wall && (tv === TV.TOWN_GROUND || village);
-      const room = t === T.WALL && isRoomWS(m.style[ty * MW + tx]); // (indoors: art/rooms.ts)
-      // the wall of a house on its street side, and the doors and panes in any of its walls (art/houses/shell.ts)
-      const pane = t >= T.DOOR && t <= T.GLASS, ring = pane || (t === T.WALL && isHouseWS(st));
       // a house's own footprint: the ground shows wherever its painting is not (behind the far corners of a sloping
       // roof), and it is the ground behind the house running on, the same surface with no seam
       const under = wall && tv === TV.HOUSE, over = ty > 0 ? m.tvar?.[index - MW] : undefined;
@@ -430,19 +407,11 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
       const trail = m.trails && t === T.FLOOR && (!town || village) && st !== FS.ROAD && isGroundFS(st) ? trailsNear(m.trails, tx, ty) : null;
       for (let ly = 0; ly < TS; ly++)
         for (let lx = 0; lx < TS; lx++) {
-          let c: C3 | null;
+          let c: C3;
           if (t === T.THICKET) c = thicketPix(tx, ty, lx, ly);
-          else if (ring) c = pane && isRoomWS(st) ? wallPix(st, tx * TS + lx, ly + TS) : ringPix(t, st, lx, ly);
+          else if (built) c = face ? facePix(m, tx, ty, lx, ly) : ly < TS - WALL_RISE ? topPix(m, tx, ty, lx, ly + WALL_RISE) : next === ty ? topPix(m, tx, ty, lx, ly) : topPix(m, tx, next, lx, ly + WALL_RISE - TS);
           else if (t === T.WATER) c = waterPix(m, groundTexture, tx * TS + lx, ty * TS + ly);
-          else if (room && (c = roomPix(m, tx, ty, lx, ly) ?? wallTopPix(m, tx, ty, lx, ly))) { /* a room's own shell */ }
           else if (under) c = underTown ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : floorPix(isGroundFS(st) ? st : FS.DIRT, tx, ty, lx, ly);
-          else if (wall && hw) {
-            const X = tx - ax, Y = ty - ay, L = face && !isWall(m, tx - 1, ty), R = face && !isWall(m, tx + 1, ty);
-            c = face ? (hw === HW.ROCK ? rockFacePix(X, Y, lx, ly, L, R) : hallFacePix(hw, X, Y, lx, ly, L, R))
-              : isRockWS(hw) ? rockTopPix(X, Y, lx, ly, hallTopOpen(m, tx, ty)) : hallTopPix(hw, X, Y, lx, ly, hallTopOpen(m, tx, ty));
-            if (lode) c = lodePix(lode, face, X, Y, lx, ly, hallTopOpen(m, tx, ty), c);
-          }
-          else if (wall) c = face ? (st === WS.RAMPART ? rampartFacePix(tx, ty, lx, ly) : wallFacePix(tx, ty, lx, ly)) : wallTopPix(m, tx, ty, lx, ly);
           else {
             c = town ? townGroundPix(m, groundTexture, tx, ty, lx, ly) : st === FS.STAIR ? stairPix(m, tx, ty, lx, ly) : floorPix(ground ? warpedGroundStyle(m, st, tx, ty, tx * TS + lx, ty * TS + ly) : st, tx - ax, ty - ay, lx, ly);
             if (trail) c = trailPix(trail, groundTexture, c, tx * TS + lx, ty * TS + ly);
@@ -454,7 +423,8 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
             if (aoR && 15 - lx < shade.side.length) f *= shade.side[15 - lx];
             if (aoUL || aoUR) { const d = Math.hypot(aoUL ? lx : 15 - lx, ly); if (d < cr) f *= (cr > 5 ? 0.55 : 0.62) + (cr > 5 ? 0.45 : 0.38) * (d / cr); }
             if (shade.south) {
-              if (aoD && 15 - ly < shade.south.length) f *= shade.south[15 - ly];
+              // (from the edge of the top that stands over it, and all of what is under that)
+              if (aoD) { const up = Math.max(0, 15 - ly - (covered ? WALL_RISE : 0)); if (up < shade.south.length) f *= shade.south[up]; }
               if (aoDL || aoDR) { const d = Math.hypot(aoDL ? lx : 15 - lx, 15 - ly); if (d < 8) f *= 0.72 + 0.28 * (d / 8); }
               // the corners of a room pool a little more shade where its two walls meet
               if (shade.pools && aoU && (aoL || aoR)) { const d = Math.hypot(aoL ? lx : 15 - lx, ly); if (d < 12) f *= 0.8 + 0.2 * (d / 12); }
@@ -494,8 +464,8 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   }
   ctx.restore();
   if (bakeStyle.wallShade !== "off") bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy, !!shade.houses);
-  // the tops of one-tile walls, over the ground behind them and whatever lies on it
-  for (let ty = y0 + 1; ty <= Math.min(m.h - 1, y1 + 1); ty++) for (let tx = x0; tx <= x1; tx++) if (wallRises(m, tx, ty)) bakeRise(ctx, m, tx, ty, ox, oy);
+  // the walls' tops, over the ground behind them and whatever lies on it
+  if (tops) for (let ty = y0 + 1; ty <= Math.min(m.h - 1, y1 + 1); ty++) for (let tx = x0; tx <= x1; tx++) if (wallRises(m, tx, ty)) bakeRise(ctx, m, tx, ty, ox, oy);
 }
 
 /**

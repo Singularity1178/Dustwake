@@ -8,21 +8,23 @@
 //
 // Part of the high-resolution HUD (view/hudHi.ts): the world runs on, the golem keeps walking and working, and it takes
 // the mouse only, except while the search field is being typed in (Game.updatePlay asks `typing`). What it shows on the
-// map is view/buildOverlay.ts. It changes the world only through sim/commands.ts: orderBlueprint and orderRemove.
+// map is view/buildOverlay.ts. It changes the world only through sim/commands.ts: orderBlueprint, orderRemove and orderRemoveWall.
 import type { Game } from "../game";
 import { THEME, inside, type Rect } from "../ui/gui";
 import { drawText2, drawText2B, textWidth2, clipText2, wrapText2, fitsFont2, CELL_H2, LINE_H2 } from "../ui/font2";
 import { sentence, titled } from "../ui/text";
 import { keyLabel } from "../ui/settings";
-import { BUILD_CATEGORIES, RECIPES, categoryName, isBlueprint, placeRule, planOf } from "../content/build";
+import { BUILD_CATEGORIES, RECIPES, categoryName, isBlueprint, placeRule, planOf, turns, type Cost, type Recipe } from "../content/build";
+import { turned, type Side } from "../content/facing";
+import { TS, WALL_RISE } from "../content/tiles";
 import { ITEM_NAMES } from "../content/items";
 import { PROPS } from "../content/props";
 import type { PropInst } from "../world/area";
 import { SORT_KEYS, SORT_NAMES, TAB_ALL, TAB_FAV, catalogEntries, entryReason, queryCatalog, type CatalogEntry, type SortKey } from "../sim/catalog";
-import { BLOCK_TEXT, DECON_TEXT, deconMessage, deconTargetAt, isRemovable, placement, salvageCheck } from "../sim/build";
+import { BLOCK_TEXT, DECON_TEXT, deconMessage, deconTargetAt, fitting, hungOnTile, isRemovable, oldWallAt, placement, removeCheck, siteFor } from "../sim/build";
 import { putIn, unitsCarried } from "../sim/construct";
 import { countItem } from "../sim/inventory";
-import { orderBlueprint, orderRemove } from "../sim/commands";
+import { orderBlueprint, orderRemove, orderRemoveWall } from "../sim/commands";
 import { recipeSprite } from "../art/blueprints";
 import { itemIcon } from "../art/items";
 import type { Sprite } from "../util";
@@ -32,6 +34,8 @@ import { spriteBounds } from "./buildOverlay";
 
 /** What the pointer does on the map. */
 export type BuildTool = { kind: "place"; recipe: string } | { kind: "remove" };
+/** A tile of the map. */
+interface Spot { tx: number; ty: number }
 
 const TABS: readonly { id: string; name: string }[] = [
   { id: TAB_ALL, name: "All" }, { id: TAB_FAV, name: "Favorites" }, ...BUILD_CATEGORIES.map((c) => ({ id: c.id, name: sentence(c.name) })),
@@ -77,7 +81,13 @@ export class BuildUi {
   private fieldRect: Rect | null = null;
   private fresh = false;
   /** A row being laid (Recipe.row): the tile the pointer was last taken over with the button held. */
-  private laying: { tx: number; ty: number } | null = null;
+  private laying: Spot | null = null;
+  /** A run of wall being dragged out: where it was begun, and where the pointer has got to. Nothing is set down until it is let go. */
+  private run: { from: Spot; to: Spot } | null = null;
+  /** The Remove tool held down: the tile it was last taken over. */
+  private sweep: Spot | null = null;
+  /** Which way what is placed is turned (content/facing.ts). Kept from one plan to the next. */
+  way: Side = "s";
 
   constructor(private g: Game) {}
 
@@ -85,7 +95,7 @@ export class BuildUi {
   /** A new session: nothing in hand. (What the player likes to see stays: the favorites, the sort, the last plan.) */
   reset() { this.closed(); this.search = ""; this.scroll = 0; }
   /** The window was closed or swapped for another. */
-  closed() { this.tool = null; this.laying = null; this.typing = false; this.hover = null; }
+  closed() { this.tool = null; this.laying = this.run = this.sweep = null; this.typing = false; this.hover = null; }
   /** Another screen has come up over the play screen: what is in hand stays there for when it goes. */
   leave() { this.typing = false; this.hover = null; }
   /** Esc, before the HUD's own: put away what is in hand. True if there was anything. */
@@ -110,8 +120,46 @@ export class BuildUi {
     this.tool = { kind: "remove" };
     this.blip(400);
   }
+  /** The turn key: a quarter turn of what is in hand, if it has sides to it. */
+  turn() {
+    const r = this.tool?.kind === "place" ? RECIPES[this.tool.recipe] : undefined;
+    if (!r || !turns(r)) return;
+    const at = this.pointed();
+    this.way = turned(at ? this.wayAt(at) : this.way);
+    // (on a wall it goes round the sides that will take it)
+    if (at && placeRule(r) === "wall") for (let i = 0; i < 3 && !siteFor(this.g.world, this.g.area, this.recipe!, at.tx, at.ty, this.way).ok; i++) this.way = turned(this.way);
+    this.blip(500);
+  }
+  private get recipe() { return this.tool?.kind === "place" ? this.tool.recipe : null; }
+  /** The way the plan in hand goes on this tile. */
+  wayAt(at: Spot): Side { return this.recipe ? fitting(this.g.world, this.g.area, this.recipe, at.tx, at.ty, this.way) : "s"; }
+  /** The tiles of the run being dragged out: a straight line, along whichever way the pointer has gone further; with Shift, the four walls of a room. */
+  stretch(): Spot[] {
+    if (!this.run) return [];
+    const { from: a, to: b } = this.run, dx = Math.abs(b.tx - a.tx), dy = Math.abs(b.ty - a.ty), out: Spot[] = [];
+    if (this.g.held("sprint")) {
+      const x0 = Math.min(a.tx, b.tx), x1 = Math.max(a.tx, b.tx), y0 = Math.min(a.ty, b.ty), y1 = Math.max(a.ty, b.ty);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (tx === x0 || tx === x1 || ty === y0 || ty === y1) out.push({ tx, ty });
+      return out;
+    }
+    const n = Math.max(dx, dy), sx = dx >= dy ? Math.sign(b.tx - a.tx) : 0, sy = dx >= dy ? 0 : Math.sign(b.ty - a.ty);
+    for (let i = 0; i <= n; i++) out.push({ tx: a.tx + sx * i, ty: a.ty + sy * i });
+    return out;
+  }
+  /** Let go of a run: a blueprint on every tile of it that will take one. */
+  private setRun(recipe: string) {
+    const g = this.g, tiles = this.stretch();
+    this.run = null;
+    let laid = 0, why: string | null = null;
+    for (const t of tiles) { const r = orderBlueprint(g.world, g.pl, recipe, t.tx, t.ty); if (r.ok) laid++; else why ??= BLOCK_TEXT[r.reason]; }
+    if (!laid && why) this.refuse(why); else if (laid && !this.repeat) this.putAway();
+    g.drainEvents();
+  }
+
   putAway(): boolean {
     if (!this.tool) return false;
+    // (a run half dragged out is let go of first, and the plan stays in hand)
+    if (this.run) { this.run = null; this.blip(340); return true; }
     this.tool = null;
     this.blip(340);
     return true;
@@ -142,29 +190,59 @@ export class BuildUi {
     return best ?? hit;
   }
 
+  /** Where nothing else is pointed at: the tile of the halls' own wall that is, by its face or by its top (which stands over the tile behind it). */
+  oldWall(at = this.pointed()): Spot | null {
+    const g = this.g;
+    if (!at) return null;
+    if (oldWallAt(g.world, g.area, at.tx, at.ty)) return at;
+    const low = (g.renderer.lastView.y + (g.mouse.y * g.vh) / BASE_H) % TS >= TS - WALL_RISE;
+    return low && oldWallAt(g.world, g.area, at.tx, at.ty + 1) ? { tx: at.tx, ty: at.ty + 1 } : null;
+  }
+
   /** The mouse on the map while a tool is in hand, once a frame: the left button uses it, the right puts it away. */
   pointer() {
     const g = this.g, inp = g.gui.input;
     if (!inp.down) this.laying = null;
     if (inp.rpressed && !g.gui.over) { this.putAway(); return; }
     const at = this.pointed(true), tool = this.tool;
+    if (this.run && tool?.kind === "place") {
+      if (at) this.run.to = at;
+      if (!inp.down) this.setRun(tool.recipe);
+      return;
+    }
+    if (!inp.down) this.sweep = null;
     if (!at || !tool || g.hud.zones.swallow) return;
+    if (tool.kind === "remove" && this.sweep && !inp.pressed) {
+      // (held down, it marks what it is taken over, a tile at a time, and takes no mark away)
+      const from = this.sweep, n = Math.max(Math.abs(at.tx - from.tx), Math.abs(at.ty - from.ty));
+      for (let i = 1; i <= n; i++) {
+        const tx = Math.round(from.tx + ((at.tx - from.tx) * i) / n), ty = Math.round(from.ty + ((at.ty - from.ty) * i) / n), p = deconTargetAt(g.area, tx, ty);
+        if (!p) orderRemoveWall(g.world, g.pl, tx, ty);
+        else if (!p.decon && isRemovable(p) && (isBlueprint(p) || removeCheck(g.area, p).ok)) orderRemove(g.world, g.pl, p.id);
+      }
+      this.sweep = at;
+      if (n) g.drainEvents();
+      return;
+    }
     if (tool.kind === "place" && this.laying && !inp.pressed) {
       // (every tile between, however fast the pointer went; those it does not fit are passed over)
       const from = this.laying, n = Math.max(Math.abs(at.tx - from.tx), Math.abs(at.ty - from.ty));
-      for (let i = 1; i <= n; i++) orderBlueprint(g.world, g.pl, tool.recipe, Math.round(from.tx + ((at.tx - from.tx) * i) / n), Math.round(from.ty + ((at.ty - from.ty) * i) / n));
+      for (let i = 1; i <= n; i++) orderBlueprint(g.world, g.pl, tool.recipe, Math.round(from.tx + ((at.tx - from.tx) * i) / n), Math.round(from.ty + ((at.ty - from.ty) * i) / n), this.way);
       this.laying = at;
       if (n) g.drainEvents();
       return;
     }
     if (!inp.pressed) return;
     if (tool.kind === "place") {
-      const r = orderBlueprint(g.world, g.pl, tool.recipe, at.tx, at.ty);
+      if (RECIPES[tool.recipe]?.wall !== undefined) { this.run = { from: at, to: at }; return; }
+      const r = orderBlueprint(g.world, g.pl, tool.recipe, at.tx, at.ty, this.wayAt(at));
       if (!r.ok) this.refuse(BLOCK_TEXT[r.reason]);
       else if (!this.repeat) this.putAway();
       if (this.repeat && RECIPES[tool.recipe]?.row) this.laying = at;
     } else {
-      const r = orderRemove(g.world, g.pl, this.target(at)?.id);
+      const p = this.target(at), old = p ? null : this.oldWall(at);
+      const r = (old && orderRemoveWall(g.world, g.pl, old.tx, old.ty)) ?? orderRemove(g.world, g.pl, p?.id);
+      if (r.did === "marked" || r.did === "cancelled") this.sweep = old ?? at;
       if (r.did === "refused") this.refuse(r.text);
       else if (r.did === "marked") g.sfx.tone(300, 0.08, "square", 0.03, 220);
       else if (r.did === "unmarked") g.sfx.tone(380, 0.07, "triangle", 0.04);
@@ -323,8 +401,16 @@ export class BuildUi {
       gui.text(text, cx + 12, r.y + 13, enough ? THEME.ok : "#e0a080");
       cx += 16 + textWidth2(text);
     }
-    if (held) drawText2(ctx, clipText2(placeRule(e.recipe) === "wall" ? "Click a wall to hang it there" : e.recipe.row ? "Click, or drag out a row" : "Click the ground to place it", w), x, r.y + 24, THEME.text);
+    if (held) drawText2(ctx, clipText2(this.how(e.recipe), w), x, r.y + 24, THEME.text);
     else drawText2(ctx, clipText2(e.status === "ok" ? "You carry all it needs" : sentence(entryReason(e)), w), x, r.y + 24, THEME.dim);
+  }
+
+  /** What to do with the plan in hand, in a line. */
+  private how(r: Recipe): string {
+    const key = keyLabel(this.g.settings.keys("turn")[0] ?? "");
+    if (r.wall !== undefined) return `Drag out a run. ${keyLabel(this.g.settings.keys("sprint")[0] ?? "")}: a room`;
+    if (placeRule(r) === "wall") return `Click a wall. ${key}: another side`;
+    return `${r.row ? "Click, or drag out a row" : "Click the ground"}${turns(r) ? `. ${key}: turn it` : ""}`;
   }
 
   toggleFavorite(id: string) {
@@ -358,7 +444,7 @@ export class BuildUi {
     if (art) this.sprite(art, box.x + 19, box.y + 19, 34, locked ? 0.25 : 1);
     drawText2B(ctx, clipText2(titled(r.name), tw - 12), tx, c.y + 6, THEME.accent);
     gui.text(sentence(categoryName(r.category)), tx, c.y + 18, THEME.dim);
-    gui.text(placeRule(r) === "wall" ? "Hangs on a wall" : "Stands on the floor", tx, c.y + 29, THEME.dim);
+    gui.text(r.wall !== undefined ? "A tile of wall" : placeRule(r) === "wall" ? "Hangs on a wall" : "Stands on the floor", tx, c.y + 29, THEME.dim);
     let y = c.y + 48;
     for (const l of desc) { gui.text(l, c.x + 6, y, "#cfc4a8"); y += LINE_H2; }
     gui.fill({ x: c.x + 5, y: y + 1, w: c.w - 10, h: 1 }, THEME.edge); y += 5;
@@ -377,16 +463,26 @@ export class BuildUi {
     const g = this.g, inp = g.gui.input, at = this.pointed(true), tool = this.tool;
     if (!at || !tool) return;
     if (tool.kind === "place") {
-      const ok = placement(g.world, g.pl, g.area, tool.recipe, at.tx, at.ty);
+      const run = this.run ? this.stretch() : [], r = RECIPES[tool.recipe];
+      if (run.length > 1 && r) {
+        const n = run.filter((t) => siteFor(g.world, g.area, tool.recipe, t.tx, t.ty).ok).length;
+        this.tag([[`${n} ${n === 1 ? "tile" : "tiles"}: ${r.cost.map((c) => `${c.n * n} ${sentence(ITEM_NAMES[c.item]).toLowerCase()}`).join(", ")}`, n ? THEME.text : "#ff9a88"]], inp.mx, inp.my);
+        return;
+      }
+      const ok = placement(g.world, g.pl, g.area, tool.recipe, at.tx, at.ty, this.wayAt(at));
       if (!ok.ok) this.tag([[sentence(BLOCK_TEXT[ok.reason]), "#ff9a88"]], inp.mx, inp.my);
       return;
     }
     const p = this.target(at);
-    if (!p) return;
-    const name = titled(propName(p)), chk = salvageCheck(p);
+    if (!p) {
+      const o = this.oldWall(at), r = o && RECIPES[oldWallAt(g.world, g.area, o.tx, o.ty)!];
+      if (r) this.tag([[titled(r.name), THEME.text], hungOnTile(g.area, o.tx, o.ty).length ? [sentence(DECON_TEXT.hung), "#ff9a88"] : [gives(r.cost), "#ffc070"]], inp.mx, inp.my);
+      return;
+    }
+    const name = titled(propName(p)), chk = removeCheck(g.area, p);
     const lines: [string, string][] = isBlueprint(p) ? [[`${name} blueprint`, THEME.text], ["Call it off", "#ffc070"]]
       : p.decon ? [[name, THEME.text], ["Marked. Click to leave it be", "#ffc070"]]
-      : chk.ok ? [[name, THEME.text], [`Take apart: +${chk.refund.map((c) => `${c.n} ${sentence(ITEM_NAMES[c.item]).toLowerCase()}`).join(", ")}`, "#ffc070"]]
+      : chk.ok ? [[name, THEME.text], [gives(chk.refund), "#ffc070"]]
       : [[name, THEME.text], [sentence(chk.reason === "none" ? DECON_TEXT.none : deconMessage(chk)), "#ff9a88"]];
     this.tag(lines, inp.mx, inp.my);
   }
@@ -431,6 +527,9 @@ export class BuildUi {
     ctx.globalAlpha = 1;
   }
 }
+
+/** What Remove gets for it: "Take apart: +4 planks, 1 stone". */
+const gives = (cost: readonly Cost[]) => `Take apart: +${cost.map((c) => `${c.n} ${sentence(ITEM_NAMES[c.item]).toLowerCase()}`).join(", ")}`;
 
 /** What a prop is called: its plan's name, else its kind's. */
 export function propName(p: Pick<PropInst, "kind" | "recipe">): string {

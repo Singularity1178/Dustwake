@@ -39,6 +39,7 @@ import { labelS, labelW } from "../ui/text";
 import { makeCanvas, hex, clamp, Pen } from "../util";
 import { drawGolem, type GolemPose } from "../golem";
 import { restSpot } from "./toss";
+import { mountFront } from "../content/facing";
 
 // ---------------------------------------------------------------- tuning
 /** Seconds for the switch-on sweep to reach the edge of sight. */
@@ -116,7 +117,7 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   if (t.source === "loose") {
     const l = area.looseItem(t.id);
     if (!l) return null;
-    const ic = looseIcon(l.item), at = restSpot(l, area);
+    const ic = looseIcon(l.item), at = restSpot(l);
     return { list: [{ src: ic.a, x: Math.round(at.x - ic.ax), y: Math.round(at.y + 2 - ic.ay) }], dynamic: false };
   }
   if (t.source === "tile") {
@@ -382,7 +383,8 @@ export class VisionView {
     for (const t of visionTargets(w, area, { x: this.cx, y: this.cy + 4, radius: this.R, tracked: this.tracks })) {
       const dx = t.x - this.cx, dy = t.y - 4 - this.cy, d = Math.hypot(dx, dy);
       const tp = t.source === "prop" ? area.prop(t.id) : undefined, wall = !!tp && !!propDef(tp.kind).wallMounted;
-      const inSight = d <= this.R && inLineOfSight(light, area, t.x, t.y, wall);
+      // (what hangs on another side of a wall than the south is lit where the floor before it is)
+      const at = wall && tp.dir ? mountFront(tp) : t, inSight = d <= this.R && inLineOfSight(light, area, at.x, at.y, wall && !tp.dir);
       let tr = this.tracks.get(t.id);
       if (!tr && !inSight) continue;
       if (!tr) { tr = { seen: 0, ping: 99, lock: 99, pinged: false, state: t.analysis, target: t, holo: null, hx: 0, hy: 0, visited: true }; this.tracks.set(t.id, tr); }

@@ -2,14 +2,13 @@
 // wall and of any that part its rooms, and the cut tops of the others. (From the street: houses/shell.ts.) Presentation
 // only, and a pure function of the map and the pixel's place.
 //
-// A house's wall is one tile of T.WALL in a room's style. With floor in front of it a tile shows the lower half of its
-// wall, down to the skirting; what is higher rises over the tile behind (tiles.ts: bakeRise). One without shows its top,
-// cut through. Which it is follows from its neighbours.
-import { TS, T, WS, wallRises } from "../content/tiles";
+// `wallPix` is the wall of a room, 32 rows from ceiling to floor; a wall tile's face is the lower half of it, down to the
+// skirting. `cutPix` is its top, cut through. Which of them shows where is the same for these as for every wall
+// (content/tiles.ts: WALL_RISE; art/wallTop.ts).
+import { WS } from "../content/tiles";
 import { hash2 } from "../util";
 
 type C3 = [number, number, number];
-interface RoomMap { w: number; h: number; grid: Uint8Array; style: Uint8Array }
 
 export const isRoomWS = (s: number) => s >= WS.PLASTER && s < WS.HOUSE && s !== WS.RAMPART;
 const k3 = (c: C3, f: number): C3 => [c[0] * f, c[1] * f, c[2] * f];
@@ -29,7 +28,7 @@ function piece(x: number, row: number, wide: number, vary: number, s: number): [
   return [k, x - edge(k), edge(k + 1) - edge(k)];
 }
 
-const INK: C3 = [20, 15, 15];
+export const INK: C3 = [20, 15, 15];
 /** An oak wall plate along the top of the wall, `y` 0..5 down it: the joists of the floor above rest in it. */
 function plate(wx: number, y: number, warm: number): C3 {
   const g = 1 + (noise(wx, y, 19, 2, 303) - 0.5) * 0.22, f = g * warm;
@@ -138,25 +137,4 @@ export function cutPix(st: number, d: number, along: number): C3 {
   if (s === 0) return k3(c, 0.4);
   if ((s === 4 || s === 53) && d === 4) return k3(c, 0.36);
   return k3(c, lit * g * (st === WS.LOGS ? [1, 1.05, 1.16, 1.12, 1, 0.84, 0.7][d - 1] : 1) * (noise(along, d, 15, 2, 334) > 0.66 ? 0.86 : 1));
-}
-
-/** The colour of a house's wall tile, seen from inside, or null for one that is not that. */
-export function roomPix(m: RoomMap, tx: number, ty: number, lx: number, ly: number): C3 | null {
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= m.w || y >= m.h ? -1 : y * m.w + x), i = at(tx, ty), st = m.style[i];
-  if (!isRoomWS(st)) return null;
-  if (m.grid[i] !== T.WALL) return null;
-  const floor = (x: number, y: number) => { const j = at(x, y); return j >= 0 && (m.grid[j] === T.FLOOR || m.grid[j] === T.WATER); };
-  const front = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.WALL && isRoomWS(m.style[j]) && floor(x, y + 1); };
-  if (front(tx, ty)) return (lx === 0 && floor(tx - 1, ty)) || (lx === 15 && floor(tx + 1, ty)) ? INK : wallPix(st, tx * TS + lx, ly + TS);
-  const open = (x: number, y: number) => { const j = at(x, y); return j >= 0 && m.grid[j] === T.FLOOR && !wallRises(m, x, y + 1); };
-  const L = open(tx - 1, ty) || front(tx - 1, ty), R = open(tx + 1, ty) || front(tx + 1, ty), U = open(tx, ty - 1), D = open(tx, ty + 1) || front(tx, ty + 1);
-  let d = 99;
-  if (L) d = Math.min(d, lx); if (R) d = Math.min(d, 15 - lx); if (U) d = Math.min(d, ly); if (D) d = Math.min(d, 15 - ly);
-  if (!L && !U && open(tx - 1, ty - 1)) d = Math.min(d, Math.max(lx, ly));
-  if (!R && !U && open(tx + 1, ty - 1)) d = Math.min(d, Math.max(15 - lx, ly));
-  if (!L && !D && open(tx - 1, ty + 1)) d = Math.min(d, Math.max(lx, 15 - ly));
-  if (!R && !D && open(tx + 1, ty + 1)) d = Math.min(d, Math.max(15 - lx, 15 - ly));
-  // (a wall one tile thick has no dark middle, and where it runs into another's raised top the two are one)
-  if (floor(tx - 1, ty) && floor(tx + 1, ty)) d = Math.min(d, 6);
-  return d === 99 ? null : cutPix(st, d, (L || R || d === 6) && !(U || D) ? ty * TS + ly : tx * TS + lx);
 }

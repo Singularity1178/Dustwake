@@ -288,7 +288,7 @@ test("a fall on a line buries it without stopping it", () => {
 test("until the golem knows how mana is led there is no sign of it in the build menu or in golem vision, and no plan for it can be laid", () => {
   const w = newWorld(), pl = player(w), a = currentArea(w);
   frame(w);
-  const ids = Object.keys(RECIPES).filter((id) => RECIPES[id].fixture);
+  const ids = Object.keys(RECIPES).filter((id) => RECIPES[id].fixture && RECIPES[id].wall === undefined);
   assert.deepEqual(ids.sort(), ["collector", "conduit", "manacrystal"]);
   assert.ok(!catalogEntries(w, pl).some((e) => ids.includes(e.id)));
   const seen = visionTargets(w, a).filter((t) => KINDS.includes(a.prop(t.id)?.kind ?? ""));

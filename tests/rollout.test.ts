@@ -90,8 +90,8 @@ const boxes = (w: World, area: string, except?: string): Box[] =>
 // ------------------------------------------------------------------ the catalog
 test("gating data: which plans need analysis, and every gate has an example to read in a production area", () => {
   assert.deepEqual(Object.keys(RECIPES).filter((id) => RECIPES[id].analysis).sort(), GATED);
-  assert.deepEqual(GATED, Object.keys(RECIPES).filter((id) => !RECIPES[id].fixture).sort(), "every one of them: a golem starts with no plans at all");
-  for (const id in RECIPES) if (RECIPES[id].fixture) assert.ok(RECIPES[id].requires && RECIPES[id].unknown === "hidden", `${id}: the mana works wait on knowledge nothing teaches yet, and are not shown (tests/manaWorks.test.ts)`);
+  assert.deepEqual(GATED, Object.keys(RECIPES).filter((id) => !RECIPES[id].fixture).sort(), "every one of them but walls (tests/walls.test.ts): a golem starts with no other plans at all");
+  for (const id in RECIPES) if (RECIPES[id].fixture && RECIPES[id].wall === undefined) assert.ok(RECIPES[id].requires && RECIPES[id].unknown === "hidden", `${id}: the mana works wait on knowledge nothing teaches yet, and are not shown (tests/manaWorks.test.ts)`);
   const world = newWorld(), kinds = new Set(["dungeon", "surface"].flatMap((id) => getArea(world, id).props.map((p) => p.kind)));
   for (const id of GATED) assert.ok(!recipeKnown(world, player(world), RECIPES[id]), `${id} is not known from the start`);
   assert.deepEqual(RECIPES.barricade.learnFrom, [{ kind: "goblin_stakes", name: "GOBLIN STAKE" }]);

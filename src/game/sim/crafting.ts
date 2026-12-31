@@ -22,7 +22,7 @@ import { beginTask, faceTo } from "./tasks";
 import { craftSources, consumeInputs } from "./storage";
 import { capable } from "../content/actors";
 import { powered } from "./actorStats";
-import { propReach } from "../content/props";
+import { heartOf, propReach } from "../content/props";
 import { copySlots, removeItems, roomIn } from "./inventoryOps";
 import { rememberItem } from "./discovery";
 import { lineOfSight } from "./navigation";
@@ -163,7 +163,7 @@ export function applyCraft(w: World, a: Actor, area: Area, recipe: string, propI
   return true;
 }
 
-export const atStation = (a: Actor, p: PropInst) => Math.hypot(a.x - p.x, a.y - p.y) <= propReach(p.kind) + 8;
+export const atStation = (a: Actor, p: PropInst) => Math.hypot(a.x - p.x, a.y - heartOf(p).y) <= propReach(p.kind) + 8;
 
 /** Jobs wait rather than scattering products when their pack is full. Pack
  * ingredients are consumed first, so account for the slots they will free. */

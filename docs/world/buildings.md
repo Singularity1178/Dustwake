@@ -14,7 +14,7 @@
 
 A row of `BUILDINGS` (`content/town.ts`) or of a village's `houses` (`content/villages.ts`). With a `door` it is a **house**:
 
-- **A ring of wall one tile thick**, all round. Its south side is in the building's own material (`WS.HOUSE`), the rest in the room's.
+- **A ring of wall one tile thick**, all round. Its south side is in the building's own material (`WS.HOUSE`), the rest in the room's. They are [walls like any other](../view/rendering.md#a-wall-has-one-shape), and as tall.
 - **Floor** everywhere inside it. A large room may be parted by a wall of its own, on what would be its floor.
 - **A door** in the south wall, one tile wide or two, never at a corner.
 - **Windows** in the south wall where the row says (`win`), and in the north where the room asks (`window()`). `glass: { col, w }` makes a stretch of the south wall glass; the jeweller's front is one.
@@ -90,7 +90,7 @@ A wall takes a blow that met nothing else on its way. A bare fist is enough; a p
 
 ## How it is painted
 
-Flat colours, to be painted over by somebody else. `art/houses/shell.ts` is the one place: `houseShell(b)` is the outside, a roof colour by `RoofKind` and a wall colour by `WallKind`, with plain rectangles for doors, windows and glass. The room's side of the walls is `art/rooms.ts`, and kept its art. `Building.tint`, `dormers`, `low` and `stilts` are there for the painter; the flat stand-ins show none of them. The painters they replaced are in git at `e6bdab6` (`src/game/art/houses/`).
+The walls are painted (`art/houses/street.ts: streetPix`: the eight materials, one painter for the front with its roof on and for the wall tile without it). The roofs, doors and windows are still flat colours, to be painted over by somebody else. `art/houses/shell.ts` is the one place: `houseShell(b)` is the outside, a roof colour by `RoofKind` over the painted front, with plain rectangles for doors, windows and glass. The room's side of the walls is `art/rooms.ts`, and kept its art. `Building.tint`, `dormers`, `low` and `stilts` are there for the painter; the flat stand-ins show none of them. The painters they replaced are in git at `e6bdab6` (`src/game/art/houses/`).
 
 The picture has to cover the footprint and `WALL_RISE` px above it, and be opaque all over. How roofs are laid and lit is in [rendering](../view/rendering.md#roofs) and [lighting](../view/lighting.md#indoors-and-under-a-roof).
 

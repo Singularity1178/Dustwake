@@ -7,7 +7,7 @@ Everything that can be built has hit points, whether the player built it or it w
 | End | When | What happens | For |
 |---|---|---|---|
 | `breaks` | under 20% of its hit points | It is **broken**: still there, but of no use. More damage takes it down to 0 and no further | things worth mending where they stand: a workbench, a chest, a torch |
-| `destroyed` | at 0 | It is **gone**, with no refund. What was in it or on it is left on the ground | slight things: a chair, a table, a banner, a barricade |
+| `destroyed` | at 0 | It is **gone**, with no refund. What was in it or on it is left on the ground | slight things: a chair, a table, a banner, a barricade, a built wall (and what hangs on it) |
 
 **Broken starts under 20%, not at 0** (`BROKEN_UNDER`). Repairing a thing to 20% or more makes it usable again.
 

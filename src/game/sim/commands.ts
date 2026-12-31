@@ -4,6 +4,7 @@
 import { ITEM_NAMES, type GearSlot, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { isBroken } from "../content/durability";
+import { asDir, type Side } from "../content/facing";
 import { BLUEPRINT_KIND, isBlueprint, placeRule, RECIPES } from "../content/build";
 import { CORE_TASK } from "../content/interactions";
 import { actorDef } from "../content/actors";
@@ -13,7 +14,7 @@ import { CORE_TEXT, coreActionFor, coreCheck } from "./power";
 import { countItem } from "./inventory";
 import { findTargetIn } from "./interact";
 import { applyEffect, beginTask } from "./tasks";
-import { placement, recipeAnchor, salvageCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
+import { hungOnTile, oldWallAt, placement, recipeAnchor, removeCheck, deconMessage, DECON_TEXT, type BuildBlock } from "./build";
 import { cancelBlueprint } from "./construct";
 import { dropSpot } from "./inventory";
 import { actorBoxes } from "./collision";
@@ -79,10 +80,10 @@ export function takeOffGear(w: World, a: Actor, gear: GearSlot): GearResult {
 
 export type PlaceOutcome = { ok: true; prop: PropInst } | { ok: false; reason: BuildBlock };
 /** Set down a blueprint of `recipe` on a tile of the area `a` is in: anywhere it fits, however far off (sim/build.ts: placement). It costs nothing yet. */
-export function orderBlueprint(w: World, a: Actor, recipe: string, tx: number, ty: number): PlaceOutcome {
-  const area = areaOf(w, a), ok = placement(w, a, area, recipe, tx, ty);
+export function orderBlueprint(w: World, a: Actor, recipe: string, tx: number, ty: number, dir: Side = "s"): PlaceOutcome {
+  const area = areaOf(w, a), ok = placement(w, a, area, recipe, tx, ty, dir);
   if (!ok.ok) return ok;
-  const at = recipeAnchor(recipe, tx, ty, area), prop = area.addProp(BLUEPRINT_KIND[placeRule(RECIPES[recipe])], at.x, at.y, { recipe });
+  const at = recipeAnchor(recipe, tx, ty, area, dir), prop = area.addProp(BLUEPRINT_KIND[placeRule(RECIPES[recipe])], at.x, at.y, { ...asDir(dir), recipe });
   emit(w, { t: "blueprintPlaced", actor: a.id, prop: prop.id, recipe, x: prop.x, y: prop.y });
   return { ok: true, prop };
 }
@@ -97,11 +98,28 @@ export function orderRemove(w: World, a: Actor, propId: string | undefined): Rem
   const area = areaOf(w, a), p = propId ? area.prop(propId) : undefined;
   if (!p) return { did: "refused", text: DECON_TEXT.none };
   if (isBlueprint(p)) { cancelBlueprint(w, a, area, p.id); return { did: "cancelled" }; }
-  if (p.decon) { area.setDecon(p.id, false); return { did: "unmarked" }; }
-  const chk = salvageCheck(p);
+  if (p.decon) {
+    area.setDecon(p.id, false);
+    // (one of the halls' own walls is only a wall again, unless it has taken blows that are to be kept)
+    if (!p.dmg) area.releaseWall(p);
+    return { did: "unmarked" };
+  }
+  const chk = removeCheck(area, p);
   if (!chk.ok) return { did: "refused", text: deconMessage(chk) };
   area.setDecon(p.id, true);
   return { did: "marked" };
+}
+/**
+ * The Remove tool on a wall that stood in the halls before the golem woke (sim/build.ts: oldWallAt). It is given a prop, as a
+ * wall the golem built has, and that is marked: from then on it is worked, saved and gone like any other, for what it would
+ * cost to build. Null: there is no such wall there.
+ */
+export function orderRemoveWall(w: World, a: Actor, tx: number, ty: number): RemoveOutcome | null {
+  const area = areaOf(w, a), recipe = oldWallAt(w, area, tx, ty);
+  if (!recipe) return null;
+  if (hungOnTile(area, tx, ty).length) return { did: "refused", text: DECON_TEXT.hung };
+  const at = recipeAnchor(recipe, tx, ty), r = RECIPES[recipe];
+  return orderRemove(w, a, area.addProp(r.prop, at.x, at.y, { recipe, v: r.v }).id);
 }
 
 /**

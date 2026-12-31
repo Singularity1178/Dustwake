@@ -44,7 +44,8 @@ uniform sampler2D uCls;
 out vec4 o;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
-  bool sprite = any(notEqual(texelFetch(uGround, p, 0).rgb, texelFetch(uScene, p, 0).rgb));
+  // (a wall's top laid over itself, half clear, may come out a shade off: shadows.ts: differs)
+  bool sprite = any(greaterThan(abs(texelFetch(uGround, p, 0).rgb - texelFetch(uScene, p, 0).rgb), vec3(2.5 / 255.0)));
   o = vec4(sprite ? 1.0 / 255.0 : texelFetch(uCls, p, 0).r, 0.0, 0.0, 1.0);
 }
 `;

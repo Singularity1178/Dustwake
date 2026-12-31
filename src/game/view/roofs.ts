@@ -14,6 +14,7 @@
 // It is also what tells the light engines what is under a roof (light.ts: ZONE): a room has its own ambient, by its own
 // windows; the top of a roof takes no lamplight.
 import { TS, T, WALL_RISE } from "../content/tiles";
+import { VEIL } from "./seeThrough";
 import { ALL_BUILDINGS } from "../content/villages";
 import { doorRect, houseShell, type HouseShell } from "../art/houses/shell";
 import { seenInto } from "../sim/explore";
@@ -187,13 +188,20 @@ export class Roofs {
     l.pic.ctx.putImageData(img, 0, 0); l.ink.ctx.putImageData(ink, 0, 0);
   }
 
-  /** The houses to lay over this frame: where in the depth order, and how. */
-  *layers(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, camX: number, camY: number): Generator<{ y: number; f: () => void }> {
+  /**
+   * The houses to lay over this frame: `whole` with the ground, then `f` at `y` in the depth order. Behind a house, what its
+   * roof stands over shows through it, as behind any wall (view/seeThrough.ts).
+   */
+  *layers(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, camX: number, camY: number): Generator<{ y: number; f: () => void; whole: () => void }> {
     for (const l of this.view) {
       if (l.k >= 1) continue;
       const x = l.h.x * TS - camX, y = l.h.y * TS - WALL_RISE - camY;
       // (after whoever stands on its floor, before what hangs on its front)
-      yield { y: (l.h.y + l.h.h - 1) * TS + 1.5, f: () => { sc.drawImage(l.pic.c, x, y); ec.drawImage(l.ink.c, x, y); } };
+      const { w, h } = l.shell, part = (from: number, rows: number) => { sc.drawImage(l.pic.c, 0, from, w, rows, x, y + from, w, rows); ec.drawImage(l.ink.c, 0, from, w, rows, x, y + from, w, rows); };
+      yield {
+        y: (l.h.y + l.h.h - 1) * TS + 1.5, whole: () => part(0, h),
+        f: () => { sc.globalAlpha = ec.globalAlpha = VEIL; part(0, WALL_RISE); sc.globalAlpha = ec.globalAlpha = 1; part(WALL_RISE, h - WALL_RISE); },
+      };
     }
   }
 
@@ -218,7 +226,7 @@ export class Roofs {
           const v = what[y * shell.w + x], i = row + x;
           if (v) { zone[i] = v === RECV.top ? ZONE.roof : down; if (cls) cls[i] = v; continue; }
           if (x < inX0 || x >= inX1) continue;
-          if (y < inY1) { zone[i] = ZONE.room | (wall ? lift : 0); if (wall && cls) cls[i] = RECV.face; }
+          if (y < inY1) { zone[i] = ZONE.room | (wall ? lift : 0); if (wall && cls) cls[i] = y < WALL_RISE ? RECV.top : RECV.face; }
           // (under an open door's lintel, or a gap in the south wall, the floor runs on to the wall's own row)
           else if (y < inY1 + WALL_RISE && open(area.grid[(h.y + h.h - 1) * area.w + h.x + (x >> 4)])) zone[i] = ZONE.room;
         }

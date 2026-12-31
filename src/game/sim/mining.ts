@@ -14,9 +14,8 @@ import { isHallWS, HW } from "../content/halls";
 import { inDungeon, levelOf } from "../content/levels";
 import { LODES, ROCK, lodeAt, type LodeId } from "../content/geology";
 import { SLAM_WORK, slamming } from "../content/combat";
-import { propDef } from "../content/props";
 import type { ItemId } from "../content/items";
-import type { Area } from "../world/area";
+import { hangsOn, type Area } from "../world/area";
 import { emit, type Actor, type World } from "../world/world";
 import { fabricAt } from "./breaking";
 import { spawnLoose, tossFrom } from "./inventory";
@@ -37,6 +36,8 @@ export const isMasonry = (style: number) => isHallWS(style) && !LIVING.has(style
 /** What a wall tile is made of: what is in it, the work to open it, and what it gives. Null: not a wall that can be mined at all. */
 export function rockAt(area: Area, tx: number, ty: number): { lode?: LodeId; work: number; gives: { item: ItemId; n: number } } | null {
   if (!levelOf(area.id)?.depth || area.tile(tx, ty) !== T.WALL || tx < 0 || ty < 0 || tx >= area.w || ty >= area.h) return null;
+  // (a wall somebody built is no rock: it is broken down as anything built is, sim/durability.ts)
+  if (area.wallAt(tx, ty)) return null;
   const i = ty * area.w + tx, lode = lodeAt(area.tvar[i]);
   if (lode) return { lode, work: LODES[lode].work, gives: LODES[lode].gives };
   return { work: isMasonry(area.style[i]) ? ROCK.masonry : ROCK.work, gives: ROCK.gives };
@@ -46,7 +47,7 @@ export function rockAt(area: Area, tx: number, ty: number): { lode?: LodeId; wor
 export function rockHolds(area: Area, tx: number, ty: number): keyof typeof MINE_TEXT | null {
   if (tx < RIM || ty < RIM || tx >= area.w - RIM || ty >= area.h - RIM) return "edge";
   const x = tx * TS + 8, y = (ty + 1) * TS;
-  return area.propsIn(x - 14, y - 14, x + 14, y + 2).some((p) => propDef(p.kind).wallMounted && Math.floor(p.x / TS) === tx && Math.floor((p.y - 1) / TS) === ty) ? "hung" : null;
+  return area.propsIn(x - 14, y - TS - 2, x + 14, y + 2).some((p) => hangsOn(p, tx, ty)) ? "hung" : null;
 }
 
 /** Is a wall tile open to the air on any side or corner, so that what is in it can be seen? */

@@ -88,8 +88,9 @@ test("every PROP_ART sprite is pixel-identical", () => {
   resetTrace();
   // The surface's and the dungeon's sprites, in registry order. The market town's kinds were added after them
   // (art/propsTown.ts, checked in tests/town.test.ts) and are left out here, so this golden never has to move. So were
+  // (`stonewall` is no picture of its own but a tile of the ground's bake: tests/wallRise.test.ts.)
   // the works' (art/propsSanctum.ts, checked in tests/manaWorks.test.ts) and the quarry's (art/propsQuarry.ts, tests/quarry.test.ts).
-  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART || k in SANCTUM_PROP_ART || k in QUARRY_PROP_ART) continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
+  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART || k in SANCTUM_PROP_ART || k in QUARRY_PROP_ART || k === "stonewall") continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
   assert.equal(traceHash(), GOLDEN.props);
 });
 

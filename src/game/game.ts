@@ -108,6 +108,7 @@ import { enableLod } from "./sim/lod";
 import type { PlayerInput, PlayerStepResult } from "./sim/step";
 import { Gui, type GuiInput } from "./ui/gui";
 import { KeyRepeat } from "./ui/keyRepeat";
+import { FLAME_AT } from "./art/propsTurned";
 import { NotificationFeed, noteForEvent, type Note } from "./ui/notify";
 import { Settings, applyPalette, browserStorage, keyLabel, type Action } from "./ui/settings";
 import { SaveStore, MemoryBackend, slotName, type LoadResult } from "./world/saveStore";
@@ -920,6 +921,7 @@ export class Game {
       // After slotting a core in or out from the management screen, the worker's screen comes back once the reach is done.
       if (this.manageUi.pending) { this.manageUi.resume(); if (!this.screens.is("play")) return this.worldFrame(dt, this.speed); }
     }
+    if (!typing && this.act("turn")) this.hud.build.turn();
     const toggleSprint = this.settings.str("sprintMode") === "toggle";
     if (!toggleSprint) this.sprintOn = this.sprintFlip = false;
     else {
@@ -1387,7 +1389,7 @@ export class Game {
       if (!fire || this.tendedLevel(p, hour) <= 0.05) continue;
       if (Math.abs(p.x - this.cam.x - VW / 2) > VW / 2 + 40 || Math.abs(p.y - this.cam.y - VH / 2) > VH / 2 + 50) continue;
       for (let n = this.rolls(fire.embers); n > 0; n--)
-        this.spawn({ x: p.x + (Math.random() - 0.5) * 4, y: p.y + fire.emberDy, z: 14, vx: (Math.random() - 0.5) * 6, vz: 10 + Math.random() * 10, life: 1 + Math.random(), kind: "ember", col: Math.random() < 0.5 ? "#ffb040" : "#ff6a1a", emit: true, g: -4 });
+        this.spawn({ x: p.x + (p.dir ? FLAME_AT[p.dir][0] : 0) + (Math.random() - 0.5) * 4, y: p.y + (p.dir ? 0 : fire.emberDy), z: 14, vx: (Math.random() - 0.5) * 6, vz: 10 + Math.random() * 10, life: 1 + Math.random(), kind: "ember", col: Math.random() < 0.5 ? "#ffb040" : "#ff6a1a", emit: true, g: -4 });
     }
     // chimney smoke over the town's roofs (props with a `smoke` row), leaning on the same night wind as the leaves
     for (const p of area.propsIn(this.cam.x - 40, this.cam.y - 70, this.cam.x + VW + 40, this.cam.y + VH + 70)) {

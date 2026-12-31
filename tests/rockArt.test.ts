@@ -248,7 +248,7 @@ test("one stair in the halls: a baked run is the flight's own pixels, nothing of
   for (let y = 1; y <= 4; y++) for (let x = 2; x <= 5; x++) { grid[y * w + x] = y === 3 ? T.RUBBLE : T.FLOOR; style[y * w + x] = FS.STAIR; }
   const c = makeCanvas(w * TS, h * TS);
   let img: { data: Uint8ClampedArray; width: number } | null = null;
-  (c.ctx as unknown as { putImageData: (i: { data: Uint8ClampedArray; width: number }) => void }).putImageData = (i) => { img = i; };
+  (c.ctx as unknown as { putImageData: (i: { data: Uint8ClampedArray; width: number }) => void }).putImageData = (i) => { img ??= i; }; // (the tiles; what is put down after them is the tops of walls, over the ground behind)
   bakeRegion(c.ctx, { w, h, grid, style, decals: [] }, 0, 0, w - 1, h - 1);
   const baked = (x: number, y: number) => { const i = (y * img!.width + x) * 4; return [img!.data[i], img!.data[i + 1], img!.data[i + 2]]; };
   for (let ty = 2; ty <= 4; ty++) for (let tx = 2; tx <= 5; tx++) for (let ly = 0; ly < TS; ly++) for (let lx = 0; lx < TS; lx++) {
