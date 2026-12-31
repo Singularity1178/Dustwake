@@ -130,7 +130,7 @@ export const BUILDINGS: Building[] = [
   // ---- the bright side: north of the square and the High Street
   B("tailor", 30, 29, 12, 9, "timber", "slate", 5, "rune", { ridge: "ns", door: { col: 6 }, win: [2, 9], lit: [2, 9], sign: "sign_tailor", interior: "town_tailor", name: "THE SILVER NEEDLE" }),
   B("guild", 43, 25, 18, 13, "stone", "slate", 0, "rune", { door: { col: 8, kind: "double" }, win: [2, 5, 12, 15], lit: [2, 5, 12, 15], chimney: 13, sign: "sign_guild", interior: "town_guild", name: "ADVENTURERS' GUILD" }),
-  B("jeweler", 62, 29, 12, 9, "stone", "slate", 3, "rune", { ridge: "ns", door: { col: 2 }, glass: { col: 4, w: 7 }, sign: "sign_jeweler", interior: "town_jeweler", name: "THE BRIGHT FACET" }),
+  B("jeweler", 62, 29, 12, 9, "stone", "slate", 3, "rune", { ridge: "ns", door: { col: 2 }, sign: "sign_jeweler", interior: "town_jeweler", name: "THE BRIGHT FACET" }),
   B("apothecary", 13, 32, 11, 9, "timber", "tile", 2, "torch", { ridge: "ns", door: { col: 5 }, win: [2, 8], lit: [2, 8], sign: "sign_apothecary", interior: "town_apothecary", name: "THE APOTHECARY" }),
   B("armory", 77, 31, 13, 10, "stone", "slate", 4, "rune", { door: { col: 6 }, win: [2, 10], lit: [2, 10], sign: "sign_armory", interior: "town_armory", name: "THE GILDED BUCKLER" }),
   B("watch", 92, 31, 17, 10, "stone", "slate", 1, "rune", { door: { col: 12 }, win: [2, 6, 15], lit: [15], barred: true, sign: "sign_watch" }),

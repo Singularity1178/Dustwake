@@ -17,7 +17,7 @@ A row of `BUILDINGS` (`content/town.ts`) or of a village's `houses` (`content/vi
 - **A ring of wall one tile thick**, all round. Its south side is in the building's own material (`WS.HOUSE`), the rest in the room's. They are [walls like any other](../view/rendering.md#a-wall-has-one-shape), and as tall.
 - **Floor** everywhere inside it. A large room may be parted by a wall of its own, on what would be its floor.
 - **A door** in the south wall, one tile wide or two, never at a corner.
-- **Windows** in the south wall where the row says (`win`), and in the north where the room asks (`window()`). `glass: { col, w }` makes a stretch of the south wall glass; the jeweller's front is one.
+- **Windows** in the south wall where the row says (`win`), and in the north where the room asks (`window()`). `glass: { col, w }` makes a stretch of the south wall glass; no building has one (glass is rare, and the jeweller's front is solid stone).
 
 Six buildings have no door and so no room: the four gate towers, the golem stands and the house going up.
 

@@ -73,7 +73,7 @@ test("a house with a room: its outside covers it whole, and shows a door, a wind
     // what glows in it by night hangs in a window, not on bare wall
     for (const p of surface.props) if (p.id!.includes(`/${h.id}/winglow`)) assert.ok([T.WINDOW, T.GLASS].includes(at(Math.floor(p.x / TS), Math.floor((p.y - 1) / TS)) as never), p.id!);
   }
-  assert.equal(BUILDINGS.filter((b) => b.glass).length, 1, "one shop has a front of glass");
+  assert.equal(BUILDINGS.filter((b) => b.glass).length, 0, "nobody has a front of glass");
 });
 
 test("a house's walls: one tile all round, in the room's material but for the street side, which is the building's own", () => {

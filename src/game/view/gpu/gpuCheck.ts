@@ -4,7 +4,7 @@
 //
 // It needs a real WebGL2, so it cannot run in Node with the other tests: scripts/gpuCheck.mjs drives it in a headless
 // browser. The scenes are the performance bench's (tests/support/perfSnapshot.ts): Westwake's square at noon, dusk and
-// night, its gate in the morning, a room there and a shop's glass front, and the buried halls, each under every graphics
+// night, its gate in the morning, a room there and a shop front, and the buried halls, each under every graphics
 // preset.
 //
 // The two engines do the same arithmetic, the CPU in 64-bit floats and the GPU in 32-bit, so a pixel whose light sits
@@ -29,7 +29,7 @@ export const GPU_SCENES: [string, string, number, number, number][] = [
   // in a house, with its roof off, and in front of one that is seen into (docs/world/buildings.md)
   ["tavern_night", "westwake", 44, 57, 22],
   ["tavern_noon", "westwake", 44, 57, 12],
-  ["glass_dusk", "westwake", 67, 40, 18.6],
+  ["jeweller_dusk", "westwake", 67, 40, 18.6],
   ["halls", "dungeon", 35, 57, 1],
 ];
 

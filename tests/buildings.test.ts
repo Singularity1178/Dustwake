@@ -37,6 +37,11 @@ function frontOf(a: Area, what: number, clear = 1): { h: House; tx: number; ty: 
   }
   throw new Error(`no front with ${what}`);
 }
+/** No building is built with a glass front, so the tests of glass put one in the jeweller's. */
+function glaze(a: Area): void {
+  const h = houseById(a, "town_jeweler")!;
+  for (let c = 4; c < 11; c++) a.setTile(h.x + c, h.y + h.h - 1, T.GLASS);
+}
 /** Straight out from a tile of a front, `n` tiles off it. */
 const before = (p: { tx: number; ty: number }, n: number) => ({ x: p.tx * TS + 8, y: (p.ty + n) * TS + 8 });
 
@@ -99,6 +104,7 @@ test("the door leads in, and to every place somebody stands, sits or sleeps in t
 
 test("seeing in: a window from close to, glass and a hole from well off, a wall or a door never", () => {
   const { w } = stage(), a = getArea(w, OVER);
+  glaze(a);
   assert.equal(SEE_THROUGH[T.WINDOW], 3); assert.equal(SEE_THROUGH[T.GLASS], 10); assert.equal(HOLE_SHOWS, 10);
   const sees = (p: { h: House; tx: number; ty: number }, n: number) => { const at = before(p, n), s = seenInto(a, p.h, at.x, at.y - 4); return s ? s.reduce((q, v) => q + v, 0) : 0; };
   const win = frontOf(a, T.WINDOW), glass = frontOf(a, T.GLASS);
@@ -123,6 +129,7 @@ test("seeing in: a window from close to, glass and a hole from well off, a wall 
 
 test("sight and light go through a pane both ways; nobody, and nobody's hand, does", () => {
   const { w } = stage(), a = getArea(w, OVER);
+  glaze(a);
   for (const [what, open] of [[T.WINDOW, true], [T.GLASS, true], [T.WALL, false]] as const) {
     const p = frontOf(a, what), out = before(p, 1), inn = before(p, -1);
     assert.ok(isSolidT(what), "it stops whoever walks at it");

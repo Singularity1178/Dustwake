@@ -91,7 +91,10 @@ test("a door goes whole, and a window or a glass front in one blow", () => {
   for (let i = 0; i < DOOR_WORK; i++) assert.equal(breakInto(t.w, t.pl, area, { tx: cot.door.x, ty: cot.door.y }, 1)!.opened, i === DOOR_WORK - 1);
   for (let i = 0; i < cot.door.w; i++) assert.equal(area.tile(cot.door.x + i, cot.door.y), T.FLOOR);
   assert.ok(!doorStands(area, cot), "no door any more");
-  const facet = shopHouse(t.w, "jeweler"), pane = wayThrough(area, facet, T.GLASS)!;
+  // (no building is built with a glass front, so one is glazed here)
+  const facet = shopHouse(t.w, "jeweler");
+  for (let c = 4; c < 11; c++) area.setTile(facet.x + c, facet.y + facet.h - 1, T.GLASS);
+  const pane = wayThrough(area, facet, T.GLASS)!;
   assert.ok(pane, "a stretch of glass to stand at");
   standTo(t, pane);
   assert.equal(blows(t, () => area.tile(pane.tx, pane.ty) === T.FLOOR), GLASS_WORK);

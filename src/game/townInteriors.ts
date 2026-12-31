@@ -59,8 +59,8 @@ const ROOMS: Record<string, Dress> = {
       spot("tidy.1", "tidy", 4, 1.2, "up"); spot("tidy.2", "tidy", 6, 1.2, "up");
     },
   },
-  // The Bright Facet. The smallest shop in town and the most expensive: oak panelling, glazed tile, a front that is all
-  // glass (content/town.ts: Building.glass) with the cases set in it, a strongbox behind the counter, and more light
+  // The Bright Facet. The smallest shop in town and the most expensive: oak panelling, glazed tile, a front of solid stone with no
+  // window in it to break, a strongbox behind the counter, and more light
   // runes than it needs.
   town_jeweler: {
     floor: FS.TILE, wall: WS.PANEL,
@@ -73,7 +73,7 @@ const ROOMS: Record<string, Dress> = {
       Q("runestand", 2.8, 2.8); Q("runestand", 7.8, 2.9); Q("pot", 9.1, 1.8, { v: 1 });
       D("rug", 3.2, 3.4, 1, 72, 30);
       spot("work.bench", "work", 1.1, 1.3, "up"); spot("idle.cases.w", "idle", 1.3, 3.5, "left"); spot("idle.cases.e", "idle", 7.8, 3.5, "right");
-      // customers: the cases in the window; the queue by the door
+      // customers: the cases along the front; the queue by the door
       spot("browse.case.sw", "browse", 4, 4.1, "down"); spot("browse.case.se", "browse", 6.3, 4.1, "down"); spot("browse.runes", "browse", 2.8, 3.4, "up");
       spot("queue.1", "queue", 3.4, 4.6, "right"); spot("queue.2", "queue", 2.3, 4.9, "right");
       spot("tidy.1", "tidy", 3.8, 1.2, "up"); spot("tidy.2", "tidy", 6.6, 1.2, "up");
