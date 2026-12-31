@@ -18,7 +18,8 @@ import { trailPix, trailsNear } from "./trail";
 import { byWater, shorePix, waterPix } from "./water";
 import { INK, cutPix, isRoomWS, wallPix } from "./rooms";
 import { ringPix } from "./houses/shell";
-import { streetTop } from "./houses/street";
+import { streetStuff, streetTop } from "./houses/street";
+import { stuffTopPix } from "./topStuff";
 import { FAR, NO_RIM, rimAt, resetRim } from "./wallTop";
 import { isHouseWS } from "../content/houseWalls";
 import { isHallFS, isHallWS, HALL_WALL_OF, HF, HW } from "../content/halls";
@@ -293,7 +294,12 @@ function topPix(m: BakeSource, tx: number, ty: number, lx: number, r: number): C
   if (st === WS.RAMPART) return rampartTopPix(tx, ty, lx, r, q);
   const cut = isHouseWS(st) ? streetTop(st) : isRoomWS(st) ? st : 0;
   // (a wall one tile thick is one plank or one course all the way across: it has no dark middle)
-  if (cut && (q.thin || q.d < FAR)) return cutPix(cut, q.thin ? Math.min(q.d, 6) : q.d, q.side === "l" || q.side === "r" ? ty * TS + r : tx * TS + lx);
+  if (cut && (q.thin || q.d < FAR)) {
+    const d = q.thin ? Math.min(q.d, 6) : q.d, stuff = isHouseWS(st) ? streetStuff(st) : st === WS.RUBBLE ? "fieldstone" : undefined;
+    // (inside its inked edge and short of the dark middle, as cutPix has them)
+    if (stuff && d > 0 && d < 8) return stuffTopPix(stuff, tx * TS + lx, ty * TS + r, d - 1, q);
+    return cutPix(cut, d, q.side === "l" || q.side === "r" ? ty * TS + r : tx * TS + lx);
+  }
   const n = hash2(tx * TS + lx, ty * TS + r, 9) * 4;
   return q.d === 0 ? [50, 45, 56] : q.d === 1 ? [30, 26, 34] : [16 + n, 13 + n, 19 + n];
 }

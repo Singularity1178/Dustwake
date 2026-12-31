@@ -7,6 +7,7 @@ import { WS } from "../../content/tiles";
 import { HOUSE_WALL_KINDS, type HouseWallKind } from "../../content/houseWalls";
 import { hash2 } from "../../core/rng";
 import { type C3, add, cobbles, course, mix, mod, vn } from "../halls/noise";
+import type { TopStuff } from "../topStuff";
 
 const kindOf = (style: number): HouseWallKind => HOUSE_WALL_KINDS[style - WS.HOUSE] ?? "timber";
 
@@ -15,6 +16,9 @@ const TOPS: Record<HouseWallKind, number> = {
   timber: WS.PLASTER, stone: WS.STONE, brick: WS.BRICK, plank: WS.PANEL, daub: WS.PLASTER, rubble: WS.RUBBLE, log: WS.LOGS, lapped: WS.TARRED,
 };
 export const streetTop = (style: number) => TOPS[kindOf(style)];
+const STUFF: Partial<Record<HouseWallKind, TopStuff>> = { plank: "boards", daub: "daub", rubble: "fieldstone" };
+/** The street walls whose top is their own material and not their room wall's (art/topStuff.ts). */
+export const streetStuff = (style: number) => STUFF[kindOf(style)];
 
 const scale = (c: C3, f: number): C3 => [c[0] * f, c[1] * f, c[2] * f];
 

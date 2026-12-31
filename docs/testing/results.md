@@ -50,4 +50,4 @@ TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out
 
 ## Since then
 
-Nothing yet.
+- **Wall tops in their own material** (`art/topStuff.ts`): all 133 files, one at a time, without the slow tests, on Linux, 1 core, 3 GB, Node 22.24.0. 132 passed after the dungeon bake golden in `art` was updated on purpose (`art` alone run again: 3 of 3). `chunkView` fails here with `Array buffer allocation failed` in "the world changing under the view" and "memory is the view's", and does the same on the code without this change: memory. `tsc --noEmit` clean. Pictures judged from `scripts/wallPreview.mjs` (CPU engine).
