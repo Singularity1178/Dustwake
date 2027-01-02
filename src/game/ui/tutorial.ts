@@ -213,6 +213,12 @@ export const TIPS: readonly Tip[] = [
     text: "Press {schematic} to look at the schematic again. It shows how the circle fits together.",
     when: (c) => readPlan(c) && hasItem(c.pl, "schematic"),
   },
+  // ---------------------------------------------------------------- what there is time for when nothing else is up
+  {
+    id: "tend", where: "play", max: 7,
+    text: "Press {tend} to clean. It also repairs damaged things nearby.",
+    when: (c) => c.past("move") && c.past("interact") && c.walked > 320, done: (c) => c.did.has("tended"),
+  },
   // ---------------------------------------------------------------- the first thing of all, when nothing else is up
   {
     id: "move", where: "play", min: 4,
@@ -250,6 +256,7 @@ export class Tutorial {
     if (e.t === "slimeHit" || e.t === "skeletonHit" || e.t === "animalHit") { this.did.add("struck"); if (e.dead && e.t !== "animalHit") this.did.add("slew"); }
     else if (e.t === "talkedTo") this.did.add("talked");
     else if (e.t === "slam") this.did.add("slammed");
+    else if (e.t === "messCleaned" || e.t === "buildableRepaired") this.did.add("tended");
   }
 
   /** One frame. True when the tutorial has just ended (the golem left through the rune). */
@@ -313,8 +320,8 @@ export class Tutorial {
     this.at = { x: pl.x, y: pl.y, area: pl.area };
     if (pl.sprinting) this.sprinted += dt;
     if (v.place === "gear" || v.place === "core") this.did.add("pack");
-    // E starts work on something: a task with a target
-    if (pl.task?.target) this.did.add("used");
+    // E starts work on something: a task with a target (and so does F, which is another matter)
+    if (pl.task?.target && pl.task.kind !== "clean" && pl.task.kind !== "repair") this.did.add("used");
   }
 }
 

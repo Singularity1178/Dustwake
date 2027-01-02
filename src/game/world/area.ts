@@ -16,6 +16,7 @@ import { RECIPES, planOf, type Cost } from "../content/build";
 import { REGROWING, type Growth } from "../content/regrowth";
 import { maxStack, type ItemId } from "../content/items";
 import type { Slot } from "./world";
+import { Messes } from "./messes";
 
 export interface PropInst extends Omit<PropDef, "startHp"> {
   open: boolean;
@@ -92,6 +93,8 @@ export class Area {
   loose: LooseInst[];
   /** base.decals followed by decals added during play (append-only). */
   decals: DecalDef[];
+  /** What lies on the floors that can be cleaned off them: which of `decals` have been, and what has come since (content/mess.ts). Saved (v64). */
+  readonly mess: Messes;
   readonly lights: LightDef[];
   ritual: RitualState | null = null;
   revision = 0;
@@ -201,6 +204,7 @@ export class Area {
     this.lights = base.lights;
     this.props = base.props.map((p) => this.instProp(p));
     this.loose = base.loose.map((l) => ({ ...l, taken: false }));
+    this.mess = new Messes(this);
   }
 
   /** Doors standing open now, by tile index, and when they were last wanted open (sim/doors.ts). Never saved. */
@@ -386,6 +390,8 @@ export class Area {
     const tx = Math.floor(d.x / TS), ty = Math.floor(d.y / TS);
     this.markDirty(tx - DIRTY_PAD, ty - DIRTY_PAD, tx + DIRTY_PAD, ty + DIRTY_PAD, false);
   }
+  /** What is painted on the ground in the px box, or up to half a tile outside it, has changed (world/messes.ts). */
+  repaint(b: readonly [number, number, number, number]) { const o = TS / 2; this.markDirty(Math.floor((b[0] - o) / TS), Math.floor((b[1] - o) / TS), Math.floor((b[2] + o) / TS), Math.floor((b[3] + o) / TS), false); }
   setPropState(id: string, s: Partial<Pick<PropInst, "open" | "taken" | "lit" | "dmg" | "name">> & { item?: ItemId | null }) {
     const p = this.propIndex.get(id);
     if (!p) return;

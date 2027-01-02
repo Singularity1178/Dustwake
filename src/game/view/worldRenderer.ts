@@ -727,7 +727,7 @@ export class WorldRenderer {
   playerPose(): GolemPose {
     const pl = this.g.pl, lk = this.g.look;
     const a = pl.task;
-    let raise = 0, reach = 0, pound: number | undefined;
+    let raise = 0, reach = 0, pound: number | undefined, scrub: number | undefined;
     if (a) {
       const k = a.t / a.dur;
       if (a.kind === "reach" || a.kind === "push" || a.kind === "dismantle") reach = Math.sin(Math.min(1, k) * Math.PI);
@@ -735,6 +735,8 @@ export class WorldRenderer {
       if (a.kind === "carve") reach = 0.4 + 0.6 * Math.abs(Math.sin(a.t * 14));
       if (a.kind === "craft") reach = 0.3 + 0.7 * Math.abs(Math.sin(a.t * 9));
       if (a.kind === "construct" || a.kind === "repair") reach = Math.sin(Math.min(1, k) * Math.PI);
+      // (a stroke is once there and back, so one runs on into the next)
+      if (a.kind === "clean") scrub = Math.min(1, k) * Math.PI * 2;
       if (a.kind === "attach") reach = 0.3;
       if (a.kind === "punch") { const k2 = a.t / a.dur; raise = k2 < 0.35 ? k2 / 0.35 : k2 < 0.5 ? lerp(1, -1, (k2 - 0.35) / 0.15) : lerp(-1, 0, clamp((k2 - 0.5) / 0.4, 0, 1)); }
       if (a.kind === "channel") reach = 0.2;
@@ -745,6 +747,8 @@ export class WorldRenderer {
       }
       if (a.kind === "slam") pound = k;
     }
+    // (a tick goes by between two strokes of cleaning: it stays down for it)
+    if (!a && pl.queue[0]?.kind === "clean") scrub = 0;
     // the punch pose holds (fists back in guard, ext 0) for as long as the chain lives, so the arms never drop between swings
     const pu = !a && pl.punch ? pl.punch : null;
     const punch = pu ? { arm: pu.arm, ext: pu.t < PUNCH.swing ? punchExt(pu.t / PUNCH.swing, PUNCH.hit / PUNCH.swing) : 0, dx: pu.ax, dy: pu.ay, ready: punchGuard(pl) } : undefined;
@@ -754,7 +758,7 @@ export class WorldRenderer {
       // (stepping out of the way of what it is about to build, it walks: sim/construct.ts)
       facing: this.g.gaze ?? pl.facing, phase: slot ? a!.t * 9 : pl.phase, moving: slot || !!a?.held || (pl.moving && !a), hasArm: this.g.hasArm, dormant: lk.dormant,
       eye: clamp(lk.eye + this.g.eyeBoost + this.g.vision.k * 0.35, 0, 1.6), core: lk.core, raise, reach, t: this.g.envT,
-      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), lamps: lampsHeld(pl), pound, dip: run?.dip || undefined, punch,
+      eyeFixed: hasFlag(this.g.world, FLAGS.golemEye), back: pl.gear.back, runes: runeMarks(this.g.world, pl), lamps: lampsHeld(pl), pound, scrub, dip: run?.dip || undefined, punch,
       stride: pl.punch && !a ? pl.stride : undefined, run: run?.run,
     };
   }

@@ -20,6 +20,7 @@ tile plan, the falls, the door, the cracked wall and every item and prop id are 
 - The shape of these walls, and where their coping goes, is [every wall's](../view/rendering.md#a-wall-has-one-shape) (`art/wallTop.ts`). Each style can be [built](../sim/building.md#walls).
 - `art/halls/decals.ts`: inlays, rugs, the royal runner and dais, stains, fallen blocks and timber, rotted floor holes,
   webs, bones, straw, shards, wax, tally marks, drains and gutters. `art/decals.ts` hands these kinds over.
+  Most of it can be cleaned away: a new kind of litter needs a row in `content/mess.ts` ([mess](../sim/mess.md)).
 - `map.ts`: `HW`/`HF` assigned to rooms and passages; every wall takes the style of the room it faces; the dressing of
   each room is re-laid (see the comments there). Moved props keep their old ids.
 

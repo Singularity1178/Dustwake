@@ -66,7 +66,7 @@ test("the golem starts with no energy, gains only a very weak trickle, and only 
 });
 
 test("slime gel is magical, and so is the mana crystal out of the deep; nothing else is", () => {
-  assert.deepEqual(ITEM_IDS.filter((id) => ITEMS[id].mana), ["slime_gel", "mana_crystal"]);
+  assert.deepEqual(ITEM_IDS.filter((id) => ITEMS[id].mana), ["slime_gel", "mana_crystal", "mushroom"]);
   assert.ok(ITEMS.slime_gel.tags.includes("magic"));
   assert.ok(effectLines("slime_gel").some((l) => l.includes(`+${GEL} ENERGY`)));
   // a small boost: a whole gel is less than a rune of Swift
@@ -277,7 +277,7 @@ test("a body with no energy store carves runes for nothing: the worker's orders 
 });
 
 test("saves: the store, what waits in the slot and the unit being absorbed all survive; a v34 save loads with none", () => {
-  assert.equal(SAVE_VERSION, 63);
+  assert.equal(SAVE_VERSION, 64);
   const { w, pl } = fresh();
   giveEnergy(pl, 12.5);
   addItems(w, pl, "slime_gel", 4);
@@ -292,7 +292,7 @@ test("saves: the store, what waits in the slot and the unit being absorbed all s
   // an older save has no energy: an empty store
   const old = JSON.parse(JSON.stringify(serialize(newWorld())));
   old.version = 34; for (const a of old.actors) delete a.energy;
-  assert.equal((migrate(old) as { version: number }).version, 63);
+  assert.equal((migrate(old) as { version: number }).version, 64);
   const w3 = deserialize(old);
   assert.equal(manaOf(player(w3)), 0); assert.equal(player(w3).energy, undefined);
 });

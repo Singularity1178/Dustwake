@@ -2,7 +2,7 @@
 // decal pass over them) and the sprites that stand on tiles and depth-sort with
 // props (rubble, the cracked wall, pillars, the locked door, gaol bars).
 // Presentation only.
-import type { AreaData } from "../map";
+import type { AreaData, DecalDef } from "../map";
 import { TS, T, FS, WS, TV, WALL_RISE, isDoorT, isOpenDoorT, isOpeningT, isSideDoorT, isWallMassT, isGroundFS, wallRises } from "../content/tiles";
 import { hash2, makeSprite, Sprite, Pen, clamp } from "../util";
 import { S, WD, IR, GD } from "./palette";
@@ -34,6 +34,8 @@ import { hallFacePix, hallTopPix } from "./halls/walls";
 export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt" | "houses">> & {
   /** Was the wall on this tile put up in play, on what was open ground (world/area.ts)? What lies on that ground is under it. */
   raised?(tx: number, ty: number): boolean;
+  /** Which of `decals` have been cleaned away, and the mess that has come since (world/messes.ts). */
+  mess?: { readonly swept: ReadonlySet<number>; readonly live: readonly DecalDef[] };
 };
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
@@ -464,24 +466,26 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   // the decals that reach this region, in the order they were laid (art/decals.ts: a grid index, not a walk of every decal in the area)
   if (ax || ay) ctx.translate(ax * TS, ay * TS);
   const lay = (dc: BakeSource["decals"][number]) => drawDecal(p, ax || ay ? { ...dc, x: dc.x - ax * TS, y: dc.y - ay * TS } : dc);
-  const near = decalsNear(m.decals, X0, Y0, X1, Y1), houses = near.length ? housesIn(m, x0, y0, x1, y1) : [];
+  const M = m.mess, near = decalsNear(m.decals, X0, Y0, X1, Y1).filter((i) => !M?.swept.has(i)).map((i) => m.decals[i]);
+  if (M?.live.length) for (const i of decalsNear(M.live, X0, Y0, X1, Y1)) near.push(M.live[i]);
+  const houses = near.length ? housesIn(m, x0, y0, x1, y1) : [];
   /** Put tiles back as they were before anything was laid on them. */
   const putBack = (tx: number, ty: number, tw: number, th: number) => {
     const qw = tw * TS, qh = th * TS, back = ctx.createImageData(qw, qh);
     for (let y = 0; y < qh; y++) { const from = (((ty - y0) * TS + y) * w + (tx - x0) * TS) * 4; back.data.set(d.subarray(from, from + qw * 4), y * qw * 4); }
     ctx.putImageData(back, tx * TS - ox, ty * TS - oy);
   };
-  if (!houses.length) for (const i of near) lay(m.decals[i]);
+  if (!houses.length) for (const dc of near) lay(dc);
   else {
     // what lies in the street stops at a house's wall, and what lies in a house at its threshold: the street's go
     // down first, the houses' own tiles are put back over them, and then what is laid inside
     const own = (dc: { x: number; y: number }) => houses.some((q) => dc.x >= q.x * TS && dc.y >= q.y * TS && dc.x < (q.x + q.w) * TS && dc.y < (q.y + q.h) * TS);
-    for (const i of near) if (!own(m.decals[i])) lay(m.decals[i]);
+    for (const dc of near) if (!own(dc)) lay(dc);
     for (const q of houses) {
       const qx = Math.max(q.x, x0), qy = Math.max(q.y, y0);
       putBack(qx, qy, Math.min(q.x + q.w - 1, x1) - qx + 1, Math.min(q.y + q.h - 1, y1) - qy + 1);
     }
-    for (const i of near) if (own(m.decals[i])) lay(m.decals[i]);
+    for (const dc of near) if (own(dc)) lay(dc);
   }
   // a wall built in play stands on whatever lay there. (Not so the builder's own walls: banners, webs and ivy hang on those)
   if (near.length && m.raised) for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (m.raised(tx, ty)) putBack(tx, ty, 1, 1);

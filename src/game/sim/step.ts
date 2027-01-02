@@ -26,6 +26,8 @@ import { reactToEvents } from "./monologue";
 import { coreKey } from "./commands";
 import { isConstructing, stopConstructing } from "./construct";
 import { isRepairing, stopRepairing } from "./durability";
+import { isCleaning, stopCleaning, tickMess } from "./mess";
+import { tend } from "./tend";
 import { portalAt, portalOpen, pushSpent, walkThrough } from "./portals";
 import { doorstep, tickDoors, wayById, wayIn, wayOut } from "./doors";
 import { doorAt, footTile, houseById } from "../world/houses";
@@ -71,6 +73,8 @@ export interface PlayerInput {
   slam?: boolean;
   /** Slot or remove a power core in the golem body in front (C on the play screen; sim/commands.ts: coreKey). */
   core?: boolean;
+  /** Repair what is damaged close by, or else clean the floor (F on the play screen; sim/tend.ts). */
+  tend?: boolean;
   /** Toggle the sim's interaction mode (the host only forwards a key press). */
   toggleScan?: boolean;
   /** Movement speed multiplier (debug/testing). Defaults to 1. */
@@ -96,12 +100,13 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (input.toggleScan) toggleScan(w, pl);
   // (a save from before the eye had anything to do with it may have been left looking through it)
   if (pl.mode === "scan" && !visionMended(w)) pl.mode = "normal";
-  if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || slam || input.core)) cancelJob(w, pl);
+  if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || slam || input.core || input.tend)) cancelJob(w, pl);
   // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
   // walking up to it does not call it off). What is in stays in, and E goes on with it.
   if (isConstructing(pl) && (input.attack || slam || ((input.ix || input.iy) && (!pl.task || pl.task.held)))) stopConstructing(pl);
   // Repairing in the same way, and at once: a stroke cut short is one not made.
   if (isRepairing(pl) && (input.attack || slam || input.ix || input.iy)) stopRepairing(pl);
+  if (isCleaning(pl) && (input.attack || slam || input.ix || input.iy)) stopCleaning(pl);
   tickTask(w, pl, dt);
   if (pl.job && pl.job.status !== "done" && (pl.job.status !== "paused" || pl.job.reason === "power")) {
     pl.sprinting = false;
@@ -141,6 +146,7 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   if (!pl.task && target && input.use) interact(w, pl, area, target);
   // C: the core seam, its own key so talking (E) can never slot or remove one by accident.
   if (!pl.task && input.core) coreKey(w, pl, area);
+  if (!pl.task && input.tend) tend(w, pl);
   // The attack is separate from interacting: available whenever the golem could act, target or not.
   if (!pl.task) {
     if (input.attack) requestPunch(w, pl, input.aim);
@@ -248,6 +254,8 @@ export function stepWorld(w: World, dt: number) {
   trackQuests(w);
   // felled trees come back, by the calendar, wherever they are (sim/regrowth.ts)
   tickRegrowth(w);
+  // and floors nobody cleans get dirty (sim/mess.ts)
+  tickMess(w);
   // Inner-monologue event triggers see everything this step emitted (sim/monologue.ts).
   reactToEvents(w);
 }

@@ -269,7 +269,7 @@ test("a save from before skeletons gains them", () => {
   const old = asV53Layout(JSON.parse(JSON.stringify(serialize(w))));
   old.version = 40;
   old.actors = old.actors.filter((a: { kind: string }) => a.kind !== "skeleton");
-  assert.equal((migrate(old) as { version: number }).version, 63);
+  assert.equal((migrate(old) as { version: number }).version, 64);
   assert.equal(skeletons(deserialize(old)).length, HALLS.length);
 });
 

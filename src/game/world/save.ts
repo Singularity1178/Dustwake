@@ -34,6 +34,7 @@ import { RUNE_T } from "../surface";
 import type { DecalDef, LooseItem, PropDef } from "../map";
 import type { ItemId } from "../content/items";
 import { Area, type RitualState } from "./area";
+import type { MessSave } from "./messes";
 import { AREAS } from "./areas";
 import { buildStrip } from "../overworld";
 import { WAYSIDE } from "../wayside";
@@ -280,8 +281,10 @@ import { resettle } from "./resettle";
  *      out. There are halts by the roads and wayhouses at the places that are not built yet (wayside.ts), where there was
  *      bare ground: on loading, whatever the player has built there stays, and whoever stood there stands beside it
  *      (toWayside). The Silver Road's bridge at Ambrel reaches the far bank, in a save that held the whole grid too.
+ * v64: mess (content/mess.ts). An area saves `mess`: which of what its builder strewed has been cleaned away, what has come
+ *      since, and when its rooms gather more. MIGRATIONS[63] changes nothing: no floor had been cleaned before.
  */
-export const SAVE_VERSION = 63;
+export const SAVE_VERSION = 64;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -310,10 +313,12 @@ export interface AreaSave {
   growth?: [string, GrowthStage, number][];
   /** v60: blocks of ground laid in play (Area.opened), in number order. Absent: none. */
   laid?: number[];
+  /** v64: the mess on its floors, as far as it is not as the builder left it (world/messes.ts). Absent: it is. */
+  mess?: MessSave;
 }
 
 export interface SaveData {
-  version: 63;
+  version: 64;
   seed: number;
   rng: number;
   time: number;
@@ -679,6 +684,7 @@ export const MIGRATIONS: Record<number, Migration> = {
   61: (s) => toRoomsInside(s, () => AREAS.surface().grid),
   // There are people on the roads. (What now stands beside them needs the area: `deserialize`.)
   62: (s) => ({ ...s, version: 63, travel: null }),
+  63: (s) => ({ ...s, version: 64 }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1543,7 +1549,7 @@ function changed(a: Area): number[] {
 /** A tile as it is loaded: a door comes back shut, however it was saved. */
 const shutDoor = (t: number) => (isDoorT(t) ? swungDoor(t, false) : t);
 function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
-  const base = a.base;
+  const base = a.base, mess = a.mess.save();
   // (a door that stands open is shut in a save)
   let tiles: [number, number][] = changed(a).filter((i) => !(isDoorT(a.grid[i]) && isDoorT(a.base.grid[i]))).map((i) => [i, a.grid[i]]);
   const gridRle = spec?.store === "grid" || tiles.length > wholeGridPast(a.grid.length) ? rleEncode(a.grid) : undefined;
@@ -1573,6 +1579,7 @@ function diffArea(a: Area, time = a.lastTicked, spec?: AreaSpec): AreaSave {
     ...(gridRle ? { gridRle } : {}),
     ...(a.growth.size ? { growth: [...a.growth].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map(([id, g]): [string, GrowthStage, number] => [id, g.stage, g.due]) } : {}),
     ...(a.opened.length ? { laid: [...a.opened].sort((p, q) => p - q) } : {}),
+    ...(mess ? { mess } : {}),
     ...(a.lastTicked !== time ? { lastTicked: a.lastTicked } : {}),
   };
 }
@@ -1609,6 +1616,7 @@ function restoreArea(id: string, d: AreaSave, spec?: AreaSpec, time = 0): Area {
   for (const l of d.looseAdded) a.addLoose(l.item, l.n ?? 1, l.x, l.y, l.id);
   a.restoreCounters(d.looseSeq, d.propSeq);
   for (const decal of d.decalsAdded) a.addDecal(decal);
+  a.mess.restore(d.mess);
   a.setRitual(d.ritual);
   // Trees on their way back. A stump or a missing tree with no date (a save from before v52) has been noted by the
   // area as the diff took it, and is dated on the first tick. A date for a tree the builder no longer plants goes.

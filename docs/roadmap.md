@@ -15,7 +15,8 @@
 ## Next up
 - **More of the world's levels.** The old quarry, the ground under the whole land and mineable walls are in ([levels](world/levels.md), [mining](sim/mining.md)). Still to do: workers that dig walls marked for them, and enemies that tunnel in, from below or from the side.
 - **More on the mana works.** Making, storing and using mana all work, and the circle and the charger run on it. Still to do: something that teaches the plans, more things that use mana, switches, and a screen in place of reading it off **Inspect** ([what to add next](sim/mana.md#what-to-add-next)).
-- **Planting and harvesting fungus** in the garden's beds ([the sanctum](world/sanctum.md#set-up-for-later)).
+- **Planting fungus** in the garden's beds, and having it grow back ([the sanctum](world/sanctum.md#set-up-for-later)). Picking it is in.
+- **More mess.** Enemies leave none yet, and only the dungeon gets dirty ([mess](sim/mess.md#enemy-mess)). The holes and fallen beams in its floors cannot be cleared: they are kept for something else.
 - **The Empire's towns.** Sixteen places are marked out on the ground with their names and sizes, and none is built ([the Empire in rough](world/kingdom.md#building-one-of-these-places)). Elmsford is the nearest. The country between them has no plants, animals or people yet.
 - **Faster ways to travel**: wagons between the stops, more runes, quick golems. The roads' lines are kept as data for whatever follows them (`kingdomLand().roads`).
 - **Walk spots the player picks on the map**, for a worker's GO TO. Any later analysis gate needs its own frozen grant in a migration, like v12's. Do not reuse the dungeon's `chest` kind for storage.

@@ -78,7 +78,7 @@ The gate court is gone. Its dressed stone went into Westwake's walls and floors,
 None of this is in the game yet. The ground is prepared so that it can be added without moving anything.
 
 - **Planting.** The garden's beds are a floor style of their own (`HF.BED`), 64 tiles in four beds. A crop is a prop on one of those tiles; "may I plant here" is a check of the tile's style.
-- **Harvesting fungus.** The mushrooms are ordinary props (`mushrooms`, `bigcap`; dead ones are `fungushusk`). A row in `content/harvest.ts` would make one harvestable, and [regrowth](regrowth.md) is the pattern for having it come back.
+- **Growing fungus.** The mushrooms (`mushrooms`, `bigcap`) can be picked and absorbed for [mana](../sim/energy.md), and do not come back: [regrowth](regrowth.md) is the pattern for that. Dead ones (`fungushusk`) are [mess](../sim/mess.md).
 - **The charger.** It is damaged but works, and repaired it holds twice as much ([the charger](../sim/mana.md#the-charger)).
 - **The reserve.** It works: joined up again, it stores what is left over and gives it back ([the mana works](../sim/mana.md#the-reserve)). The plans for new parts are hidden until something teaches them. The gauge (`managauge`) is where a screen for running it belongs.
 

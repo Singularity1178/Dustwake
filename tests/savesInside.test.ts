@@ -60,7 +60,7 @@ function walked(area: Area, h: House): (p: { x: number; y: number }) => boolean 
 test("v61 saves load: the rooms are on the surface, nothing is lost, and what is saved again stays as it is", () => {
   for (const n of SCENES) {
     const old = raw(n), w = load(old), area = ground(w), now = serialize(w);
-    assert.equal(now.version, 63);
+    assert.equal(now.version, 64);
     for (const id of w.areas.keys()) assert.ok(!V61_ROOM_IDS.has(id) && AREAS[id], `${n}: ${id} is still an area`);
     assert.deepEqual(owned(now), owned(old), `${n}: what it owns`);
     const s = JSON.stringify(now);
@@ -244,7 +244,7 @@ test("a save with nothing in the rooms, and one that never saw the surface, load
   for (const a of s.actors) if (a.area !== "dungeon") Object.assign(a, { area: OVER });
   s.areas = { dungeon: s.areas.dungeon };
   const m = migrate(s) as Json;
-  assert.equal(m.version, 63);
+  assert.equal(m.version, 64);
   load(s);
 });
 

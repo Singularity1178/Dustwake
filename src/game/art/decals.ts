@@ -11,6 +11,7 @@ import { soilColor } from "./fall";
 import { drawHallDecal, hallDecalExtent } from "./halls/decals";
 import { vn } from "./halls/noise";
 import { drawHomeDecal, homeDecalExtent } from "./homeFittings";
+import { drawMessDecal, messDecalExtent } from "./mess";
 
 /**
  * Pixel bounds [left, top, right, bottom] of a decal relative to its (x, y),
@@ -25,6 +26,8 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
   if (hall) return hall;
   const home = homeDecalExtent(dc.kind, w, h);
   if (home) return home;
+  const mess = messDecalExtent(dc);
+  if (mess) return mess;
   switch (dc.kind) {
     case "tuft": return [-4, -5, 4, 1];
     case "flowers": return [-6, -4, 5, 4];
@@ -51,8 +54,8 @@ function decalExtent(dc: DecalDef): [number, number, number, number] | null {
 }
 
 /** Absolute bounds of every decal, cached per decal list (recomputed when decals are appended). */
-const boundsCache = new WeakMap<DecalDef[], { n: number; b: Float32Array; cells: Map<number, number[]> }>();
-export function decalBounds(decals: DecalDef[]): Float32Array {
+const boundsCache = new WeakMap<readonly DecalDef[], { n: number; b: Float32Array; cells: Map<number, number[]> }>();
+export function decalBounds(decals: readonly DecalDef[]): Float32Array {
   return indexOf(decals).b;
 }
 
@@ -65,7 +68,7 @@ const cellKey = (cx: number, cy: number) => (cy + 0x8000) * 0x10000 + (cx + 0x80
  * Bounds and a coarse grid over a decal list, kept per list and extended as decals are appended (an area's list only
  * ever grows: world/area.ts). A list that has shrunk or been swapped for another is indexed afresh.
  */
-function indexOf(decals: DecalDef[]): DecalIndex {
+function indexOf(decals: readonly DecalDef[]): DecalIndex {
   let c: DecalIndex | undefined = boundsCache.get(decals);
   if (c && c.n === decals.length) return c;
   if (!c || c.n > decals.length) c = { n: 0, b: new Float32Array(0), cells: new Map() };
@@ -90,7 +93,7 @@ function indexOf(decals: DecalDef[]): DecalIndex {
  * of the whole list would). Looks only at the index cells the rect touches: a bake costs the decals near it, however
  * many the area holds.
  */
-export function decalsNear(decals: DecalDef[], X0: number, Y0: number, X1: number, Y1: number): number[] {
+export function decalsNear(decals: readonly DecalDef[], X0: number, Y0: number, X1: number, Y1: number): number[] {
   if (!decals.length) return [];
   const ix = indexOf(decals), b = ix.b, out: number[] = [];
   const cx0 = Math.floor(X0 / DCELL), cx1 = Math.floor(X1 / DCELL), cy0 = Math.floor(Y0 / DCELL), cy1 = Math.floor(Y1 / DCELL);
@@ -129,6 +132,8 @@ export function drawDecal(p: Pen, dc: DecalDef) {
   if (drawHallDecal(p, dc, x, y, r)) return;
   // rag rugs, sheepskins and rush mats, in people's houses (art/homeFittings.ts)
   if (drawHomeDecal(p, dc.kind, x, y, dc.w ?? 0, dc.h ?? 0, dc.v)) return;
+  // the dust and dirt a floor gathers (art/mess.ts)
+  if (drawMessDecal(p, dc, x, y, r)) return;
   switch (dc.kind) {
     case "tuft": {
       const cols = ["#4e7a3a", "#628e44", "#3a5e2c"];

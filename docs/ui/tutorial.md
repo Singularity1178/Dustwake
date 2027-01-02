@@ -17,7 +17,7 @@ Every new game (the main menu, and each "Wake again") opens on `tutorialPrompt`:
 
 A tip that is finished with sets `tutorial.tip.<id>`, so a save resumes the tutorial where it was.
 
-The usual order: move, interact at the first arrow, the pack, the inventory; then as they are met, attacking, gel and bones, absorbing in the Core tab, energy, sprinting, the cracked wall, the iron arm, the locked door, the key; at the circle, the circle itself, its gap, the core, the way out.
+The usual order: move, interact at the first arrow, `F` to clean (once, after a short walk), the pack, the inventory; then as they are met, attacking, gel and bones, absorbing in the Core tab, energy, sprinting, the cracked wall, the iron arm, the locked door, the key; at the circle, the circle itself, its gap, the core, the way out.
 
 **No tip says that the circle needs mana.** The tip there only says to press `E` on it. The golem's own thoughts say what it is short of ([the circle](../sim/mana.md#what-the-golem-thinks)).
 

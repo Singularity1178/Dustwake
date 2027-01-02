@@ -36,3 +36,5 @@ export interface ManaDef {
 export const SLIME_GEL_MANA: ManaDef = { rate: 0.5, secs: 60 };
 /** And each mana crystal, broken out of the rock where mana has soaked in (content/geology.ts): twice a gel, in the same time. */
 export const MANA_CRYSTAL_MANA: ManaDef = { rate: 1, secs: 60 };
+/** And each glowing mushroom, picked where mana is thick: a third of a gel, slowly. */
+export const MUSHROOM_MANA: ManaDef = { rate: 0.25, secs: 40 };

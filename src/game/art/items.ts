@@ -731,6 +731,25 @@ export const ITEM_ART: Record<ItemId, ItemArt> = {
     "................",
     "................",
   ], { d: "#37823a", m: "#58b348", l: "#a8ea84", h: "#e4ffd8" }, "#16301a"),
+  // A glowing cap on a pale stalk, a young one leaning at its foot.
+  mushroom: art([
+    "................",
+    "................",
+    ".....cccc.......",
+    "...cchhlccc.....",
+    "..cchwhlccccc...",
+    "..chhhlcclccd...",
+    ".ccclccccccddd..",
+    ".dddddddddddde..",
+    "..egsgsgsgsge...",
+    ".....sqqu.......",
+    ".....sqqu.ccc...",
+    ".....sqqu.hlcc..",
+    "....ssqqu.ddde..",
+    "....sqqquu.su...",
+    ".....uuuu..uu...",
+    "................",
+  ], { c: "#26aa94", h: "#8efce6", w: "#dcfff8", l: "#56d8c2", d: "#1c7466", e: "#12443c", g: "#5fe6cf", s: "#c3d6ca", q: "#9cbcb0", u: "#5f766c" }, "#0c2420"),
   // A mound of turned earth: clods, pebbles and a bit of pale root.
   dirt: art([
     "................",

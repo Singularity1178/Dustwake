@@ -4,6 +4,7 @@
 
 import { SIGNS } from "./town";
 import type { LightHabit } from "./daycycle";
+import type { ItemId } from "./items";
 import type { StationId } from "./crafting";
 import { GATE_STAIR, STAIR_CHEEK, STAIR_CHEEK_TOP } from "./geography";
 import { VILLAGES } from "./villages";
@@ -37,6 +38,8 @@ export interface PropKindDef {
   strength?: number;
   /** Using it (E) runs this rule of content/interactions.ts, from `reach` px. */
   use?: string;
+  /** It can be picked (E), and is gone then: what it gives. */
+  pick?: { item: ItemId; n: number };
   /** Sorted just in front of the wall it hangs on. */
   wallMounted?: boolean;
   /** Which state selects the alternate sprite. Default "open". */
@@ -282,7 +285,7 @@ const SANCTUM_PROPS: Record<string, PropKindDef> = {
   sack_burst: { title: "BURST SACK" },
   // ---- the garden
   gardenspring: { title: "SPRING", box: [44, 14], examine: "WATER RISES HERE OUT OF THE ROCK, COLD AND CLEAN. IT IS DRAWN AT THE BASIN, BEFORE IT RUNS DOWN PAST THE BEDS." },
-  bigcap: { title: "GREAT MUSHROOM", box: [6, 4], light: { dx: 0, dy: -10, rad: 60, col: [0.35, 0.95, 0.8], int: 0.6, flick: 0.04, when: "always" } },
+  bigcap: { title: "GREAT MUSHROOM", box: [6, 4], pick: { item: "mushroom", n: 4 }, light: { dx: 0, dy: -10, rad: 60, col: [0.35, 0.95, 0.8], int: 0.6, flick: 0.04, when: "always" } },
   fungushusk: { title: "DEAD MUSHROOM" },
   // ---- the head of the quarry: the pit, and the way down it once it is mended (content/quarry.ts)
   quarrypit: { title: "QUARRY PIT", box: [50, 30], use: "climb", examineBroken: "THE QUARRY THAT GAVE THIS PLACE ITS STONE. THE HOIST ROPE HAS ROTTED THROUGH, AND HALF THE LADDER'S RUNGS ARE GONE." },
@@ -351,7 +354,7 @@ export const PROPS: Record<string, PropKindDef> = {
     light: { dx: 0, dy: 6, rad: 84, col: [1, 0.62, 0.32], int: 0.85, flick: 0.22, when: "lit" },
     fire: { big: false, embers: 1.5, emberDy: 1 },
   },
-  mushrooms: { light: { dx: 0, dy: -3, rad: 44, col: [0.35, 0.95, 0.8], int: 0.55, flick: 0.04, when: "always" } },
+  mushrooms: { pick: { item: "mushroom", n: 2 }, light: { dx: 0, dy: -3, rad: 44, col: [0.35, 0.95, 0.8], int: 0.55, flick: 0.04, when: "always" } },
   ...SANCTUM_PROPS,
   ...QUARRY_PROPS,
   banner: { wallMounted: true },

@@ -47,6 +47,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Actors, bodies and power](sim/actors.md)
 - [Harvesting and building](sim/building.md)
 - [Hit points of buildables: damage, broken, destroyed, repair (v57)](sim/durability.md)
+- [Mess: what lies on a floor, cleaning it, rooms getting dirty (v64)](sim/mess.md)
 - [NPCs and dialogue](sim/dialogue.md)
 - [NPC reactivity: sight, reactions, the watch](sim/reactions.md)
 - [Arrest, the fine and the cell (v45)](sim/justice.md)

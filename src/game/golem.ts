@@ -46,6 +46,8 @@ export interface GolemPose {
    * follow raise / reach / punch.
    */
   pound?: number;
+  /** Down at the floor, wiping it: how far round the wipe the hand is, radians. Absent: it is not. */
+  scrub?: number;
   /** The body sunk (+) or risen (-) by this much, px: the sprint's launch and stop (view/sprintBlend.ts). */
   dip?: number;
   /**
@@ -367,6 +369,9 @@ export function sprintFoot(u: number): { x: number; lift: number } {
   return { x: -amp * Math.cos(Math.PI * s), lift: Math.sin(Math.PI * s) * (5 - 1.5 * s) };
 }
 
+/** Wiping the floor: how far the body sinks to it, and how far the hand goes to either side, px. */
+const SCRUB = { dip: 2, swing: 3.4 } as const;
+
 /** Everything both views share about how the body is carried this frame. */
 function posture(g: GolemPose) {
   const s = Math.sin(g.phase), c = Math.cos(g.phase);
@@ -386,12 +391,12 @@ function posture(g: GolemPose) {
   const half = (((u * 2) % 1) + 1) % 1, air = 2 * SPRINT.stance;
   const runBy = half < air ? (half > air * 0.15 && half < air * 0.75 ? 1 : 0) : -2;
   let by = Math.round(mix(walk ? gait(g.phase) : 0, runBy));
-  by += Math.round(g.dormant * 4) + (g.dip ?? 0) + Math.round(pound?.dip ?? 0);
+  by += Math.round(g.dormant * 4) + (g.dip ?? 0) + (g.scrub === undefined ? 0 : SCRUB.dip) + Math.round(pound?.dip ?? 0);
   if (!pound) by += raise > 0.6 ? -1 : raise < -0.6 ? 1 : 0;
   // the head follows the body a beat late; it only ever settles into the shoulders, so no gap opens under it
   const lag = walk && run < 0.5 ? Math.max(0, Math.min(1, gait(g.phase - 0.6) - gait(g.phase))) : 0;
   // standing idle, the shoulders and head settle with a slow breath of the core
-  const still = !walk && !run && !pound && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach;
+  const still = !walk && !run && !pound && !g.punch && g.dormant < 0.05 && !g.raise && !g.reach && g.scrub === undefined;
   const breath = still && Math.sin(g.t * 2.1) < -0.45 ? 1 : 0;
   return {
     s, c, walk, pound, raise, by, lag, breath, feet, run,
@@ -519,6 +524,12 @@ function drawFrontBack(g: GolemPose, m: Posture) {
           hand = base;
           bend = baseBend;
         }
+      } else if (sound && g.scrub !== undefined) {
+        // down in front of the feet; facing away, out past the side of the body, where it can be seen
+        const to = Math.sin(g.scrub) * SCRUB.swing, near = Math.round(Math.cos(g.scrub));
+        hand = back ? { x: mx(9) + to * 0.6, y: -4 + near } : { x: mx(3) + to, y: 1 + near };
+        bend = { x: side * 2, y: 0 };
+        floor = 3;
       } else if (sound && g.reach > 0) {
         hand = lerpPt(hand, back ? { x: mx(7), y: -9 + by } : { x: mx(4), y: -2 }, g.reach);
         bend = { x: side * (1 + g.reach * 2), y: 0 };
@@ -580,7 +591,7 @@ function drawSide(g: GolemPose, m: Posture) {
   const right = g.facing === "right";
   const { by, walk, c, pound, breath } = m;
   // the upper body leans into a blow and back from a wind-up
-  const lean = m.run ? Math.round(3 * m.run) : g.punch ? Math.round(g.punch.ext * 2) : pound ? Math.round(pound.lean) : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
+  const lean = m.run ? Math.round(3 * m.run) : g.punch ? Math.round(g.punch.ext * 2) : pound ? Math.round(pound.lean) : g.scrub !== undefined ? 2 : m.raise < -0.4 || g.reach > 0.6 ? 1 : 0;
   // in the slam it bends at the hips, which stay over the feet, and the shoulders drop as they go forward
   const bent = pound ? lean : 0, sink = bent > 3 ? 1 : 0, hips = lean - bent;
   const soundNear = right;
@@ -639,6 +650,10 @@ function drawSide(g: GolemPose, m: Posture) {
         hand = base;
         bend = baseBend;
       }
+    } else if (reaches && g.scrub !== undefined) {
+      hand = { x: sx + 7 + Math.sin(g.scrub) * SCRUB.swing, y: Math.round(Math.cos(g.scrub)) };
+      bend = { x: -1, y: 1 };
+      floor = 3;
     } else if (reaches && g.reach > 0) {
       hand = lerpPt(hand, { x: sx + (near ? 7 : 8), y: -8 + by }, g.reach);
       bend = { x: -1, y: g.reach * 3 };

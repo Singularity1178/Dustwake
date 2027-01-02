@@ -5,8 +5,9 @@
 import type { ArrestAnswer } from "./justice";
 import type { FactId } from "./reputation";
 import type { GearSlot, ItemId } from "./items";
+import { CLEAN } from "./mess";
 
-export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "repair" | "slam" | "craft" | "scan";
+export type TaskKind = "reach" | "push" | "attach" | "smash" | "carve" | "punch" | "channel" | "materialise" | "talk" | "dismantle" | "construct" | "repair" | "clean" | "slam" | "craft" | "scan";
 
 /** Fraction of a slam where the blow lands: the effect fires here, and the art's impact frame (golemSlam.ts) is pinned to it. */
 export const SLAM_HIT = 0.5;
@@ -77,6 +78,8 @@ export const TASK_KINDS: Record<TaskKind, { fire: (dur: number) => number }> = {
   construct: { fire: (d) => d * 0.6 },
   /** One stroke of putting right what is damaged, one after another in the same way (sim/durability.ts). */
   repair: { fire: (d) => d * 0.6 },
+  /** One stroke of cleaning the floor, one after another again (sim/mess.ts). */
+  clean: { fire: (d) => d * CLEAN.fire },
   /** Working at a bench: the product is made near the end. */
   craft: { fire: (d) => d * 0.85 },
   scan: { fire: (d) => d * 0.85 },
@@ -92,6 +95,8 @@ export type Effect =
   /** `n`: no more than that many of the stack (default: all that fits). */
   | { op: "takeLoose"; n?: number }
   | { op: "takePropItem" }
+  /** Pick the prop target.propId (content/props.ts: `pick`): it goes, and what it gives is carried. With no room for any of it, it is left growing. */
+  | { op: "pick" }
   | { op: "openContainer" }
   | { op: "grantItem"; item: ItemId }
   | { op: "equip"; item: ItemId }
@@ -144,6 +149,8 @@ export type Effect =
   | { op: "construct" }
   /** One stroke of repair on the damaged buildable target.propId (sim/durability.ts). It costs nothing. */
   | { op: "repair" }
+  /** One stroke of cleaning what lies round the actor: on target.messId first (sim/mess.ts). */
+  | { op: "clean" }
   /** Take apart the prop at target.propId, refunding its recipe's full cost (re-validates). */
   | { op: "deconstruct" }
   /** Use the work station at target.propId: presentation opens its UI. */
@@ -197,6 +204,9 @@ export interface Target {
   npc?: string;
   /** A dead body (World.corpses). */
   corpseId?: string;
+  /** The mess being cleaned (world/messes.ts), and the strokes already spent on it. */
+  messId?: string;
+  work?: number;
 }
 
 /**

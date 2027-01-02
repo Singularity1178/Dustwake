@@ -78,7 +78,7 @@ Whatever a thing is for is refused where it is done: crafting, storage, light, t
 
 ## Repair
 
-Right-click it and choose **Repair**. It is free. The golem has to be within two tiles, puts back a tenth of the hit points with each stroke, and goes on until the thing is whole. Walking off or striking stops it, and what is done stays done. Only the player's golem repairs: labour golems do not, yet.
+Stand close to it and press `F`, or right-click it and choose **Repair**. `F` repairs before it [cleans](mess.md#cleaning). It is free. The golem has to be within two tiles, puts back a tenth of the hit points with each stroke, and goes on until the thing is whole. Walking off or striking stops it, and what is done stays done. Only the player's golem repairs: labour golems do not, yet.
 
 ## What the player sees
 

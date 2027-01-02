@@ -4,7 +4,7 @@
 import { FLAGS } from "./flags";
 import { RUNE_SWIFT_SPEED_BONUS, RUNE_GLOW_LIGHT, LANTERN_LIGHT, GOLEM_LIGHT, type GearKind, type GearSlot, type GolemLight } from "./gear";
 import { TOOL_TYPES, TOOL_TYPE_IDS, TOOL_BONUS, type ToolDef, type ToolItemId, type ToolRune } from "./tools";
-import { MANA_CRYSTAL_MANA, SLIME_GEL_MANA, type ManaDef } from "./energy";
+import { MANA_CRYSTAL_MANA, MUSHROOM_MANA, SLIME_GEL_MANA, type ManaDef } from "./energy";
 
 export type { GearKind, GearSlot } from "./gear";
 export { GEAR_SLOTS } from "./gear";
@@ -17,7 +17,7 @@ export type ItemId =
   // golem cores of the stones the deep gives (content/power.ts), and those stones as they come out of the rock
   | "quartz_core" | "garnet_core" | "amethyst_core" | "agate_core" | "sapphire_core" | "emerald_core" | "diamond_core"
   | "quartz" | "garnet" | "amethyst" | "agate" | "sapphire" | "emerald" | "diamond"
-  | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel" | "mana_crystal"
+  | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel" | "mana_crystal" | "mushroom"
   // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
   | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
   | "soldier_helm" | "soldier_surcoat" | "soldier_breeches" | "soldier_spear"
@@ -173,6 +173,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   slime_gel: { name: "SLIME GEL", tags: ["material", "magic"], stack: 20, mana: SLIME_GEL_MANA, desc: ["A WOBBLING LUMP OF SLIME GEL.", "FAINTLY MAGICAL: A GOLEM CAN", "ABSORB IT FOR ENERGY."] },
   // Grows where mana soaks down into the rock (docs/world/quarry.md).
   mana_crystal: { name: "MANA CRYSTAL", tags: ["material", "magic"], stack: 20, mana: MANA_CRYSTAL_MANA, desc: ["MANA THAT SANK INTO THE ROCK AND", "SET THERE. A GOLEM CAN ABSORB IT", "FOR ENERGY."] },
+  // Picked where they grow, in the dungeon and the caves under the land (content/props.ts: `pick`).
+  mushroom: { name: "GLOWING MUSHROOM", tags: ["material", "magic"], stack: 20, mana: MUSHROOM_MANA, desc: ["IT GREW WHERE MANA IS THICK, AND", "GLOWS WITH IT. A GOLEM CAN ABSORB", "IT FOR A LITTLE ENERGY."] },
   ...toolRows(),
   // Gear for the back slot: an ordinary pack item until it is worn (sim/gear.ts); worn, it grows the pack.
   // Crafted at a bench from planks (content/crafting.ts), never found lying about. The id stays `basket`: saves and gear name it.

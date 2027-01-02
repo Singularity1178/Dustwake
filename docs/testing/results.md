@@ -20,19 +20,19 @@
 | | |
 |---|---|
 | Date | 2027-01-02 |
-| Code | Travellers on the roads (v63), on `feature/travelers`, from `main` at `8f57394` |
-| What ran | Everything, slow tests too: 137 files, 1497 tests |
-| **Result** | **1497 passed, 0 failed, 0 skipped** |
+| Code | Mess and cleaning (v64), on `feature/dungeon-mess`, from `main` at `38393d8` |
+| What ran | Everything, slow tests too: 138 files, 1516 tests |
+| **Result** | **1516 passed, 0 failed, 0 skipped** |
 | Type check | Clean (`tsc --noEmit`); `npm run build` clean |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, then `chunkView` and `soak` by themselves: 970 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept. The content lint found nothing.
+It ran six files at a time, then `chunkView` and `soak` by themselves: 1140 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept. The content lint found nothing.
 
-**Looked at**: the travellers in the game (`?debug`, the debug menu's TELEPORT): riders, pack animals and a caravan on the road by day and by night, a wagon pulling up for the golem and going round it, talking to a carter, a camp at supper and asleep, a wayhouse, golem vision over a party, no errors in the console. After that, three things were changed that were tested and replayed but not looked at again: which side a groom stands, people on foot keeping clear of other people's horses, and five spoken lines. All 108 trips were replayed without a picture, one journey of each with its long stops sampled. The two lighting engines were last compared in a browser on 2026-12-31.
+**Looked at**: cleaning in the game (`?debug`) in the library, throne hall, chapel, armory, treasury, vestibule, kitchen and stores; the great hall as it is, cleaned, and gone dusty again; picking a mushroom; no errors in the console. A cleaned mess took about 2 to 5 ms to repaint (10 at most). The cleaning pose, dust, dirt and the mushroom's icon were drawn on a sheet. Tested but not looked at in the game: the tutorial's tip, `F` on something damaged, and the golem staying bent down between two strokes, which was put right afterwards. The two lighting engines were last compared in a browser on 2026-12-31.
 
 ## Known failures
 
-This one comes and goes. It passed in the last full run, where its file ran with nothing beside it, and failed in the one before, run the same way:
+This one comes and goes. It passed in the last two full runs, where its file ran with nothing beside it, and failed in the one before those, run the same way:
 
 | Test | What happens | Why |
 |---|---|---|

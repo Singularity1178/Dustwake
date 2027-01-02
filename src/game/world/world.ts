@@ -13,6 +13,7 @@ import { SeededRng } from "../core/rng";
 import type { Facing } from "../golem";
 import type { GearSlot, ItemId } from "../content/items";
 import type { Effect, Task, Cue } from "../content/tasks";
+import type { MessClass, MessKind } from "../content/mess";
 import { Area } from "./area";
 import type { NpcSpawn } from "../map";
 import { AREAS } from "./areas";
@@ -189,6 +190,8 @@ export type SimEvent =
   | { t: "buildableHurt"; actor?: string; prop: string; kind: string; x: number; y: number; result: "held" | "broke" | "destroyed" }
   /** One stroke of repair on a buildable. `works`: it was broken, and is not any more; `done`: it is whole. */
   | { t: "buildableRepaired"; actor: string; prop: string; kind: string; x: number; y: number; works: boolean; done: boolean }
+  /** `actor` cleaned a mess away (sim/mess.ts). */
+  | { t: "messCleaned"; actor: string; kind: MessKind; cls: MessClass; x: number; y: number }
   /** A prop was taken apart (its refund went through giveItem). */
   | { t: "deconstructed"; actor: string; prop: string; kind: string; x: number; y: number }
   /** `actor` finished crafting `n` of `item` at a bench (recipe id from content/crafting.ts). */

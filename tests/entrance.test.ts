@@ -314,7 +314,7 @@ const LATER = 20 * TS;
 /** A point of floor 1 as it was in such a save: on the halls' own map, which v61 set down in the world. */
 const then = (x: number, y: number) => ({ x: x - PX, y: y - PY - LATER });
 slow("save v15: a v14 save loads with the stair as it is now laid; a body saved in a cheek wall or a newel post is set down beside it, in the passage", () => {
-  assert.equal(SAVE_VERSION, 63);
+  assert.equal(SAVE_VERSION, 64);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 14; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };
   // v15 only: a body standing clear is not touched, nor is anything else in the save
@@ -356,14 +356,14 @@ slow("save v15: a v14 save loads with the stair as it is now laid; a body saved 
 });
 
 slow("save v16: a v15 save loads with the newel posts raised off the first step; a body saved where a post now stands is set down beside it, in the passage; nobody else moves", () => {
-  assert.equal(SAVE_VERSION, 63);
+  assert.equal(SAVE_VERSION, 64);
   const base = () => { const { w } = atGate(); digOut(w); return w; };
   const old = (edit: (s: any, pl: any) => void = () => {}) => { const s = JSON.parse(JSON.stringify(serialize(base()))); Object.assign(s, preOverworld(s)); s.version = 15; edit(s, s.actors.find((a: any) => a.id === s.playerId)); return s; };
   // a body standing clear is not touched, nor is anything else in the save
   // (v16's own step; the steps after it are other tests': v21 moves everything on the surface, tests/overworld.test.ts)
   const to16 = (raw: unknown) => migrate(raw, MIGRATIONS, 16) as any;
   const plain = old(), m = to16(plain);
-  assert.equal(m.version, 16); assert.equal((migrate(plain) as any).version, 63);
+  assert.equal(m.version, 16); assert.equal((migrate(plain) as any).version, 64);
   assert.deepEqual(m.actors, plain.actors); assert.deepEqual(m.areas, plain.areas); assert.deepEqual(m.flags, plain.flags);
   // the dug-out stair loads as it is laid now: the posts' feet on the flight's north edge, the cheek walls running on from them
   const S = GATE_STAIR, sy = S.y * TS, w0 = deserialize(plain), d0 = getArea(w0, "dungeon");
@@ -407,14 +407,14 @@ slow("save v16: a v15 save loads with the newel posts raised off the first step;
   assert.deepEqual(to16(far).actors, far.actors);
   // older saves run every step
   const v14 = old((s) => { s.version = 14; });
-  assert.equal((migrate(v14) as any).version, 63);
+  assert.equal((migrate(v14) as any).version, 64);
 });
 
 test("save v14: a v13 save loads; a body saved where the new furniture or an iron vein stands is set down beside it; nothing else moves", () => {
-  assert.equal(SAVE_VERSION, 63);
+  assert.equal(SAVE_VERSION, 64);
   const old = (edit: (s: any) => void = () => {}) => { const s = asV53Layout(JSON.parse(JSON.stringify(serialize(newWorld())))); s.version = 13; edit(s); return s; };
   const plain = old(), now = migrate(plain) as any, m = asV53Layout(now); // (the halls and all in them moved down the map later: v54)
-  assert.equal(now.version, 63);
+  assert.equal(now.version, 64);
   assert.deepEqual(m.actors, plain.actors, "a body standing clear is not touched");
   assert.deepEqual(m.areas, plain.areas); assert.deepEqual(m.flags, plain.flags);
   // the player on the spot the rune-cutter's table now takes, the worker where the slip vat stands

@@ -35,7 +35,7 @@ import { glow } from "../content/mana";
 import { bakeRegion } from "../art/tiles";
 import { makeCanvas } from "../util";
 import { computeVis, makeLight, lightOpts, type Light } from "../light";
-import type { Area, TileRect } from "../world/area";
+import { unionRect, type Area, type TileRect } from "../world/area";
 import type { LightHabit } from "../content/daycycle";
 import { tendedAt } from "../world/zones";
 import { houseUnder } from "../world/houses";
@@ -54,6 +54,19 @@ export const AHEAD = 2;
 const SLACK = 2;
 /** More pending changes than this in one frame are not re-baked piece by piece: the chunks they touch are dropped (and re-baked as any missing chunk is). */
 const MAX_PENDING = 64;
+/** The same ground in no more rects than it takes: two become one where that is no more to bake than both. */
+function merged(rects: readonly TileRect[]): TileRect[] {
+  const out: TileRect[] = [], size = (r: TileRect) => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+  for (let r of rects) {
+    for (let i = 0; i < out.length; i++) {
+      const u = unionRect(out[i], r);
+      if (size(u) > size(out[i]) + size(r)) continue;
+      r = u; out.splice(i, 1); i = -1; // (what it has grown to may take in one it did not before)
+    }
+    out.push(r);
+  }
+  return out;
+}
 /** Side of a light index cell (px), and how far past its radius a light is entered (its traced window reaches a tile or two further). */
 const LCELL = 256, LPAD = 2 * TS + 32;
 
@@ -229,7 +242,7 @@ export class AreaView {
   /** Apply pending world changes. Returns true if tiles changed (callers refresh moving lights). */
   flush(): boolean {
     if (this.area.interactionRevision !== this.syncedRev) this.syncLights();
-    const rects = this.pending;
+    const rects = this.pending.length > MAX_PENDING ? this.pending : merged(this.pending);
     if (!rects.length) return false;
     this.pending = [];
     this.floors?.at.clear();

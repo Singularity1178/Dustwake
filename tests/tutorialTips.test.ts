@@ -111,6 +111,28 @@ test("the first item: interact at its arrow, then the pack, then what the invent
   assert.notEqual(s.see(1, "gear"), "inventory", "said once");
 });
 
+test("F to clean is said once, when there is nothing else to say, and never to somebody who has done it", () => {
+  const s = session();
+  s.at(s.pl.x, s.pl.y); s.skip("interact");
+  const walk = (px: number) => { for (let i = 0; i < px / 2; i++) { s.pl.x += i % 20 < 10 ? 2 : -2; s.see(DT); } };
+  walk(60); s.see(8);
+  assert.ok(past(s, "move"));
+  assert.notEqual(s.see(1), "tend", "not at once");
+  walk(340);
+  s.skip("crack", "door", "circle");
+  assert.equal(s.see(1), "tend");
+  const text = TIPS.find((t) => t.id === "tend")!.text as string;
+  assert.deepEqual(tipParts(text, keyOfDefault).filter((p) => p.key).map((p) => p.text), ["F"]);
+  s.see(9);
+  assert.ok(past(s, "tend")); assert.notEqual(s.see(5), "tend");
+  const done = session();
+  done.skip("interact", "move");
+  done.note({ t: "messCleaned", kind: "grit", cls: "ruin", x: 0, y: 0 } as never);
+  done.see(DT);
+  assert.ok(past(done, "tend"));
+});
+const keyOfDefault = (a: string) => keyLabel(DEFAULT_KEYS[a as keyof typeof DEFAULT_KEYS][0]);
+
 test("a foe near by: LMB, until a blow lands", () => {
   const s = session(true), foe = s.w.actors.find((a) => a.skeleton && a.area === "dungeon")!;
   s.at(foe.x + 20, foe.y);

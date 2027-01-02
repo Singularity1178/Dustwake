@@ -124,6 +124,8 @@ import { drawHealthBar, healthBarClearance, HealthBarState } from "./view/health
 import { HIT, type Hit } from "./view/hitFx";
 import { VitalsFx } from "./view/vitalsFx";
 import { manaOf } from "./sim/energy";
+import { isCleaning } from "./sim/mess";
+import { isRepairing } from "./sim/durability";
 
 /** The number keys that pick a game speed, in GAME_SPEEDS order (pause, 1x, 2x, 4x, 8x). */
 const SPEED_KEYS = ["1", "2", "3", "4", "5"];
@@ -148,8 +150,8 @@ interface NpcLook extends NpcAnim {
 interface GolemLook { eye: number; core: number; dormant: number; sparkT: number; sputter: number; z: number }
 
 /** Edge actions waiting for a tick. `attack`: a left click on the world, with the aim it was made at. */
-interface Latch { use: boolean; attack: { x: number; y: number } | null; slam: boolean; core: boolean; toggleScan: boolean }
-const emptyLatch = (): Latch => ({ use: false, attack: null, slam: false, core: false, toggleScan: false });
+interface Latch { use: boolean; attack: { x: number; y: number } | null; slam: boolean; core: boolean; tend: boolean; toggleScan: boolean }
+const emptyLatch = (): Latch => ({ use: false, attack: null, slam: false, core: false, tend: false, toggleScan: false });
 
 const newSeed = () => (Math.random() * 4294967296) >>> 0;
 /** The words items go by: never someone's name in the interface's casing (ui/text.ts: learnNames). */
@@ -346,6 +348,8 @@ export class Game {
   timeFx = new TimeFx();
   /** Edge actions waiting for the next tick: a press on a frame that runs no tick is not lost. */
   latch: Latch = emptyLatch();
+  /** The way the golem was being walked when F was pressed: that key, still down, does not call the work off again. Null: none is. */
+  private braced: { ix: number; iy: number } | null = null;
   /** A click on what E would use (view/hudHi.ts) uses it on the next tick. */
   mouseUse = false;
   /** The left button went down as an attack (view/hudHi.ts): while it stays down the golem keeps punching. */
@@ -951,13 +955,17 @@ export class Game {
     // Edge actions wait in the latch for the next tick (core/clock.ts), so a press on a frame that runs no tick still
     // lands; while paused they are dropped. The keys are the player's own (settings: Controls).
     const L = this.latch;
-    L.use ||= this.act("interact") || this.mouseUse; L.slam ||= !typing && this.act("slam"); L.core ||= this.act("core"); L.toggleScan ||= this.act("scan");
+    L.use ||= this.act("interact") || this.mouseUse; L.slam ||= !typing && this.act("slam"); L.core ||= this.act("core"); L.tend ||= !typing && this.act("tend"); L.toggleScan ||= this.act("scan");
     this.mouseUse = false;
     if (this.speed === 0) this.latch = emptyLatch();
+    // (letting go of a key is no new way to go; another one pressed is)
+    const b = this.braced, on = L.tend ? !!(ix || iy) : !!b && !!(ix || iy) && (!ix || ix === b.ix) && (!iy || iy === b.iy);
+    this.braced = on ? { ix, iy } : null;
     const res = this.simulate(dt, this.speed, () => {
       const l = this.latch;
       this.latch = emptyLatch();
-      return { ix, iy, sprint, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, slam: l.slam, core: l.core, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
+      const stay = on && (isCleaning(pl) || isRepairing(pl));
+      return { ix: stay ? 0 : ix, iy: stay ? 0 : iy, sprint, use: l.use, attack: !!l.attack, aim: l.attack ?? undefined, hold: this.attackHeld && this.mouse.down ? this.aimAtPointer() : undefined, slam: l.slam, core: l.core, tend: l.tend, toggleScan: l.toggleScan, speed: this.debugSpeed ? this.debugSpeedMult : 1, noclip: this.debugNoclip };
     }, true);
     // out of energy: a toggled sprint switches itself off rather than start again on its own later
     if (this.sprintOn && !pl.sprinting && manaOf(pl) < SPRINT.minStart) { this.sprintOn = false; this.say("NOT ENOUGH ENERGY TO SPRINT"); }

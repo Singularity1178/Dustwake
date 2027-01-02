@@ -259,6 +259,9 @@ export class EventReactions {
         for (let i = 0; i < (e.works || e.done ? 12 : 3); i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 1, z: 2 + Math.random() * 14, vx: (Math.random() - 0.5) * 26, vz: 8 + Math.random() * 16, life: 0.45, kind: "spark", col: "#ffd890", emit: true, g: 60 });
         break;
       }
+      case "messCleaned":
+        for (let i = 0; i < 4; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 12, y: e.y + (Math.random() - 0.5) * 6, z: 1, vx: (Math.random() - 0.5) * 22, vy: (Math.random() - 0.5) * 8, vz: 6 + Math.random() * 8, life: 0.6, kind: "dust", col: Math.random() < 0.5 ? "#8a8478" : "#a39c8c", g: 20 });
+        break;
       case "deconstructed":
         this.g.sfx.clink(); this.g.sfx.noise(0.2, 0.1, "bandpass", 900, 2);
         for (let i = 0; i < 12; i++) this.g.spawn({ x: e.x + (Math.random() - 0.5) * 10, y: e.y, z: e.kind === "torch" || e.kind === "banner" ? 10 : 4, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 16, vz: 10 + Math.random() * 20, life: 0.7, kind: "debris", col: Math.random() < 0.5 ? "#7a5634" : "#6a6372", g: 120 });
@@ -372,6 +375,13 @@ export class EventReactions {
           const k0 = (a.t - e.dt) / a.dur, k1 = a.t / a.dur, down = SLAM_FALL;
           if (k0 <= 0.02 && k1 > 0.02) this.g.sfx.slamWindup();
           if (k0 < down && k1 >= down) this.g.sfx.slamSwing();
+        }
+        else if (a.kind === "clean" && a.target) {
+          // a soft brushing, there and back, and a little of it raised
+          for (const at of [0.1, 0.6]) if ((a.t - e.dt) / a.dur < at && a.t / a.dur >= at) {
+            this.g.sfx.noise(0.13, 0.035, "bandpass", at < 0.5 ? 2100 : 2700, 0.8);
+            this.g.spawn({ x: a.target.x + (Math.random() - 0.5) * 8, y: a.target.y + 1, z: 1, vx: (Math.random() - 0.5) * 24, vy: (Math.random() - 0.5) * 8, vz: 6 + Math.random() * 6, life: 0.5, kind: "dust", col: "#8a8478", g: 20 });
+          }
         }
         else if (a.kind === "dismantle" && a.target) {
           if (Math.floor(a.t / 0.3) !== Math.floor((a.t - e.dt) / 0.3)) this.g.sfx.clink();

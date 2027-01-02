@@ -21,6 +21,7 @@ import { answerArrest, rattled, serveTime, struckOut, wallStruck } from "./justi
 import { tell } from "./renown";
 import { guildAct, readBoard } from "./guild";
 import { strikeSturdy, sturdyReach } from "./sturdy";
+import { applyClean } from "./mess";
 import { applyRepair, buildablesHit, hurtBuildable, working } from "./durability";
 import { meets } from "./requirements";
 import { emit, setActorFlag, actorById, areaOf, getArea, type Actor, type World } from "../world/world";
@@ -206,6 +207,16 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       emit(w, { t: "itemGained", actor: a.id, item: p.item, stored: true, n: 1 });
       break;
     }
+    case "pick": {
+      const p = target?.propId ? area.prop(target.propId) : undefined, got = p && propDef(p.kind).pick;
+      if (!p || !got) break;
+      const left = addItems(w, a, got.item, got.n);
+      if (left >= got.n) { emit(w, { t: "packFull", actor: a.id, item: got.item }); break; }
+      area.removeProp(p.id);
+      emit(w, { t: "itemGained", actor: a.id, item: got.item, stored: true, n: got.n - left });
+      if (left > 0) { spawnLoose(area, got.item, left, p.x, p.y, tossFrom(w, p)); emit(w, { t: "packFull", actor: a.id, item: got.item }); }
+      break;
+    }
     case "openContainer": {
       const p = target?.propId ? area.prop(target.propId) : undefined;
       if (!p || p.open) break;
@@ -346,6 +357,8 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       return applyConstruct(w, a, area, target);
     case "repair":
       return applyRepair(w, a, area, target);
+    case "clean":
+      return applyClean(w, a, area, target);
     case "deconstruct":
       return applyDeconstruct(w, a, area, target?.propId);
     case "craft":

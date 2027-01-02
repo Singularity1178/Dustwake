@@ -28,6 +28,8 @@ export interface Rule { when?: Requirement; task: TaskSpec }
 export const RULES: Record<string, Rule[]> = {
   item: [{ task: { kind: "reach", dur: 0.45, effect: { op: "takeLoose" } } }],
   propItem: [{ task: { kind: "reach", dur: 0.45, effect: { op: "takePropItem" } } }],
+  /** Something that grows, and can be picked (content/props.ts: `pick`). */
+  pick: [{ task: { kind: "reach", dur: 0.45, effect: { op: "pick" } } }],
   container: [{ task: { kind: "reach", dur: 0.6, effect: { op: "openContainer" } } }],
   door: [
     { when: { items: ["key"] }, task: { kind: "reach", dur: 0.9, effect: { op: "unlockTile", consume: "key" } } },
