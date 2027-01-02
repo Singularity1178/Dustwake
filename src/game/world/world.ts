@@ -231,6 +231,8 @@ export type SimEvent =
   /** `actor` came by `n` coppers (or parted with them: negative). */
   | { t: "coins"; actor: string; n: number }
   | { t: "analyzed"; actor: string; prop: string; flag: string }
+  /** Golem vision was asked for, and the eye is still broken (sim/analysis.ts: toggleScan). */
+  | { t: "scanRefused"; actor: string }
   /** `actor` thought line `line` (content/monologue.ts). Presentation shows it; nothing else reacts. */
   | { t: "thought"; actor: string; line: string }
   /** The calendar clock crossed into another part of the day (sim/daytime.ts). `day`: the day count it happened on. */

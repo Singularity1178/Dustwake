@@ -1,6 +1,6 @@
 // The high-resolution HUD (drawn on the 2x UI layer through ui/gui.ts): the game
 // speed bar, the management rail on the left (view/menuRail.ts), the notification
-// feed, and the mouse in the world: hover tooltips,
+// feed, and the mouse in the world: what golem vision reads off the thing under it (view/visionCard.ts),
 // a click punches, Shift-click uses what E would use, Shift-click or Shift-drag selects actors, right-click for
 // a context menu, an inspector panel for whatever was picked, and the
 // performance readout. Presentation only: it acts through the host (a press of
@@ -40,9 +40,9 @@ import { actorDef } from "../content/actors";
 import { animalGone, type AnimalState } from "../sim/wildlife";
 import type { SkeletonState } from "../sim/skeletons";
 import { restSpot } from "./toss";
-import { LODES } from "../content/geology";
-import { TS } from "../content/tiles";
-import { atFace, mined, rockAt } from "../sim/mining";
+import { harvestDefOf } from "../content/harvest";
+import { VISION_MARKS } from "../content/vision";
+import { actorCard, corpseCard, looseCard, propCard, wallCard, type Card, type CardRow } from "./visionCard";
 
 const ANIMAL_DOING: Record<AnimalState, string> = {
   idle: "standing", walk: "wandering", graze: "grazing", alert: "watching", rest: "lying down", shy: "moving off", flee: "fleeing",
@@ -165,7 +165,7 @@ export class HiHud {
   }
 
   /** What is under world point (wx, wy): the frontmost actor, prop or loose item. */
-  pick(wx: number, wy: number): Pick | null {
+  pick(wx: number, wy: number, felled = false): Pick | null {
     const g = this.g, area = g.area;
     let best: Pick | null = null, by = -Infinity;
     for (const a of g.world.actors) {
@@ -174,7 +174,7 @@ export class HiHud {
     }
     // (a prop's box reaches at most a few tiles from its point: only those standing near the click are asked)
     for (const p of area.propsIn(wx - 128, wy - 32, wx + 128, wy + 256)) {
-      if (p.taken && !p.container && !maxHpOf(p.kind)) continue; // (`taken`, on a bench, is only what lay on it)
+      if (p.taken && !p.container && !maxHpOf(p.kind) && !(felled && harvestDefOf(p))) continue; // (`taken`, on a bench, is only what lay on it)
       const b = p.box ?? [p.x - 7, p.y - 14, p.x + 7, p.y];
       if (wx >= b[0] && wx <= b[2] && wy >= Math.min(b[1], p.y - 14) && wy <= b[3] && p.y > by) { best = { kind: "prop", p }; by = p.y; }
     }
@@ -257,14 +257,33 @@ export class HiHud {
       const items = this.menuFor(hit);
       this.menu = items.length ? { x: inp.mx, y: inp.my, items } : null;
     }
-    if (hit && !overUi && !this.drag?.moved) {
-      const lines = [this.label(hit), this.status(hit), this.isTarget(hit) ? "Shift-click to use (E)" : hit.kind === "actor" ? "Shift-click to select, right-click for more" : "Right-click for more"].filter(Boolean);
-      this.tooltip(lines, inp.mx, inp.my);
-    } else if (!hit && !overUi && !this.drag?.moved && !g.fogged(wp.x, wp.y)) {
-      // what is in the rock under the pointer, where it holds anything (content/geology.ts)
-      const tx = Math.floor(wp.x / TS), ty = Math.floor(wp.y / TS), lode = rockAt(g.area, tx, ty)?.lode, done = mined(g.area, tx, ty);
-      if (lode && atFace(g.area, tx, ty)) this.tooltip([titled(LODES[lode].name), done ? `${Math.floor(done * 100)}% dug` : "A pick will have it out"], inp.mx, inp.my);
-    }
+    if (!overUi && !this.drag?.moved) this.visionCard(wp.x, wp.y, hit, inp.mx, inp.my);
+  }
+
+  /**
+   * In golem vision, what it reads off the thing under the pointer, if that is in sight (view/visionCard.ts). Without it
+   * the world has nothing to say to the pointer: the golem has to look.
+   */
+  private visionCard(wx: number, wy: number, hit: Pick | null, mx: number, my: number) {
+    const card = this.cardAt(wx, wy, hit);
+    if (!card) { this.cardId = ""; return; }
+    if (card.id !== this.cardId) { this.cardId = card.id; this.cardT = this.g.t; }
+    this.drawCard(card, mx, my, Math.min(1, (this.g.t - this.cardT) / 0.1));
+  }
+  /** The card the pointer last was on, and since when. */
+  private cardId = "";
+  private cardT = 0;
+
+  cardAt(wx: number, wy: number, hit: Pick | null = this.pick(wx, wy)): Card | null {
+    const g = this.g, { vision, world: w, area } = g;
+    if (!vision.on || vision.k < 0.5) return null;
+    hit ??= this.pick(wx, wy, true);
+    const at = !hit ? null : hit.kind === "actor" ? hit.a : hit.kind === "prop" ? hit.p : hit;
+    // (somebody is seen if their feet are, whatever part of them is pointed at)
+    if (!vision.sight.sees(wx, wy) && !(at && vision.sight.sees(at.x, at.y - 3))) return null;
+    if (hit) return hit.kind === "actor" ? actorCard(w, hit.a) : hit.kind === "prop" ? propCard(w, area, hit.p) : looseCard(area.looseItem(hit.id)!);
+    const body = !g.fogged(wx, wy) && w.corpses.find((c) => c.area === area.id && Math.abs(wx - c.x) <= 13 && wy >= c.y - 9 && wy <= c.y + 4);
+    return body ? corpseCard(w, body) : wallCard(area, wx, wy);
   }
 
   private menuFor(hit: Pick | null): { label: string; run: () => void }[] {
@@ -410,14 +429,40 @@ export class HiHud {
     gui.graph({ x: r.x + 3, y: r.y + 34, w: r.w - 6, h: 19 }, p.history, { min: 0, budget: 4, unit: "ms" });
   }
 
-  private tooltip(lines: string[], x: number, y: number) {
-    const gui = this.g.gui, L = this.g.hiLayout();
-    const w = Math.max(...lines.map((l) => textWidth2(l))) + 8, h = lines.length * LINE_H2 + 4;
-    let tx = x + 12, ty = y + 10;
-    if (tx + w > L.lw - 2) tx = x - w - 6;
-    if (ty + h > L.lh - 2) ty = y - h - 4;
-    const r = { x: tx, y: ty, w, h };
-    gui.fill(r, "#08070a"); gui.stroke(r, THEME.hi);
-    lines.forEach((l, i) => gui.text(l, tx + 4, ty + 3 + i * LINE_H2, i === 0 ? THEME.text : THEME.dim));
+  private drawCard(card: Card, x: number, y: number, k: number) {
+    const gui = this.g.gui, L = this.g.hiLayout(), ctx = gui.ctx!, PADX = 7, GAP = 12, ROW = LINE_H2 + 1;
+    const col = card.mark ? VISION_MARKS[card.mark].color : "#8fb6c0", tone = { alert: gui.palette.alert, plan: VISION_MARKS.plan.color, read: THEME.dim };
+    const title = clipText2(card.title, 180), barred = (r: CardRow) => (r.of ? 3 : 0);
+    const w = Math.max(24, textWidth2(title), ...card.rows.map((r) => textWidth2(r.label) + (r.value ? GAP + textWidth2(r.value) : 0))) + PADX * 2;
+    const h = LINE_H2 + 7 + (card.rows.length ? 4 : 0) + card.rows.reduce((s, r) => s + ROW + barred(r), 0);
+    let tx = Math.round(x + 12), ty = Math.round(y + 10);
+    if (tx + w > L.lw - 2) tx = Math.round(x - w - 6);
+    if (ty + h > L.lh - 2) ty = Math.round(y - h - 4);
+    ctx.save();
+    ctx.globalAlpha = k;
+    gui.fill({ x: tx, y: ty, w, h }, "rgba(6,13,19,0.9)");
+    gui.stroke({ x: tx, y: ty, w, h }, "#24454f");
+    // a corner of its mark's colour at each end of the edge it is read from
+    for (const [cx, cy, sx, sy] of [[tx, ty, 1, 1], [tx + w, ty, -1, 1], [tx, ty + h, 1, -1], [tx + w, ty + h, -1, -1]]) {
+      gui.fill({ x: sx > 0 ? cx : cx - 5, y: sy > 0 ? cy : cy - 1, w: 5, h: 1 }, col);
+      gui.fill({ x: sx > 0 ? cx : cx - 1, y: sy > 0 ? cy : cy - 5, w: 1, h: 5 }, col);
+    }
+    gui.text(title, tx + PADX, ty + 4, THEME.text);
+    let ry = ty + LINE_H2 + 7;
+    if (card.rows.length) gui.fill({ x: tx + PADX, y: ry - 2, w: w - PADX * 2, h: 1 }, "#24454f");
+    ry += 2;
+    for (const r of card.rows) {
+      const c = r.tone ? tone[r.tone] : THEME.dim;
+      gui.text(r.label, tx + PADX, ry, c);
+      if (r.value) gui.text(r.value, tx + w - PADX - textWidth2(r.value), ry, THEME.text);
+      ry += ROW;
+      if (r.of) {
+        const share = Math.max(0, Math.min(1, r.of[0] / r.of[1])), full = w - PADX * 2;
+        gui.fill({ x: tx + PADX, y: ry - 1, w: full, h: 1 }, "#1c2f37");
+        gui.fill({ x: tx + PADX, y: ry - 1, w: Math.round(full * share), h: 1 }, r.label !== "Health" ? "#5fb8ff" : share < 0.3 ? gui.palette.alert : "#7fd8c0");
+        ry += barred(r);
+      }
+    }
+    ctx.restore();
   }
 }

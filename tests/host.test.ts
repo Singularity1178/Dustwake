@@ -10,7 +10,8 @@ installFakeCanvas();
 const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { Game } from "../src/game/game";
-import { player, currentArea, makeActor } from "../src/game/world/world";
+import { player, currentArea, makeActor, setFlag } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
 import { addItems, countItem } from "../src/game/sim/inventory";
 import { allSlotsUnlocked } from "../src/game/sim/debug";
 import { GOLEM_LIGHT, RUNE_GLOW_LIGHT } from "../src/game/content/gear";
@@ -110,6 +111,8 @@ test("crafting through the host: E at a bench opens the plans, CRAFT works at th
 
 test("the scan key reaches sim state on play but cannot toggle it through a paused overlay", () => {
   const { g, w } = play();
+  press(g, "z"); assert.equal(player(w).mode, "normal", "not with the eye it woke up with");
+  setFlag(w, FLAGS.golemEye);
   press(g, "z"); assert.equal(player(w).mode, "scan");
   press(g, "i"); press(g, "z"); assert.equal(player(w).mode, "scan");
   press(g, "escape"); press(g, "z"); assert.equal(player(w).mode, "normal");

@@ -7,7 +7,7 @@ import { font2Rows, textWidth2, wrapText2, fitsFont2, clipText2 } from "../src/g
 import { Gui, rect, noInput, noKeys, type GuiInput, type GuiKeys } from "../src/game/ui/gui";
 import { Settings, DEFAULT_KEYS, applyPalette, PALETTES, settingDefs, registerSetting } from "../src/game/ui/settings";
 import { NotificationFeed, noteForEvent } from "../src/game/ui/notify";
-import { VISION_CATEGORIES } from "../src/game/content/vision";
+import { VISION_MARKS, VISION_MARK_IDS } from "../src/game/content/vision";
 import { createWorld, actorById } from "../src/game/world/world";
 import { makeCanvas } from "../src/game/util";
 
@@ -108,11 +108,12 @@ test("settings: defaults, clamping, a rebound key leaves every other action, and
   assert.ok(settingDefs().some((d) => d.id === "test.later"), "later features register in one place");
 });
 
-test("palettes recolour the vision categories (colour-blind-safe sets)", () => {
-  applyPalette("deutan");
-  assert.equal(VISION_CATEGORIES.buildable.color, PALETTES.deutan.buildable);
-  applyPalette("default");
-  assert.equal(VISION_CATEGORIES.buildable.color, PALETTES.default.buildable);
+test("palettes recolour the marks of golem vision (colour-blind-safe sets), and no set gives two of them one colour", () => {
+  for (const id of ["deutan", "default"] as const) {
+    applyPalette(id);
+    for (const m of VISION_MARK_IDS) assert.equal(VISION_MARKS[m].color, PALETTES[id][m], `${id}: ${m}`);
+  }
+  for (const [id, p] of Object.entries(PALETTES)) assert.equal(new Set(VISION_MARK_IDS.map((m) => p[m])).size, VISION_MARK_IDS.length, id);
 });
 
 test("notifications: repeats merge, alerts call back, and sim events become notes", () => {

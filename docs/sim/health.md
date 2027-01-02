@@ -3,7 +3,7 @@
 > Index: [docs/index.md](../index.md).
 
 - **Data (`content/combat.ts`).** Damage types, the effectiveness grades, `ATTACKS` (damage and type) and `BODIES` (health range and affinities).
-- **Health (`sim/combat.ts`).** `Actor.hp` is what is left; absent means full. Full health is the body's range, picked per actor by a hash of the world seed. Nothing restores it by itself; the golem's core mends it by spending energy, 1 a second for 1 health a second, while it is hurt ([energy.md](energy.md)). Health can therefore be fractional while mending. NPC health is never shown.
+- **Health (`sim/combat.ts`).** `Actor.hp` is what is left; absent means full. Full health is the body's range, picked per actor by a hash of the world seed. Nothing restores it by itself; the golem's core mends it by spending energy, 1 a second for 1 health a second, while it is hurt ([energy.md](energy.md)). Health can therefore be fractional while mending. Nobody's health is shown but the golem's own, except on the card in [golem vision](vision.md#what-the-golem-knows-of-somebody), for somebody whose health the golem has found out.
 - **Damage** is the attack's amount times the body's grade against its type. A type a body does not name is `normal`.
 
 | Grade | `effective2x` | `effective` | `normal` | `resistant` | `resistant2x` | `immune` |

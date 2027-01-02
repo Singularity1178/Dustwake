@@ -229,7 +229,8 @@ test("scanning the smelter teaches smelting and gives the plan to build one; sca
   events(w);
   assert.equal(orderCraft(w, pl, "smelting", "iron_ingot", FORGE), false);
   assert.deepEqual(events(w), [{ t: "message", text: craftLockedText("smelting") }]);
-  // scan it (Z, then E)
+  // scan it (Z, then E), with the eye the guardian mended
+  setFlag(w, FLAGS.golemEye);
   const scan = (id: string) => {
     const p = a.prop(id)!;
     pl.mode = "normal"; pl.x = p.x; pl.y = p.y + 11; pl.vx = 0; pl.vy = 0; pl.facing = "up";

@@ -85,7 +85,7 @@ test("dig data: earth over stone, the shovel for one and the pickaxe for the oth
 test("no shovel, no digging; with a shovel head the earth comes out as dirt, a unit a stroke, and stops at the stone", () => {
   const { w, pl, gate } = atGate();
   assert.equal(digIt(w).propId, GATE);
-  assert.ok(visionTargets(w, currentArea(w)).some((v) => v.id === GATE && v.category === "interactable"), "golem vision marks it");
+  assert.ok(visionTargets(w, currentArea(w)).some((v) => v.id === GATE && v.traits.includes("use")), "golem vision marks it");
   events(w);
   dig(w, 1);
   assert.ok(events(w).some((e) => e.t === "message" && /SHOVEL HEAD/.test(e.text)));

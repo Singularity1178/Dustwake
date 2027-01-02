@@ -31,7 +31,10 @@ src/game/
     navigation.ts body-specific cached grids, swept walking and yielding
     storage.ts   actor/prop inventory transactions and nearby craft sources
     power.ts     walk-up insertion/removal, tier and family checks, the core slot seam
-    analysis.ts  sim scan mode, highlighting projection and recipe gates
+    analysis.ts  golem vision: the mode, what is marked and with what, reading plans, recipe gates
+    regard.ts    how somebody stands towards the golem: friend, neutral or hostile
+    knowledge.ts what the golem has found out about the people it meets
+    structure.ts what a wall is and how much of it is left
     debug.ts     debug kits (Ctrl+6) and the Ctrl+0 debug menu's actions (summon, flags, places, teleport) as pure sim functions, so tests run them
     daytime.ts   the calendar clock (world.day): advancing it, dayPhase events
     tools.ts     which tools are working for an actor (heads on arms, hafted tools carried by a wielder)

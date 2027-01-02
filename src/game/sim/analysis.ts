@@ -1,8 +1,9 @@
 import { folkPresent } from "./folk";
 import { animalGone } from "./wildlife";
 import { keeperPresent } from "./shops";
-import { RECIPES, type Recipe } from "../content/build";
-import { HIGHLIGHT_RULES, SCAN_DURATION, analysisFlag, type Highlight } from "../content/vision";
+import { RECIPES, isBlueprint, type Recipe } from "../content/build";
+import { RELIC_TAGS, SCAN_DURATION, TRAITS, analysisFlag, opensMenu, type Regard, type VisionMark, type VisionTrait } from "../content/vision";
+import { HARVEST } from "../content/harvest";
 import { ITEMS, type ItemId } from "../content/items";
 import { propDef, propReach } from "../content/props";
 import { actorDef, capable } from "../content/actors";
@@ -11,8 +12,11 @@ import type { Target } from "../content/tasks";
 import type { Area, PropInst } from "../world/area";
 import { emit, hasFlag, setFlag, type Actor, type World } from "../world/world";
 import { DIG_SITES } from "../content/digging";
+import { FLAGS } from "../content/flags";
 import { meets } from "./requirements";
 import { lineOfSight } from "./navigation";
+import { canManage } from "./power";
+import { isCreature, regardOf } from "./regard";
 
 /** The plans a prop of this kind teaches: the recipes that build it, and those that learn from it (`Recipe.learnFrom`). */
 const plansByKind = new Map<string, readonly [string, Recipe][]>();
@@ -61,8 +65,15 @@ export function learnPlans(w: World, a: Actor, p: Pick<PropInst, "id" | "kind">)
   return fresh;
 }
 
-export function toggleScan(a: Actor) {
-  if (capable(a, "scan")) a.mode = a.mode === "scan" ? "normal" : "scan";
+/** Can this body look through golem vision? It takes the eye the Treasury Guardian mends. */
+export const visionMended = (w: World) => hasFlag(w, FLAGS.golemEye);
+
+/** Golem vision on or off. With the eye still broken it does not come on, and says so (`scanRefused`). */
+export function toggleScan(w: World, a: Actor) {
+  if (!capable(a, "scan")) return;
+  if (a.mode === "scan") a.mode = "normal";
+  else if (visionMended(w)) a.mode = "scan";
+  else emit(w, { t: "scanRefused", actor: a.id });
 }
 
 export function scanSpec(a: Actor, p: PropInst | undefined) {
@@ -80,14 +91,6 @@ export function applyAnalysis(w: World, a: Actor, area: Area, target?: Target): 
   return true;
 }
 
-export function classifyHighlight(facts: { item?: ItemId; rune?: boolean; actor?: boolean; buildable?: boolean; interactable?: boolean }): Highlight | null {
-  for (const r of HIGHLIGHT_RULES) {
-    if (r.tags && facts.item && r.tags.some((tag) => ITEMS[facts.item!].tags.includes(tag))) return r.category;
-    if (r.trait && facts[r.trait]) return r.category;
-  }
-  return null;
-}
-
 /**
  * What analysis still holds for a prop: `pending` while any of its plans is
  * unread, `done` once every one is, undefined for anything analysis can't read.
@@ -100,14 +103,44 @@ export function analysisState(w: World, p: PropInst): AnalysisState | undefined 
   return rows.every(([id, r]) => w.flags.has(analysisFlag(r.analysis ?? id))) ? "done" : "pending";
 }
 
+/** Something golem vision marks: what it is marked with, and where it is. */
 export interface VisionTarget {
-  id: string; x: number; y: number; height: number; category: Highlight;
+  id: string; x: number; y: number; height: number;
+  /** What can be done with it, in the order of TRAITS. Somebody can have one too: a worker golem has a screen of its own. */
+  traits: readonly VisionTrait[];
   /** What kind of thing it is (all wall torches share one), so the readout counts types, not copies. */
   kind: string;
   /** Absent: nothing to analyze. */
   analysis?: AnalysisState;
+  /** Somebody, and how they stand towards the golem; for a creature only whether it attacks on sight. */
+  regard?: Regard;
+  creature?: boolean;
   /** Where it came from, so presentation can find its art without re-deriving it. */
   source: "prop" | "loose" | "actor" | "corpse" | "tile";
+}
+
+/** The one mark it goes by where there is only room for one. */
+export const markOf = (t: Pick<VisionTarget, "traits" | "regard" | "creature">): VisionMark =>
+  t.creature ? (t.regard === "hostile" ? "hostile" : "creature") : t.regard ?? t.traits[0] ?? "use";
+
+const isRelic = (item: ItemId | undefined) => !!item && ITEMS[item].tags.some((tag) => RELIC_TAGS.includes(tag));
+
+/**
+ * What can be done with a prop as it stands now, in the order of TRAITS: what E does with it (sim/interact.ts:
+ * interactables), what rests on it, and the plans it can teach. Nothing: golem vision leaves it unmarked.
+ */
+export function propTraits(p: PropInst): VisionTrait[] {
+  const d = propDef(p.kind), on = !p.taken && (!p.container || !p.open) ? p.item : undefined;
+  if (isBlueprint(p)) return ["use"]; // (a plan to put materials in, whatever it will be one day)
+  const has: Record<VisionTrait, boolean> = {
+    relic: !!d.rune || isRelic(on),
+    menu: !!(d.station || d.storage || (d.use && opensMenu(d.use))),
+    plan: buildRows(p.kind).length > 0,
+    // (only where E gets that far: a station is a station, whatever there might be to say of it)
+    lore: !!d.examine && !(d.station || d.storage || d.use || DIG_SITES[p.kind] || (HARVEST[p.kind] && !p.taken)),
+    use: !!(on || (d.use && !opensMenu(d.use)) || (p.container && !p.open) || (DIG_SITES[p.kind] && !p.open)),
+  };
+  return TRAITS.filter((t) => has[t] && !(t === "use" && has.relic));
 }
 
 /** Interactive tiles only move when the layout does: scanning the whole grid every frame would cost O(w*h). */
@@ -119,7 +152,7 @@ function tileTargets(area: Area): VisionTarget[] {
   const list: VisionTarget[] = [];
   for (const i of cells) {
     const x = i % area.w, y = Math.floor(i / area.w);
-    list.push({ id: `tile:${x},${y}`, kind: `tile:${area.tile(x, y)}`, x: x * TS + 8, y: y * TS + 16, height: 16, category: "interactable", source: "tile" });
+    list.push({ id: `tile:${x},${y}`, kind: `tile:${area.tile(x, y)}`, x: x * TS + 8, y: y * TS + 16, height: 16, traits: ["use"], source: "tile" });
   }
   tileTargetCache.set(cells, list);
   return list;
@@ -136,16 +169,13 @@ export function visionTargets(w: World, area: Area, sight?: {
     (Math.abs(t.x - x) <= r && Math.abs(t.y - y) <= r) || sight.tracked.has(t.id);
   const out: VisionTarget[] = [];
   for (const p of props) {
-    const d = propDef(p.kind);
-    const category = classifyHighlight({
-      item: !p.taken && !p.open ? p.item : undefined, rune: d.rune, buildable: buildRows(p.kind).length > 0,
-      interactable: !!(d.station || d.storage || d.use || d.examine || (!p.taken && p.item) || (p.container && !p.open) || (DIG_SITES[p.kind] && !p.open)),
-    });
-    if (category) out.push({ id: p.id, kind: `prop:${p.kind}`, x: p.x, y: p.y, height: p.itemZ ?? 14, category, analysis: analysisState(w, p), source: "prop" });
+    const traits = propTraits(p);
+    if (traits.length) out.push({ id: p.id, kind: `prop:${p.kind}`, x: p.x, y: p.y, height: p.itemZ ?? 14, traits, analysis: traits.includes("plan") ? analysisState(w, p) : undefined, source: "prop" });
   }
-  for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, category: classifyHighlight({ item: l.item, interactable: true })!, source: "loose" });
-  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a)) out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, category: "npc", source: "actor" });
-  for (const c of w.corpses) if (c.area === area.id && relevant(c)) out.push({ id: c.id, kind: `corpse:${c.plan}`, x: c.x, y: c.y, height: 8, category: "interactable", source: "corpse" });
+  for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, traits: [isRelic(l.item) ? "relic" : "use"], source: "loose" });
+  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a))
+    out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, traits: capable(a, "worker") && canManage(w, a) ? ["menu"] : [], regard: regardOf(w, a), creature: isCreature(a) || undefined, source: "actor" });
+  for (const c of w.corpses) if (c.area === area.id && relevant(c)) out.push({ id: c.id, kind: `corpse:${c.plan}`, x: c.x, y: c.y, height: 8, traits: ["menu"], source: "corpse" });
   for (const t of tileTargets(area)) if (relevant(t)) out.push(t);
   return out;
 }

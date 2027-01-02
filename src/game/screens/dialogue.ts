@@ -74,8 +74,8 @@ export class DialogueUi {
   readonly screen: Screen;
   /** The open dialogue (presentation cursor only; progress lives in flags). */
   dlg: Talk | null = null;
-  /** Show the zoom hint when the dialogue closes (set by the host after the eye repair). */
-  zoomHint = false;
+  /** Say how golem vision is used when the dialogue closes (set by the host after the eye repair). */
+  visionHint = false;
   private readonly spots = new HotSpots();
   /** Where the pointer last was: it takes the cursor along only when it moves. */
   private pointer = { x: NaN, y: NaN };
@@ -85,7 +85,7 @@ export class DialogueUi {
   }
 
   /** New session: nothing open. */
-  reset() { this.dlg = null; this.zoomHint = false; }
+  reset() { this.dlg = null; this.visionHint = false; }
 
   /** Play a script's segment, and those that follow on from it. */
   open(npc: string, script: string, segment: string) {
@@ -149,7 +149,7 @@ export class DialogueUi {
   close() {
     this.dlg = null;
     if (this.g.screens.is("dialogue")) this.g.screens.popToBase();
-    if (this.zoomHint) { this.zoomHint = false; this.g.say("(SCROLL TO ZOOM)"); }
+    if (this.visionHint) { this.visionHint = false; this.g.say("(Z FOR GOLEM VISION)"); }
   }
 
   private speaker() { return actorById(this.g.world, this.dlg!.npc); }

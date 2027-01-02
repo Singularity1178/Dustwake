@@ -161,9 +161,9 @@ export class Sfx {
     this.tone(1100, 0.12, "sine", 0.024, 360);
     this.noise(0.1, 0.012, "bandpass", 3000, 1.5, 0, 800);
   }
-  /** The sweep finds something: one quiet sonar tick, pitched by category; something still to analyze answers with a second, higher tick. */
-  visionPing(category: string, pending: boolean, n: number) {
-    const f = ({ important: 1568, buildable: 1319, interactable: 1175, npc: 988 } as Record<string, number>)[category] ?? 1175;
+  /** The sweep finds something: one quiet sonar tick, pitched by what it is marked with; something still to analyze answers with a second, higher tick. */
+  visionPing(mark: string, pending: boolean, n: number) {
+    const f = ({ relic: 1568, plan: 1319, menu: 1175, friendly: 1047, neutral: 988, creature: 988, hostile: 740 } as Record<string, number>)[mark] ?? 1109;
     const vol = 0.012 * Math.max(0.45, 1 - n * 0.07);
     this.tone(f, 0.06, "sine", vol);
     if (pending) this.tone(f * 1.5, 0.07, "sine", vol * 0.75, undefined, 0.045);

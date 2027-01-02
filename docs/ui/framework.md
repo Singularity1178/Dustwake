@@ -12,7 +12,7 @@ Layers, bottom to top, all stretched to one display rect (`App.tsx`):
 | world | W x H times the zoom | the pixel-perfect world |
 | fixed (`Game.fctx`) | 320 x 180, always | what is not interface and never scales: cutscene cards, the dialogue window, the letterbox, the main menu, the monologue |
 | UI (`Game.ctx`) | 320x180 (Large), 427x240 (Normal), 640x360 (Compact) UI px, drawn 1:1 | the HUD (notice, item toast, clock, scan readout) and the pack, storage, transfer, orders, crafting, build and debug screens, with their frames and sprites |
-| hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, management rail, feed, tooltips, selection and inspector, context menus, the system menu). It takes the mouse |
+| hi-res (`Game.hctx`) | 1920 x 1080, always (6 px per base px) | the v2 text of the fixed and UI layers, and the widget kit (speed bar, management rail, feed, golem vision's card, selection and inspector, context menus, the system menu). It takes the mouse |
 
 A **UI px** is the unit screens are laid out in. A font pixel is a constant 2/3 of a UI px at every scale, so a layout that fits at Large fits at all three: the scale only changes how many UI px the screen has across. On the hi layer a font pixel (the kit's logical px) is 4 (Large), 3 (Normal) or 2 (Compact) canvas px, so the kit's layout is 480, 640 or 960 logical px across. Text on the fixed layer is always drawn at the Large size.
 
@@ -23,7 +23,7 @@ Placing things:
 - Screens that are not interface (cutscenes, dialogue) draw on `g.fctx`, never on `g.ctx`.
 
 ## Mouse
-`App.tsx` reports pointer move / down / up / leave in base-layer pixels, right-click and the wheel. In the world (play screen, `view/hudHi.ts`): hover shows a tooltip (name, what it is doing, what a click does); a click on the thing E would use uses it (on the next tick); a click selects an actor; dragging selects every actor in the box; right-click opens a context menu (Inspect, Use, Add to / remove from selection, Clear selection, Pause, Menu); the inspector shows an actor's or a prop's details. The wheel zooms, unless a list or slider under the pointer takes it (`gui.wantsWheel`). The context menu also opens the pack, the build window and the schematic, when there is one to open.
+`App.tsx` reports pointer move / down / up / leave in base-layer pixels, right-click and the wheel. In the world (play screen, `view/hudHi.ts`): hovering shows nothing, except in [golem vision](../sim/vision.md#the-card), which has a card for what is under the pointer; a click on the thing E would use uses it (on the next tick); a click selects an actor; dragging selects every actor in the box; right-click opens a context menu (Inspect, Use, Add to / remove from selection, Clear selection, Pause, Menu); the inspector shows an actor's or a prop's details. The wheel zooms, unless a list or slider under the pointer takes it (`gui.wantsWheel`). The context menu also opens the pack, the build window and the schematic, when there is one to open.
 
 The widget kit handles the mouse for what it draws (the system menu, the HUD). The screens laid out by hand on the base grid use `ui/spots.ts` (`HotSpots`):
 

@@ -3,11 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECIPES } from "../src/game/content/build";
 import { ITEMS } from "../src/game/content/items";
-import { HIGHLIGHT_RULES } from "../src/game/content/vision";
-import { actorById, createWorld, enterArea, getArea, makeActor, player } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
+import { actorById, createWorld, enterArea, getArea, makeActor, player, setFlag } from "../src/game/world/world";
 import { SAVE_VERSION, deserialize, serialize, migrate, saveToStorage, loadFromStorage } from "../src/game/world/save";
 import { registerFoundations } from "../src/game/sim/debugFoundations";
-import { classifyHighlight, visionTargets } from "../src/game/sim/analysis";
+import { markOf, propTraits, visionTargets } from "../src/game/sim/analysis";
 import { applyEffect, tickTask } from "../src/game/sim/tasks";
 import { capacity, addItems, countItem } from "../src/game/sim/inventory";
 import { stepPlayer, stepWorld } from "../src/game/sim/step";
@@ -22,6 +22,7 @@ function scanWorld() {
   const w = createWorld(12), area = getArea(w, "debug_workshop"), pl = player(w), chest = area.prop("chest.fixture")!;
   enterArea(w, pl, area.id, chest.x, chest.y + 11); pl.facing = "up";
   addItems(w, pl, "planks", 8);
+  setFlag(w, FLAGS.golemEye);
   return { w, pl, area, chest };
 }
 
@@ -68,6 +69,7 @@ test("buildable furniture is a scan-only target, and analysis gating is an optio
 test("scan at an occupied workbench never steals its chisel; normal mode still picks up first", () => {
   const w = createWorld(14), area = getArea(w, "dungeon"), pl = player(w), p = area.prop("workbench@13.5,37")!;
   pl.x = p.x; pl.y = p.y + 12; pl.facing = "up";
+  setFlag(w, FLAGS.golemEye);
   stepPlayer(w, 0.01, { ix: 0, iy: 0, use: true, toggleScan: true }); tickTask(w, pl, 1);
   assert.equal(p.taken, false); assert.equal(countItem(pl, "chisel"), 0); assert.ok(w.flags.has("analysis.craftbench"));
   stepPlayer(w, 0.01, { ix: 0, iy: 0, use: true, toggleScan: true }); tickTask(w, pl, 1);
@@ -89,21 +91,19 @@ test("scan work is saved, fires once, and revalidates a missing or distant prop"
   assert.equal(second.w.flags.has("analysis.storage_chest"), false);
 });
 
-test("highlight classification is data-driven with important items, interactables, NPCs and buildables", () => {
-  for (const item of ["arm", "schematic", "crown", "rune_swift", "core"] as const) assert.equal(classifyHighlight({ item, buildable: true }), "important");
-  assert.equal(classifyHighlight({ item: "wood", interactable: true }), "interactable");
-  assert.equal(classifyHighlight({ actor: true }), "npc");
-  assert.equal(classifyHighlight({ buildable: true, interactable: true }), "buildable");
-  assert.equal(classifyHighlight({}), null);
+test("what a thing is marked with comes of what it is: a relic on it, a screen, a plan to read, or a mixture", () => {
   const { w, area, pl, chest } = scanWorld();
+  for (const item of ["arm", "schematic", "crown", "rune_swift", "core"] as const) {
+    const t = area.addProp("table", 80, 80, { item });
+    assert.deepEqual(propTraits(t), ["relic", "plan"], item);
+    area.removeProp(t.id);
+  }
+  const wood = area.addProp("table", 80, 80, { item: "wood" });
+  assert.deepEqual(propTraits(wood), ["plan", "use"]);
   const a = makeActor("small", "worker_golem", area.id, pl.x - 60, pl.y); w.actors.push(a);
   const targets = visionTargets(w, area);
-  assert.equal(targets.find((t) => t.id === a.id)!.category, "npc");
-  assert.equal(targets.find((t) => t.id === chest.id)!.category, "buildable");
-  const old = HIGHLIGHT_RULES.length;
-  HIGHLIGHT_RULES.unshift({ category: "important", tags: ["material"] });
-  assert.equal(classifyHighlight({ item: "wood" }), "important");
-  HIGHLIGHT_RULES.shift(); assert.equal(HIGHLIGHT_RULES.length, old);
+  assert.equal(markOf(targets.find((t) => t.id === a.id)!), "neutral");
+  assert.deepEqual(targets.find((t) => t.id === chest.id)!.traits, ["menu", "plan"]);
   assert.ok(ITEMS.ruby_core && ITEMS.large_ruby);
 });
 

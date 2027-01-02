@@ -7,9 +7,9 @@
 
 /** Base logical size. HUD and overlay screens are laid out for it. */
 export const BASE_W = 320, BASE_H = 180;
-/** Wheel steps once the eye is mended (1x = the original view). */
+/** Wheel steps, free from the first moment of play (1x = the closest view). */
 export const ZOOM_STEPS = [1, 1.5, 2] as const;
-/** Default once the golem's eye is mended (golem.eye). Before that the view is fixed at 1x. */
+/** The view play starts at. The opening is framed at 1x, and pulls out to this as control is handed over. */
 export const ZOOM_DEFAULT = 1.5;
 
 export const viewSize = (z: number) => { const k = Math.round((BASE_W / 16) * z); return { w: 16 * k, h: 9 * k }; };

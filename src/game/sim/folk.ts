@@ -80,6 +80,7 @@ import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/
 import { isHome, roomAtDoor } from "../content/homes";
 import { doorIn, doorOut, fittedIn, houseById, houseUnder, housesOf, nearDoor, roomAt } from "../world/houses";
 import { roomOf } from "../world/rooms";
+import { spokenTo } from "./knowledge";
 import { atHome, finds, homeMutter, homePlace, homeRoams, homeRoom, homeStepAt, homeStop, wake } from "./homes";
 import { actorsIn, actorsNear, actorsWho, closeNear, movedFrom, nearLost, openNear, presenceChanged } from "../world/presence";
 
@@ -1797,7 +1798,7 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   // (at once, not at their next step: the world stops while the window is up, and nobody is left in mid-stride)
   faceToward(a, by.x, by.y); a.moving = false;
   if (!rooted(L)) L.pose = "chat";
-  emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
+  spokenTo(w, by, a);
   emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line, mood: !cold ? "puzzled" : watchful ? "stern" : "afraid" });
 }
 

@@ -6,7 +6,7 @@
 // Key remapping covers the play screen's actions (Game.act / Game.held). Menus
 // keep their own keys, as before. Colour-blind-safe palettes recolour the vision
 // overlay's categories and the UI's alert / selection colours.
-import { VISION_CATEGORIES, type Highlight } from "../content/vision";
+import { VISION_MARKS, VISION_MARK_IDS, type VisionMark } from "../content/vision";
 
 export type SettingValue = number | boolean | string;
 export type SettingCategory = "audio" | "display" | "access" | "game";
@@ -151,21 +151,22 @@ export function keyLabel(k: string): string {
   return named[k] ?? (k.length === 1 ? k.toUpperCase() : k.charAt(0).toUpperCase() + k.slice(1));
 }
 
-export interface Palette { important: string; interactable: string; npc: string; buildable: string; alert: string; warn: string; info: string; select: string }
+/** A colour for every mark of golem vision (content/vision.ts), and those of the alerts and the selection. */
+export interface Palette extends Record<VisionMark, string> { alert: string; warn: string; info: string; select: string }
 
 /** Okabe-Ito based sets for the common colour-vision deficiencies, and a high-contrast set. */
 export const PALETTES: Record<string, Palette> = {
-  default: { important: "#ffd27a", interactable: "#74dce2", npc: "#c5a0ff", buildable: "#97d38a", alert: "#ff6a5a", warn: "#f0c060", info: "#8ac8e8", select: "#f0d890" },
-  deutan: { important: "#f0e442", interactable: "#56b4e9", npc: "#cc79a7", buildable: "#0072b2", alert: "#d55e00", warn: "#e69f00", info: "#56b4e9", select: "#f0e442" },
-  protan: { important: "#f0e442", interactable: "#56b4e9", npc: "#cc79a7", buildable: "#e69f00", alert: "#d55e00", warn: "#f0e442", info: "#56b4e9", select: "#ffffff" },
-  tritan: { important: "#ff6e6e", interactable: "#00c0c0", npc: "#f0f0f0", buildable: "#e69f00", alert: "#ff3030", warn: "#ff9ec8", info: "#00c0c0", select: "#ffffff" },
-  contrast: { important: "#ffffff", interactable: "#00ffff", npc: "#ff40ff", buildable: "#ffff00", alert: "#ff2020", warn: "#ffff00", info: "#00ffff", select: "#ffffff" },
+  default: { ...(Object.fromEntries(VISION_MARK_IDS.map((m) => [m, VISION_MARKS[m].color])) as Record<VisionMark, string>), alert: "#ff6a5a", warn: "#f0c060", info: "#8ac8e8", select: "#f0d890" },
+  deutan: { relic: "#f0e442", menu: "#56b4e9", plan: "#cc79a7", lore: "#f3e7c6", use: "#9aa7b0", friendly: "#3d8bff", neutral: "#f2f2f2", hostile: "#e8691a", creature: "#c9a227", alert: "#d55e00", warn: "#e69f00", info: "#56b4e9", select: "#f0e442" },
+  protan: { relic: "#f0e442", menu: "#56b4e9", plan: "#b48cff", lore: "#f3e7c6", use: "#9aa7b0", friendly: "#3d8bff", neutral: "#f2f2f2", hostile: "#e69f00", creature: "#a8a060", alert: "#d55e00", warn: "#f0e442", info: "#56b4e9", select: "#ffffff" },
+  tritan: { relic: "#ff9ec8", menu: "#00c0c0", plan: "#e07bff", lore: "#ffe3dc", use: "#9fb4b4", friendly: "#4fe0a8", neutral: "#f0f0f0", hostile: "#ff3b3b", creature: "#d99a8c", alert: "#ff3030", warn: "#ff9ec8", info: "#00c0c0", select: "#ffffff" },
+  contrast: { relic: "#ffff00", menu: "#00ffff", plan: "#ff40ff", lore: "#ffe0a0", use: "#b8b8b8", friendly: "#00ff40", neutral: "#ffffff", hostile: "#ff2020", creature: "#ff9030", alert: "#ff2020", warn: "#ffff00", info: "#00ffff", select: "#ffffff" },
 };
 
-/** Recolour the vision overlay's categories (content/vision.ts) to a palette. */
+/** Recolour golem vision's marks (content/vision.ts) to a palette. */
 export function applyPalette(id: string): Palette {
   const p = PALETTES[id] ?? PALETTES.default;
-  for (const k of ["important", "interactable", "npc", "buildable"] as Highlight[]) VISION_CATEGORIES[k].color = p[k];
+  for (const k of VISION_MARK_IDS) VISION_MARKS[k].color = p[k];
   return p;
 }
 

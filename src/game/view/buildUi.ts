@@ -19,6 +19,7 @@ import { turned, type Side } from "../content/facing";
 import { TS, WALL_RISE } from "../content/tiles";
 import { ITEM_NAMES } from "../content/items";
 import { PROPS } from "../content/props";
+import { PROP_NAMES } from "../content/propNames";
 import type { PropInst } from "../world/area";
 import { SORT_KEYS, SORT_NAMES, TAB_ALL, TAB_FAV, catalogEntries, entryReason, queryCatalog, type CatalogEntry, type SortKey } from "../sim/catalog";
 import { BLOCK_TEXT, DECON_TEXT, deconMessage, deconTargetAt, fitting, hungOnTile, isRemovable, oldWallAt, placement, removeCheck, siteFor } from "../sim/build";
@@ -537,4 +538,4 @@ export function propName(p: Pick<PropInst, "kind" | "recipe">): string {
   return (id && RECIPES[id]?.name) || kindName(p.kind);
 }
 /** What a kind of prop is called: the name it has been given, else its id in words. */
-export const kindName = (kind: string) => PROPS[kind]?.title ?? kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase();
+export const kindName = (kind: string) => PROPS[kind]?.title ?? PROP_NAMES[kind] ?? kind.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").toUpperCase();

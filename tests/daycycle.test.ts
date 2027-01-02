@@ -289,7 +289,7 @@ function assertArrived(g: Game, w: World, shown: boolean) {
   assert.ok(Math.abs(worldHour(w) - FIRST_MORNING_HOUR) < 0.4 && worldPhase(w) === "dawn", `the first morning (${worldHour(w).toFixed(2)})`);
   assert.equal(g.runeAnim, null); assert.equal(g.hideGolem, false); assert.equal(g.gaze, null);
   assert.equal(g.crossingFx.stage, null); assert.equal(g.bodies.passage(pl), null, "whole, and nothing left staged");
-  assert.equal(g.zoom, hasFlag(w, FLAGS.golemEye) ? ZOOM_DEFAULT : 1, "the player's own view is back");
+  assert.equal(g.zoom, ZOOM_DEFAULT, "the player's own view is back");
   assert.equal(g.bars.to, 0); assert.equal(g.monologue.pinned, false);
   assert.equal(g.note?.text, "THE SURFACE. THE WILD HAS SWALLOWED ALL TRACE OF THE HALLS.");
   assert.ok(hasFlag(w, RUNE_NODES.surface.flag), "the far rune is restored");

@@ -76,7 +76,7 @@ function coreKeyAt(w: World, target: Actor) {
   finish(w); frames(w, 5);
 }
 
-/** Golem vision on (Z), E at a buildable prop, the scan plays out. */
+/** Golem vision on (Z), E at a buildable prop, the scan plays out. It takes the eye the guardian mends. */
 function scanProp(w: World, propId: string) {
   const pl = player(w), p = currentArea(w).prop(propId)!;
   pl.x = p.x; pl.y = p.y + 11; pl.vx = pl.vy = 0; pl.facing = "up";
@@ -139,6 +139,7 @@ test("the build menu says what to scan and that vision is Z, distinct from missi
 // ------------------------------------------------------------------ the taken-prop scan fix
 test("taking the chisel leaves the workbench scannable, and the library table reads; scanning never steals", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
+  setFlag(w, FLAGS.golemEye);
   // scanning the occupied workbench reads it and leaves the chisel where it is
   scanProp(w, "workbench@13.5,37");
   assert.ok(w.flags.has("analysis.craftbench")); assert.equal(countItem(pl, "chisel"), 0);
@@ -152,7 +153,7 @@ test("taking the chisel leaves the workbench scannable, and the library table re
   scanProp(w, "table@11,29");
   assert.ok(w.flags.has("analysis.table"), "the library table reads");
   const vt = visionTargets(w, area).find((t) => t.id === "table@11,29")!;
-  assert.deepEqual([vt.category, vt.analysis], ["buildable", "done"]);
+  assert.deepEqual([vt.traits.includes("plan"), vt.analysis], [true, "done"]);
 });
 
 test("taking a buildable apart reads its plan too, so the only workbench can go and crafting is never lost", () => {
@@ -172,6 +173,7 @@ test("taking a buildable apart reads its plan too, so the only workbench can go 
 
 test("the treasury's looted chests teach the storage chest, and stay what they are", () => {
   const w = newWorld(), pl = player(w), area = currentArea(w);
+  setFlag(w, FLAGS.golemEye);
   area.setTile(51, 25, T.FLOOR);
   enterArea(w, pl, "dungeon", 54 * TS + 8, 26 * TS);
   assert.equal(visionTargets(w, area).find((t) => t.id === "chest@54,4")!.analysis, "pending");
@@ -215,7 +217,7 @@ test("the tutorial's critical path needs no building, crafting or analysis, and 
 });
 
 // ------------------------------------------------------------------ the dormant worker golem
-test("the dormant worker golem: placed by the builder with a stable id, a worker not an NPC, no dialogue, violet in vision", () => {
+test("the dormant worker golem: placed by the builder with a stable id, a worker not an NPC, no dialogue, neutral in vision", () => {
   const w = newWorld(), area = currentArea(w), wk = actorById(w, WORKER)!;
   assert.deepEqual([wk.definition, wk.kind, wk.npc, wk.area, wk.x, wk.y, wk.facing, wk.powerCore], ["worker_golem", "npc", "worker_golem", "dungeon", ARTIFICERY_WORKER.x, ARTIFICERY_WORKER.y, "down", null]);
   assert.equal(npcDef(wk.npc), undefined, "no NPCS row");
@@ -224,7 +226,7 @@ test("the dormant worker golem: placed by the builder with a stable id, a worker
   assert.equal(npcActor(w, WORKER), undefined);
   assert.equal(talkTo(w, player(w), WORKER), null); assert.deepEqual(events(w), [], "talking to it says nothing");
   const vt = visionTargets(w, area).find((t) => t.id === WORKER)!;
-  assert.deepEqual([vt.category, vt.kind, vt.source], ["npc", "actor:worker_golem", "actor"]);
+  assert.deepEqual([vt.regard, vt.traits, vt.kind, vt.source], ["neutral", [], "actor:worker_golem", "actor"]);
   assert.deepEqual(ACTORS.worker_golem.art, { key: "worker" }); assert.ok(BODY_ART.worker);
   // the human stand-in is fixture-only: nothing in production resolves to npc_worker
   const spawns = [...(buildDungeon().npcs ?? []), ...(buildSurface().npcs ?? [])];
@@ -397,13 +399,15 @@ test("a fresh game reaches it all with no debug tools: scans, a storage chest, t
   assert.ok(canReach(crown.x, crown.y), "walkable from the start once the wall is down");
   useOn(w, find(w, (i) => i.looseId === "crown"));
   assert.equal(countItem(pl, "crown"), 1); assert.equal(relicCount(w, pl), 1);
+  // golem vision does not come on until the guardian, behind the locked door, has mended the eye
+  frame(w, { ix: 0, iy: 0, use: false, toggleScan: true });
+  assert.equal(pl.mode, "normal");
+  useOn(w, propItem(w, "skeleton@66,32"));
+  useOn(w, find(w, (i) => i.kind === "door"));
+  talkThrough(w, guardianIt(w));
   // scan the dungeon furniture: the bench (chisel gone), the library table, a chair, the treasury's old chest
   assert.equal(entryFor(w, pl, "table")!.lock, "analysis");
-  scanProp(w, "workbench@13.5,37"); scanProp(w, "table@11,29"); scanProp(w, "chair@58.6,18");
-  useOn(w, propItem(w, "skeleton@66,32"));
-  frame(w, { ix: 0, iy: 0, use: false, toggleScan: true });
-  useOn(w, find(w, (i) => i.kind === "door"));
-  scanProp(w, "chest@54,4");
+  scanProp(w, "workbench@13.5,37"); scanProp(w, "table@11,29"); scanProp(w, "chair@58.6,18"); scanProp(w, "chest@54,4");
   frame(w, { ix: 0, iy: 0, use: false, toggleScan: true });
   for (const id of ["craftbench", "table", "chair", "storage_chest"]) assert.ok(w.flags.has(`analysis.${id}`), id);
   // planks from the barracks table, then a storage chest; E on it opens its storage screen (the host's seam)

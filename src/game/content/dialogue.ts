@@ -202,7 +202,7 @@ export const DIALOGUE: Record<string, DialogueScript> = {
         id: "repair", when: { flags: [GUARDIAN_FLAGS.met] }, done: FLAGS.golemEye,
         pages: [
           { gesture: "mend", text: "THAT EYE OF YOURS GUTTERS LIKE A DYING CANDLE. COME CLOSER. HOLD STILL." },
-          { beat: "repairEye", text: "THERE. NOW YOU SEE AS FAR AS YOU WERE MEANT TO.\n(SCROLL TO ZOOM)" },
+          { beat: "repairEye", text: "THERE. A MAINTAINER'S EYE. IT LOOKS INTO A THING, AND KNOWS WHAT IT IS.\n(Z FOR GOLEM VISION)" },
           { when: { flags: [FLAGS.golemArm] }, text: "THAT ARM CAME FROM THE ARMORY, I WOULD GUESS. SO SOMETHING THERE SURVIVED." },
         ],
       },

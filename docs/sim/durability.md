@@ -1,6 +1,6 @@
 # Hit points of buildables: damage, broken, destroyed, repair (v57)
 
-> Index: [docs/index.md](../index.md). Code: `content/durability.ts` (the numbers and the rules), `sim/durability.ts` (damage and repair), `art/damage.ts` (how it looks), `view/hudHi.ts` (hover, inspect, right-click). Tests: `tests/durability.test.ts`. The mana parts, which give less as they are damaged: [the mana works](mana.md).
+> Index: [docs/index.md](../index.md). Code: `content/durability.ts` (the numbers and the rules), `sim/durability.ts` (damage and repair), `art/damage.ts` (how it looks), `view/hudHi.ts` (inspect, right-click). Tests: `tests/durability.test.ts`. The mana parts, which give less as they are damaged: [the mana works](mana.md).
 
 Everything that can be built has hit points, whether the player built it or it was always there. Damage shows on it. What happens at the end depends on what it is:
 
@@ -82,7 +82,8 @@ Right-click it and choose **Repair**. It is free. The golem has to be within two
 
 ## What the player sees
 
-- **Hover**: the percentage after the name if it is damaged, and "(broken)" if it is. `Workbench 64%`, `Workbench 15% (broken)`. The percentage is rounded down, so nothing damaged says 100% and nothing broken says 20%.
+- **[Golem vision](vision.md#the-card)**: pointing at it shows its hit points, and "Broken" if it is.
+- **Selected**: the percentage after the name if it is damaged, and "(broken)" if it is. `Workbench 64%`, `Workbench 15% (broken)`. The percentage is rounded down, so nothing damaged says 100% and nothing broken says 20%.
 - **Inspect**: `HP: 64 / 100 (64%)`, for whole ones too.
 
 ## Damaged from the start

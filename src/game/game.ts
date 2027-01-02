@@ -32,7 +32,7 @@ import { Tutorial, tipParts, type TipPlace } from "./ui/tutorial";
 import { drawTip, layoutTip } from "./ui/tipBox";
 import { propDef } from "./content/props";
 import { glow } from "./content/mana";
-import { VISION_CATEGORIES } from "./content/vision";
+import { VISION_MARKS } from "./content/vision";
 import { FLAGS } from "./content/flags";
 import { makeCanvas, Sprite, hash2, clamp, lerp, makeSprite } from "./util";
 import { GolemPose, type Facing } from "./golem";
@@ -420,9 +420,9 @@ export class Game {
     this.glight = makeLight(pl.x, pl.y - 6, GOLEM_LIGHT.rad, GOLEM_LIGHT.col, 0, 0.05, "golem");
     this.dripT = area.drips.map(() => Math.random() * 4);
     this.look = { eye: 0, core: 0, dormant: 1, sparkT: 1.5, sputter: 0, z: 0 };
-    // Zoom is not saved: a world with a mended eye starts at the default zoomed-out view.
+    // Zoom is not saved: play always starts at the default view (the opening is framed closer: startIntro).
     this.zoomAnim = null;
-    this.setZoom(hasFlag(world, FLAGS.golemEye) ? ZOOM_DEFAULT : 1);
+    this.setZoom(ZOOM_DEFAULT);
     this.cam.x = pl.x - this.vw / 2; this.cam.y = pl.y - this.vh / 2 - 10;
     this.npcLooks.clear(); this.bubbles.clear(); this.sites.reset();
     this.vision.reset(pl.mode === "scan");
@@ -530,11 +530,11 @@ export class Game {
     this.setZoom(lerp(a.from, a.to, e));
     if (k >= 1) this.zoomAnim = null;
   }
-  /** Mouse wheel (App.tsx): discrete zoom steps, on the play screen only, once the eye is mended. */
+  /** Mouse wheel (App.tsx): discrete zoom steps, on the play screen only. */
   wheel(deltaY: number) {
     this.mouse.wheel += deltaY;
     if (this.gui.wantsWheel || this.gui.modal) return; // a list or slider under the pointer takes the wheel
-    if (!this.screens.is("play") || !hasFlag(this.world, FLAGS.golemEye) || deltaY === 0) return;
+    if (!this.screens.is("play") || deltaY === 0) return;
     const cur = this.zoomAnim?.to ?? this.zoom;
     const next = nextZoomStep(cur, deltaY);
     if (next === cur) return;
@@ -614,9 +614,10 @@ export class Game {
       this.sfx.tone(on ? 560 : 380, 0.1, "triangle", 0.05);
       say(on ? "DEBUG: GEAR KIT ON - ALL SLOTS UNLOCKED" : "DEBUG: GEAR KIT OFF - SLOTS LOCKED AGAIN");
     } else if (n === 5) {
-      // Toggle the mended eye (golem.eye) and the zoom it unlocks.
-      if (hasFlag(w, FLAGS.golemEye)) { w.flags.delete(FLAGS.golemEye); this.zoomTo(1, 0.4); say("DEBUG: EYE REPAIR OFF"); }
-      else { setFlag(w, FLAGS.golemEye); this.zoomTo(ZOOM_DEFAULT, 1); this.eyeBoost = 1.5; say("DEBUG: EYE REPAIR ON (SCROLL TO ZOOM)"); }
+      // Toggle the mended eye (golem.eye) and the golem vision it unlocks.
+      const on = !hasFlag(w, FLAGS.golemEye);
+      this.debugSetFlag(FLAGS.golemEye, on);
+      say(on ? "DEBUG: EYE REPAIR ON (Z FOR GOLEM VISION)" : "DEBUG: EYE REPAIR OFF");
     }
   }
   has(...k: string[]) { return k.some((x) => this.keys.has(x)); }
@@ -630,13 +631,11 @@ export class Game {
   stopRepeat() { this.repeat.stop(); this.uiRepeat = null; }
 
   // ---------------------------------------------------------------- debug menu host (screens/debug.ts)
-  /** Set or clear a flag from the debug menu. The mended eye also moves the zoom, as Ctrl+5 does. */
+  /** Set or clear a flag from the debug menu. The mended eye flares as it is, and golem vision goes with it (sim/step.ts). */
   debugSetFlag(flag: string, on: boolean) {
     const w = this.world;
     if (on) setFlag(w, flag); else clearFlag(w, flag);
-    if (flag === FLAGS.golemEye) {
-      if (on) { this.zoomTo(ZOOM_DEFAULT, 0.6); this.eyeBoost = 1.5; } else this.zoomTo(1, 0.4);
-    }
+    if (flag === FLAGS.golemEye && on) this.eyeBoost = 1.5;
   }
   /** Put the player at a debug place (any area): the view and camera follow at once. False if no free spot is near. */
   debugTeleport(p: DebugPlace): boolean {
@@ -1158,7 +1157,7 @@ export class Game {
   /** Wake again: a fresh world, asked about the tutorial like any new game, then the whole opening. */
   wakeAgain() { this.sprintOn = false; this.reset(); this.tutorialPrompt.open(); }
   toTitle() { this.mainMenu.open(); }
-  startIntro() { this.particles = []; this.introUi.start(); }
+  startIntro() { this.particles = []; this.opening = true; this.setZoom(1); this.introUi.start(); }
   stepMenuScene(dt: number) { this.mainMenu.stepScene(dt); }
   renderMenuScene() { this.mainMenu.renderBack(); }
 
@@ -1451,10 +1450,10 @@ export class Game {
     switch (c.t) {
       case "on": this.sfx.visionOn(); break;
       case "off": this.sfx.visionOff(); break;
-      case "ping": if (c.n < 10) this.sfx.visionPing(c.category, c.pending, c.n); break;
+      case "ping": if (c.n < 10) this.sfx.visionPing(c.mark, c.pending, c.n); break;
       case "lock": {
-        // the reading locks in: motes of the category's colour burst off the silhouette and drift up
-        const col = VISION_CATEGORIES[c.target.category].color;
+        // the reading locks in: motes of a plan's colour burst off the silhouette and drift up
+        const col = VISION_MARKS.plan.color;
         for (let i = 0; i < 18; i++) {
           const edge = Math.random() < 0.5, px = c.x + (edge ? (Math.random() < 0.5 ? 0 : c.w) : Math.random() * c.w), py = c.y + (edge ? Math.random() * c.h : (Math.random() < 0.5 ? 0 : c.h));
           const zx = c.target.y - py;
@@ -1473,7 +1472,13 @@ export class Game {
 
   // ---------------------------------------------------------------- CutsceneHost (screens/intro.ts)
   letterbox(on: boolean) { this.bars.to = on ? 1 : 0; if (on) { this.bars.v = 1; this.hudIn = 0; } }
-  startPlay() { this.screens.set(this.S.play); }
+  /** The opening is being shown, framed close: the view eases out as the golem is handed over. */
+  private opening = false;
+  startPlay() {
+    this.screens.set(this.S.play);
+    if (this.opening) this.zoomTo(ZOOM_DEFAULT, 1.1);
+    this.opening = false;
+  }
   renderScene() { this.renderWorldScene(); }
 
   /** Type the monologue, ease the letterbox and slide the HUD in (presentation clock, scenes and animating overlays). */

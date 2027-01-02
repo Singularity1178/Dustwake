@@ -77,7 +77,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Storage and shared crafting](sim/storage.md)
 - [Mining walls: what rock is, what is in it, and digging through it](sim/mining.md)
 - [Tasks, effects and the attack](sim/tasks.md)
-- [Vision and analysis](sim/vision.md)
+- [Golem vision and analysis: the marks, the card, what the golem knows of people; discovery fog](sim/vision.md)
 - [Auto-Work and work priorities (v26)](sim/work-priorities.md)
 
 ### Presentation

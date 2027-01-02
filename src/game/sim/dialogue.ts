@@ -18,6 +18,7 @@ import { emit, hasFlag, setFlag, clearFlag, actorById, type Actor, type World } 
 import { meets } from "./requirements";
 import { giveItem } from "./inventory";
 import { LISTS, SCRIPTS, filled, holds } from "./talkTerms";
+import { spokenTo } from "./knowledge";
 import { applyEffect } from "./tasks";
 
 /** An NPC's reversible awake state (flag npc.<id>.awake; absent = dormant). */
@@ -104,7 +105,7 @@ export function applyDialogueEffect(w: World, a: Actor, e: Effect, target?: Targ
       if (!script) break;
       const seg = currentSegment(w, a, script);
       // Every talk, whatever it shows: a segment's `dialogue` follows, or the idle line once the story is done.
-      emit(w, { t: "talkedTo", actor: a.id, npc: npc.id });
+      spokenTo(w, a, npc);
       if (seg) emit(w, { t: "dialogue", actor: a.id, npc: npc.id, script: scriptId, segment: seg.id });
       else emit(w, { t: "message", text: script.idle });
       break;

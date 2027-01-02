@@ -116,7 +116,8 @@ test("what stands in the works has a name fit to be shown under the pointer, not
   const kinds = new Set(d.props.filter((p) => p.id.startsWith("w.")).map((p) => p.kind));
   for (const k of kinds) if (k.includes("_") || /^(mana|conduit|garden|fungus|quarry|bigcap)/.test(k)) assert.ok(propDef(k).title, `${k} has no title (content/props.ts)`);
   assert.equal(kindName("manacrystal"), "RESERVE CRYSTAL");
-  assert.equal(kindName("shelf_fallen"), "SHELF FALLEN", "the rest go by their kinds, as before");
+  assert.equal(kindName("shelf_fallen"), "FALLEN SHELF", "others have theirs in content/propNames.ts");
+  assert.equal(kindName("goblin_fire"), "GOBLIN FIRE", "and the rest go by their kinds");
 });
 
 test("the garden's beds are ground of their own, tile by tile, that something can be set on: so that later they can be planted", () => {

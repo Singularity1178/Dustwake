@@ -39,4 +39,10 @@ export const NPCS: Record<string, NpcDef> = {
   },
 };
 
+/**
+ * Whose bodies are on the golem's side (by ActorDef id; sim/regard.ts): `always`, or a worker's from the time it is `woken`
+ * (a core has been set in it). Everybody else is somebody the golem has yet to win over.
+ */
+export const ALLIES: Readonly<Record<string, "always" | "woken">> = { guardian: "always", worker_golem: "woken", worker: "woken" };
+
 export const npcDef = (id: string | undefined): NpcDef | undefined => (id ? NPCS[id] : undefined);

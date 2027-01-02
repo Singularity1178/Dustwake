@@ -20,15 +20,17 @@
 | | |
 |---|---|
 | Date | 2027-01-02 |
-| Code | The commit "A wall built in play covers the litter on the ground it stands on" (it updated this page) |
-| What ran | Everything, slow tests too: 133 files, 1447 tests |
-| **Result** | **1447 passed, 0 failed, 0 skipped** |
+| Code | The commit "Golem vision is an analysis of what the golem sees: marks, a card, and what it knows of people" (it updated this page) |
+| What ran | Everything, slow tests too: 134 files, 1461 tests |
+| **Result** | **1460 passed, 1 failed, 0 skipped; the one that failed has been put right and passes** (below) |
 | Type check | Clean (`tsc --noEmit`) |
 | Machine | Windows 11, 12 threads, 16 GB (5 GB of it free), Node 26.13.0 |
 
-It ran six files at a time, each in a process of its own and the slowest started first, then `chunkView` and `soak` by themselves: 620 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
+It ran six files at a time, each in a process of its own and the slowest started first, then `chunkView` and `soak` by themselves: 623 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
 
-**Looked at**: `node scripts/wallPreview.mjs littered` (litter on the floor, and walls built over the same). Not looked at in a browser; the two lighting engines were last compared in one on 2026-12-31, and nothing of theirs has changed since.
+The one failure was `works`: "what stands in the works has a name fit to be shown under the pointer...". It held the fallen shelf up as a thing that goes by its id, and the shelf now has a name (`content/propNames.ts`). The test was corrected and its file run again by itself: 10 passed. Nothing in `src/` changed after the full run.
+
+**Looked at**: `node scripts/visionPreview.mjs` (golem vision in the halls, the town, a goblin camp and the wood), and the game itself in a browser: Z before and after the eye is mended, the card on the workbench, zooming with the wheel, no errors in the console. The two lighting engines were last compared in a browser on 2026-12-31, and nothing of theirs has changed since.
 
 ## Known failures
 

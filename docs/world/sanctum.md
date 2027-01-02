@@ -88,5 +88,5 @@ None of this is in the game yet. The ground is prepared so that it can be added 
 - Everything the works add has an id beginning `w.`, so it can never clash with the halls' ids. As everywhere, an id is what a save knows a thing by: when you move something, pass its old id.
 - The builder throws if a mana line would run into stone.
 - The crystals stand a golem's width apart on purpose. `tests/manaWorks.test.ts` checks that each can still be reached.
-- Give a new kind of thing a `title` in `content/props.ts` if its id does not read well. That is what the pointer's tooltip shows.
+- Give a new kind of thing a `title` in `content/props.ts`, or a row in `content/propNames.ts`, if its id does not read well. That is what golem vision calls it.
 - Run the layout audit after any change (`tests/dungeonAudit.test.ts`). It finds overlapping things, buried lights and closed-off ground.

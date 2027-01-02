@@ -149,6 +149,7 @@ test("the `think` effect op: interaction rules, schedules and beats can fire lin
 test("golem vision: analyzing a buildable thinks OBJECT ANALYZED. once per analysis", () => {
   const w = createWorld(12), area = getArea(w, "debug_workshop"), pl = player(w), chest = area.prop("chest.fixture")!;
   enterArea(w, pl, area.id, chest.x, chest.y + 11); pl.facing = "up";
+  setFlag(w, FLAGS.golemEye);
   events(w);
   frame(w, { ix: 0, iy: 0, use: true, toggleScan: true });
   frames(w, 90);

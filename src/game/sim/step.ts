@@ -21,7 +21,7 @@ import { groundSpeed } from "./terrain";
 import { SPRINT } from "../content/sprint";
 import { manaOf } from "./energy";
 import { cancelJob, tickJob } from "./jobs";
-import { toggleScan } from "./analysis";
+import { toggleScan, visionMended } from "./analysis";
 import { reactToEvents } from "./monologue";
 import { coreKey } from "./commands";
 import { isConstructing, stopConstructing } from "./construct";
@@ -92,7 +92,9 @@ export function stepPlayer(w: World, dt: number, input: PlayerInput): PlayerStep
   // the picture is going dark on it (sim/interlude.ts): nothing it does now counts
   if (interluding(w)) { pl.sprinting = false; pl.moving = false; pl.vx = 0; pl.vy = 0; return { target: null }; }
   const slam = !!input.slam && canSlam(pl);
-  if (input.toggleScan) toggleScan(pl);
+  if (input.toggleScan) toggleScan(w, pl);
+  // (a save from before the eye had anything to do with it may have been left looking through it)
+  if (pl.mode === "scan" && !visionMended(w)) pl.mode = "normal";
   if (pl.job && pl.job.status !== "done" && (input.ix || input.iy || input.use || input.attack || input.hold || slam || input.core)) cancelJob(w, pl);
   // Building is left off by striking, or by walking away: that once the unit in hand is in (so a key still down from
   // walking up to it does not call it off). What is in stays in, and E goes on with it.

@@ -34,7 +34,8 @@ So never give a creature's module a stance, a name, a memory or a conversation. 
 | Actor | A `kind` of its own with its own state field (`slime`, `skeleton`, `animal`) | `kind: "folk"` with `person` (who they are) and `life` (what they are doing) |
 | Who there are | Rows of places to stand | Census rows (`content/folk.ts`): each one is somebody, made once per world |
 | What they do | A small state machine in the creature's own module | A routine over the day, a home, places, talk ([folk.md](folk.md)) |
-| Towards the golem | Written into the module | Asked each time, of something that can change |
+| Towards the golem | Written into the module | Asked each time, of something that can change (`sim/regard.ts: regardOf`) |
+| In [golem vision](vision.md) | Named from the start; an outline only | `???` until the golem has found out more; a ring and a badge for friend, neutral or foe |
 | When they die | Often nothing left (`noBody`) | A body with their belongings on it ([corpses.md](corpses.md)) |
 
 A new people gets a body in `content/actors.ts`, archetypes, routines and census rows, and a painter. It does not get a new actor `kind`.

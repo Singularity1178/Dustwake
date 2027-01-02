@@ -24,7 +24,6 @@ import { SLAM_FALL } from "../golemSlam";
 import { SURGE_DUR } from "./coreSocket";
 import { RUNE_NODES } from "../content/runes";
 import { actorById, type SimEvent } from "../world/world";
-import { ZOOM_DEFAULT } from "./zoom";
 import { actorDef } from "../content/actors";
 import { coreLook } from "../content/power";
 import { type AnimCue } from "../workerAnim";
@@ -661,11 +660,16 @@ export class EventReactions {
           this.g.spawn({ x: pl.x + (Math.random() - 0.5) * 4, y: pl.y, z: 18, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 24, vz: 10 + Math.random() * 40, life: 0.4 + Math.random() * 0.5, kind: "spark", col: Math.random() < 0.5 ? "#bff4ff" : "#7fe8ff", emit: true, g: 110 });
         const by = e.by ? npcActor(this.g.world, e.by) : undefined;
         if (by) this.g.npcLook(by).mendT = 0;
-        // the camera pulls out as the eye clears; the wheel takes over from here
-        this.g.later(0.5, () => this.g.zoomTo(ZOOM_DEFAULT, 1.1));
-        this.g.dialogueUi.zoomHint = true;
+        // (what it is for is said once more as the talk ends: there is nothing on the screen to find it by)
+        this.g.dialogueUi.visionHint = true;
         break;
       }
+      case "scanRefused":
+        // the broken eye tries, and gutters (the golem's own thought says why: content/monologue.ts)
+        this.g.look.sputter = 0.35;
+        this.g.sfx.spark();
+        this.g.sparkBurst(3);
+        break;
     }
   }
 

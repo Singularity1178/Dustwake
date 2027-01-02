@@ -206,7 +206,7 @@ export class DebugUi {
       const speed = g.debugSpeed ? g.debugSpeedMult : 1;
       return [
         { key: "arm", label: "IRON ARM", ...onOff(g.hasArm), desc: "THE GOLEM'S SECOND ARM. LETS IT BREAK CRACKED WALLS AND WALK FASTER." },
-        { key: "eye", label: "MENDED EYE", ...onOff(flagOn(w, FLAGS.golemEye)), desc: "THE REPAIRED EYE. UNLOCKS THE MOUSE WHEEL ZOOM." },
+        { key: "eye", label: "MENDED EYE", ...onOff(flagOn(w, FLAGS.golemEye)), desc: "THE REPAIRED EYE. UNLOCKS GOLEM VISION (Z)." },
         { key: "speed", label: "SUPER SPEED", value: speed === 1 ? "OFF" : `X${speed}`, vcol: speed === 1 ? OFF : ON, step: "both", desc: "WALK FASTER. E OR D STEPS UP, A STEPS DOWN: OFF, X3, X6, X12." },
         { key: "noclip", label: "NOCLIP", ...onOff(g.debugNoclip), desc: "WALK THROUGH WALLS, PROPS AND BODIES. THE EDGE OF THE AREA STILL HOLDS." },
         { key: "slots", label: "ALL GEAR SLOTS", ...onOff(allSlotsUnlocked(w, pl)), desc: "UNLOCK THE LEFT ARM AND THE OTHER RUNE SLOTS. TURNING OFF SENDS WORN GEAR BACK TO THE PACK." },
@@ -232,7 +232,7 @@ export class DebugUi {
       { key: "npcpaths", label: "NPC PATHFINDING", ...onOff(g.debugNpcPaths), desc: "DRAW THE PATH EACH NPC IS FOLLOWING, IN BLUE, ENDING IN A WHITE DOT AT ITS NEXT STOP." },
       { key: "npcsight", label: "NPC SIGHT", ...onOff(g.debugNpcSight), desc: "OUTLINE WHAT EACH NPC CAN SEE, IN YELLOW. IT TURNS RED WHEN THAT NPC CAN SEE THE GOLEM." },
       { key: "roofs", label: "ROOFS", ...onOff(g.debugRoofs), desc: "PUT THE ROOFS ON THE HOUSES. IN PLAY THEY ARE NOT SHOWN: A HOUSE IS ITS WALLS, AND HAZE INSIDE UNTIL THE GOLEM LOOKS OR GOES IN." },
-      { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, step: "on", desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS (WORKS WITHOUT THE MENDED EYE)." },
+      { key: "zoom", label: "ZOOM", value: `X${g.zoom.toFixed(2)}`, vcol: UI.amber, step: "on", desc: "CYCLE THE VIEW ZOOM THROUGH ITS STEPS, AS THE MOUSE WHEEL DOES." },
       { key: "touch", label: "TOUCH PAD BUTTON", ...onOff(g.debugTouchButton), desc: "SHOW THE PAD BUTTON AT THE TOP RIGHT OF THE SCREEN. IT TURNS THE TOUCH CONTROLS ON AND OFF. HIDING IT LEAVES THEM AS THEY ARE." },
     ];
     return [

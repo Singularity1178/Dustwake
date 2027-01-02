@@ -11,6 +11,7 @@ const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { Game } from "../src/game/game";
 import { hasFlag, makeNpc, player, setFlag, type World } from "../src/game/world/world";
+import { FLAGS } from "../src/game/content/flags";
 import { DIALOGUE, END, LEAVE, SILENCE, type DialoguePage, type DialogueSegment } from "../src/game/content/dialogue";
 import { NPCS } from "../src/game/content/npcs";
 import { ACTORS } from "../src/game/content/actors";
@@ -211,6 +212,7 @@ test("coming up to someone in vision mode switches it off, as talking to the Gua
     const t = stage();
     if (who === "keeper") { const a = keeperOf(t.w, placeInside(t, "jeweler").id)!; t.put(a.x, a.y + 28, "up"); } else t.add(who, 14, 0, "right");
     const g = host(t);
+    setFlag(t.w, FLAGS.golemEye);
     press(g, "z"); assert.equal(t.pl.mode, "scan");
     comeUpTo(g);
     assert.equal(t.pl.mode, "normal", who);
@@ -230,7 +232,7 @@ test("the first anyone has for it is plain bewilderment; whoever it has hurt wan
 
 test("the view goes down, if it must, so that neither of them is hidden behind the window", () => {
   const t = stage(), a = t.add("resident", 0, 16, "up"), g = host(t);
-  assert.equal(g.zoom, 1, "the closest view, before the eye is mended");
+  g.setZoom(1);
   tick(g, 120);
   const feet = () => ((a.y - g.cam.y) * 180) / g.vh, before = feet();
   assert.ok(before > B.y, `they would be behind it (${before.toFixed(1)})`);

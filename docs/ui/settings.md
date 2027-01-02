@@ -8,7 +8,7 @@ One registry: `registerSetting({ id, label, category, kind: "slider" | "toggle" 
 | --- | --- |
 | Audio | master, effects, ambience volume (the synth now mixes through separate effect and ambience buses) |
 | Display | UI scale (compact / normal / large), smooth motion (interpolation), time speed effects (the look of each game speed, on by default: see [view/rendering.md](../view/rendering.md)), performance readout |
-| Accessibility | screen shake on / off and strength, bright flashes (off: white flashes dim to a soft fade), overlay colours: default, deuteranopia, protanopia, tritanopia (Okabe-Ito based) and high contrast; they recolour the vision overlay's categories and the UI's alert, warning, info and selection colours |
+| Accessibility | screen shake on / off and strength, bright flashes (off: white flashes dim to a soft fade), overlay colours: default, deuteranopia, protanopia, tritanopia (Okabe-Ito based) and high contrast; they recolour the marks of [golem vision](../sim/vision.md#the-marks) (every palette has a colour of its own for each) and the UI's alert, warning, info and selection colours |
 | Game | dungeon discovery fog ([sim/vision.md](../sim/vision.md#discovery-fog)), autosave interval, pause on alert, pause on menu, sprint (hold / toggle), simulation LOD |
 
 ## Key remapping

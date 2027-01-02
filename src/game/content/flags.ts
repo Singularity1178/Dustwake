@@ -11,7 +11,7 @@
 //   guild.*     — how the golem stands with the adventurers' guild (sim/guild.ts)
 export const FLAGS = {
   golemArm: "golem.arm",
-  /** The golem's flickering eye has been repaired (by the Treasury Guardian). Unlocks zoom. */
+  /** The golem's flickering eye has been repaired (by the Treasury Guardian). Unlocks golem vision (sim/analysis.ts: toggleScan). */
   golemEye: "golem.eye",
   // "golem.basket" (the basket installed on pickup) was retired in save v8: the
   // basket is gear worn in the actor's own back slot (Actor.gear, sim/gear.ts).

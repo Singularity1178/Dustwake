@@ -94,8 +94,13 @@ class RCtx {
   clip() {}
 }
 export class RCanvas {
-  width: number; height: number; data: Uint8ClampedArray; private ctx?: RCtx;
-  constructor(w = 0, h = 0) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(Math.max(1, w * h * 4)); }
+  data: Uint8ClampedArray; private ctx?: RCtx; private w: number; private h: number;
+  constructor(w = 0, h = 0) { this.w = w; this.h = h; this.data = new Uint8ClampedArray(Math.max(1, w * h * 4)); }
+  // (given another size it is a blank sheet of that size at once, as the browser's is: some canvases are resized in use)
+  get width() { return this.w; }
+  set width(w: number) { if (w !== this.w) { this.w = w; this.data = new Uint8ClampedArray(w * this.h * 4); } }
+  get height() { return this.h; }
+  set height(h: number) { if (h !== this.h) { this.h = h; this.data = new Uint8ClampedArray(this.w * h * 4); } }
   getContext() {
     if (this.data.length !== this.width * this.height * 4) this.data = new Uint8ClampedArray(this.width * this.height * 4);
     return (this.ctx ??= new RCtx(this));

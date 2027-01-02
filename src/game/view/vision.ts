@@ -1,30 +1,27 @@
-// The golem's vision mode ("scan mode", Z): a diagnostic overlay seen through
-// its eye. Presentation only. The sim owns the mode, classification and
-// analysis (sim/analysis.ts: visionTargets); this file reads them and draws.
+// Golem vision (Z): what the golem reads off the things it can see, drawn over the world through its eye.
+// Presentation only. The sim owns the mode, what things are marked with and the analysis (sim/analysis.ts:
+// visionTargets); this file reads them and draws.
 //
-// - Toggling on sends a scanner sweep out from the golem to the edge of its
-//   sight (its core light's radius and a clear line from it: light.ts,
-//   lightReaches). The world desaturates and dims behind the front, and each
-//   detected thing pings in as the front reaches it.
-// - Highlights are holograms built from the sprite's own pixels: they follow
-//   the silhouette and the texture's internal edges. Each category has its own
-//   colour (unchanged) and its own treatment (content/vision.ts: HoloEffect).
-// - Analysis state: anything with a plan still to read is fully animated and
-//   carries a pulsing diamond; once read, it settles into a dim, still outline
-//   with a check mark. The change plays the moment the scan's effect fires.
-// - Toggling off collapses the holograms to a line and pulls the sight ring
-//   back into the eye: about a sixth of a second. Nothing ever waits on it.
+// - Switched on, a front runs out from the golem through everything it has a line of sight to (view/sightShape.ts). The
+//   ground it can see is clear and lightly read over, and what it cannot is dimmed. Each thing pings in as the front
+//   reaches it. The world is still all there to be looked at: this is an analysis laid over it, not a filter.
+// - A thing is outlined, by its sprite's own pixels, in the colours of what can be done with it, and carries a badge for
+//   each: a window (it opens a screen), a diamond or a tick (a plan to read, or one read), a speech bubble (it gets a
+//   remark), a star (it matters). One that is several things at once has all of their colours and all of their badges.
+// - Somebody stands in a ring, with a badge of their own, by how they stand towards the golem: an unbroken ring and a
+//   heart, a dotted one and a circle, a spiked one and crossed blades. A creature has an outline and no more.
+// - Switched off, it all collapses to a line and back into the eye: about a sixth of a second. Nothing ever waits on it.
 //
-// Holograms are cached per (sprite composite, category, state); NPCs, whose
-// art is procedural and animated, are re-traced each frame (there are few).
+// Outlines are cached per (sprite composite, look); NPCs, whose art is procedural and animated, are traced again each
+// frame (there are few).
 import { corpseSprite } from "../corpseArt";
 import { propLook } from "../content/digging";
 import { manaLook } from "./manaLook";
-import { VISION_CATEGORIES, SCAN_DURATION, type Highlight, type HoloEffect } from "../content/vision";
+import { VISION_MARKS, SCAN_DURATION, type VisionMark } from "../content/vision";
 import { TASK_KINDS } from "../content/tasks";
 import { TS } from "../content/tiles";
 import { propDef } from "../content/props";
-import { visionTargets, type AnalysisState, type VisionTarget } from "../sim/analysis";
+import { markOf, visionTargets, type AnalysisState, type VisionTarget } from "../sim/analysis";
 import { areaOf, type Actor, type World } from "../world/world";
 import type { Area } from "../world/area";
 import { lightReaches, type Light } from "../light";
@@ -40,6 +37,7 @@ import { makeCanvas, hex, clamp, Pen } from "../util";
 import { drawGolem, type GolemPose } from "../golem";
 import { restSpot } from "./toss";
 import { mountFront } from "../content/facing";
+import { SightShape, UNSEEN_CSS } from "./sightShape";
 
 // ---------------------------------------------------------------- tuning
 /** Seconds for the switch-on sweep to reach the edge of sight. */
@@ -48,9 +46,8 @@ const SWEEP = 0.3;
 const FADE_IN = 0.12, FADE_OUT = 0.16;
 /** Quiet ambient re-scan ping while the mode is held. */
 const PULSE_EVERY = 3.6, PULSE_DUR = 1.0;
-/** Scene treatment: how much colour drains, and the dim inside / outside the sight radius. */
-const DESAT = 0.6, DIM_IN = 0.3, DIM_OUT = 0.58;
-const DIM_RGB = [3, 7, 16] as const;
+/** How much colour drains from the world. Little: what is being read has to be seen. (The dimming is sightShape.ts.) */
+const DESAT = 0.2;
 /** The scanner itself (sweep, sight ring, beam): the golem's eye colour pushed toward white. */
 const SCANNER = "#bff4ff";
 const PAD = 2;
@@ -64,14 +61,55 @@ const easeOut = (x: number) => 1 - (1 - x) * (1 - x) * (1 - x);
 const smooth = (x: number) => x * x * (3 - 2 * x);
 
 interface Palette { c: RGB; light: RGB; deep: RGB }
-const PALETTES = Object.fromEntries(Object.entries(VISION_CATEGORIES).map(([k, v]) => {
-  const c = hex(v.color) as RGB;
-  return [k, { c, light: mix(c, WHITE, 0.55), deep: mul(c, 0.5) }];
-})) as Record<Highlight, Palette>;
-/** Animation frames baked per effect (live state; an analyzed hologram is a single still frame). */
-const FRAMES: Record<HoloEffect, number> = { radiant: 3, wireframe: 1, signal: 1, blueprint: 4 };
-/** Frames per second of those baked frames. */
-const FPS: Record<HoloEffect, number> = { radiant: 9, wireframe: 1, signal: 1, blueprint: 7 };
+const palettes = new Map<string, Palette>();
+/** The colours of a mark as the settings have it now. */
+function paletteOf(m: VisionMark): Palette {
+  const col = VISION_MARKS[m].color;
+  let p = palettes.get(col);
+  if (!p) { const c = hex(col) as RGB; palettes.set(col, p = { c, light: mix(c, WHITE, 0.55), deep: mul(c, 0.5) }); }
+  return p;
+}
+/** Frames of the dashes that run round a thing with a plan still to read, and how many a second. */
+const FRAMES = 4, FPS = 7;
+
+/** How a target is outlined: in the colours of its marks, a stretch of each in turn. */
+interface Look { marks: readonly VisionMark[]; pending: boolean; body: "thing" | "somebody" | "creature" }
+function lookOf(t: VisionTarget): Look {
+  if (t.regard) return { marks: [markOf(t)], pending: false, body: t.creature ? "creature" : "somebody" };
+  // (that it can be picked up as well goes without saying, next to anything it is good for)
+  const marks = t.traits.length > 1 ? t.traits.filter((m) => m !== "use") : t.traits;
+  return { marks, pending: t.analysis === "pending", body: "thing" };
+}
+
+// ---------------------------------------------------------------- badges
+/** What is over a target: a shape for each mark, so none of them has to be told by its colour. */
+const GLYPHS: Record<"relic" | "menu" | "pending" | "done" | "lore" | "friendly" | "neutral" | "hostile", string[]> = {
+  relic: ["...#...", "...#...", "..###..", "#######", "..###..", "...#...", "...#..."],
+  menu: ["#######", "#######", "#.....#", "#.###.#", "#.....#", "#.##..#", "#######"],
+  pending: ["...#...", "..#.#..", ".#...#.", "#..o..#", ".#...#.", "..#.#..", "...#..."],
+  done: [".......", "......#", ".....##", "#...##.", "##.##..", ".###...", "..#...."],
+  lore: [".#####.", "#.....#", "#.###.#", "#.....#", ".#####.", "..##...", ".#....."],
+  friendly: [".......", ".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."],
+  neutral: ["..###..", ".#...#.", "#.....#", "#.....#", "#.....#", ".#...#.", "..###.."],
+  hostile: ["#.....#", "##...##", ".##.##.", "..###..", ".##.##.", "##...##", "#.....#"],
+};
+type Glyph = keyof typeof GLYPHS;
+const BADGE = 9;
+/** The badges of a target, in order, each with the mark it has its colour from. */
+function badgesOf(t: VisionTarget): { glyph: Glyph; mark: VisionMark }[] {
+  const out: { glyph: Glyph; mark: VisionMark }[] = [];
+  if (t.regard && !t.creature) out.push({ glyph: t.regard, mark: t.regard });
+  for (const m of t.traits) {
+    if (m === "plan") out.push({ glyph: t.analysis === "done" ? "done" : "pending", mark: m });
+    else if (m !== "use") out.push({ glyph: m, mark: m });
+  }
+  return out;
+}
+/** A glyph's pixels, as one path. `core`: the middle of it instead, which beats while there is a plan to read. */
+function glyphPath(ctx: CanvasRenderingContext2D, g: Glyph, x: number, y: number, core = false) {
+  const rows = GLYPHS[g], want = core ? "o" : "#";
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) if (rows[j][i] === want) ctx.rect(x + i, y + j, 1, 1);
+}
 
 // ---------------------------------------------------------------- stamps: a target's art
 type Canvas = HTMLCanvasElement;
@@ -162,9 +200,10 @@ let traceMask = new Uint8Array(0), traceLum = new Float32Array(0);
 let actorImages: { glow: ImageData; line: ImageData; solid: ImageData } | undefined;
 let traceCanvas: ReturnType<typeof makeCanvas> | null = null;
 
-function holoKey(set: StampSet, cat: Highlight, state: "live" | "done") {
+function holoKey(set: StampSet, look: Look) {
   const s0 = set.list[0];
-  let k = `${cat}|${state}`;
+  let k = `${look.body}|${look.pending}`;
+  for (const m of look.marks) k += `|${m}${VISION_MARKS[m].color}`;
   for (const s of set.list) k += `|${idOf(s.src)}@${s.x - s0.x},${s.y - s0.y}`;
   return k;
 }
@@ -172,7 +211,7 @@ function holoKey(set: StampSet, cat: Highlight, state: "live" | "done") {
 /** Reusable canvas pair for one dynamic (re-traced each frame) hologram. */
 interface DynSlot { glow: ReturnType<typeof makeCanvas>; line: ReturnType<typeof makeCanvas>; solid: ReturnType<typeof makeCanvas> }
 
-function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?: DynSlot): Holo | null {
+function buildHolo(set: StampSet, look: Look, reuse?: DynSlot): Holo | null {
   const s0 = set.list[0];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of set.list) { x0 = Math.min(x0, s.x); y0 = Math.min(y0, s.y); x1 = Math.max(x1, s.x + s.src.width); y1 = Math.max(y1, s.y + s.src.height); }
@@ -199,9 +238,10 @@ function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?
   const span = Math.max(0.08, hi - lo);
   for (let i = 0; i < n; i++) if (mask[i]) lum[i] = (lum[i] - lo) / span;
 
-
-  const effect = VISION_CATEGORIES[cat].effect, P = PALETTES[cat];
-  const frames = state === "done" ? 1 : FRAMES[effect];
+  const { marks, body } = look, pals = marks.map(paletteOf), P = pals[0], frames = look.pending ? FRAMES : 1;
+  // several marks: each has a stretch of the outline on either side of the thing, turn about
+  const mx = (left + right) / 2, my = (top + bottom) / 2, squat = (bottom - top + 1) / (right - left + 1), parts = marks.length * 2;
+  const partOf = (x: number, y: number) => (marks.length < 2 ? 0 : Math.floor(((Math.atan2(y - my, (x - mx) * squat) / (Math.PI * 2) + 1.125) % 1) * parts) % marks.length);
   const mk = (cw: number, slot?: ReturnType<typeof makeCanvas>) => {
     if (slot && slot.c.width === cw && slot.c.height === h) { slot.ctx.clearRect(0, 0, cw, h); return slot; }
     if (slot) { slot.c.width = cw; slot.c.height = h; slot.ctx.imageSmoothingEnabled = false; return slot; }
@@ -229,86 +269,41 @@ function buildHolo(set: StampSet, cat: Highlight, state: "live" | "done", reuse?
     const detail = inside && !edge && (Math.abs(lum[i] - lum[i + 1]) > 0.22 || Math.abs(lum[i] - lum[i + w]) > 0.22);
     if (inside) { const o = (y * w + x) * 4; S[o] = P.light[0]; S[o + 1] = P.light[1]; S[o + 2] = P.light[2]; S[o + 3] = 255; }
     if (!inside && !halo) continue;
-    for (let f = 0; f < frames; f++) {
-      const fx = f * w + x;
-      if (state === "done") {
-        // Analyzed: a calm, still trace. Same silhouette and identity, no fill, no motion.
-        if (halo && (effect !== "blueprint" || ((x + y) & 3) < 2)) put(L, fx, y, P.deep, 0.85);
-        if (detail) put(G, fx, y, mul(P.c, 0.2));
-        continue;
+    if (halo) {
+      const k = partOf(x, y), m = marks[k], Q = pals[k];
+      for (let f = 0; f < frames; f++) {
+        // a plan to read: dashes run along it. One that has been read: still, and sunk back
+        if (m === "plan") { if (!look.pending) put(L, f * w + x, y, mix(Q.deep, Q.c, 0.35), 0.8); else if (((x + y + f) & 3) < 2) put(L, f * w + x, y, Q.c); else put(L, f * w + x, y, Q.deep, 0.75); }
+        else put(L, f * w + x, y, Q.c, m === "use" ? 0.5 : body === "creature" ? 0.75 : 0.95);
       }
-      const t = lum[i];
-      switch (effect) {
-        case "radiant":
-          if (halo) put(L, fx, y, P.c);
-          else if (edge) put(L, fx, y, P.light);
-          else put(G, fx, y, (y + f) % 3 === 0 ? mix(P.c, P.light, 0.5 + 0.3 * t) : mul(P.c, 0.28 + 0.5 * t));
-          break;
-        case "wireframe":
-          // the quietest treatment: interactables are the most numerous (a forest is all trees)
-          if (halo) put(L, fx, y, P.c, 0.8);
-          else if (edge) put(G, fx, y, mul(P.c, 0.22));
-          else put(G, fx, y, detail ? mul(P.c, 0.38) : mul(P.c, 0.03 + 0.05 * t));
-          break;
-        case "signal":
-          if (halo) put(L, fx, y, P.c);
-          else if (edge) put(G, fx, y, mul(P.light, 0.6));
-          else put(G, fx, y, y % 2 === 0 ? mul(P.c, 0.24 + 0.5 * t) : mul(P.c, 0.05));
-          break;
-        case "blueprint":
-          if (halo) { if (((x + y + f) & 3) < 2) put(L, fx, y, P.c); else put(L, fx, y, P.deep, 0.7); }
-          else if (x % 3 === 1 && y % 3 === 1) put(G, fx, y, mul(P.c, 0.75));
-          else put(G, fx, y, detail ? mul(P.c, 0.42) : mul(P.c, 0.07));
-          break;
-      }
+      continue;
     }
+    // inside it the thing itself is what there is to see: no more than a breath of colour, and its own edges picked out
+    const t = lum[i];
+    let c: RGB;
+    if (edge) c = marks[0] === "relic" ? mul(P.c, 0.42) : mul(P.c, marks[0] === "use" ? 0.1 : 0.2);
+    else if (detail) c = mul(P.c, marks[0] === "use" || body !== "thing" ? 0.12 : 0.26);
+    else if (marks[0] === "relic") c = mul(P.c, y % 3 === 0 ? 0.16 + 0.2 * t : 0.06 + 0.1 * t);
+    else if (body === "somebody") c = mul(P.c, y % 2 === 0 ? 0.04 + 0.1 * t : 0.01);
+    else if (look.pending && x % 3 === 1 && y % 3 === 1) c = mul(pals[marks.indexOf("plan")].c, 0.42);
+    else c = mul(P.c, 0.02 + 0.04 * t);
+    for (let f = 0; f < frames; f++) put(G, f * w + x, y, c);
   }
   glowC.ctx.putImageData(gImg, 0, 0); lineC.ctx.putImageData(lImg, 0, 0); solidC.ctx.putImageData(sImg, 0, 0);
   const swayCut = set.sway ? s0.y - y0 + PAD + set.sway.cut : 0;
   return { ox: x0 - PAD - s0.x, oy: y0 - PAD - s0.y, w, h, frames, glow: glowC.c, line: lineC.c, solid: solidC.c, left, top, right, bottom, swayCut };
 }
 
-function holoFor(set: StampSet, cat: Highlight, state: "live" | "done", slot: () => DynSlot): Holo | null {
-  if (set.dynamic) return buildHolo(set, cat, state, slot());
-  const key = holoKey(set, cat, state);
+function holoFor(set: StampSet, look: Look, slot: () => DynSlot): Holo | null {
+  if (set.dynamic) return buildHolo(set, look, slot());
+  const key = holoKey(set, look);
   let h = holoCache.get(key);
   if (h === undefined) {
     if (holoCache.size >= 600) holoCache.delete(holoCache.keys().next().value!);
-    h = buildHolo(set, cat, state) ?? undefined;
+    h = buildHolo(set, look) ?? undefined;
     if (h) holoCache.set(key, h);
   }
   return h ?? null;
-}
-
-// ---------------------------------------------------------------- the sight mask
-const maskCache = new Map<number, Canvas>();
-const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** Dim inside / outside the sight radius, with an ordered-dither falloff (the lighting's own pixel language). */
-function sightMask(R: number): Canvas {
-  let c = maskCache.get(R);
-  if (c) return c;
-  const s = R * 2 + 2, m = makeCanvas(s, s), img = m.ctx.createImageData(s, s), d = img.data, band = 14;
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    const dist = Math.hypot(x + 0.5 - s / 2, y + 0.5 - s / 2);
-    const k = clamp((dist - (R - band)) / band, 0, 1);
-    const a = k * k > (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? DIM_OUT : DIM_IN;
-    const o = (y * s + x) * 4; d[o] = DIM_RGB[0]; d[o + 1] = DIM_RGB[1]; d[o + 2] = DIM_RGB[2]; d[o + 3] = a * 255;
-  }
-  m.ctx.putImageData(img, 0, 0);
-  maskCache.set(R, m.c);
-  return m.c;
-}
-
-/** Pixels of a circle (or dashed arc set) as one path: one fill call, however many pixels. */
-function ringPath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, step = 1, dash = 0, gap = 0, phase = 0) {
-  if (r < 1) return;
-  const n = Math.max(8, Math.ceil((Math.PI * 2 * r) / step));
-  const period = dash + gap;
-  for (let i = 0; i < n; i++) {
-    if (period) { const s = (((i * step + phase) % period) + period) % period; if (s >= dash) continue; }
-    const a = (i / n) * Math.PI * 2;
-    ctx.rect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1);
-  }
 }
 
 // ---------------------------------------------------------------- the view
@@ -328,7 +323,7 @@ interface Track {
 
 export type VisionCue =
   | { t: "on" } | { t: "off" }
-  | { t: "ping"; category: Highlight; pending: boolean; n: number }
+  | { t: "ping"; mark: VisionMark; pending: boolean; n: number }
   | { t: "lock"; target: VisionTarget; x: number; y: number; w: number; h: number };
 
 export class VisionView {
@@ -342,6 +337,8 @@ export class VisionView {
   R = 108;
   /** Light centre (world px), refreshed each update. */
   cx = 0; cy = 0;
+  /** The ground it can see from there. */
+  readonly sight = new SightShape();
   tracks = new Map<string, Track>();
   focusId: string | null = null;
   focusT = 0;
@@ -377,6 +374,7 @@ export class VisionView {
     const pendingKinds = new Set<string>(), doneKinds = new Set<string>();
 
     const area = areaOf(w, pl);
+    this.sight.trace(area, this.cx, this.cy, this.R);
     for (const tr of this.tracks.values()) tr.visited = false;
     const sweeping = this.sinceOn < SWEEP + 0.05;
     // Range is measured at (target.x, target.y - 4), not the feet.
@@ -393,7 +391,7 @@ export class VisionView {
       if (on && inSight && d <= this.ringR) {
         if (!tr.pinged) {
           tr.pinged = true; tr.ping = 0;
-          if (sweeping) cues.push({ t: "ping", category: t.category, pending: t.analysis === "pending", n: this.pings++ });
+          if (sweeping) cues.push({ t: "ping", mark: markOf(t), pending: t.analysis === "pending", n: this.pings++ });
         }
         tr.seen = Math.min(1, tr.seen + dt * 10);
       } else tr.seen = Math.max(0, tr.seen - dt * (on ? 5 : 0));
@@ -405,7 +403,7 @@ export class VisionView {
         const set = stampsFor(t, w, area, art);
         if (set) {
           const trk = tr;
-          tr.holo = holoFor(set, t.category, t.analysis === "done" ? "done" : "live", () => (trk.dyn ??= { glow: makeCanvas(1, 1), line: makeCanvas(1, 1), solid: makeCanvas(1, 1) }));
+          tr.holo = holoFor(set, lookOf(t), () => (trk.dyn ??= { glow: makeCanvas(1, 1), line: makeCanvas(1, 1), solid: makeCanvas(1, 1) }));
           tr.hx = set.list[0].x + (tr.holo?.ox ?? 0); tr.hy = set.list[0].y + (tr.holo?.oy ?? 0); tr.sway = set.sway;
         } else tr.holo = null;
       }
@@ -424,60 +422,44 @@ export class VisionView {
   draw(ctx: CanvasRenderingContext2D, pl: Actor, camX: number, camY: number, W: number, H: number, t: number, eye: { x: number; y: number; w: number; show: boolean } | null) {
     if (this.k <= 0.001) return;
     const e = smooth(this.k);
-    const cx = Math.round(this.cx - camX), cy = Math.round(this.cy - camY);
+    const { sight } = this, cx = Math.round(sight.x - camX), cy = Math.round(sight.y - camY);
     ctx.save();
-    // 1. the world loses its colour, then dims: lightly inside sight, heavily outside it
+    // 1. the world loses a little of its colour, and what is out of sight is dimmed
     ctx.globalCompositeOperation = "saturation";
     ctx.globalAlpha = DESAT * e; ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = e;
-    const r = Math.round(this.ringR);
-    ctx.fillStyle = css(DIM_RGB as unknown as RGB, DIM_OUT);
-    if (r < 3) ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = UNSEEN_CSS;
+    if (this.ringR < 3) ctx.fillRect(0, 0, W, H);
     else {
-      const m = sightMask(this.R), ds = Math.round(m.width * (r / this.R)), x0 = cx - (ds >> 1), y0 = cy - (ds >> 1);
+      const m = sight.picture(this.ringR), s = m.width, x0 = cx - sight.R, y0 = cy - sight.R, y1 = Math.max(0, y0), yh = Math.min(H, y0 + s) - y1;
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(m, x0, y0, ds, ds);
+      ctx.drawImage(m, x0, y0);
       if (y0 > 0) ctx.fillRect(0, 0, W, y0);
-      if (y0 + ds < H) ctx.fillRect(0, y0 + ds, W, H - y0 - ds);
-      if (x0 > 0) ctx.fillRect(0, Math.max(0, y0), x0, Math.min(H, y0 + ds) - Math.max(0, y0));
-      if (x0 + ds < W) ctx.fillRect(x0 + ds, Math.max(0, y0), W - x0 - ds, Math.min(H, y0 + ds) - Math.max(0, y0));
+      if (y0 + s < H) ctx.fillRect(0, y0 + s, W, H - y0 - s);
+      if (x0 > 0) ctx.fillRect(0, y1, x0, yh);
+      if (x0 + s < W) ctx.fillRect(x0 + s, y1, W - x0 - s, yh);
     }
-    // 2. the scanner: the sweep front, then a quiet dashed ring at the edge of sight
+    // 2. the scanner: the front running out through what is in sight, then a quiet broken line where the sight gives out
     ctx.fillStyle = SCANNER;
     const sweepK = this.sinceOn / SWEEP;
+    const line = (r: number, a: number, step = 1, dash = 0, gap = 0, phase = 0, rim = false) => { if (a <= 0) return; ctx.globalAlpha = a; ctx.beginPath(); sight.arc(ctx, cx, cy, r, step, dash, gap, phase, rim); ctx.fill(); };
     if (this.on && sweepK < 1.25) {
       const fade = 1 - clamp((sweepK - 0.75) / 0.5, 0, 1);
-      ctx.globalAlpha = 0.95 * fade; ctx.beginPath(); ringPath(ctx, cx, cy, this.ringR); ctx.fill();
-      ctx.globalAlpha = 0.4 * fade; ctx.beginPath(); ringPath(ctx, cx, cy, this.ringR - 2, 2); ctx.fill();
-      ctx.globalAlpha = 0.18 * fade; ctx.beginPath(); ringPath(ctx, cx, cy, this.ringR - 5, 3); ctx.fill();
+      line(this.ringR, 0.9 * fade); line(this.ringR - 2, 0.35 * fade, 2); line(this.ringR - 5, 0.15 * fade, 3);
     }
-    if (!this.on) {
-      // collapsing back into the eye
-      ctx.globalAlpha = 0.6 * e; ctx.beginPath(); ringPath(ctx, cx, cy, this.ringR); ctx.fill();
-    } else {
-      const settle = clamp((sweepK - 0.8) / 0.6, 0, 1);
-      if (settle > 0) {
-        ctx.globalAlpha = 0.3 * settle * e; ctx.beginPath(); ringPath(ctx, cx, cy, this.R, 1, 4, 5, t * 7); ctx.fill();
-        // four reticle ticks drifting the other way
-        ctx.globalAlpha = 0.5 * settle * e; ctx.beginPath();
-        for (let i = 0; i < 4; i++) {
-          const a = i * Math.PI / 2 + Math.PI / 4 - t * 0.12;
-          for (let j = 0; j < 4; j++) ctx.rect(Math.round(cx + Math.cos(a) * (this.R - 1 - j)), Math.round(cy + Math.sin(a) * (this.R - 1 - j)), 1, 1);
-        }
-        ctx.fill();
-      }
-      // a soft re-scan ping now and then, so the mode reads as live
-      const since = this.sinceOn - SWEEP - 0.6;
-      if (since > 0) {
-        const pk = (since % PULSE_EVERY) / PULSE_DUR;
-        if (pk < 1) { ctx.globalAlpha = 0.16 * (1 - pk) * e; ctx.beginPath(); ringPath(ctx, cx, cy, this.R * easeOut(pk), 2); ctx.fill(); }
-      }
+    if (!this.on) line(this.ringR, 0.6 * e); // collapsing back into the eye
+    else {
+      line(sight.R - 1, 0.26 * clamp((sweepK - 0.8) / 0.6, 0, 1) * e, 1, 3, 6, t * 6, true);
+      // a soft re-scan now and then, so the mode reads as live
+      const since = this.sinceOn - SWEEP - 0.6, pk = since > 0 ? (since % PULSE_EVERY) / PULSE_DUR : 1;
+      if (pk < 1) line(sight.R * easeOut(pk), 0.2 * (1 - pk) * e, 2);
     }
-    // 3. holograms
+    // 3. outlines, and the rings people stand in
     const pulseR = this.on && this.sinceOn > SWEEP + 0.6 ? (((this.sinceOn - SWEEP - 0.6) % PULSE_EVERY) / PULSE_DUR) : 2;
     const list = [...this.tracks.values()].filter((tr) => tr.holo && (tr.seen > 0 || tr.lock < 0.6)).sort((a, b) => a.target.y - b.target.y);
     const squash = this.on ? 1 : smooth(this.k);
+    for (const tr of list) if (tr.target.regard && !tr.target.creature) this.drawRing(ctx, tr, camX, camY, t, e * squash);
     for (const tr of list) this.drawHolo(ctx, tr, camX, camY, t, e, squash, pulseR);
     const self = this.art?.self?.();
     if (self) this.drawSelf(ctx, self, camX, camY, e);
@@ -487,8 +469,8 @@ export class VisionView {
       const tr = this.tracks.get(task.target.propId);
       if (tr?.holo && eye) this.drawScanning(ctx, tr, camX, camY, t, e, Math.min(1, task.t / TASK_KINDS.scan.fire(task.dur || SCAN_DURATION)), eye);
     }
-    // 5. markers, and the lock-on reticle round what E would act on
-    for (const tr of list) this.drawMarker(ctx, tr, camX, camY, t, e * squash);
+    // 5. badges, and the lock-on reticle round what E would act on
+    for (const tr of list) this.drawBadges(ctx, tr, camX, camY, t, e * squash);
     const ft = this.focusId ? this.tracks.get(this.focusId) : undefined;
     if (ft?.holo && ft.seen > 0) this.drawFocus(ctx, ft, camX, camY, t, e * ft.seen * squash);
     // 6. the eye: a bright glint on switching on, then it burns scanner-bright while the mode holds
@@ -507,7 +489,7 @@ export class VisionView {
   }
 
   private drawHolo(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, e: number, squash: number, pulseR: number) {
-    const h = tr.holo!, cat = tr.target.category, effect = VISION_CATEGORIES[cat].effect, done = tr.state === "done";
+    const h = tr.holo!, pending = tr.state === "pending", somebody = !!tr.target.regard && !tr.target.creature;
     const x = Math.round(tr.hx - camX), y = Math.round(tr.hy - camY);
     if (x > ctx.canvas.width + 4 || y > ctx.canvas.height + 4 || x + h.w < -4 || y + h.h < -4) return;
     const focus = tr.target.id === this.focusId ? 1 : 0;
@@ -518,41 +500,29 @@ export class VisionView {
     const px = this.cx, py = this.cy + 6;
     const front = tr.target.y > py && tr.hx + h.left <= px + 6 && tr.hx + h.right >= px - 6 && tr.hy + h.top <= py && tr.hy + h.bottom >= py - 24;
     const a = tr.seen * e * fall * (front ? 0.35 : 1), seed = hashId(tr.target.id);
-    const frame = h.frames > 1 ? Math.floor(t * FPS[effect] + seed * 7) % h.frames : 0;
+    const frame = h.frames > 1 ? Math.floor(t * FPS + seed * 7) % h.frames : 0;
     // the ambient pulse brightens what it passes over
     const d = Math.hypot(tr.target.x - this.cx, tr.target.y - this.cy) / this.R;
     const pulse = pulseR <= 1 ? Math.max(0, 1 - Math.abs(d - pulseR) * 8) : 0;
-    const breathe = done ? 1 : effect === "radiant" ? 0.82 + 0.18 * Math.sin(t * 3.2 + seed * 6) : tr.state === "pending" ? 0.85 + 0.15 * Math.sin(t * 4 + seed * 6) : 1;
-    const glowA = clamp((done ? 0.9 : 0.8) * breathe + focus * 0.25 + pulse * 0.35, 0, 1) * a;
-    const lineA = clamp((done ? 0.75 : 1) + focus * 0.2, 0, 1) * a;
+    const breathe = pending ? 0.85 + 0.15 * Math.sin(t * 4 + seed * 6) : 1;
+    const glowA = clamp(0.8 * breathe + focus * 0.3 + pulse * 0.35, 0, 1) * a, lineA = clamp(0.9 + focus * 0.1, 0, 1) * a;
     const dh = squash < 1 ? Math.max(1, Math.round(h.h * squash)) : h.h, dy = y + ((h.h - dh) >> 1);
     const sway = squash >= 1 && tr.sway?.o ? tr.sway.o : 0;
-    // signal: now and then a slice of the image slips sideways
-    const glitch = effect === "signal" && !done && ((t * 1.3 + seed * 5) % 2.1) < 0.12;
     const blit = (src: Canvas, sx: number) => {
       if (sway) {
         const cut = clamp(h.swayCut, 0, h.h);
         ctx.drawImage(src, sx, 0, h.w, cut, x + sway, y, h.w, cut);
         ctx.drawImage(src, sx, cut, h.w, h.h - cut, x, y + cut, h.w, h.h - cut);
-      } else if (glitch) {
-        const gy = Math.floor(((t * 37 + seed * 50) % 1) * Math.max(1, h.h - 6)), gh = 2 + (seed * 4 | 0), off = Math.sin(t * 90) > 0 ? 2 : -2;
-        ctx.drawImage(src, sx, 0, h.w, gy, x, y, h.w, gy);
-        ctx.drawImage(src, sx, gy, h.w, gh, x + off, y + gy, h.w, gh);
-        ctx.drawImage(src, sx, gy + gh, h.w, h.h - gy - gh, x, y + gy + gh, h.w, h.h - gy - gh);
       } else ctx.drawImage(src, sx, 0, h.w, h.h, x, dy, h.w, dh);
     };
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = glowA; blit(h.glow, frame * h.w);
-    // per-effect live accents, drawn from the silhouette
-    if (!done && squash >= 1) {
-      const H = h.bottom - h.top + 1;
-      if (effect === "wireframe" || effect === "signal") {
-        // a thin bright line rolls down through the shape (CRT roll / scan shimmer), out of step per object
-        const period = effect === "signal" ? 1.6 : 3.2, k = ((t + seed * period) % period) / (period * 0.6);
-        if (k < 1) { const ry = h.top + Math.floor(k * H); ctx.globalAlpha = (effect === "signal" ? 0.4 : 0.2) * a; ctx.drawImage(h.solid, 0, ry, h.w, effect === "signal" ? 2 : 1, x + sway * (ry < h.swayCut ? 1 : 0), y + ry, h.w, effect === "signal" ? 2 : 1); }
-      }
+    // somebody is read from the top down, over and over: a thin line runs down through them
+    if (somebody && squash >= 1) {
+      const k = ((t + seed * 2.4) % 2.4) / 1.4;
+      if (k < 1) { const ry = h.top + Math.floor(k * (h.bottom - h.top + 1)); ctx.globalAlpha = 0.28 * a; ctx.drawImage(h.solid, 0, ry, h.w, 1, x, y + ry, h.w, 1); }
     }
-    if (tr.ping < 0.3) { const p = 1 - tr.ping / 0.3; ctx.globalAlpha = p * p * 0.9 * e; blit(h.solid, 0); }
+    if (tr.ping < 0.3) { const p = 1 - tr.ping / 0.3; ctx.globalAlpha = p * p * 0.6 * e; blit(h.solid, 0); }
     if (tr.lock < 0.5) { const p = 1 - tr.lock / 0.5; ctx.globalAlpha = p * p * e; blit(h.solid, 0); }
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = lineA; blit(h.line, frame * h.w);
@@ -581,12 +551,12 @@ export class VisionView {
       const i = (y * S + x) * 4; o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = 255;
     }
     out.ctx.putImageData(img, 0, 0);
-    ctx.globalAlpha = 0.45 * e;
+    ctx.globalAlpha = 0.35 * e;
     ctx.drawImage(out.c, Math.round(self.x - camX) - FX, Math.round(self.y - camY) - FY);
   }
 
   private drawScanning(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, e: number, k: number, eye: { x: number; y: number }) {
-    const h = tr.holo!, P = PALETTES[tr.target.category];
+    const h = tr.holo!, P = paletteOf("plan");
     const x = Math.round(tr.hx - camX), y = Math.round(tr.hy - camY);
     const H = h.bottom - h.top + 1, ly = h.top + Math.min(H, Math.floor(H * k));
     ctx.globalCompositeOperation = "lighter";
@@ -607,34 +577,41 @@ export class VisionView {
     ctx.globalCompositeOperation = "source-over";
   }
 
-  private drawMarker(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, e: number) {
-    if (!tr.state || !tr.holo) return;
-    const h = tr.holo, P = PALETTES[tr.target.category];
-    const mx = Math.round(tr.hx - camX + (h.left + h.right) / 2), top = Math.round(tr.hy - camY + h.top);
-    const a = tr.seen * e;
-    if (tr.state === "pending") {
-      // still something to learn: a diamond that pulses and bobs above it
-      const seed = hashId(tr.target.id), bob = Math.round(Math.sin(t * 3 + seed * 6) * 1);
-      const y = top - 6 + bob, beat = 0.5 + 0.5 * Math.sin(t * 5 + seed * 6);
-      ctx.globalAlpha = a; ctx.fillStyle = "rgba(0,0,0,0.55)";
-      ctx.fillRect(mx - 2, y - 1, 5, 5); // a dark key so it reads on anything
-      ctx.fillStyle = css(P.light);
-      ctx.fillRect(mx, y - 2, 1, 1); ctx.fillRect(mx - 1, y - 1, 1, 1); ctx.fillRect(mx + 1, y - 1, 1, 1);
-      ctx.fillRect(mx - 2, y, 1, 1); ctx.fillRect(mx + 2, y, 1, 1);
-      ctx.fillRect(mx - 1, y + 1, 1, 1); ctx.fillRect(mx + 1, y + 1, 1, 1); ctx.fillRect(mx, y + 2, 1, 1);
-      ctx.globalAlpha = a * (0.35 + 0.65 * beat); ctx.fillStyle = "#ffffff"; ctx.fillRect(mx, y, 1, 1);
-    } else {
-      // read: a small still check mark, the hologram's own colour dimmed
-      const y = top - 5, p = tr.lock < 0.5 ? 1 - tr.lock / 0.5 : 0;
-      ctx.globalAlpha = a; ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(mx - 3, y - 2, 7, 6);
-      ctx.fillStyle = p > 0 ? "#ffffff" : css(mix(P.c, P.deep, 0.3));
-      ctx.globalAlpha = a * (p > 0 ? 1 : 0.9);
-      ctx.fillRect(mx - 2, y + 1, 1, 1); ctx.fillRect(mx - 1, y + 2, 1, 1); ctx.fillRect(mx, y + 1, 1, 1); ctx.fillRect(mx + 1, y, 1, 1); ctx.fillRect(mx + 2, y - 1, 1, 1);
+  /** The ring somebody stands in. Behind their feet it is left out, so it lies on the ground round them. */
+  private drawRing(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, e: number) {
+    const h = tr.holo!, side = tr.target.regard!, seed = hashId(tr.target.id), beat = 0.5 + 0.5 * Math.sin(t * (side === "hostile" ? 7 : 2.4) + seed * 6);
+    const rx = clamp((h.right - h.left) / 2 + 3, 8, 20), ry = rx * 0.4, cx = Math.round(tr.target.x - camX), cy = Math.round(tr.target.y - camY) - 1;
+    const n = Math.ceil(Math.PI * 2 * rx), a = tr.seen * e;
+    ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = css(paletteOf(side).c); ctx.beginPath();
+    const dot = (k: number, r: number) => { const c = Math.cos(k), s = Math.sin(k); if (s >= -0.12 || Math.abs(c) * rx > rx - 3) ctx.rect(Math.round(cx + c * rx * r), Math.round(cy + s * ry * r), 1, 1); };
+    for (let i = 0; i < n; i++) if (side !== "neutral" || i % 4 < 2) dot((i / n) * Math.PI * 2, 1);
+    // spikes, turning
+    if (side === "hostile") for (let i = 0; i < 6; i++) for (let r = 1.12; r < 1.45; r += 0.1) dot((i / 6) * Math.PI * 2 + t * 0.9, r);
+    ctx.globalAlpha = a * (side === "hostile" ? 0.65 + 0.35 * beat : 0.8); ctx.fill();
+    // one of the golem's own: a second ring opens out of the first, and is gone
+    if (side === "friendly") { const k = (t * 0.45 + seed) % 1; ctx.beginPath(); for (let i = 0; i < n; i++) dot((i / n) * Math.PI * 2, 1 + k * 0.45); ctx.globalAlpha = a * 0.45 * (1 - k); ctx.fill(); }
+  }
+
+  /** What can be done with it, one badge each, in a row over its head. */
+  private drawBadges(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, e: number) {
+    if (!tr.holo) return;
+    const list = badgesOf(tr.target), h = tr.holo, a = tr.seen * e;
+    if (!list.length || a <= 0) return;
+    const seed = hashId(tr.target.id), w = list.length * (BADGE + 1) - 1, bob = tr.state === "pending" ? Math.round(Math.sin(t * 3 + seed * 6)) : 0;
+    let x = Math.round(tr.hx - camX + (h.left + h.right) / 2 - w / 2);
+    const y = Math.round(tr.hy - camY + h.top) - BADGE - 1;
+    for (const { glyph, mark } of list) {
+      const P = paletteOf(mark), by = y + (glyph === "pending" ? bob : 0), flash = glyph === "done" && tr.lock < 0.5;
+      ctx.globalAlpha = a * 0.6; ctx.fillStyle = "#05080d"; ctx.fillRect(x + 1, by, BADGE - 2, BADGE); ctx.fillRect(x, by + 1, BADGE, BADGE - 2); // a dark key, so it reads on anything
+      ctx.beginPath(); glyphPath(ctx, glyph, x + 1, by + 1);
+      ctx.globalAlpha = a * (glyph === "done" && !flash ? 0.75 : 1); ctx.fillStyle = flash ? "#ffffff" : css(glyph === "pending" ? P.light : P.c); ctx.fill();
+      if (glyph === "pending") { ctx.beginPath(); glyphPath(ctx, glyph, x + 1, by + 1, true); ctx.globalAlpha = a * (0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 5 + seed * 6))); ctx.fillStyle = "#ffffff"; ctx.fill(); }
+      x += BADGE + 1;
     }
   }
 
   private drawFocus(ctx: CanvasRenderingContext2D, tr: Track, camX: number, camY: number, t: number, a: number) {
-    const h = tr.holo!, P = PALETTES[tr.target.category];
+    const h = tr.holo!, P = paletteOf(markOf(tr.target));
     const k = easeOut(Math.min(1, this.focusT / 0.16)), o = Math.round((1 - k) * 6) + 2 + (Math.sin(t * 6) > 0.6 ? 1 : 0);
     const x0 = Math.round(tr.hx - camX) + h.left - o, y0 = Math.round(tr.hy - camY) + h.top - o;
     const x1 = Math.round(tr.hx - camX) + h.right + o, y1 = Math.round(tr.hy - camY) + h.bottom + o;
@@ -652,22 +629,17 @@ export class VisionView {
     if (e <= 0.01 || (!this.counts.pending && !this.counts.done)) return;
     ctx.save();
     ctx.globalAlpha = e;
-    const P = PALETTES.buildable, y = 7;
+    const P = paletteOf("plan"), y = 6;
     let x = W - 6;
-    const item = (n: number, icon: (x: number) => void, col: string) => {
+    const item = (n: number, glyph: Glyph, col: string) => {
       const s = String(n);
-      labelS(ctx, s, x, y, col, "right", "#000");
-      x -= Math.ceil(labelW(s)) + 6; icon(x); x -= 6;
+      labelS(ctx, s, x, y + 1, col, "right", "#000");
+      x -= Math.ceil(labelW(s)) + 10;
+      ctx.fillStyle = col; ctx.beginPath(); glyphPath(ctx, glyph, x, y); ctx.fill();
+      x -= 5;
     };
-    if (this.counts.done) item(this.counts.done, (ix) => {
-      ctx.fillStyle = css(P.deep);
-      ctx.fillRect(ix - 2, y + 2, 1, 1); ctx.fillRect(ix - 1, y + 3, 1, 1); ctx.fillRect(ix, y + 2, 1, 1); ctx.fillRect(ix + 1, y + 1, 1, 1); ctx.fillRect(ix + 2, y, 1, 1);
-    }, css(mix(P.c, P.deep, 0.4)));
-    if (this.counts.pending) item(this.counts.pending, (ix) => {
-      ctx.fillStyle = css(P.light);
-      ctx.fillRect(ix, y, 1, 1); ctx.fillRect(ix - 1, y + 1, 1, 1); ctx.fillRect(ix + 1, y + 1, 1, 1); ctx.fillRect(ix - 2, y + 2, 1, 1);
-      ctx.fillRect(ix + 2, y + 2, 1, 1); ctx.fillRect(ix - 1, y + 3, 1, 1); ctx.fillRect(ix + 1, y + 3, 1, 1); ctx.fillRect(ix, y + 4, 1, 1);
-    }, css(P.light));
+    if (this.counts.done) item(this.counts.done, "done", css(mix(P.c, P.deep, 0.4)));
+    if (this.counts.pending) item(this.counts.pending, "pending", css(P.light));
     ctx.restore();
   }
 }

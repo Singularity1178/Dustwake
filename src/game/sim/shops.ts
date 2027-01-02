@@ -38,6 +38,7 @@ import type { Facing } from "../golem";
 import { ATTEND, isFolk, shiftOf, spotById, type Person } from "./folk";
 import { slainFlag } from "./combat";
 import { talkTo } from "./dialogue";
+import { spokenTo } from "./knowledge";
 
 // ---------------------------------------------------------------- hours
 export const SHOP_BY_ROOM: Record<string, ShopDef> = Object.fromEntries(ESTABLISHMENTS.map((e) => [interiorId(e), SHOPS[e]]));
@@ -334,7 +335,7 @@ export function keeperTalk(w: World, by: Actor, targetId: string | undefined) {
   if (def.dialogue && !cold) { talkTo(w, by, a.id); return; }
   const lines = cold ? REACTION_PROFILES.keeper.lines!.refuse! : awareLines(w, a) ?? def.greet;
   const line = lines[inTurn(lines.length, hash01(`${w.seed}:${a.id}`, 5000), K.talks++)];
-  emit(w, { t: "talkedTo", actor: by.id, npc: a.id });
+  spokenTo(w, by, a);
   emit(w, { t: "folkSpoke", actor: by.id, folk: a.id, line, mood: cold ? "stern" : "puzzled" });
 }
 

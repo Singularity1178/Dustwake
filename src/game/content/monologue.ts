@@ -55,6 +55,8 @@ export const THOUGHTS: Record<string, ThoughtLine> = {
   // ---- play
   /** Golem vision (Z): a buildable's pattern was learned. Each analysis emits one `analyzed` per plan, hence the cooldown. */
   "vision.analyzed": { text: "OBJECT ANALYZED.", on: { event: "analyzed" }, once: false, cooldown: 1 },
+  /** Golem vision asked for before the Treasury Guardian has mended the eye. */
+  "vision.damaged": { text: "OPTICS DAMAGED. ANALYSIS OFFLINE.", tone: "warn", on: { event: "scanRefused" }, once: false, cooldown: 2 },
 
   // ---- power. Only `dormantTouched` (E on a worker that has never had a core) diagnoses a body with no core:
   // `subjectNoPower` holds for the unpowered guardian too, and E on it is talk, so a broader trigger would say

@@ -8,9 +8,10 @@ installFakeCanvas();
 const g0 = globalThis as unknown as Record<string, unknown>;
 g0.localStorage ??= { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 import { Game } from "../src/game/game";
-import { player, currentArea } from "../src/game/world/world";
+import { player, currentArea, setFlag } from "../src/game/world/world";
 import { visionTargets, analysisState } from "../src/game/sim/analysis";
-import { analysisFlag, VISION_CATEGORIES } from "../src/game/content/vision";
+import { FLAGS } from "../src/game/content/flags";
+import { analysisFlag } from "../src/game/content/vision";
 import { T } from "../src/game/content/tiles";
 import { newWorld } from "./helpers";
 import { findScanTarget, findTargetIn, scanTargets } from "../src/game/sim/interact";
@@ -21,19 +22,13 @@ import { PX, PY } from "./support/dungeon";
 test("vision targets carry analysis state: pending until every plan is read, absent when there is nothing to read", () => {
   const w = newWorld(), area = currentArea(w);
   const brazier = visionTargets(w, area).find((t) => t.id === "brazier@33,23")!;
-  assert.equal(brazier.category, "buildable");
+  assert.ok(brazier.traits.includes("plan"));
   assert.equal(brazier.analysis, "pending");
   for (const t of visionTargets(w, area)) if (t.source !== "prop") assert.equal(t.analysis, undefined, `${t.id} has nothing to analyze`);
   // one plan covers every brazier: reading it flips them all at once
   w.flags.add(analysisFlag("brazier"));
   for (const t of visionTargets(w, area).filter((t) => t.id.startsWith("brazier@"))) assert.equal(t.analysis, "done");
   assert.equal(analysisState(w, area.prop("brazier@33,23")!), "done");
-});
-
-test("the four category colours are unchanged, and each category has its own hologram effect", () => {
-  assert.deepEqual(Object.fromEntries(Object.entries(VISION_CATEGORIES).map(([k, v]) => [k, v.color])),
-    { important: "#ffd27a", interactable: "#74dce2", npc: "#c5a0ff", buildable: "#97d38a" });
-  assert.equal(new Set(Object.values(VISION_CATEGORIES).map((v) => v.effect)).size, 4);
 });
 
 test("interactive tile targets are cached but follow tile changes", () => {
@@ -50,6 +45,7 @@ function hostAt(x: number, y: number, facing: "down" | "up") {
   const canvas = () => (globalThis as unknown as { document: { createElement(t: string): HTMLCanvasElement } }).document.createElement("canvas");
   const g = new Game(canvas(), canvas());
   const w = newWorld();
+  setFlag(w, FLAGS.golemEye);
   g.resume(w);
   const pl = player(w); pl.x = PX + x; pl.y = PY + y; pl.facing = facing;
   const cues: VisionCue["t"][] = [];
