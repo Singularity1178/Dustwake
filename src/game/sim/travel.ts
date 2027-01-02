@@ -20,14 +20,14 @@
 import { DAY_SECONDS, hash01, hourOf, sunLevel } from "../content/daycycle";
 import { MUTTERS } from "../content/talk";
 import { OVERWORLD_ID } from "../content/places";
-import { CARGO, type BeastId, type LoadArt, type MemberDef, type PartyDef, type RigId } from "../content/travel";
+import { CARGO, STAYS, type BeastId, type LoadArt, type MemberDef, type PartyDef, type RigId } from "../content/travel";
 import type { Facing } from "../golem";
 import type { Area } from "../world/area";
 import { actorNamed, presenceChanged } from "../world/presence";
 import { along, nearestAlong, type Rail } from "../world/roads";
 import { emit, getArea, makeActor, player, type Actor, type World } from "../world/world";
 import { doorOut, houseUnder } from "../world/houses";
-import { spotIn, spotsIn } from "../world/zones";
+import { spotIn, spotsIn, zoneGap, zonesOf } from "../world/zones";
 import { pullIn } from "../wayside";
 import { beatAt, sceneOf, type Beat, type Ground, type Scene } from "./camps";
 import { boxFree, nearestFree } from "./collision";
@@ -117,6 +117,8 @@ export interface TravelState {
   /** Journeys nobody is left of. */
   gone: string[];
   kept: Record<string, Memory>;
+  /** Parties stopping in a town are out whenever the golem is near the town. Absent: a save from before they were, which wants a look round at once. */
+  towns?: true;
 }
 
 export const BEAST_KIND = "beast", RIG_KIND = "rig";
@@ -126,10 +128,10 @@ export const partyOf = (w: World, a: Actor): PartyState | undefined => (a.journe
 
 /** There are people on the roads from now on. */
 export function enableTravel(w: World): TravelState {
-  return (w.travel ??= { out: [], next: 0, x: 0, y: 0, clock: clockAt(w.day), lost: {}, gone: [], kept: {} });
+  return (w.travel ??= { out: [], next: 0, x: 0, y: 0, clock: clockAt(w.day), lost: {}, gone: [], kept: {}, towns: true });
 }
 
-/** A party is called when it is this near the golem, and let go when it is this far off (px, and its own length). */
+/** A party is called when it is this near the golem, and let go when it is this far off (px, and its own length): see `within`. */
 const NEAR = { x: 640, y: 480 }, FAR = { x: 880, y: 700 };
 /** Seconds between looks round for parties. */
 const LOOK = 0.5;
@@ -148,7 +150,7 @@ export function tickTravel(w: World, dt: number) {
   T.clock = clock;
   if (!here || jumped) { for (const P of [...T.out]) letGo(w, P); T.next = 0; }
   if (!here) return;
-  if (w.time >= T.next || Math.hypot(pl.x - T.x, pl.y - T.y) > 160) { T.next = w.time + LOOK; T.x = pl.x; T.y = pl.y; lookRound(w, T, pl, clock); }
+  if (!T.towns || w.time >= T.next || Math.hypot(pl.x - T.x, pl.y - T.y) > 160) { T.next = w.time + LOOK; T.x = pl.x; T.y = pl.y; T.towns = true; lookRound(w, T, pl, clock); }
   for (const P of [...T.out]) {
     // (in view at every step; the rest on the near beat: sim/lod.ts)
     const cast = P.ids.flatMap((id) => actorNamed(w, id) ?? []), lead = cast[0], seen = cast.some((a) => lodTier(w, a, pl) === "active");
@@ -159,13 +161,28 @@ export function tickTravel(w: World, dt: number) {
 }
 
 // ---------------------------------------------------------------- coming into sight and going out of it
+/**
+ * Is a party that is at `at` on its journey this near the golem? On the road and at a halt they are all where its head is.
+ * In a town they are all over it (at the stalls, the board, the inn) while the wagon stands in a yard at the far end: there
+ * it is the town that has to be near, or they would come out of nothing in the middle of a street the golem is in.
+ */
+function within(w: World, pl: Actor, j: Journey, at: { i: number; x: number; y: number }, R: { x: number; y: number }): boolean {
+  const len = lengthOf(j.party), s = j.segs[at.i];
+  if (Math.abs(at.x - pl.x) <= R.x + len && Math.abs(at.y - pl.y) <= R.y + len) return true;
+  if (s.kind !== "stay" || s.hidden) return false;
+  const id = STAYS[s.place]?.zone, z = id && zonesOf(getArea(w, OVERWORLD_ID)).find((q) => q.id === id);
+  if (!z) return false;
+  const g = zoneGap(z, pl.x, pl.y);
+  return g.dx <= R.x && g.dy <= R.y;
+}
+
 function lookRound(w: World, T: TravelState, pl: Actor, clock: number) {
   for (const P of [...T.out]) {
     const j = journeyOf(w.seed, P.key);
     if (!j) { letGo(w, P); continue; }
-    const at = whereAt(w.seed, j, P.t), len = lengthOf(j.party), s = j.segs[at.i], over = P.t >= j.t1 - 0.01;
+    const at = whereAt(w.seed, j, P.t), s = j.segs[at.i], over = P.t >= j.t1 - 0.01;
     const cast = P.ids.flatMap((id) => actorNamed(w, id) ?? []), shown = cast.some((a) => !a.offstage && Math.abs(a.x - pl.x) < 400 && Math.abs(a.y - pl.y) < 290);
-    if (Math.abs(at.x - pl.x) > FAR.x + len || Math.abs(at.y - pl.y) > FAR.y + len) letGo(w, P);
+    if (!shown && !within(w, pl, j, at, FAR)) letGo(w, P);
     else if (s.kind === "stay" && s.hidden) letGo(w, P);
     else if (over) {
       // what is kept at a place stands there until it goes out again: the next journey has it now, as it is
@@ -175,8 +192,8 @@ function lookRound(w: World, T: TravelState, pl: Actor, clock: number) {
   }
   const busy = new Set(T.out.flatMap((P) => { const j = journeyOf(w.seed, P.key); return j ? [crewOf(w.seed, j)] : []; }));
   for (const j of journeysAt(w.seed, clock)) {
-    const at = whereAt(w.seed, j, clock), len = lengthOf(j.party), s = j.segs[at.i];
-    if ((s.kind === "stay" && s.hidden) || Math.abs(at.x - pl.x) > NEAR.x + len || Math.abs(at.y - pl.y) > NEAR.y + len || T.gone.includes(j.key) || busy.has(crewOf(w.seed, j))) continue;
+    const at = whereAt(w.seed, j, clock), s = j.segs[at.i];
+    if ((s.kind === "stay" && s.hidden) || !within(w, pl, j, at, NEAR) || T.gone.includes(j.key) || busy.has(crewOf(w.seed, j))) continue;
     call(w, T, j, clock);
   }
   // (what is over is forgotten)

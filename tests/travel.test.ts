@@ -6,7 +6,7 @@ import { slow } from "./support/slow";
 import assert from "node:assert/strict";
 import { DAY_SECONDS } from "../src/game/content/daycycle";
 import { PLOTS } from "../src/game/content/kingdom";
-import { OVERWORLD_ID } from "../src/game/content/places";
+import { OVERWORLD_ID, ZONE } from "../src/game/content/places";
 import { MARKET, STAYS, TRIPS, type PartyDef } from "../src/game/content/travel";
 import { VILLAGES } from "../src/game/content/villages";
 import { boxFree } from "../src/game/sim/collision";
@@ -17,6 +17,7 @@ import { enableLod } from "../src/game/sim/lod";
 import { playStream, type TickInput } from "../src/game/sim/replay";
 import { enableTravel, nearestParty, partyOf, strikeProperty, travelDoing, type PartyState } from "../src/game/sim/travel";
 import { ABROAD, WESTWAKE_ENDS, along, nearestAlong, roadNet } from "../src/game/world/roads";
+import { spotsIn } from "../src/game/world/zones";
 import { deserialize, serialize } from "../src/game/world/save";
 import { actorById, createWorld, enterArea, getArea, player, type Actor, type World } from "../src/game/world/world";
 import { layoutDialogue } from "../src/game/ui/dialogueLayout";
@@ -292,6 +293,30 @@ test("in a town they unload, see to their beasts and have the day to themselves;
   jumpTo(w, s.t1 - 6);
   assert.equal(wagon().rig!.full, 3); assert.notEqual(wagon().rig!.load, load, "something else goes back");
   assert.ok(!wagon().rig!.parked && cast().filter((a) => a.beast).every((b) => b.beast!.tack === "harness"));
+});
+
+test("nobody comes out of nothing in a street the golem is in: whoever stops in a town is there as soon as the golem is near the town", () => {
+  // (a caravan whose wagons stand in the low yard, its people all over the town: the golem walks across the square from the west)
+  const { j, i } = withStop(["north_iron"], (s) => s.kind === "stay" && s.place === "westwake.yard" && s.t1 - s.t0 > 3 * HOUR), s = j.segs[i], t = (s.t0 + s.t1) / 2;
+  for (const old of [false, true]) {
+    const w = createWorld(SEED), pl = player(w), yard = whereAt(SEED, j, t), stall = spotsIn(getArea(w, OVERWORLD_ID), ZONE.westwake).find((p) => p.id.startsWith("stall."))!;
+    enableLod(w); enableTravel(w);
+    w.day = t / DAY_SECONDS;
+    enterArea(w, pl, OVERWORLD_ID, stall.x - 260, stall.y - 60);
+    assert.ok(Math.hypot(yard.x - pl.x, yard.y - pl.y) > 640, "the yard is a long way from the square");
+    // (a save from before this rule: the next look round is not due yet, and is made all the same)
+    if (old) { const T = w.travel!; delete T.towns; T.next = w.time + 60; T.x = pl.x; T.y = pl.y; T.clock = clockAt(w.day); }
+    const shown = () => new Set(w.actors.filter((a) => a.journey && !a.offstage && Math.abs(a.x - pl.x) < 320 && Math.abs(a.y - pl.y) < 180).map((a) => a.id));
+    const about = () => new Set(w.actors.map((a) => a.id));
+    frames(w, 1);
+    assert.ok(w.travel!.out.some((P) => P.key === j.key), `${j.key} is in town${old ? ", in an old save" : ""}`);
+    let had = about();
+    for (let n = 0; n < 480; n++) {
+      frames(w, 1, { ix: 1, iy: 0, use: false });
+      for (const id of shown()) assert.ok(had.has(id), `${id} came out of nothing after ${(n / 60).toFixed(1)} s`);
+      had = about();
+    }
+  }
 });
 
 test("what is kept at home stands there until it goes out again, and the next journey has it as it is", () => {
