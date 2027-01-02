@@ -19,7 +19,8 @@ No list. A home is a building with a door that a census row calls home (`CENSUS`
 | Townhouse | 14 x 9 | 12 x 7 |
 | Barn | 17 x 10 | 15 x 8 |
 | Watch house | 17 x 10 | 15 x 8 |
-- Five people took Westwake's last empty houses (`V44_TENANTS`), so the town has 37.
+- Five people took Westwake's last empty houses (`V44_TENANTS`), so the town has 37, and its six [shopkeepers](../sim/shops.md#shopkeepers-v65) besides. Four of those share a house or live over a shop, and two sleep at the tavern.
+- **Two in a narrow house** (11 tiles wide): the table stands against the wall with a seat above and below it, and there is no rocking chair, so there is a way past everything.
 
 ## Always there
 

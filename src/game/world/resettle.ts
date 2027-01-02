@@ -90,7 +90,7 @@ function people(w: World, area: Area) {
     const o = was.get(a.id);
     if (!o) continue;
     for (const k of ["name", "hp", "coins", "inventory", "gear", "recall"] as const) if (o[k] !== undefined) Object.assign(a, { [k]: o[k] });
-    if (a.keeper && o.keeper) Object.assign(a.keeper, { name: o.keeper.name, talks: o.keeper.talks, n: o.keeper.n });
+    if (a.keeper && o.keeper) Object.assign(a.keeper, { name: o.keeper.name, talks: o.keeper.talks, n: o.keeper.n, ...(o.keeper.till && { till: o.keeper.till }) });
   }
 }
 

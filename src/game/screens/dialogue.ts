@@ -132,6 +132,7 @@ export class DialogueUi {
     if (!d.script) return;
     dialogueBeat(g.world, g.pl, d.npc, d.seg.id, beat, arg);
     g.drainEvents();
+    if (this.dlg !== d) return; // (the window made way for something else: a shop's counter)
     // (what is said may turn on it: the words are filled in again, unless it changed which pages there are)
     const now = segmentPages(g.world, g.pl, d.seg, this.speaker());
     if (now.length === d.authored.length) { d.authored = now; d.pages = layoutDialogue(now); }
@@ -166,8 +167,8 @@ export class DialogueUi {
   private goOn(answer?: DialogueOption) {
     const d = this.dlg!, p = d.pages[d.page];
     if (answer?.beat) this.beat(answer.beat, answer.arg);
-    if (p.then) this.beat(p.then);
-    if (!this.dlg) return;
+    if (p.then && this.dlg === d) this.beat(p.then);
+    if (this.dlg !== d) return;
     const to = p.last ? pageAfter(d.authored, p.source, answer) : null;
     if (to === LEAVE) this.close();
     else if (to === END) this.advanceSegment();
@@ -292,7 +293,6 @@ export class DialogueUi {
     const ctx = g.fctx, p = d.pages[d.page], options = this.options, shown = ease(this.screen.t / APPEAR);
     const h = this.height(), top = BOX.foot - h + Math.round((1 - shown) * 12), said = d.hold <= 0 && d.chars >= length(p);
     if (d.sel >= options.length) d.sel = Math.max(0, options.length - 1);
-    g.renderToast(g.fromFixedY(top - 27));
     const at = drawWindow(ctx, {
       speaker: d.who, name: p.speaker, art: portraitOf(actorById(g.world, d.npc)!, this.face(d)), scene: this.scene(), hour: worldHour(g.world),
       h, top, shown, lines: p.lines, chars: d.chars,

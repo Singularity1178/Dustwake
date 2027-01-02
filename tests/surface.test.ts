@@ -175,7 +175,7 @@ test("a v1 save (ItemId[] inventory, area-less schedule) migrates to the current
     })),
   };
   const w2 = deserialize(v1);
-  assert.equal(SAVE_VERSION, 64); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
+  assert.equal(SAVE_VERSION, 65); // v18: townsfolk (tests/folk.test.ts); v19: shops (tests/shops.test.ts)
   assert.deepEqual(player(w2).inventory.filter(Boolean), [{ item: "chisel", n: 1 }, { item: "coin", n: 1 }]);
   assert.equal(player(w2).inventory.length, 8);
   assert.equal(w2.scheduled[0].area, "dungeon");
@@ -410,7 +410,8 @@ test("save-size report: mass tile edits on the surface", () => {
   const size = JSON.stringify(serialize(w)).length;
   console.log(`# SAVE baseline ${base} B; after ${n} surface tile edits ${size} B (${((size - base) / n).toFixed(1)} B/tile)`);
   // (the budget grows with the world's saved creatures: 110000 since the dungeon's skeletons, each an actor with its own state;
-  // 160000 since the goblins, 24 more people at some 890 B each;
+  // 160000 since the goblins, 24 more people at some 890 B each; 165000 since the six shopkeepers have a home and a day of
+  // their own, some 550 B more each;
   // and since the Empire was laid out these edits are kept as a list, which is far smaller than the whole land coded)
-  assert.ok(size < 160000);
+  assert.ok(size < 165000);
 });

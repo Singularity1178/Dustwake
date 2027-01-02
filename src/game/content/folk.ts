@@ -22,6 +22,8 @@
 import { GOBLIN_ARCHETYPES, GOBLIN_CENSUS, GOBLIN_NAMES, GOBLIN_ROUTINES, GOBLIN_TRAITS } from "./goblins";
 import { OVERWORLD_ID, ZONE } from "./places";
 import { FOREIGN_NAMES, ROAD_ARCHETYPES, ROAD_ROUTINES, type ForeignId } from "./roadfolk";
+import { SHOPS } from "./shops";
+import type { Establishment } from "./town";
 import type { Spot } from "../map";
 
 export type FolkHabitat = "town" | "forest" | "village" | "camp" | "road";
@@ -52,6 +54,7 @@ export type Activity =
   | "forage"     // stoop and gather
   | "camp"       // by the fire
   | "shop"       // a trip to a shop: in by its door, a visit (content/shops.ts: VISITS), out again
+  | "keep"       // a shopkeeper, off to mind their counter: once they are behind it sim/shops.ts has them
   | "board"      // reading the guild's board (a duty's activity: the seam for contracts)
   | "travel";    // on a journey (sim/travel.ts has them, and no routine)
 
@@ -71,13 +74,15 @@ export interface RoutineBlock {
   at?: PlaceQuery;
 }
 
-/** One person's day, start to end. Blocks must tile the day (tests/folk.test.ts checks). */
-export interface RoutineDef { id: string; blocks: RoutineBlock[] }
+/** One person's day, start to end. Blocks must tile the day (tests/folk.test.ts checks). `exact`: kept to the minute, whatever they are like. */
+export interface RoutineDef { id: string; blocks: RoutineBlock[]; exact?: true }
 
 /** Drawn outfit family (folkArt.ts: GARB). */
 export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot" | "goblin"
   // people of the road (content/roadfolk.ts): the last three are how they dress in other countries
-  | "carter" | "traveller" | "merchant" | "soldier" | "courier" | "scholar" | "furs" | "doublet" | "plaid";
+  | "carter" | "traveller" | "merchant" | "soldier" | "courier" | "scholar" | "furs" | "doublet" | "plaid"
+  // the shopkeepers, at the counter and away from it
+  | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
 
 export interface ArchetypeDef {
   id: string;
@@ -188,7 +193,39 @@ function villageDay(trade: string, dawn: number): RoutineDef {
   ] };
 }
 
+/** How long before they are due at the counter a shopkeeper sets out for it: from home, and from wherever they ate (hours). */
+const TO_WORK = 0.95, BACK = 0.6;
+/**
+ * A shopkeeper's day, made round their shop's own hours (content/shops.ts). `up`: when they rise. `first`: an errand before
+ * they open. `midday`: where they go while it is shut over lunch. `after`: what they do once it is shut for the day, each
+ * thing until an hour. `bed`: when they turn in; until then they are at home. `walk`: hours to allow for the way in, if it is a long one.
+ */
+function keeperDay(id: string, shop: Establishment, o: { up: number; first?: Omit<RoutineBlock, "to">; midday?: Omit<RoutineBlock, "from" | "to">; after?: Omit<RoutineBlock, "from">[]; bed: number; walk?: number }): RoutineDef {
+  const { open, close, lunch } = SHOPS[shop].hours, out = open - (o.walk ?? TO_WORK), late = Math.max(0, close - 24), blocks: RoutineBlock[] = [];
+  const until = (to: number, act: Activity, at?: PlaceQuery) => { const from = blocks[blocks.length - 1]?.to ?? 0; if (to > from) blocks.push({ from, to, act, ...(at ? { at } : {}) }); };
+  if (late) until(late, "keep");
+  until(o.up, "sleep", HOME);
+  until(o.first?.from ?? out, "indoors", HOME);
+  if (o.first) until(out, o.first.act, o.first.at);
+  if (lunch) { until(lunch[0], "keep"); until(lunch[1] - BACK, o.midday?.act ?? "indoors", o.midday?.at ?? HOME); }
+  until(Math.min(24, close), "keep");
+  for (const x of o.after ?? []) until(x.to, x.act, x.at);
+  until(Math.min(24, o.bed), "indoors", HOME);
+  until(24, "sleep", HOME);
+  return { id, blocks, exact: true };
+}
+/** Out for the bread and the day's news, before the shop. */
+const MARKET = Q(["customer", "door", "idle"], ["stall", "door.bakery", "idle.well", "idle.cross"]);
+
 export const ROUTINES: Record<string, RoutineDef> = {
+  // the shopkeepers: over to the tavern for a bite at noon, or as far as the square, and an evening like anybody's
+  smith: keeperDay("smith", "smithy", { up: 5.3, midday: { act: "tavern", at: TAVERN }, after: [{ to: 19.7, act: "gather", at: GATHER }], bed: 21.5 }),
+  armourer: keeperDay("armourer", "armory", { up: 6, first: { from: 6.9, act: "errand", at: MARKET }, midday: { act: "socialize", at: Q(["idle"], ["idle.lamp", "idle.cross", "idle.board"]) }, after: [{ to: 19.8, act: "wander", at: WANDER }], bed: 22.3 }),
+  jeweller: keeperDay("jeweller", "jeweler", { up: 7, midday: { act: "socialize", at: Q(["idle"], ["idle.cross", "idle.lamp", "idle.guildsteps"]) }, after: [{ to: 18.4, act: "wander", at: WANDER }, { to: 20, act: "socialize", at: MEET }], bed: 23 }),
+  tailor: keeperDay("tailor", "tailor", { up: 5.9, midday: { act: "socialize", at: Q(["idle", "bench"], ["idle.cross", "idle.guildsteps", "idle.well", "bench"]) }, after: [{ to: 19.9, act: "socialize", at: MEET }], bed: 22.2 }),
+  // (shuts at two in the morning, and sleeps over the taproom)
+  innkeeper: keeperDay("innkeeper", "tavern", { up: 7.6, first: { from: 8, act: "errand", at: MARKET }, bed: 24, walk: 1.1 }),
+  clerk: keeperDay("clerk", "guild", { up: 5.2, after: [{ to: 22.3, act: "tavern", at: TAVERN }], bed: 22.9, walk: 1.2 }),
   coaler: villageDay("coaler", 4), apiarist: villageDay("apiarist", 7),
   shepherd: villageDay("shepherd", 4.5), wool: villageDay("wool", 6), mutton: villageDay("mutton", 5),
   eeler: villageDay("eeler", 4), reed: villageDay("reed", 6),
@@ -286,7 +323,30 @@ function trade(id: string, title: string, garb: Garb, speed: number, lines: stri
   return { id, title, garb, speed, lines, golem, habitat: "village", routines: [id], reactions: "villager", age: "adult", topics: ["sun", "coin", "leaf", "bread", "laugh"] };
 }
 
+/** Whoever keeps a shop. At the counter their talk is the shop's (content/shops.ts: KeeperDef): this is what they say out of it. */
+function shopkeeper(id: string, title: string, speed: number, topics: ChatIcon[], lines: string[], golem: string[]): ArchetypeDef {
+  return { id, title, garb: id as Garb, speed, lines, golem, habitat: "town", routines: [id], reactions: "villager", age: "adult", topics };
+}
+
 export const ARCHETYPES: Record<string, ArchetypeDef> = {
+  smith: shopkeeper("smith", "SMITH", 18, ["hammer", "mug", "stone", "coin"], [
+    "THAT HINGE WILL SEE OUT THE HOUSE.", "CHARCOAL'S UP AGAIN.", "MY ARMS ARE DONE FOR THE DAY.",
+  ], ["SHOP'S SHUT. SOMEBODY TELL THE GOLEM.", "GOOD CASTING, THAT. WHOSE WORK IS IT?", "I MEND TOOLS. NOBODY SAID ANYTHING ABOUT GOLEMS."]),
+  armourer: shopkeeper("armourer", "ARMOURER", 18, ["sword", "coin", "ask", "sun"], [
+    "THE STRAPS GO BEFORE THE PLATE DOES.", "NOBODY BUYS A GORGET IN PEACETIME.", "A DENT IS CHEAP. A HOLE IS NOT.",
+  ], ["NO PLATE WOULD SIT ON THOSE SHOULDERS.", "SOMEBODY IS MISSING AN EXPENSIVE GOLEM.", "OUT HERE IT CAN KNOCK OVER WHAT IT LIKES."]),
+  jeweller: shopkeeper("jeweller", "JEWELLER", 17, ["coin", "heart", "moon", "ask"], [
+    "A GOOD STONE NEEDS NO CANDLE.", "PASTE. THE WHOLE NECKLACE WAS PASTE.", "THREE RINGS TO SIZE BY MARKET DAY.",
+  ], ["THAT STONE IN ITS CHEST IS NOT GLASS.", "DID IT FOLLOW ME FROM THE SHOP?", "WELL. THERE IS NO GLASS TO BREAK OUT HERE."]),
+  tailor: shopkeeper("tailor", "TAILOR", 19, ["heart", "laugh", "note", "sun"], [
+    "I CAN TELL A TRADE BY THE ELBOWS.", "THERE'S A PIN IN EVERY CUFF I OWN.", "DALE WOOL. THERE'S NOTHING LIKE IT.",
+  ], ["NOT A STITCH ON IT. POOR THING.", "SOMEBODY COULD AT LEAST BRUSH IT DOWN.", "IT WOULD LOOK BETTER IN A CLOAK. EVERYTHING DOES."]),
+  innkeeper: shopkeeper("innkeeper", "INNKEEPER", 18, ["mug", "laugh", "bread", "coin"], [
+    "UP AT EIGHT, ABED AT TWO. THAT'S THE TRADE.", "THEY ALL PAY TOMORROW.", "I NEED ANOTHER CASK BY TONIGHT.",
+  ], ["IF IT'S FOR THE CELLAR, IT CAN WAIT TILL TEN.", "SOMEBODY LEFT A GOLEM IN THE STREET.", "THERE'S ONE WHO NEVER RAN UP A BILL."]),
+  clerk: shopkeeper("clerk", "GUILD CLERK", 18, ["note", "ask", "sword", "moon"], [
+    "NOBODY SIGNS THE BOOK. NOBODY.", "TWO COPIES OF EVERYTHING, AND STILL THEY ARGUE.", "MY FINGERS ARE MORE INK THAN FINGER.",
+  ], ["THE DESK IS SHUT. IT CAN COME BACK AT SEVEN.", "NO PAPERS ON IT. NO SEAL. NOTHING.", "I AM NOT WRITING THIS ONE DOWN."]),
   coaler: trade("coaler", "CHARCOAL BURNER", "soot", 17, [
     "BLUE SMOKE. NEARLY DONE.", "I SLEEP BY THE CLAMP WHEN THE WIND TURNS.", "OAK FOR THE SMITH. WILLOW FOR THE SCRIBE.",
   ], ["WHO SENT A GOLEM UP TO THE CLAMPS?", "IF IT'S HERE FOR CHARCOAL, SOMEBODY FORGOT THE CART.", "WELL. IT WON'T CATCH FIRE, AT LEAST."]),
@@ -412,7 +472,8 @@ export function namesFor(arch: ArchetypeDef): { given: readonly string[]; family
  * which: their home, the places they go and the rounds they walk are all that zone's (world/zones.ts).
  */
 /** `room`: the house their places are in, for somebody who works and lives under one roof (a village's hall). Without one they are their zone's. */
-export interface CensusRow { id: string; area: string; zone?: string; room?: string; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string; /** One of another people: whose they are (content/goblins.ts: TRIBES). */ tribe?: string }
+/** `keeps`: the shop they keep (sim/shops.ts makes them, with the shop: populateKeepers). */
+export interface CensusRow { id: string; area: string; zone?: string; room?: string; keeps?: Establishment; archetype: string; home: string; routine?: string; route?: string; /** A construct: its name, and the spot it stands at if it has a post. */ name?: string; post?: string; /** One of another people: whose they are (content/goblins.ts: TRIBES). */ tribe?: string }
 
 /** A guard golem of `zone`: on a `post` (a spot id) or walking a `route` (ROUTES). `home` is only where it is first set down. */
 function guardGolem(zone: string, name: string, home: string, duty: { post: string } | { route: string }): CensusRow {
@@ -422,6 +483,9 @@ function guardGolem(zone: string, name: string, home: string, duty: { post: stri
 function households(zone: string, homes: Record<string, string>): CensusRow[] {
   return Object.entries(homes).map(([home, archetype]) => ({ id: `folk.${zone}.${home}`, area: OVERWORLD_ID, zone, archetype, home: `door.${home}` }));
 }
+
+/** A shopkeeper of Westwake, and where they live. */
+const keeper = (shop: Establishment, archetype: string, home: string): CensusRow => ({ id: `keeper.${shop}`, area: OVERWORLD_ID, zone: ZONE.westwake, archetype, home: `door.${home}`, keeps: shop });
 
 export const CENSUS: CensusRow[] = [
   // ---- Westwake
@@ -460,6 +524,14 @@ export const CENSUS: CensusRow[] = [
   { id: "folk.eld.3", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "elder", home: "door.townhouse_e" },
   { id: "folk.res.8", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "resident", home: "door.townhouse_e" },
   { id: "folk.lab.4", area: OVERWORLD_ID, zone: ZONE.westwake, archetype: "labourer", home: "door.cot_s4" },
+  // (v65: the shopkeepers, who used to go no further than their own counters. Four have taken the spare half of a
+  // house, each within an hour's walk of the shop; the guild's clerk has a room at the tavern, and its keeper sleeps over the taproom)
+  keeper("smithy", "smith", "house_l3"),
+  keeper("armory", "armourer", "bakery"),
+  keeper("jeweler", "jeweller", "townhouse_h"),
+  keeper("tailor", "tailor", "house_l1"),
+  keeper("guild", "clerk", "tavern"),
+  keeper("tavern", "innkeeper", "tavern"),
   // ---- the hunters' camp in the north-west wood
   { id: "folk.hunt.1", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.1" },
   { id: "folk.hunt.2", area: OVERWORLD_ID, zone: ZONE.ruins, archetype: "hunter", home: "bed.2" },

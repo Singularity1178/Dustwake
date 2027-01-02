@@ -77,6 +77,7 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Riding and driving: a rider is never part of the animal (v63)](sim/riding.md)
 - [Schedules (v30)](sim/schedules.md)
 - [Shops, keepers, talk and the board (v19)](sim/shops.md)
+- [Buying and selling: the counter, prices, tills, goods still to make (v65)](sim/trade.md)
 - [Storage and shared crafting](sim/storage.md)
 - [Mining walls: what rock is, what is in it, and digging through it](sim/mining.md)
 - [Tasks, effects and the attack](sim/tasks.md)

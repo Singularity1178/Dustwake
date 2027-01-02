@@ -67,10 +67,10 @@ export interface SoakReport {
 /** Fill a place (a zone of the overworld, or an area) up to `n` townsfolk, cloning its census rows (homes and routines reused, ids and people new). */
 export function populateResidents(w: World, n: number, place = "westwake"): Actor[] {
   // (people only: a construct's post is one body's)
-  const rows = CENSUS.filter((r) => censusKey(r) === place && !ARCHETYPES[r.archetype].construct);
+  const rows = CENSUS.filter((r) => censusKey(r) === place && !ARCHETYPES[r.archetype].construct && !r.keeps);
   if (!rows.length) throw new Error(`no census rows for "${place}"`);
   getArea(w, rows[0].area);
-  const have = w.actors.filter((a) => isFolk(a) && (a.person?.zone ?? a.person?.origin) === place).length;
+  const have = w.actors.filter((a) => isFolk(a) && !a.keeper && (a.person?.zone ?? a.person?.origin) === place).length;
   const taken = new Set(w.actors.filter(isFolk).map((a) => a.person!.name.split(" ")[0]));
   const made: Actor[] = [];
   for (let i = have; i < n; i++) {

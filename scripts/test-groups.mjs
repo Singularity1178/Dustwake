@@ -9,8 +9,8 @@ export const GROUPS = {
   ],
   // townsfolk, the watch, shops, workers, travellers and other actors
   folk: [
-    "actorsStorage", "autoWork", "bodies", "breaking", "corpses", "dormantGolem", "folk", "goblinCamps", "goblins", "guardGolem", "guardian", "guild", "haulers", "homes", "jobs", "justice", "monologue", "npcHealth", "renown",
-    "npcOrders", "powerCores", "pursuit", "reactions", "riding", "schedules", "shops", "skeletons", "slimes", "travel", "watch", "wildlife", "word",
+    "actorsStorage", "autoWork", "bodies", "breaking", "corpses", "dormantGolem", "folk", "goblinCamps", "goblins", "guardGolem", "guardian", "guild", "haulers", "homes", "jobs", "justice", "keepers", "monologue", "npcHealth", "renown",
+    "npcOrders", "powerCores", "pursuit", "reactions", "riding", "schedules", "shops", "skeletons", "slimes", "trade", "travel", "watch", "wildlife", "word",
   ],
   // what the player does: fighting, building, crafting, gear, energy
   play: [

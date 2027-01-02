@@ -25,7 +25,7 @@ import { zoneById } from "../world/zones";
 import { getArea, player, type Actor, type World } from "../world/world";
 import { desiredRoom, isFolk, planAt, spotById, type Plan } from "./folk";
 import { foundEmpty } from "./justice";
-import { roomOfKeeper } from "./shops";
+import { isKeeper } from "./shops";
 import { learnWarrant, warrantOf, type Warrant } from "./memory";
 import { anyWord, circleOf, knows, settlementOf, shareFacts, shareWarrants, tell } from "./renown";
 
@@ -75,8 +75,7 @@ export function alongBeat(stops: readonly Point[], secs: number): Point {
 
 /** Where the hour has `a`. Null: asleep, or nowhere anybody would meet them. */
 export function whereabouts(w: World, a: Actor, day: number): Where | null {
-  if (a.keeper) { const h = (day % 1) * 24; return h >= WORD.shop[0] && h < WORD.shop[1] ? { place: roomOfKeeper(a) } : null; }
-  if (!isFolk(a)) return null;
+  if (!isFolk(a) && !isKeeper(a)) return null;
   const plan = planOf(w, a, day), p = a.person!, L = a.life!;
   if (plan.key === "duty") return { place: desiredRoom(w, a, plan), at: L.duty! };
   if (plan.act === "sleep") return null;
@@ -104,7 +103,7 @@ function about(w: World, people: readonly Actor[], day: number, all: boolean): {
     const L = a.life;
     // (one after the golem, or on the way to somebody with news of it, is really on his feet: sim/folk.ts)
     if (L?.fight || a.reaction || a.task || (a.job && a.job.status !== "done")) return [];
-    if (!all && (L || a.keeper ? w.time - (L ?? a.keeper!).seen < 1 : a.area === pl.area)) return [];
+    if (!all && (L ? w.time - L.seen < 1 : a.area === pl.area)) return [];
     const where = whereabouts(w, a, day);
     return where ? [{ a, where }] : [];
   });

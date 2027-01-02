@@ -180,7 +180,7 @@ test("the window grows upward for more answers, never into what is said, and a l
 /** The golem presses E on whoever is in front of it, and waits for the window. */
 function comeUpTo(g: Game) { press(g, "e"); for (let i = 0; i < 90 && !g.dialogueUi.dlg; i++) tick(g); assert.ok(g.dialogueUi.dlg && g.screens.is("dialogue"), "the dialogue window"); return g.dialogueUi.dlg; }
 
-test("townsfolk and shopkeepers answer it in the dialogue window, not in a bubble; silence is all it can say, and that is the end of it", () => {
+test("townsfolk and shopkeepers answer it in the dialogue window, not in a bubble; silence is all it can say, bar pointing at what is for sale, and that is the end of it", () => {
   for (const who of ["resident", "watch", "keeper"]) {
     const t = stage();
     let a = who === "keeper" ? null : t.add(who, 14, 0, "right");
@@ -197,13 +197,15 @@ test("townsfolk and shopkeepers answer it in the dialogue window, not in a bubbl
     const now = t.w.time;
     hear(g);
     assert.equal(t.w.time, now, "the world waits");
-    assert.deepEqual(g.dialogueUi.options, [SILENCE], `${who}: "..." and nothing else`);
-    assert.deepEqual(listed(g).map((s) => s.id), ["next", "option:0"], "with no other way out offered");
+    assert.deepEqual(g.dialogueUi.options.map((o) => o.text), who === "keeper" ? ["*BROWSE WARES*", "..."] : ["..."], `${who}: "...", and a shop's shelves to point at`);
+    if (who === "keeper") press(g, "s"); // (past the shelves, to the silence)
+    else assert.deepEqual(listed(g).map((s) => s.id), ["next", "option:0"], "with no other way out offered");
     press(g, "e");
     assert.ok(!g.dialogueUi.dlg && g.screens.is("play"), `${who}: and it is over`);
     if (!a.life) continue;
-    assert.ok(a.life.attend > 0, `${who} looks after it for a moment`);
-    tick(g, 60 * 3); assert.ok(a.life.attend <= 0 && g.screens.is("play"), "then goes on with the day");
+    const heed = () => (who === "keeper" ? a!.keeper!.attend : a!.life!.attend);
+    assert.ok(heed() > 0, `${who} looks after it for a moment`);
+    tick(g, 60 * 3); assert.ok(heed() <= 0 && g.screens.is("play"), "then goes on with the day");
   }
 });
 

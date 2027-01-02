@@ -19,6 +19,12 @@ export function drawCoin(ctx: CanvasRenderingContext2D, x: number, y: number, id
   ctx.fillStyle = c.hi; ctx.fillRect(x + 1, y + 1, 2, 1); ctx.fillRect(x + 1, y + 2, 1, 1);
 }
 
+/** A sum in its coins on one line, from `x` on. Returns where it ends. */
+export function drawSum(ctx: CanvasRenderingContext2D, copper: number, x: number, y: number, color: string = UI.text): number {
+  for (const c of inCoins(copper)) { drawCoin(ctx, x, y, c.id); label(ctx, String(c.n), x + 8, y + 1, color); x += 8 + Math.ceil(labelW(String(c.n))) + 4; }
+  return x;
+}
+
 /** The room a purse is drawn in: two coins to a row, two rows. */
 export const PURSE_W = 50, PURSE_H = 15;
 /** A purse in its corner, the most precious metal first. An empty one is a dim nought. */

@@ -1,10 +1,7 @@
 // Who is speaking, as the dialogue window shows them (presentation, no DOM): their name and trade for the plate, a
 // colour of their own for its trim, and the pitch their words are typed at. The portrait is portraitArt.ts.
 import { npcDef } from "../content/npcs";
-import { SHOPS } from "../content/shops";
-import type { Establishment } from "../content/town";
 import { colours } from "../folkArt";
-import { keeperDress } from "../keeperArt";
 import { archetypeOf } from "../sim/folk";
 import { hash01 } from "../content/daycycle";
 import type { Actor } from "../world/world";
@@ -30,10 +27,6 @@ export function speakerOf(a: Actor | undefined): Speaker {
     const arch = archetypeOf(a);
     if (arch.construct) return { name: a.person.name, trade: arch.title, accent: BLUED, voice: { pitch: 0.75, wave: "square" } };
     return { name: a.person.name, trade: arch.title, accent: colours(arch.garb, a.person.look).body, voice: person(a.id, a.person.look.fem, arch.age) };
-  }
-  if (a?.keeper) {
-    const d = keeperDress(a.keeper.shop, a.keeper.name);
-    return { name: a.keeper.name, trade: SHOPS[a.keeper.shop as Establishment]?.keeper.title, accent: colours(d.outfit, d.look).body, voice: person(a.id, d.look.fem, "adult") };
   }
   return { name: npcDef(a?.npc)?.name ?? "", accent: GILT, voice: { pitch: 1, wave: "triangle" } };
 }

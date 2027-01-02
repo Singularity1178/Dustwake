@@ -21,6 +21,7 @@ import { populateSlimes } from "../sim/slimes";
 import { populateSkeletons } from "../sim/skeletons";
 import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
+import { houseUnder } from "./houses";
 import { rejoinShafts } from "../sim/shafts";
 import { sweepTravelers } from "../sim/travel";
 import { UNDER2_ID, underHalls } from "../content/levels";
@@ -283,8 +284,13 @@ import { resettle } from "./resettle";
  *      (toWayside). The Silver Road's bridge at Ambrel reaches the far bank, in a save that held the whole grid too.
  * v64: mess (content/mess.ts). An area saves `mess`: which of what its builder strewed has been cleaned away, what has come
  *      since, and when its rooms gather more. MIGRATIONS[63] changes nothing: no floor had been cleaned before.
+ * v65: shops trade (sim/trade.ts), and whoever keeps one has a life away from it (sim/shops.ts). A keeper carries a `person`
+ *      and a `life` like anybody, and is of kind "keeper" only behind the counter; `keeper.till` is what the day's trading
+ *      has put in the till or taken out of it. MIGRATIONS[64] forgets that a keeper was "away" upstairs; deserialize gives
+ *      each of them their name's face, a home and a day (populateKeepers), and as four houses of Westwake have another bed
+ *      in them now, makes room round whatever stood there (toLodgers).
  */
-export const SAVE_VERSION = 64;
+export const SAVE_VERSION = 65;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -318,7 +324,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 64;
+  version: 65;
   seed: number;
   rng: number;
   time: number;
@@ -685,6 +691,11 @@ export const MIGRATIONS: Record<number, Migration> = {
   // There are people on the roads. (What now stands beside them needs the area: `deserialize`.)
   62: (s) => ({ ...s, version: 63, travel: null }),
   63: (s) => ({ ...s, version: 64 }),
+  // Shopkeepers go home of an evening. (Who they are besides is drawn from the seed: `deserialize`.)
+  64: (s) => ({
+    ...s, version: 65,
+    actors: (s.actors ?? []).map((a: any) => { if (!a.keeper) return a; const { seen: _s, ...keeper } = a.keeper; return { ...a, keeper: { ...keeper, state: keeper.state === "away" ? "tend" : keeper.state } }; }),
+  }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1484,8 +1495,8 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   if (((raw as { version?: number }).version ?? version) < 31) recruitWatch(w);
   if (((raw as { version?: number }).version ?? version) < 39) recruitWatch(w, "guard_golem");
   if (((raw as { version?: number }).version ?? version) < 44) enlist(w, V44_TENANTS);
-  // shopkeepers for shop rooms visited before there were any (a no-op when the keeper is already among the actors)
-  for (const id of w.areas.keys()) populateKeepers(w, id);
+  // shopkeepers for shop rooms visited before there were any, and a life of their own for those from before they had one
+  if (((raw as { version?: number }).version ?? version) < 65) for (const id of w.areas.keys()) populateKeepers(w, id);
   for (const id of w.areas.keys()) populateHaulers(w, id);
   for (const id of w.areas.keys()) populateSlimes(w, id);
   for (const id of w.areas.keys()) populateSkeletons(w, id);
@@ -1495,6 +1506,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   if (((raw as { version?: number }).version ?? version) < 63) toWayside(w);
   sweepTravelers(w);
   if ((s as { resettle?: Resettle }).resettle) resettle(w, (s as { resettle?: Resettle }).resettle!, putUp);
+  if (((raw as { version?: number }).version ?? version) < 65) toLodgers(w);
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
   else for (const a of w.actors) {
@@ -1705,6 +1717,15 @@ function toWayside(w: World) {
   const near = new Set<number>(), cell = (x: number, y: number) => Math.floor(x / 64) * 100003 + Math.floor(y / 64);
   for (const p of area.props) if (!p.dyn && p.id.startsWith(WAYSIDE)) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.add(cell(p.x + dx * 64, p.y + dy * 64));
   makeRoom(w, OVERWORLD_ID, area, (o) => near.has(cell(o.x, o.y)));
+}
+/** v65, the same: in the houses a shopkeeper has moved into. Whoever lives in one is set down afresh, by the hour: its beds are not where they were. */
+const V65_LODGINGS = ["house_l1", "house_l3", "townhouse_h", "bakery"].map((b) => `home_westwake_${b}`);
+function toLodgers(w: World) {
+  const area = w.areas.get(OVERWORLD_ID);
+  if (!area) return;
+  const at = (o: { x: number; y: number }) => V65_LODGINGS.includes(houseUnder(area, o.x, o.y)?.id ?? "");
+  makeRoom(w, OVERWORLD_ID, area, at);
+  for (const a of w.actors) if (a.life && !a.life.fight && !a.reaction && a.area === OVERWORLD_ID && at(a)) { a.life.on = null; a.life.seen = -1e9; }
 }
 /** Ground that has things on it now which it had not when the save was made (`here`): what the player built stays, and whoever and whatever stood there is beside it. */
 function makeRoom(w: World, id: string, area: Area, here: (o: { x: number; y: number }) => boolean) {

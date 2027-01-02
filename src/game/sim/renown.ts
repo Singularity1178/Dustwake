@@ -9,9 +9,6 @@ import { isTribal } from "./tribes";
 import { hash01 } from "../content/daycycle";
 import { ARCHETYPES, CENSUS } from "../content/folk";
 import { ACCOUNTS, AWARE, FACTS, HAILS, RENOWN, WANTED_LINES, type Circle, type FactId } from "../content/reputation";
-import { BUILDINGS, interiorId, type Establishment } from "../content/town";
-import { ZONE } from "../content/places";
-import { VILLAGES } from "../content/villages";
 import { actorsIn } from "../world/presence";
 import { actorById, emit, getArea, player, type Actor, type World } from "../world/world";
 import { isNews, learnWarrant, warrantOf } from "./memory";
@@ -35,12 +32,8 @@ export interface Ledger {
 export const ledgerOf = (w: World, zone: string): Ledger => (w.renown[zone] ??= { facts: {}, record: { arrests: 0, served: 0, fined: 0, escapes: 0 } });
 
 // ---------------------------------------------------------------- whose settlement
-const SHOP_ZONES: Record<string, string> = Object.fromEntries([
-  ...BUILDINGS.filter((b) => b.interior).map((b) => [b.interior!, ZONE.westwake] as const),
-  ...VILLAGES.flatMap((v) => v.houses.filter((b) => b.interior).map((b) => [b.interior!, v.id] as const)),
-]);
 /** The settlement somebody is of. Null: of none (the hunters' camp, a beast), or of another people's (sim/tribes.ts). */
-export const settlementOf = (a: Actor): string | null => isTribal(a) ? null : a.person?.zone ?? (a.keeper ? SHOP_ZONES[interiorId(a.keeper.shop as Establishment)] ?? null : null);
+export const settlementOf = (a: Actor): string | null => isTribal(a) ? null : a.person?.zone ?? null;
 export const placeName = (zone: string | null | undefined) => (zone && ACCOUNTS[zone]?.name) || "THESE PARTS";
 
 export const circleOf = (a: Actor): Circle => {
@@ -168,7 +161,7 @@ export function tickRenown(w: World) {
 // ---------------------------------------------------------------- how they take it, and what a guard golem has to say
 /** The lines somebody who knows it cannot speak has for it, coming up to them. Null: they do not know. */
 export const awareLines = (w: World, a: Actor): readonly string[] | null =>
-  !knows(w, a, "voiceless") ? null : a.keeper ? AWARE.keeper : circleOf(a) === "watch" ? AWARE.watch : AWARE.folk;
+  !knows(w, a, "voiceless") ? null : a.kind === "keeper" ? AWARE.keeper : circleOf(a) === "watch" ? AWARE.watch : AWARE.folk;
 
 /** The golem has no voice for people. (It is meant to be given one: set the flag then, and all that hangs on this gives way.) */
 TERMS.set("mute", (w) => !w.flags.has("golem.voice"));

@@ -59,8 +59,6 @@ export const WORD = {
   street: 0.5, room: 1.5,
   /** A beat walked out of sight: its pace (px/s) and the pause at each stop (s). */
   pace: 16, pause: 3.5,
-  /** Hours a shop's keeper is there to be told things. */
-  shop: [8, 19],
   /**
    * The roads: carts a day from each settlement to each other one, the hours they set out between, their pace (px/s), how
    * many people a carter has talked to before leaving, and how bad a thing must be to be talked of in another place.

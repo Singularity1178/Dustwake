@@ -20,9 +20,9 @@ import { ACTIVITY_LINES, ARCHETYPES, CENSUS, FOLK_INTERIORS, HABITAT_AREAS, NAME
 import { BOARD, SHOPS, SHOP_HABITS, TRIP, VISITS } from "../src/game/content/shops";
 import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, LINE_MAX, MUTTERS, NEWS, PEER_LINES, PEER_MAX, REACTIONS, hail, peerLines } from "../src/game/content/talk";
 import { ESTABLISHMENTS, interiorId, type Establishment } from "../src/game/content/town";
-import { assignDuty, blocksOf, folkPresent, isExclusive, isFolk, planAt, sayTime, spotById, type FolkPose, type Plan } from "../src/game/sim/folk";
+import { assignDuty, blocksOf, folkLabel, folkPresent, isExclusive, isFolk, planAt, sayTime, spotById, type FolkPose, type Plan } from "../src/game/sim/folk";
 import {
-  KEEPER_REACH, isKeeper, keeperId, keeperLabel, keeperOf, keeperPresent, keeperTalk, openThrough, populateKeepers, shopOpenAt, shopStepAt, tripsOf, wellOff,
+  KEEPER_REACH, isKeeper, keeperId, keeperOf, keeperTalk, openThrough, populateKeepers, shopOpenAt, shopStepAt, tripsOf, wellOff,
 } from "../src/game/sim/shops";
 import { RULES } from "../src/game/content/interactions";
 import { npcInteractables } from "../src/game/sim/interact";
@@ -244,14 +244,14 @@ test("a trip is a plan of its own: the shop's room while it lasts, the rest of t
 });
 
 // ------------------------------------------------------------------ keepers
-test("each shop has one keeper, a placeholder with a name and a trade: made once with the room, soft, at the counter in hours and gone out of them", () => {
+test("each shop has one keeper, with a name and a trade: made once with the town, soft, at the counter in hours and gone home out of them", () => {
   const w = at(10.5, "town_smithy");
   run(w, 1);
   const k = keeperOf(w, "town_smithy")!, area = getArea(w, OVER), home = roomSpot(w, "town_smithy", "keeper")!;
   assert.ok(k && isKeeper(k) && !isFolk(k) && k.id === keeperId("smithy"));
-  assert.match(keeperLabel(k), /^[A-Z]+ [A-Z]+ - SMITH$/);
+  assert.match(folkLabel(k), /^[A-Z]+ [A-Z]+ - SMITH$/);
   assert.equal(actorBox(k), null, "soft: never in the golem's way");
-  assert.ok(keeperPresent(k) && ["tend", "serve"].includes(k.keeper!.state) && Math.hypot(k.x - home.x, k.y - home.y) < 1, "at the counter");
+  assert.ok(["tend", "serve"].includes(k.keeper!.state) && Math.hypot(k.x - home.x, k.y - home.y) < 1, "at the counter");
   populateKeepers(w, OVER);
   assert.equal(w.actors.filter(isKeeper).filter((a) => a.keeper!.shop === "smithy").length, 1, "made once");
   const same = createWorld(7); getArea(same, OVER);
@@ -264,14 +264,15 @@ test("each shop has one keeper, a placeholder with a name and a trade: made once
   assert.ok(Math.hypot(cust.x - it.x, cust.y - it.y) <= it.r, "spoken to across the counter");
   w.events = [];
   keeperTalk(w, player(w), k.id);
-  const spoke = w.events.find((e) => e.t === "folkSpoke") as { folk: string; line: string } | undefined;
-  assert.ok(spoke && spoke.folk === k.id && SHOPS.smithy.keeper.greet.includes(spoke.line), "a placeholder line of the shop's");
+  const spoke = w.events.find((e) => e.t === "dialogue");
+  assert.ok(spoke && spoke.t === "dialogue" && spoke.npc === k.id && spoke.script === SHOPS.smithy.keeper.dialogue, "and there is a window for it (tests/trade.test.ts)");
   // out of hours: gone, not drawn, scanned or talked to; the golem is told
   for (const e of ESTABLISHMENTS) {
     const n = at(3.5, interiorId(e)); run(n, 0.2, (x) => { if (x.events.some((ev) => ev.t === "message" && ev.text === SHOPS[e].closedNote)) (n as any).told = true; });
     const kk = keeperOf(n, interiorId(e))!, A = getArea(n, OVER);
     assert.ok((n as any).told, `${e}: a note that it is shut`);
-    assert.ok(!keeperPresent(kk) && !visionTargets(n, A).some((t) => t.id === kk.id) && !npcInteractables(n, A).some((i) => i.actorId === kk.id), `${e}: nobody behind the counter at 03:30`);
+    assert.ok(!isKeeper(kk) && !(isIn(n, kk, interiorId(e)) && folkPresent(kk)), `${e}: nobody behind the counter at 03:30`);
+    assert.ok(!npcInteractables(n, A).some((i) => i.actorId && isIn(n, actorById(n, i.actorId)!, interiorId(e))), `${e}: nor anybody to talk to`);
     assert.equal(folkOf(n).filter((a) => isIn(n, a, interiorId(e)) && folkPresent(a)).length, 0, `${e}: no customers at 03:30`);
   }
 });
@@ -290,9 +291,10 @@ test("a keeper greets the golem, tidies the shelves between customers and comes 
   // lunch at 12: a closing word, then away; back at 13
   let closing = false;
   while (hourOf(w.day) < 12.05) run(w, 1, (x) => { closing ||= said(x).some((e) => e.folk === k().id && SHOPS.tailor.keeper.closing.includes(e.line)); });
-  assert.ok(closing && !keeperPresent(k()), "shut for lunch, with a word");
+  assert.ok(closing && !isKeeper(k()), "shut for lunch, with a word");
+  while (isIn(w, k(), "town_tailor")) { assert.ok(hourOf(w.day) < 12.6, "out of the door"); run(w, 1); }
   while (hourOf(w.day) < 13.05) run(w, 1);
-  assert.ok(keeperPresent(k()) && Math.hypot(k().x - home.x, k().y - home.y) < 1, "open again at one");
+  assert.ok(isKeeper(k()) && Math.hypot(k().x - home.x, k().y - home.y) < 60, "open again at one");
 });
 
 // ------------------------------------------------------------------ a visit
@@ -369,7 +371,7 @@ slow("arriving at any hour finds shops in a plausible state: customers by day, a
     const w = at(hour, interiorId(e), seed); run(w, 0.5);
     const here = folkOf(w).filter((a) => isIn(w, a, interiorId(e)));
     const k = keeperOf(w, interiorId(e))!;
-    assert.equal(keeperPresent(k), shopOpenAt(SHOPS[e], hour), `${e} at ${hour}: the keeper keeps the hours`);
+    assert.equal(isKeeper(k), shopOpenAt(SHOPS[e], hour), `${e} at ${hour}: the keeper keeps the hours`);
     for (const a of here) {
       // (or their visit has only this moment ended and they are on their way out)
       const now = planAt(w, a), leaving = a.life!.state === "walk" && (w.day - now.startDay) * DAY_SECONDS < 1 && planAt(w, a, now.startDay - 0.0005).trip?.shop === e;
@@ -381,7 +383,7 @@ slow("arriving at any hour finds shops in a plausible state: customers by day, a
   assert.ok(customers >= rooms * 0.45, `shops have customers by day (${customers} people in ${rooms} looks)`);
   // the tavern late: open, the keeper in, the evening's drinkers on their stools
   const t = at(21.5, "town_tavern"); run(t, 0.5);
-  assert.ok(keeperPresent(keeperOf(t, "town_tavern")!) && folkOf(t).filter((a) => isIn(t, a, "town_tavern")).length >= 3, "the tavern at 21:30");
+  assert.ok(isKeeper(keeperOf(t, "town_tavern")!) && folkOf(t).filter((a) => isIn(t, a, "town_tavern")).length >= 3, "the tavern at 21:30");
 });
 
 // ------------------------------------------------------------------ whole days
@@ -482,23 +484,23 @@ test("the guild board is looked at, not used: a duty sends someone to read it (t
 
 // ------------------------------------------------------------------ saves, determinism, timing
 test("saves: v18 loads with a keeper for every shop room it had visited; a save mid-visit carries on exactly; the same seed gives the same afternoon", () => {
-  assert.equal(SAVE_VERSION, 64);
+  assert.equal(SAVE_VERSION, 65);
   const w = at(12.4, "town_tavern", 6); run(w, 6);
   assert.ok(folkOf(w).some((a) => isIn(w, a, "town_tavern") && a.life!.act === "shop"), "customers in the middle of a visit");
   // an older save: no keepers, version 18
   const old = JSON.parse(JSON.stringify(serialize(w))); old.version = 18;
-  old.actors = old.actors.filter((x: any) => x.kind !== "keeper");
+  old.actors = old.actors.filter((x: any) => !x.keeper);
   for (const x of old.actors) if (x.life) { delete x.life.step; delete x.life.beat; delete x.life.dealt; delete x.life.lastEx; delete x.life.lastSay; }
   assert.deepEqual(MIGRATIONS[18](old), { ...old, version: 19 }, "nothing older is rewritten");
-  assert.equal((migrate(old) as { version: number }).version, 64);
+  assert.equal((migrate(old) as { version: number }).version, 65);
   const up = deserialize(old);
-  for (const e of ESTABLISHMENTS) assert.equal(up.actors.filter((x) => isKeeper(x) && x.keeper!.shop === e).length, 1, `${e}: its keeper, once`);
+  for (const e of ESTABLISHMENTS) assert.equal(up.actors.filter((x) => x.keeper?.shop === e).length, 1, `${e}: its keeper, once`);
   assert.ok(keeperOf(up, "town_tavern"), "the tavern's keeper is made on load");
   assert.equal(keeperOf(up, "town_tavern")!.keeper!.name, keeperOf(w, "town_tavern")!.keeper!.name, "from the save's own seed");
   run(up, 20); // and it plays on
   // v19: mid-visit, mid-talk, the keeper mid-tidy: the loaded world carries on as the saved one does
   const loaded = deserialize(JSON.parse(JSON.stringify(serialize(w))));
-  assert.equal(loaded.actors.filter(isKeeper).length, w.actors.filter(isKeeper).length, "no keeper made twice");
+  assert.equal(loaded.actors.filter((x) => x.keeper).length, ESTABLISHMENTS.length, "no keeper made twice");
   run(w, 30); run(loaded, 30);
   assert.deepEqual(JSON.parse(JSON.stringify(serialize(loaded).actors)), JSON.parse(JSON.stringify(serialize(w).actors)), "identical after 30 s more");
   const a = at(14, "town_guild", 11), b = at(14, "town_guild", 11);
@@ -542,5 +544,6 @@ test("the new poses paint in every garb and facing (coin in the hand that pays);
     seen.add(JSON.stringify(rects));
   }
   assert.equal(seen.size, ESTABLISHMENTS.length, "each trade dresses its own way");
-  assert.equal(CENSUS.filter((r) => r.zone === WESTWAKE).length, 37, "keepers are not census rows");
+  assert.equal(CENSUS.filter((r) => r.zone === WESTWAKE && !r.keeps).length, 37);
+  assert.deepEqual(CENSUS.flatMap((r) => r.keeps ?? []).sort(), [...ESTABLISHMENTS].sort(), "and somebody to keep each shop");
 });

@@ -54,6 +54,13 @@ export const PURSES: Record<string, readonly [number, number]> = {
   adventurer: [3 * SILVER, 40 * SILVER],
   resident: [150, 12 * SILVER],
   elder: [2 * SILVER, 15 * SILVER],
+  // (their own money: what is in the till is the shop's, content/wares.ts)
+  smith: [3 * SILVER, 16 * SILVER],
+  armourer: [5 * SILVER, 24 * SILVER],
+  jeweller: [12 * SILVER, 60 * SILVER],
+  tailor: [3 * SILVER, 15 * SILVER],
+  innkeeper: [3 * SILVER, 18 * SILVER],
+  clerk: [2 * SILVER, 12 * SILVER],
   hunter: [60, 6 * SILVER],
   forager: [30, 4 * SILVER],
   carter: [2 * SILVER, 14 * SILVER],
@@ -76,5 +83,3 @@ export const PURSES: Record<string, readonly [number, number]> = {
   goblin_boss: [2 * SILVER, 9 * SILVER],
   default: [1 * SILVER, 10 * SILVER],
 };
-/** ...and behind a counter: the day's takings. */
-export const KEEPER_PURSE: readonly [number, number] = [20 * SILVER, 120 * SILVER];

@@ -68,7 +68,7 @@ export function runPack(dir = "snapshots", scale = 3) {
     const host = {
       ctx: ui.getContext(), world: w, get pl() { return player(w); }, get area() { return currentArea(w); }, t: 0.5,
       cam: { x: 0, y: 0 }, vw: 320, vh: 180, sfx: new Proxy({}, { get: () => () => {} }), screens: new ScreenStack(), typed: [],
-      hit: () => false, say: () => {}, renderNote: () => {}, drainEvents: () => { w.events = []; }, renderToast: () => {},
+      hit: () => false, say: () => {}, renderNote: () => {}, drainEvents: () => { w.events = []; },
       read: () => {}, boostEye: () => {}, animate: () => {},
     };
     const p = new PackUi(host as unknown as UiHost);

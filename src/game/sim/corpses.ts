@@ -14,8 +14,10 @@
 import { BODY_PLANS, BODY_POCKETS, LOOT_REACH, PLAN_BY_DEFINITION, WARDROBE, type BodySlot, type PlanId } from "../content/corpses";
 import { ARCHETYPES } from "../content/folk";
 import { ITEM_NAMES, type ItemId } from "../content/items";
-import { KEEPER_PURSE, PURSES } from "../content/money";
-import { hatKind, keeperDress } from "../content/outfits";
+import { PURSES } from "../content/money";
+import { isKeeper } from "./shops";
+import { tillOf } from "./trade";
+import { hatKind } from "../content/outfits";
 import { TS, isSolidT } from "../content/tiles";
 import { hash01 } from "../content/daycycle";
 import type { Area } from "../world/area";
@@ -54,20 +56,21 @@ const planOf = (a: Actor): PlanId => (ARCHETYPES[a.person?.archetype ?? ""]?.con
 
 /** What `a` had on. Slots it really wears something in (a worker's rune) come first. */
 function outfitOf(a: Actor, plan: PlanId): Gear {
-  if ((plan !== "human" && plan !== "goblin") || !(a.person || a.keeper)) return { ...a.gear };
+  if ((plan !== "human" && plan !== "goblin") || !a.person) return { ...a.gear };
   const wear: Gear = { ...(WARDROBE[a.person?.archetype ?? ""] ?? WARDROBE.default) };
   if (plan === "goblin") return { ...wear, ...a.gear };
-  const hat = a.person ? hatKind(ARCHETYPES[a.person.archetype].garb, a.person.look) : hatKind(keeperDress(a.keeper!.shop, a.keeper!.name).outfit, keeperDress(a.keeper!.shop, a.keeper!.name).look);
+  const hat = hatKind(ARCHETYPES[a.person.archetype].garb, a.person.look);
   if (hat === "none") delete wear.head;
   return { ...wear, ...a.gear };
 }
 
 /** What `a` had in its purse, in copper: its own, from the world seed. */
 export function purseOf(w: World, a: Actor): number {
-  const range = a.keeper ? KEEPER_PURSE : a.person ? PURSES[a.person.archetype] ?? PURSES.default : null;
+  const range = a.person ? PURSES[a.person.archetype] ?? PURSES.default : null;
   // (small purses are commoner than fat ones)
   const own = range ? Math.round(range[0] + (range[1] - range[0]) * hash01(`${w.seed}:${a.id}:purse`, 0) ** 1.6) : 0;
-  return own + (a.coins ?? 0);
+  // (behind the counter, what is in the till goes with them)
+  return own + (a.coins ?? 0) + (isKeeper(a) ? tillOf(w, a) : 0);
 }
 
 /** A body is as long as somebody is tall: it is laid clear of a wall beside it, if there is room to. */
@@ -84,8 +87,8 @@ export function leaveBody(w: World, a: Actor): Corpse {
   while (inventory.length < BODY_POCKETS) inventory.push(null);
   const c: Corpse = {
     id: a.id, area: a.area, x: restingX(area, Math.round(a.x), y), y, head: hash01(`${a.id}:fell`, 0) < 0.5 ? -1 : 1, at: w.time,
-    definition: a.definition, plan, name: a.person?.name ?? a.keeper?.name ?? actorLabel(a),
-    title: a.person ? ARCHETYPES[a.person.archetype].title : a.keeper ? "SHOPKEEPER" : "",
+    definition: a.definition, plan, name: a.person?.name ?? actorLabel(a),
+    title: a.person ? ARCHETYPES[a.person.archetype].title : "",
     gear: outfitOf(a, plan), powerCore: a.powerCore, inventory, coins: purseOf(w, a),
   };
   if (a.person) c.person = { archetype: a.person.archetype, look: { ...a.person.look } };
@@ -129,6 +132,7 @@ function lift(w: World, a: Actor, c: Corpse, from: BodySlot | number): { item: I
     if (typeof from === "number") c.inventory[from] = left ? { item: s.item, n: left } : null;
     else if (from === "power") c.powerCore = null;
     else delete c.gear[from];
+    emit(w, { t: "itemGained", actor: a.id, item: s.item, n, stored: true, byHand: true });
   }
   return { item: s.item, n, left };
 }
@@ -139,7 +143,7 @@ export function takeFromBody(w: World, a: Actor, id: string, from: BodySlot | nu
   if (why) return say(w, a, false, why);
   const r = lift(w, a, c!, from);
   if (!r) return { ok: false, text: "" };
-  return r.n ? say(w, a, true, `TOOK ${ITEM_NAMES[r.item]}${r.n > 1 ? ` X${r.n}` : ""}`) : say(w, a, false, FULL);
+  return r.n ? { ok: true, text: `TOOK ${ITEM_NAMES[r.item]}${r.n > 1 ? ` X${r.n}` : ""}` } : say(w, a, false, FULL);
 }
 
 /** Take the money off a body. */

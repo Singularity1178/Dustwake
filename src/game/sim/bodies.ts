@@ -25,14 +25,14 @@ import { golemDead } from "./combat";
 import { SEATED, folkPresent } from "./folk";
 import { lodTier } from "./lod";
 import { navGrid } from "./navigation";
-import { keeperPresent } from "./shops";
+import { isKeeper } from "./shops";
 import { animalAlive } from "./wildlife";
 
 export const buildOf = (a: Actor): Build => BUILDS[BUILD_BY_ARCHETYPE[a.person?.archetype ?? ""] ?? BUILD_BY_DEFINITION[a.definition] ?? "person"];
 
 /** Is there a body there to walk into: about, alive, and on their feet or in a chair (not in bed, nor behind a door, nor up on a horse that is there itself)? */
 export const bodied = (a: Actor): boolean =>
-  folkPresent(a) && !a.riding && keeperPresent(a) && (!a.animal || animalAlive(a)) && a.life?.pose !== "lie";
+  folkPresent(a) && !a.riding && (!a.animal || animalAlive(a)) && a.life?.pose !== "lie";
 
 /** In a fight on their feet: one of the watch (sim/folk.ts) or a goblin (sim/goblins.ts). */
 const brawling = (a: Actor): boolean => !!a.life?.fight || !!a.life?.raid;
@@ -66,7 +66,7 @@ export const yieldingWorker = (a: Actor): boolean => capable(a, "worker") && pow
  */
 function pushable(a: Actor): boolean {
   const L = a.life;
-  return !a.keeper && !a.task && !a.beast && !a.rig && !(L && (L.on || SEATED.has(L.pose))) && a.hauler?.state !== "parked" && a.animal?.state !== "rest";
+  return !isKeeper(a) && !a.task && !a.beast && !a.rig && !(L && (L.on || SEATED.has(L.pose))) && a.hauler?.state !== "parked" && a.animal?.state !== "rest";
 }
 /** How fast `a` is pushed (px/s). */
 const leanRate = (w: World, a: Actor) => (hostile(w, a) ? R.leanHostile[buildOf(a).heft] : R.lean);
@@ -190,7 +190,7 @@ export function pressedBy(w: World, a: Actor): { dx: number; dy: number } | null
 /** Will not be moved: sitting, behind a counter, manning a gate, or built that way. */
 function planted(a: Actor): boolean {
   const L = a.life;
-  return !!buildOf(a).planted || !!a.keeper || !!a.npc || !!a.task || !!(a.job && a.job.status !== "done") || (!!L && (!!L.on || SEATED.has(L.pose) || (!!L.post && L.state === "do" && !brawling(a))));
+  return !!buildOf(a).planted || isKeeper(a) || !!a.npc || !!a.task || !!(a.job && a.job.status !== "done") || (!!L && (!!L.on || SEATED.has(L.pose) || (!!L.post && L.state === "do" && !brawling(a))));
 }
 /** How much of the shove each of two takes. */
 const give = (a: Actor) => (planted(a) ? 0 : 1 / buildOf(a).heft ** 2);

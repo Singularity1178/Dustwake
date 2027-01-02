@@ -25,6 +25,8 @@ export interface Stage {
   /** Stand someone at a place in any area. */
   addAt(archetype: string, area: string, x: number, y: number, facing: Facing): Actor;
   put(x: number, y: number, facing?: Facing): void;
+  /** Whoever keeps a shop here, for `placeInside` to bring in. */
+  keepers: Actor[];
 }
 
 /**
@@ -51,7 +53,7 @@ export function stage(): Stage {
     presenceChanged();
     return a;
   };
-  return { w, pl, put, addAt, add: (archetype, dx, dy, facing) => addAt(archetype, pl.area, pl.x + dx, pl.y + dy, facing) };
+  return { w, pl, put, keepers: pool.filter((a) => a.keeper), addAt, add: (archetype, dx, dy, facing) => addAt(archetype, pl.area, pl.x + dx, pl.y + dy, facing) };
 }
 
 /** Run `f` with a profile's answer to a stimulus fixed to one chain of steps. */
@@ -98,7 +100,9 @@ export function walkOut(t: Stage, door: Way) {
 
 /** The golem set down in a shop, just inside its door, without anybody having seen it go in. */
 export function placeInside(t: Stage, shop: string): House {
-  const h = shopHouse(t.w, shop), at = doorIn(h);
+  const h = shopHouse(t.w, shop), at = doorIn(h), k = t.keepers.find((a) => a.keeper!.shop === shop);
+  // (the keeper is somebody who lives in the town, and the stage has nobody in it: they are where the hour has them)
+  if (k && !t.w.actors.includes(k)) { t.w.actors.push(k); presenceChanged(); }
   enterArea(t.w, t.pl, OVER, at.x, at.y - 24);
   frames(t.w, 2);
   return h;

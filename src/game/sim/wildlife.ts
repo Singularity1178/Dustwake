@@ -25,7 +25,6 @@ import { pursuitStep, sweptFree, type Detour } from "./navigation";
 import { boxFree, nearestFree } from "./collision";
 import { damageTo, golemDead, hpOf } from "./combat";
 import { folkPresent } from "./folk";
-import { keeperPresent } from "./shops";
 import { registerListener } from "./reactors";
 import { clearLine } from "./senses";
 import { lodDue, lodTier, stepIn } from "./lod";
@@ -170,7 +169,7 @@ const centre = (list: Actor[]): Point => ({ x: list.reduce((s, b) => s + b.x, 0)
 
 /** The golem and anyone else about on two legs (never another animal, somebody's horse or wagon, a slime or a skeleton) within `r` of `a`. */
 function peopleNear(all: readonly Actor[], a: Actor, r: number): Actor[] {
-  return all.filter((b) => !b.animal && !b.beast && !b.rig && !b.slime && !b.skeleton && b.area === a.area && dist(a, b) <= r && folkPresent(b) && keeperPresent(b) && !golemDead(b));
+  return all.filter((b) => !b.animal && !b.beast && !b.rig && !b.slime && !b.skeleton && b.area === a.area && dist(a, b) <= r && folkPresent(b) && !golemDead(b));
 }
 
 const nearest = (a: Point, list: Actor[]): Actor | undefined =>

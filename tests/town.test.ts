@@ -183,6 +183,7 @@ test("walking: from the hunters' camp down the old road into Westwake with nothi
     assert.ok(jump < 4 && pl.area === "surface", `${e}: on its own feet all the way (${jump.toFixed(1)} px)`);
     assert.ok(!w.events.some((ev) => ev.t === "portal"), e);
     push(w, 0, 1, () => false, 60);
+    push(w, 0, 0, () => over.openDoors.size === 0, 600); // (somebody may be coming out behind it: it is noon)
     assert.equal(over.openDoors.size, 0, `${e}: and the door falls to behind it`);
   }
   assert.equal(w.monologue.said.filter((s) => s === "town.arrive").length, 1);
@@ -245,7 +246,7 @@ test("light is the town's map of itself: runes for the bright side, fire for eve
 });
 
 // ------------------------------------------------------------------ scope
-test("lived in, and every shop kept, but nothing for sale yet: the census's townsfolk and the six shopkeepers are the only people (the labour golems aside), and nothing can be bought, stored, crafted, taken or cut down", () => {
+test("lived in, and every shop kept: the census's townsfolk, the six shopkeepers among them, are the only people (the labour golems aside), and nothing in the streets can be stored in, crafted at, taken or cut down", () => {
   for (const id of [TOWN_ID]) {
     const d = SITE_BUILDERS[id]();
     assert.equal((d.npcs ?? []).length, 0, `${id}: the builder places nobody (no shopkeeper, golem or special NPC); townsfolk come from the census`);
@@ -259,17 +260,15 @@ test("lived in, and every shop kept, but nothing for sale yet: the census's town
       assert.ok(!p.item && !p.container, `${id}: ${p.id} holds nothing`);
     }
   }
-  // who does live here: exactly the census's Westwake rows, all townsfolk (sim/folk.ts), none of them a
-  // shopkeeper or anyone with a dialogue script or a pack (talking to one is a line in a bubble, not a shop)
+  // who does live here: exactly the census's Westwake rows, all townsfolk (sim/folk.ts), six of whom keep the shops
+  // (sim/shops.ts); none of them has a pack (what a shop sells is content/wares.ts, not something its keeper carries)
   const w = createWorld(7);
   getArea(w, "surface");
   const here = w.actors.filter((a) => inTown(a));
   const rows = CENSUS.filter((r) => r.zone === "westwake");
   assert.ok(rows.length >= 10, "people live in Westwake");
-  // (v19) and one keeper behind each of the six counters (sim/shops.ts), each in their own shop's room: placeholders
-  // with a line to say, not yet a shop (no pack, no dialogue script, nothing made)
-  const keepers = SHOP_IDS.map((e) => keeperId(e));
-  assert.deepEqual(here.map((a) => a.id).sort(), [...rows.map((r) => r.id), ...keepers, ...HAULERS.map((r) => r.id)].sort(), "everyone in Westwake is a census row, the keeper of one of its six shops or a labour golem, and all of them are there");
+  for (const e of SHOP_IDS) assert.ok(rows.some((r) => r.id === keeperId(e) && r.keeps === e), `${e} is kept`);
+  assert.deepEqual(here.map((a) => a.id).sort(), [...rows.map((r) => r.id), ...HAULERS.map((r) => r.id)].sort(), "everyone in Westwake is a census row or a labour golem, and all of them are there");
   for (const a of here) {
     if (isKeeper(a)) assert.equal(roomOf(w, a), shopRoom(a.keeper!.shop as ShopId), `${a.id} keeps to their own shop`);
     else assert.ok(isFolk(a) || isHauler(a), `${a.id} is a townsperson or a labour golem`);

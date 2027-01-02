@@ -48,11 +48,15 @@ export const actorsIn = (w: World, area: string): readonly Actor[] => cacheOf(w)
 //
 // What somebody IS (a keeper, a goblin, a slime) is settled when they are made, so the list of each sort is kept for
 // as long as the same actors are there, and a system that ticks one sort never walks the rest of the world to find it.
+// (One sort does change: a shopkeeper is a keeper at the counter and one of the townsfolk away from it. sim/shops.ts says
+// so when it happens: `sortsChanged`.)
 interface Kept { n: number; first: Actor | undefined; last: Actor | undefined }
 const keptFor = (k: Kept, src: Actor[]) => k.n === src.length && k.first === src[0] && k.last === src[src.length - 1];
 const keep = (src: Actor[]): Kept => ({ n: src.length, first: src[0], last: src[src.length - 1] });
 
 const sorts = new WeakMap<Actor[], { kept: Kept; lists: Map<(a: Actor) => boolean, Actor[]> }>();
+/** Somebody is of another sort than they were: the lists of each are made afresh. */
+export const sortsChanged = (w: World) => { sorts.delete(w.actors); };
 /**
  * Everyone `is` holds for, in every area, in `World.actors` order. `is` must be one function kept by the caller (the
  * list goes by it), and ask only what never changes about somebody: not where they are or what they are doing.

@@ -100,7 +100,7 @@ export function screenHost(w: World, scale: UiScale = "large"): ScreenHost {
     hit: (...k: string[]) => k.some((x) => keys.has(x)),
     navHit: (...k: string[]) => k.some((x) => keys.has(x) || repeating.has(x)),
     say: (s: string) => { notes.push(s); },
-    renderNote: () => {}, renderToast: () => {}, animate: () => {}, boostEye: () => {}, read: () => {},
+    renderNote: () => {}, animate: () => {}, boostEye: () => {}, read: () => {},
     drainEvents: () => {
       for (const e of w.events) { seen.push(e); if (e.t === "message" && !e.actor) notes.push(e.text); }
       w.events = [];

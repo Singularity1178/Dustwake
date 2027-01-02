@@ -102,7 +102,7 @@ export const RULES: Record<string, Rule[]> = {
   npc: [{ task: { kind: "talk", dur: 0.3, effect: { op: "talk" } } }],
   // ---- townsfolk (sim/folk.ts): they stop, turn to the golem and say a line, in the dialogue window; "..." is all it can answer
   folk: [{ task: { kind: "talk", dur: 0.3, effect: { op: "folkTalk" } } }],
-  // ---- shopkeepers (sim/shops.ts): the same, across the counter. One with a script of their own has that instead (the guild's clerk). The seam for a shop screen.
+  // ---- shopkeepers (sim/shops.ts), across the counter: a remark, and the shelves to point at (content/dialogue.ts: shopkeeper, or a script of their own)
   keeper: [{ task: { kind: "talk", dur: 0.3, effect: { op: "keeperTalk" } } }],
 };
 

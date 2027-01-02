@@ -122,7 +122,8 @@ export interface Scheduled { at: number; actor: string; area: string; effect: Ef
 
 /** Things that happened in the sim this frame, for presentation (audio, particles, UI). */
 export type SimEvent =
-  | { t: "itemGained"; actor: string; item: ItemId; stored: boolean; n?: number }
+  /** `byHand`: taken across on a screen (out of a chest, off a body, from a worker), rather than picked up or given. */
+  | { t: "itemGained"; actor: string; item: ItemId; stored: boolean; n?: number; byHand?: boolean }
   | { t: "itemDropped"; actor: string; item: ItemId; n: number; x: number; y: number; reason: "drop" | "full" | "overflow" }
   | { t: "packFull"; actor: string; item: ItemId }
   | { t: "message"; text: string; actor?: string }
@@ -233,6 +234,10 @@ export type SimEvent =
   | { t: "openStorage"; actor: string; prop: string }
   /** `actor` stooped over the body `corpse` (sim/corpses.ts); presentation opens its screen. */
   | { t: "openCorpse"; actor: string; corpse: string }
+  /** `keeper` laid out what they sell for `actor` (sim/trade.ts); presentation opens the counter. */
+  | { t: "openShop"; actor: string; keeper: string }
+  /** `n` of `item` changed hands between `actor` and `keeper` for `coins` coppers: less than nothing, and `actor` paid them (it bought it). */
+  | { t: "traded"; actor: string; keeper: string; item: ItemId; n: number; coins: number }
   /** `actor` stepped up to the guild's board (sim/guild.ts); presentation opens its screen. */
   | { t: "openBoard"; actor: string }
   /** `actor` signed up as an adventurer. */

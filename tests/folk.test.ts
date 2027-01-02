@@ -14,6 +14,7 @@ import { advanceDayTo } from "../src/game/sim/daytime";
 import { serialize, deserialize, migrate, MIGRATIONS } from "../src/game/world/save";
 import { AREAS } from "../src/game/world/areas";
 import type { AreaData } from "../src/game/map";
+import { roomOfKeeper } from "../src/game/sim/shops";
 import { ARCHETYPES, CENSUS, EXCLUSIVE_KINDS, FOLK_INTERIORS, HABITAT_AREAS, INTERIOR_OF, ROUTES, ROUTINES, TRAITS, type RoutineBlock } from "../src/game/content/folk";
 import {
   assignDuty, blocksOf, censusFlag, desiredRoom, faceTo, folkPresent, folkTalk, gazeAt, isExclusive, isFolk, makePerson, naturalHead,
@@ -133,7 +134,8 @@ test("people are made from the world seed by hash: one seed, one town; another s
   const a = people(7), b = people(8);
   assert.ok(a.filter((p, i) => p !== b[i]).length >= a.length / 2, "another world, another town");
   const w = createWorld(7); getArea(w, OVER);
-  const given = folkOf(w).map((x) => x.person!.name.split(" ")[0]);
+  // (there are not names enough in the town for the shopkeepers too: one of them may share theirs)
+  const given = folkOf(w).filter((x) => !x.keeper).map((x) => x.person!.name.split(" ")[0]);
   assert.equal(new Set(given).size, given.length, "nobody shares a given name");
   for (const x of folkOf(w)) {
     if (ARCHETYPES[x.person!.archetype].construct) continue;
@@ -180,7 +182,7 @@ test("the plan is the routine at the person's own hour (traits and a daily jitte
       assert.equal(p.act, p.trip ? "shop" : b.act, a.id);
       // (v44) at home is in their own house (tests/homes.test.ts), or the one they lodge in, over a shop
       const home = b.act === "sleep" || b.act === "indoors" ? roomAtDoor(a.person!.zone, a.person!.home) : null;
-      assert.equal(desiredRoom(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].room : b.act === "tavern" ? "town_tavern" : home ?? a.person!.room ?? a.person!.origin, `${a.id} ${b.act}`);
+      assert.equal(desiredRoom(w, a, p), p.trip ? FOLK_INTERIORS[p.trip.shop].room : b.act === "tavern" ? "town_tavern" : b.act === "keep" ? roomOfKeeper(a) : home ?? a.person!.room ?? a.person!.origin, `${a.id} ${b.act}`);
     });
   }
 });
@@ -293,9 +295,9 @@ test("a save from before townsfolk (v17) gets the people of every area it had vi
   const s = serialize(w) as unknown as { version: number; flags: string[]; actors: Actor[] };
   const v17 = { ...s, version: 17, flags: s.flags.filter((f) => !f.startsWith("census.")), actors: s.actors.filter((a) => a.kind !== "folk") };
   assert.deepEqual(MIGRATIONS[17](v17), { ...v17, version: 18 }, "nothing older is rewritten: the people are made on load");
-  assert.equal((migrate(v17) as { version: number }).version, 64);
+  assert.equal((migrate(v17) as { version: number }).version, 65);
   const loaded = deserialize(v17);
-  const who = (x: World) => folkOf(x).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort();
+  const who = (x: World) => x.actors.filter((a) => a.person).map((a) => `${a.id} ${JSON.stringify(a.person)}`).sort(); // (at the counter or not)
   assert.deepEqual(who(loaded), who(w), "the same people as the world that saved it");
   for (const id of [WESTWAKE, RUINS]) assert.ok(loaded.flags.has(censusFlag(id)), id);
   assert.equal(loaded.rng.state, w.rng.state, "made by hash: the story's rng is where it was");

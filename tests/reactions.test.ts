@@ -846,7 +846,7 @@ test("a shopkeeper has something to say about a slam in the shop, and stays at t
   const area = getArea(w, OVER), k = keeperOf(w, "town_smithy")!;
   advanceDayTo(w, 10);
   const s = spotIn(area, "keeper", "town_smithy")!;
-  w.actors = w.actors.filter((a) => !isFolk(a)); presenceChanged(); // (no customers, and nobody passing)
+  w.actors = w.actors.filter((a) => !isFolk(a) || a === k); presenceChanged(); // (no customers, and nobody passing)
   assert.ok(teleportTo(w, pl, OVER, s.x, s.y + 40));
   frames(w, 60 * 2);
   const at = { x: k.x, y: k.y };

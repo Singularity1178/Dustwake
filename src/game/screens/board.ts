@@ -17,10 +17,9 @@ import type { Screen } from "../ui/screens";
 import { nav, type UiHost } from "../ui/kit";
 import { HotSpots, type SpotRect } from "../ui/spots";
 import { flow, hints, label, labelW, occlude, shade, titled, wrapLabel, type Hint } from "../ui/text";
-import { drawCoin } from "../ui/coins";
+import { drawSum } from "../ui/coins";
 import { itemIcon } from "../art/items";
 import { ITEMS } from "../content/items";
-import { inCoins } from "../content/money";
 import { PINS, type Pin } from "../content/guild";
 import { goalWords, payText, questDef, type QuestDef } from "../content/quests";
 import { putBack, takeListing, takingRefusal, type GuildOutcome, type Listing } from "../sim/guild";
@@ -107,11 +106,7 @@ function smallPrint(ctx: Ctx, r: SpotRect, y: number, foot: number, k: number) {
     for (let i = 0; x < end; i++) { const w = Math.min(end - x, 3 + Math.floor(hash2(i, j + k * 7, 92) * 9)); ctx.fillRect(x, y + j * 4, w, 1); x += w + 2; }
   }
 }
-/** A sum in its coins from `x` on. Returns where it ends. */
-function coins(ctx: Ctx, copper: number, x: number, y: number): number {
-  for (const c of inCoins(copper)) { drawCoin(ctx, x, y, c.id); label(ctx, String(c.n), x + 8, y + 1, INK); x += 8 + Math.ceil(labelW(String(c.n))) + 4; }
-  return x;
-}
+const coins = (ctx: Ctx, copper: number, x: number, y: number) => drawSum(ctx, copper, x, y, INK);
 
 export class BoardUi {
   readonly screen: Screen;

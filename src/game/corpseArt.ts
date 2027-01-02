@@ -42,6 +42,7 @@ class LyingPen extends Pen {
 /** Who somebody was, as folkArt.ts paints them. */
 function dressOf(c: Corpse): { garb: Outfit; look: FolkLook; age: "young" | "adult" | "old" } | null {
   if (c.person) { const A = ARCHETYPES[c.person.archetype]; return A.construct ? null : { garb: A.garb, look: c.person.look, age: A.age }; }
+  // (one who fell before shopkeepers had lives of their own: v64)
   if (c.keeper) { const d = keeperDress(c.keeper.shop, c.keeper.name); return { garb: d.outfit, look: d.look, age: "adult" }; }
   return null;
 }

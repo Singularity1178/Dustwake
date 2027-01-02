@@ -43,6 +43,7 @@ src/game/
     folk.ts      townsfolk: people from the census, plans off the clock, places held one at a time, heads, chat, settling,
                  shop visits step by step, exchanges said in turn, reading the board
     shops.ts     shops: opening hours, each person's shop trips off the clock, the keepers behind the counters
+    trade.ts     buying and selling over a counter: what a keeper has in the till, whether there is a deal
     step.ts      stepPlayer / stepWorld, locomotion
   view/        the world renderer, event reactions, camera, particles, the HUD, Area presentation, actor drawing, event audience, vision overlay, browser persistence, zoom, the rune's glow by state (runeFx.ts)
   ui/          screen stack, overlay kit + UiHost, text wrap, the dialogue window (layout, drawing, who is speaking),

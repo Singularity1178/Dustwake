@@ -34,7 +34,6 @@ import { ManageUi } from "../src/game/screens/manage";
 import { CraftingUi } from "../src/game/screens/crafting";
 import { DebugUi } from "../src/game/screens/debug";
 import { DialogueUi } from "../src/game/screens/dialogue";
-import { itemIcon } from "../src/game/art/items";
 import { writeFileSync, mkdirSync } from "node:fs";
 
 const SCALES = Object.keys(UI_SCALES) as UiScale[];
@@ -272,7 +271,7 @@ test("the world keeps its own voice: speech stays in the capital font, only the 
   }
 });
 
-test("the HUD through the real host: notices, the item toast and the clock are interface text at every scale; Large is the capitals' size", () => {
+test("the HUD through the real host: notices, what was just gained and the clock are interface text at every scale; Large is the capitals' size", () => {
   installDom();
   const { g } = scene("dungeon", -1, -1, 10, 0.5);
   const save = (name: string) => {
@@ -290,7 +289,7 @@ test("the HUD through the real host: notices, the item toast and the clock are i
     assert.equal(L.k, UI_SCALES[scale].k, `${scale}: canvas px per font px`);
     assert.equal(L.lw * L.k, L.cw);
     g.say("THE CHEST IS FULL");
-    g.toast = { icon: itemIcon("iron_ore"), name: "IRON ORE", t: 1 };
+    g.gains.item("iron_ore"); g.gains.update(1);
     const b = captureText(() => g.render());
     has(b, "The chest is full"); has(b, "Iron Ore");
     assert.ok(b.some((x) => x.v2 && /^\d\d:\d\d$/.test(x.shown)), `${scale}: the clock`);
@@ -307,7 +306,7 @@ test("the HUD through the real host: notices, the item toast and the clock are i
     has(p, "Inventory"); has(p, "Quests"); has(p, "Pack 0/16");
     save(`${scale}-hud-pack`);
     g.screens.popToBase();
-    g.note = null; g.toast = null;
+    g.note = null; g.gains.clear();
   }
   g.settings.set("uiScale", "large");
 });

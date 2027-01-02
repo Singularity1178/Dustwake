@@ -38,7 +38,7 @@ The compiler asks for 2 and 3 once 1 is there. The last test in `tests/guild.tes
 `PINS` (`content/guild.ts`) is where the papers hang and how big they are. They overlap; a pin's `in` says how much of its left and right a neighbour covers, so the title, what is wanted and the pay always stand clear. The test holds that for every job on every pin at every UI scale. The board is drawn on the fixed 320 x 180 layer, so it fills the screen at every UI size.
 
 ## The clerk
-The guild's keeper has a script instead of remarks (`KeeperDef.dialogue`). Three segments: `guild.welcome` (once), `guild.form` (until it signs up) and `guild.desk` (from then on). Hurt or frightened by the golem, the clerk will not deal with it, like any keeper.
+The guild's keeper has a script instead of remarks (`KeeperDef.dialogue`). Three segments: `guild.welcome` (once), `guild.form` (until it signs up) and `guild.desk` (from then on). Hurt or frightened by the golem, the clerk will not deal with it, like any keeper. While the clerk is at the counter, `*BROWSE WARES*` is among the answers ([buying and selling](trade.md)).
 
 **Whether they know it cannot speak** is the term `guild.knows`: they have heard the `voiceless` fact ([reputation](reputation.md)), or the flag `guild.understood` is set, which their accepting its first job does. Knowing, they are never at a loss: not at the welcome, nor over the first job. Seeing it nod teaches only the clerk; it does not start the word going round.
 

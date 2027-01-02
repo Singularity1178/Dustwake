@@ -18,6 +18,7 @@ import { ManageUi } from "./screens/manage";
 import { TransferUi } from "./screens/transfer";
 import { LootUi } from "./screens/loot";
 import { BoardUi } from "./screens/board";
+import { ShopUi, SHOP_GAINS_W } from "./screens/shop";
 import { ChargerUi } from "./screens/charger";
 import { SchematicUi } from "./screens/schematic";
 import { DialogueUi } from "./screens/dialogue";
@@ -50,7 +51,7 @@ import { RUNE_NODES } from "./content/runes";
 import { runeState } from "./sim/runes";
 import { RUNE_DUD, linkedGlow, runeDudGlow, severedGlow } from "./view/runeFx";
 import { drawTextS } from "./font";
-import { bindUiText, label, labelS, labelW, hints, occlude, inFrame, edge, learnNames, forgetNames, titled } from "./ui/text";
+import { bindUiText, label, labelS, labelW, hints, inFrame, edge, learnNames, forgetNames } from "./ui/text";
 import { uiMetrics, HI_W, HI_H } from "./ui/scale";
 import { HotSpots, type UiMouse } from "./ui/spots";
 import { createWorld, player, currentArea, hasFlag, setFlag, clearFlag, type World, type SimEvent } from "./world/world";
@@ -77,7 +78,6 @@ import { housesOf, houseUnder } from "./world/houses";
 import { archetypeOf, folkPresent, SEATED } from "./sim/folk";
 import { profileOf, seesGolem } from "./sim/reactions";
 import { sightOutline } from "./sim/senses";
-import { keeperPresent } from "./sim/shops";
 import { folkLantern } from "./view/actors";
 import { drawChatIcon, drawSpeech, type SpeechRect } from "./folkArt";
 import type { ChatIcon } from "./content/folk";
@@ -113,6 +113,7 @@ import { Gui, type GuiInput } from "./ui/gui";
 import { KeyRepeat } from "./ui/keyRepeat";
 import { FLAME_AT } from "./art/propsTurned";
 import { NotificationFeed, noteForEvent, type Note } from "./ui/notify";
+import { GainFeed, drawGains } from "./ui/gains";
 import { Settings, applyPalette, browserStorage, keyLabel, type Action } from "./ui/settings";
 import { SaveStore, MemoryBackend, slotName, type LoadResult } from "./world/saveStore";
 import { createArea } from "./world/world";
@@ -193,7 +194,8 @@ export class Game {
   screens = new ScreenStack();
   /** Real (presentation) clock: animations run on it even while the world is paused. */
   t = 0;
-  toast: { icon: Sprite; name: string; t: number } | null = null;
+  /** What it has just come by, at the top right (ui/gains.ts). */
+  readonly gains = new GainFeed();
   /** Debug/testing state (not saved, not part of the sim). */
   debugSpeed = false;
   /** The multiplier super speed applies while on (Ctrl+3 uses the default; the debug menu cycles it). */
@@ -242,7 +244,7 @@ export class Game {
   target: Interactable | null = null;
   outImg: ImageData;
   uiTimers: { at: number; fn: () => void }[] = [];
-  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "board" | "charger" | "schem" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
+  S!: Record<"title" | "loading" | "tutorialPrompt" | "intro" | "play" | "tele" | "crossing" | "inv" | "loot" | "board" | "shop" | "charger" | "schem" | "crafting" | "storage" | "manage" | "dialogue" | "debug" | "system" | "death", Screen>;
   /** Feedback line (blocked actions, pack full, rune dark...). */
   note: { text: string; t: number } | null = null;
   /** Current rune jump: where the effect plays, how long, and whether it's the first (cinematic) one. */
@@ -284,6 +286,7 @@ export class Game {
   /** Going through a dead body (screens/loot.ts). */
   lootUi!: LootUi;
   boardUi!: BoardUi;
+  shopUi!: ShopUi;
   /** The mana charger's screen (screens/charger.ts). */
   chargerUi!: ChargerUi;
   /** The Ctrl+0 debug menu (screens/debug.ts). */
@@ -443,9 +446,10 @@ export class Game {
     this.transferUi.reset();
     this.lootUi.reset();
     this.boardUi.reset();
+    this.shopUi.reset();
     this.chargerUi.reset();
     this.particles = [];
-    this.toast = null;
+    this.gains.clear();
     this.circleOf = null;
     this.coreSurge = 0;
     this.shudder = null;
@@ -711,6 +715,7 @@ export class Game {
     this.manageUi.openTransfer = (id) => this.transferUi.open(id);
     this.lootUi = new LootUi(this);
     this.boardUi = new BoardUi(this);
+    this.shopUi = new ShopUi(this);
     this.chargerUi = new ChargerUi(this);
     this.debugUi = new DebugUi(this);
     this.schemUi = new SchematicUi(this);
@@ -751,6 +756,7 @@ export class Game {
       manage: this.manageUi.screen,
       loot: this.lootUi.screen,
       board: this.boardUi.screen,
+      shop: this.shopUi.screen,
       charger: this.chargerUi.screen,
       debug: this.debugUi.screen,
       dialogue: this.dialogueUi.screen,
@@ -803,6 +809,7 @@ export class Game {
     // The speed's look shows over the play screen only (a menu or cutscene over the world puts it away), and only if the setting is on.
     this.timeFx.update(dt, this.speed, this.screens.is("play") && this.settings.bool("timeFx"));
     this.notes.update(dt);
+    if (!this.interlude.holding) this.gains.update(dt);
     for (const [id, h] of this.hits) if ((h.t += dt) >= HIT.dur) this.hits.delete(id);
     this.vitals.update(dt, golemHp(this.pl), manaOf(this.pl));
     this.healthBar.update(dt, this.pl, this.vitals);
@@ -1436,8 +1443,6 @@ export class Game {
       }
     }
     if (this.debugMsg) { this.debugMsg.t += dt; if (this.debugMsg.t > 2) this.debugMsg = null; }
-    // toast
-    if (this.toast && !this.interlude.holding) { this.toast.t += dt; if (this.toast.t > 3) this.toast = null; }
     // vision mode: follows the sim's mode; the lock-on reticle sits on whatever E would act on
     const focus = this.screens.is("play") && this.target ? visionId(this.target) : null;
     for (const c of this.vision.update(dt, this.world, pl, gl, focus, this.visionArt())) this.onVisionCue(c);
@@ -1571,6 +1576,7 @@ export class Game {
       this.screens.render();
       this.renderMenuHud();
       this.hud.render();
+      this.renderGains();
       this.gui.end();
     } finally { restore(); }
     const m = this.mouse;
@@ -1699,7 +1705,7 @@ export class Game {
       const x = Math.round(a.x - camX), y = Math.round(a.y - camY);
       if (x < -60 || y < -60 || x > this.vw + 60 || y > this.vh + 60) continue;
       if (this.fogged(a.x, a.y - 3)) continue;
-      if (!(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper" && keeperPresent(a))) continue;
+      if (!(a.kind === "folk" ? folkPresent(a) && !!a.life : a.npc ? this.bubbles.has(a.id) : a.kind === "keeper")) continue;
       // (a goblin's head is a good deal nearer the ground)
       const low = isTribal(a) ? 26 - actorDef(a).body.height : 0;
       if (a.life?.pose === "lie") {
@@ -1799,8 +1805,6 @@ export class Game {
       lines.forEach((l, i) => labelS(ui, l, left, e.b - 20 - (lines.length - 1 - i) * 7, "#ff9a5a", "left", "#000"));
     }
     this.interlude.draw(ctx, W, H);
-    // toast (the dialogue box draws it above itself)
-    if (!dark && !this.screens.is("schem") && !this.screens.is("dialogue")) this.renderToast(e.b - 26);
   }
 
   /**
@@ -1852,22 +1856,16 @@ export class Game {
     label(ctx, clockText(hour), x + 10, y + 1, ph === "night" ? "#a8b4d8" : ph === "day" ? "#e8d8a0" : "#f0b078");
   }
 
-  renderToast(y: number) {
-    const ctx = this.ctx;
-    if (this.toast) {
-      const t = this.toast.t;
-      const a = t < 0.2 ? t / 0.2 : t > 2.5 ? 1 - (t - 2.5) / 0.5 : 1;
-      ctx.globalAlpha = clamp(a, 0, 1);
-      const name = titled(this.toast.name);
-      const w = Math.ceil(labelW(name)) + 31;
-      const x = Math.round(this.clearOfWindow(w, y, 20) - w / 2);
-      occlude(ctx, x, y, w, 20);
-      ctx.fillStyle = "#0c0a0e"; ctx.fillRect(x, y, w, 20);
-      ctx.fillStyle = "#3a3540"; ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + 19, w, 1); ctx.fillRect(x, y, 1, 20); ctx.fillRect(x + w - 1, y, 1, 20);
-      ctx.drawImage(this.toast.icon.a, x + 3, y + 2);
-      label(ctx, name, x + 23, y + 8, "#d8d0b8");
-      ctx.globalAlpha = 1;
-    }
+  /** Where the rows of what it has come by start: at the top, or under golem vision's counts while those are up there. */
+  get gainsTop() { return this.vision.k > 0.01 && this.screens.is("play") ? 15 : 3; }
+  /**
+   * What it has come by, at the top right, over the world and over whatever screen is open. Not over a page being read, the
+   * Esc menu, or the words that stand for what goes on meanwhile.
+   */
+  private renderGains() {
+    if (!this.gains.rows.length || this.interlude.holding || !this.screens.has("play") || this.screens.is("schem") || this.screens.is("system")) return;
+    // (beside a shop's counter they keep to the room there is)
+    drawGains(this.ctx, this.gains, edge().t + this.gainsTop, this.screens.is("shop") && edge().r <= W ? SHOP_GAINS_W : undefined);
   }
 
   // ---------------------------------------------------------------- Phase 0: delegates to the split-out layers

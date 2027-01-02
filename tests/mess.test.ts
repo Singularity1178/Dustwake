@@ -272,7 +272,7 @@ test("a place that is not a ruin gathers from its first day", () => {
 
 // ------------------------------------------------------------------ saves and the picture
 test("saved and loaded: what is cleaned, what has come, how far a stroke has got, and when the next is due", () => {
-  assert.equal(SAVE_VERSION, 64);
+  assert.equal(SAVE_VERSION, 65);
   const { w, pl, a } = fresh();
   assert.equal(serialize(w).areas.dungeon.mess, undefined, "a floor nobody has touched is nothing to save");
   const r = clearing(a, pl);
@@ -295,7 +295,7 @@ test("saved and loaded: what is cleaned, what has come, how far a stroke has got
 test("a save from before (v63) loads with the floor as it was strewn", () => {
   const w = newWorld(), old = json(serialize(w)) as unknown as { version: number };
   old.version = 63;
-  assert.equal((migrate(json(old)) as { version: number }).version, 64);
+  assert.equal((migrate(json(old)) as { version: number }).version, 65);
   const a = currentArea(deserialize(json(old) as never));
   assert.equal(a.mess.in(...WHOLE).length, currentArea(w).mess.in(...WHOLE).length);
 });

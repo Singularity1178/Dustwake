@@ -130,7 +130,7 @@ test("worker events cannot open player screens, show pickups or mark the player'
     { t: "message", actor: a.id, text: "WORKER HAS NO MATERIALS" },
   );
   g.drainEvents();
-  assert.ok(g.screens.is("play")); assert.equal(g.toast, null); assert.equal(g.note, null);
+  assert.ok(g.screens.is("play")); assert.deepEqual(g.gains.rows, []); assert.equal(g.note, null);
   assert.equal(g.tele.travelled, false);
 });
 
@@ -147,6 +147,6 @@ test("nearby worker feedback stays in the world and never becomes a player note"
   g.drainEvents();
   assert.ok(g.particles.length > before, "nearby work makes local dust/debris");
   assert.equal(g.note, null, "a nearby worker's message is not the player's note");
-  assert.equal(g.toast, null);
+  assert.deepEqual(g.gains.rows, []);
   assert.ok(g.screens.is("play"));
 });

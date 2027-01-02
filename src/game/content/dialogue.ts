@@ -141,6 +141,8 @@ export const BEATS: Record<BeatId, (c: BeatCtx) => Effect | null> = {
   guildAccept: () => ({ op: "guild", act: "accept" }),
   guildHandBack: () => ({ op: "guild", act: "handBack" }),
   guildTurnIn: ({ arg }) => ({ op: "guild", act: "turnIn", id: arg }),
+  /** A shopkeeper lays out what they have (sim/trade.ts). The window makes way for the counter (screens/shop.ts). */
+  browseWares: () => ({ op: "browseWares" }),
 };
 
 const G = "npc.guardian";
@@ -151,6 +153,9 @@ export const GUARDIAN_FLAGS = {
   coreGiven: npcFlag(G, "coreGiven"),
   farewell: npcFlag(G, "farewell"),
 } as const;
+
+/** Over any counter that is open. */
+const BROWSE: DialogueOption = { text: "*BROWSE WARES*", if: "trading", beat: "browseWares", to: END };
 
 // ---- the guild clerk's script (below), in the pieces more than one part of it uses
 /** The form is on the counter. */
@@ -175,6 +180,7 @@ const DESK: DialogueOption[] = [
   { text: "*HAND OVER JOB LISTING{IT}*", each: "guild.held", if: "!guild.knows", beat: "guildShow", to: "ask.first" },
   { text: "*HAND OVER JOB LISTING{IT}*", each: "guild.held", if: "guild.knows", beat: "guildShow", to: "ask" },
   { text: "*COMPLETE QUEST: {IT}*", each: "guild.ready", beat: "guildTurnIn", to: "settled" },
+  BROWSE,
   { text: SILENCE.text, to: END },
 ];
 
@@ -306,6 +312,14 @@ export const DIALOGUE: Record<string, DialogueScript> = {
         ],
       },
     ],
+  },
+  /**
+   * Any other shopkeeper, at the counter: what they make of a golem there ({REMARK}: content/shops.ts, KeeperDef.greet),
+   * and a look at what they sell. It still has no words for them: it points.
+   */
+  shopkeeper: {
+    idle: "THEY ARE BUSY.",
+    segments: [{ id: "counter", pages: [{ text: "{REMARK}", options: [BROWSE, { text: SILENCE.text, to: END }] }] }],
   },
   /**
    * The adventurers' guild's clerk, at the counter (content/shops.ts: KeeperDef.dialogue). It is a person, so the golem

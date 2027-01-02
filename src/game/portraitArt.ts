@@ -14,7 +14,6 @@
 import { Pen, makeCanvas } from "./util";
 import { Sculpt, drawRuns, ramp, type Ramp } from "./art/sculpt";
 import { HAIR, SKIN, colours, hatKind, type Garbs, type HatKind, type Outfit } from "./folkArt";
-import { keeperDress } from "./keeperArt";
 import { AU, CR, RU } from "./art/propsDungeonPal";
 import { archetypeOf, type FolkLook } from "./sim/folk";
 import { hash01 } from "./content/daycycle";
@@ -631,7 +630,6 @@ export function portraitOf(a: Actor, f: Face): HTMLCanvasElement | null {
     const arch = archetypeOf(a);
     return arch.construct ? picture(`golem|${+!!f.mouth}`, () => sculpted((s) => paintGuardGolem(s, f))) : bust(arch.garb, a.person.look, arch.age, f);
   }
-  if (a.keeper) { const d = keeperDress(a.keeper.shop, a.keeper.name); return bust(d.outfit, d.look, "adult", f); }
   return null;
 }
 

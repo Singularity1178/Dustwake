@@ -20,7 +20,6 @@ import { atHome } from "../sim/homes";
 import { peopleOf } from "../content/folk";
 import { hash01, hourOf } from "../content/daycycle";
 import { keeperPainter } from "../keeperArt";
-import { keeperPresent } from "../sim/shops";
 import type { Facing } from "../golem";
 import { drawHauler, haulerPose } from "../haulerArt";
 import { haulerLeg } from "../sim/haulers";
@@ -217,7 +216,7 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
 
 /**
  * The silhouette an actor throws its shadows with (view/shadows.ts), or null where it is not drawn (a townsperson
- * indoors, a shopkeeper out of hours). Painted bodies are not sprites: a rounded column the size of the body stands in.
+ * upstairs). Painted bodies are not sprites: a rounded column the size of the body stands in.
  */
 export function actorShadowMask(w: World, a: Actor): ShadowMask | null {
   const d = actorDef(a), m = mountOf(w, a);
@@ -227,7 +226,7 @@ export function actorShadowMask(w: World, a: Actor): ShadowMask | null {
   if (a.beast) return a.beast.kind === "ewe" ? bodyMask(16, 13) : bodyMask(a.facing === "up" || a.facing === "down" ? 12 : 24, d.body.height);
   if (a.rig) return bodyMask(a.rig.what === "handcart" ? 20 : a.facing === "up" || a.facing === "down" ? 26 : 36, a.rig.what === "tent" && a.rig.full < 2 ? 6 : d.body.height);
   if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(16, 27) : isGoblin(a) ? bodyMask(10, a.person.archetype === "goblin_boss" ? 21 : 17) : bodyMask(10, 23)) : null;
-  if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
+  if (d.art.key === "keeper") return bodyMask(11, 23);
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
   if (a.skeleton) return bodyMask(10, 23); // (a townsperson's build)
@@ -258,7 +257,7 @@ function standing(w: World, a: Actor, t: number, look: Look): ShadowMask | null 
     return spriteMask(folkSprite(arch.garb, arch.age, a.person.look, pose));
   }
   if (d.art.key === "keeper") {
-    if (!a.keeper || !keeperPresent(a)) return null;
+    if (!a.keeper) return null;
     const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t, name: a.keeper.name };
     return paintedMask((p, x, y) => paint(p, x, y, pose));
   }
@@ -307,9 +306,9 @@ function standing(w: World, a: Actor, t: number, look: Look): ShadowMask | null 
   return actorShadowMask(w, a);
 }
 
-/** A shopkeeper (keeperArt.ts): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
+/** A shopkeeper (keeperArt.ts): a soft shadow, then the shop's painter into both passes. (Away from the counter they are drawn as anybody is: drawFolk.) */
 function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, a: Actor, x: number, y: number, t: number) {
-  if (!a.keeper || !keeperPresent(a)) return;
+  if (!a.keeper) return;
   if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 6, y - 1, 12, 2); sc.fillRect(x - 4, y - 2, 8, 4); }
   const paint = keeperPainter(a.keeper.shop), pose = { facing: a.facing, state: a.keeper.state, moving: a.moving, phase: a.phase, t, name: a.keeper.name };
   paint(new Pen(sc, false), x, y, pose);

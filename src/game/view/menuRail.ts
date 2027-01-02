@@ -120,7 +120,7 @@ export class MenuRail {
 
   /**
    * The open window's place before anyone moves it: beside the rail, level with its top. Narrow enough to leave the golem (mid screen) in
-   * sight, and ending above the notice and item toast at the foot of the screen. The Work window is the exception in
+   * sight, and ending above the notice at the foot of the screen. The Work window is the exception in
    * width: its grids take what they need (the schedule's day of boxes more than the priorities; the tabs keep to the
    * narrower of the two, so they don't move under the pointer). The Build window goes down as far as the rail does.
    */

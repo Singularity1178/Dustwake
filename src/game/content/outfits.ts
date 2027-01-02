@@ -5,8 +5,8 @@ import { NAMES } from "./folk";
 import { hash01 } from "./daycycle";
 import type { FolkLook } from "../sim/folk";
 
-/** What a person can be dressed as: a townsperson's garb, or a shopkeeper's (keeperArt.ts). */
-export type Outfit = Garb | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
+/** What a person can be dressed as. */
+export type Outfit = Garb;
 
 export type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "chaperon" | "furcap" | "feather" | "none";
 export function hatKind(garb: Outfit, l: FolkLook): HatKind {

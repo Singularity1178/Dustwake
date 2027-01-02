@@ -183,6 +183,8 @@ export type Effect =
   | { op: "serveTime" }
   /** Step up to the guild's board: presentation opens it (sim/guild.ts: readBoard). */
   | { op: "readBoard" }
+  /** Have the keeper at target.actorId lay out what they sell: presentation opens the counter (sim/trade.ts). */
+  | { op: "browseWares" }
   /** Something passes between the actor and the guild's clerk (sim/guild.ts: guildAct). `id`: the listing, or the quest. */
   | { op: "guild"; act: GuildAct; id?: string };
 

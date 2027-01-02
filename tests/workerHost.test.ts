@@ -46,7 +46,7 @@ test("storage through the keys: the cursor, E and Q, crossing panes, the host's 
   press(g, "d"); press(g, "d"); press(g, "e");
   assert.equal(chestCount(w, "planks"), 8); assert.equal(g.note?.text, "STORED 8 PLANKS");
   press(g, "d"); press(g, "d"); assert.equal(g.storageUi.pane, "chest");
-  press(g, "q"); assert.equal(countItem(pl, "planks"), 1); assert.equal(g.note?.text, "TOOK 1 PLANKS");
+  press(g, "q"); assert.equal(countItem(pl, "planks"), 1); assert.deepEqual(g.gains.rows.map((r) => [r.item, r.n]), [["planks", 1]], "shown at the top right");
   press(g, "i"); assert.ok(g.screens.is("play"));
   g.render(); // draws the world, nothing throws
   tick(g, 30); press(g, "i"); assert.ok(g.screens.is("inv"), "the pack still opens normally");

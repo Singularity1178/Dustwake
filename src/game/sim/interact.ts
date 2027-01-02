@@ -4,7 +4,7 @@
 import { folkPresent, isFolk } from "./folk";
 import { liftOf } from "./riding";
 import { isHostile } from "./tribes";
-import { KEEPER_REACH, isKeeper, keeperPresent } from "./shops";
+import { KEEPER_REACH, isKeeper } from "./shops";
 import { LOOT_REACH } from "../content/corpses";
 import { TS, TILE_INTERACT } from "../content/tiles";
 import { propDef, heartOf, propReach } from "../content/props";
@@ -144,7 +144,7 @@ export function npcInteractables(w: World, area: Area, by?: { x: number; y: numb
     if (by && (Math.abs(a.x - by.x) > ARMS_LENGTH || Math.abs(a.y - by.y) > ARMS_LENGTH)) continue;
     const d = actorDef(a).body;
     if (isHostile(w, a)) continue; // (there is no talking to one that means it harm: sim/tribes.ts)
-    if (!folkPresent(a) || !keeperPresent(a)) continue; // a townsperson indoors, a keeper out of hours: not there to talk to
+    if (!folkPresent(a)) continue; // upstairs: not there to talk to
     const kind = capable(a, "worker") ? "worker" : npcDef(a.npc) ? "npc" : isFolk(a) ? "folk" : isKeeper(a) ? "keeper" : null;
     // a keeper is spoken to across the counter
     if (kind) out.push({ kind, x: a.x, y: a.y + 2, r: kind === "keeper" ? KEEPER_REACH : d.reach, itemZ: d.height - 12 + liftOf(w, a), actorId: a.id, npc: a.npc });

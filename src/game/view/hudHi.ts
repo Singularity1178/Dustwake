@@ -17,7 +17,6 @@ import { folkLabel, folkPresent } from "../sim/folk";
 import { haulerDoing } from "../sim/haulers";
 import { liftOf } from "../sim/riding";
 import { travelDoing } from "../sim/travel";
-import { keeperLabel } from "../sim/shops";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { type Actor } from "../world/world";
 import { hasItem } from "../sim/inventory";
@@ -144,7 +143,8 @@ export class HiHud {
 
   private feed() {
     const g = this.g, gui = g.gui, L = g.hiLayout(), items = g.notes.items;
-    let y = Math.round(L.lh * 0.2);
+    // (below what the golem has just come by, which has the corner: ui/gains.ts)
+    let y = Math.max(Math.round(L.lh * 0.2), g.gains.rows.length ? Math.ceil(((g.gainsTop + g.gains.height) * L.lh) / L.uh) + 1 : 0);
     for (const n of items) {
       const text = n.count > 1 ? `${n.text} (x${n.count})` : n.text;
       const w = Math.min(Math.round(L.lw * 0.42), textWidth2(text) + 14), x = L.lw - 4 - w + Math.round((1 - g.hudReveal) * (w + 4));
@@ -207,7 +207,7 @@ export class HiHud {
     if (p.kind === "prop") return `${titled(p.p.name ?? kindName(p.p.kind))}${wearText(p.p)}`;
     const a = p.a;
     if (a.id === g.world.playerId) return "You (the maintainer)";
-    return titled(a.person ? folkLabel(a) : a.keeper ? keeperLabel(a) : actorName(a));
+    return titled(a.person ? folkLabel(a) : actorName(a));
   }
 
   private status(p: Pick): string {

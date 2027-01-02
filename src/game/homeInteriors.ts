@@ -165,7 +165,9 @@ function furnish(h: Home, room: Room) {
   placeAt("larder", "browse", "up", [larder, 1], [larder + 0.4, 1.1], [larder - 0.4, 1.1]);
 
   // ---------------------------------------------------------------- the table, and who sits at it
-  const chairs = h.rich ? 4 : 0, tr = h.kind === "barracks" ? 4.1 : h.kind === "cottage" ? 2.6 : H - 3.55, tc = barn ? m0 + 1.7 : h.kind === "cottage" ? m0 + 0.3 : (m0 + m1) / 2 - 0.25;
+  // (two beds in a narrow house leave a narrow kitchen: the table goes against the wall, and there is a way past it)
+  const tight = h.kind === "house" && m1 - m0 < 4;
+  const chairs = h.rich ? 4 : 0, tr = h.kind === "barracks" ? 4.1 : h.kind === "cottage" ? 2.6 : H - 3.55, tc = barn ? m0 + 1.7 : h.kind === "cottage" ? m0 + 0.3 : tight ? m1 - 0.55 : (m0 + m1) / 2 - 0.25;
   const seat = (id: string, sc: number, sr: number, facing: Facing, standC: number, standR: number) => {
     const at = px(sc, sr), dir = { down: 0, up: 1, right: 2, left: 3 }[turn(facing)];
     room.P("homechair", at.x, at.y, { v: dir + chairs });
@@ -181,14 +183,17 @@ function furnish(h: Home, room: Room) {
   } else {
     if (h.rich) D("rug", tc - 1.75, tr - 0.75, 72, 42, (roll(6) * 3) | 0);
     Q("hometable", tc, tr, { v: h.rich ? 1 : roll(7) < 0.5 ? 0 : 2 });
-    seat("table.0", tc - 1.4, tr - 0.2, "right", -0.72, 0.05); seat("table.1", tc + 1.4, tr - 0.2, "left", 0.72, 0.05);
-    if (n > 1) seat("table.2", tc, tr - 0.72, "down", 0, -0.5);
+    if (tight) { seat("table.0", tc - 0.55, tr - 0.72, "down", 0, -0.5); seat("table.1", tc - 0.5, tr + 0.72, "up", 0, 0.55); seat("table.2", tc + 0.5, tr + 0.72, "up", 0, 0.55); }
+    else {
+      seat("table.0", tc - 1.4, tr - 0.2, "right", -0.72, 0.05); seat("table.1", tc + 1.4, tr - 0.2, "left", 0.72, 0.05);
+      if (n > 1) seat("table.2", tc, tr - 0.72, "down", 0, -0.5);
+    }
   }
   // a chair pulled up to the fire: a rocker for those with time to rock
   const rocks = h.archetypes.some((a) => a === "elder" || a === "resident" || a === "wool" || a === "apiarist") || h.rich;
   const fireC = chimney || oven ? l1 - 0.1 : l1 - 0.05, fireR = oven ? 2.9 : 2.45;
   if (h.kind !== "barracks") {
-    if (rocks) {
+    if (rocks && !tight) {
       const at = px(fireC, fireR);
       room.P("rocker", at.x, at.y, { v: (flip ? 1 : 0) + (roll(8) < 0.5 ? 2 : 0) });
       seats.push({ id: "fire", c: fireC - 0.1, r: fireR + 0.6, facing: "left", on: { x: at.x, y: at.y + 1 } });
@@ -220,7 +225,7 @@ function furnish(h: Home, room: Room) {
     case "eeler": W_("eelpot", 0.2); W_("barrel", 1.35); work(0.7, foot - 0.95, "down"); break;
     case "nets": W_("eelpot", 0.2); W_("eelpot", 1.55); work(0.8, foot - 0.95, "down"); break;
     case "reed": W_("reedshock", 0); W_("reedshock", 1.05); spill("straw", near + into * 1.6, H - 0.7, 44, 20); work(0.5, foot - 0.95, "down"); break;
-    case "baker": W_("doughtrough", 0.62, foot - 0.2); W_("sack", 2.1); W_("sack", 2.7, foot - 0.12); work(0.6, foot - 1.15, "down"); Q("breadrack", m0 + 0.35, 1.6); break;
+    case "baker": W_("doughtrough", 0.62, foot - 0.2); W_("sack", 2.1); W_("sack", 2.7, foot - 0.12); work(0.6, foot - 1.15, "down"); if (n < 2) Q("breadrack", m0 + 0.35, 1.6); break;
     case "cooper": W_("shavehorse", 0.6); W_("barrel", 2.1); work(0.5, foot - 0.95, "down"); break;
     case "labourer": W_("crate", 0); W_("sack", 0.95); W_("bucket", 1.6); work(0.4, foot - 1, "down"); break;
     case "apprentice": W_("townanvil", 0.1); W_("crate", 1.25, foot, { v: 1 }); work(0.1, foot - 0.85, "down"); break;

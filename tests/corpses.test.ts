@@ -29,6 +29,21 @@ import { stage } from "./support/stage";
 const kill = (w: World, a: Actor) => { a.hp = 1; damageNpc(w, a, ATTACKS.golemPunch); return corpseById(w, a.id); };
 const over = (pl: Actor, c: { x: number; y: number }) => { pl.x = c.x; pl.y = c.y + 4; };
 
+// (before anything here draws: an icon is painted once and kept, and one already painted would be missing from the trace)
+// (added since: tests/goblinCamps.test.ts looks at theirs)
+const GOBLIN_GEAR = ["goblin_rags", "goblin_club", "goblin_sling", "dented_pot"];
+// (and what the Throne's foot wear: below)
+const SOLDIER_GEAR = ["soldier_helm", "soldier_surcoat", "soldier_breeches", "soldier_spear"];
+test("icons: a person's slots and clothes, pixel-stable", () => {
+  resetTrace();
+  slotIcon("torso"); slotIcon("legs");
+  for (const id of ITEM_IDS.filter((i) => (ITEMS[i].wear?.cut || i === "lantern") && !GOBLIN_GEAR.includes(i) && !SOLDIER_GEAR.includes(i))) itemIcon(id);
+  assert.equal(traceHash(), "53e7f321");
+  // the soldiers' are cut as the watch's are, in the Throne's crimson: no two pieces look alike
+  const seen = new Set(["watch_helm", "watch_tabard", "watch_spear", ...SOLDIER_GEAR].filter((i) => i in ITEMS).map((i) => { resetTrace(); itemIcon(i as (typeof ITEM_IDS)[number]); return traceHash(); }));
+  assert.ok(seen.size >= SOLDIER_GEAR.length, `${seen.size} different icons`);
+});
+
 test("content: every plan, outfit and slot names things that exist, and people's clothes fit no golem", () => {
   for (const [def, plan] of Object.entries(PLAN_BY_DEFINITION)) { assert.ok(ACTORS[def], def); assert.ok(BODY_PLANS[plan], plan); }
   assert.deepEqual([...BODY_PLANS.human.slots].sort(), [...HUMAN_SLOTS].sort());
@@ -123,18 +138,4 @@ test("a lantern goes on a golem's arm: it is held, and it lights the way", () =>
   assert.deepEqual(lampsHeld(pl), [true, false]); assert.ok(golemGlow(w, pl).rad > dark);
   addItems(w, pl, "watch_helm", 1);
   assert.equal(wearFromSlot(w, pl, pl.inventory.findIndex((s) => s?.item === "watch_helm")), "noFit");
-});
-
-// (added since: tests/goblinCamps.test.ts looks at theirs)
-const GOBLIN_GEAR = ["goblin_rags", "goblin_club", "goblin_sling", "dented_pot"];
-// (and what the Throne's foot wear: below)
-const SOLDIER_GEAR = ["soldier_helm", "soldier_surcoat", "soldier_breeches", "soldier_spear"];
-test("icons: a person's slots and clothes, pixel-stable", () => {
-  resetTrace();
-  slotIcon("torso"); slotIcon("legs");
-  for (const id of ITEM_IDS.filter((i) => (ITEMS[i].wear?.cut || i === "lantern") && !GOBLIN_GEAR.includes(i) && !SOLDIER_GEAR.includes(i))) itemIcon(id);
-  assert.equal(traceHash(), "eac61737");
-  // the soldiers' are cut as the watch's are, in the Throne's crimson: no two pieces look alike
-  const seen = new Set(["watch_helm", "watch_tabard", "watch_spear", ...SOLDIER_GEAR].filter((i) => i in ITEMS).map((i) => { resetTrace(); itemIcon(i as (typeof ITEM_IDS)[number]); return traceHash(); }));
-  assert.ok(seen.size >= SOLDIER_GEAR.length, `${seen.size} different icons`);
 });

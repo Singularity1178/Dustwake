@@ -76,7 +76,7 @@ import { inAt, wayById } from "./doors";
 import { FIST_PER_PICK } from "../content/houseWalls";
 import { BOARD } from "../content/shops";
 import { EXCHANGES, EXCHANGE_BY_ID, GRIPES, MUTTERS, NEWS, REACTIONS, golemLines, hail, inTurn, peerLines, type ExchangeDef, type TalkContext, type Who } from "../content/talk";
-import { keeperOf, keeperReady, keeperServe, shopStepAt, tripsOf, type Trip } from "./shops";
+import { isKeeper, keeperCatchUp, keeperOf, keeperReady, keeperServe, roomOfKeeper, shopStepAt, takeCounter, tripsOf, type Trip } from "./shops";
 import { lodDue, lodTier, stepIn, zoneAwake } from "./lod";
 import { inZone, spotIn, spotsIn, zoneById, zoneGap, type Zone } from "../world/zones";
 import { isHome, roomAtDoor } from "../content/homes";
@@ -120,7 +120,7 @@ export type FolkPose =
 /**
  * A conversation in progress, on both people in it. With `ex` it is an exchange (content/talk.ts) said line by line in
  * turn: the `lead` (side "a") keeps the place `i` and the clock; `pose` is struck by the speaker for the line.
- * Without, it is the old talk in pictograms. Over a counter the other side is the keeper, who has no `life`.
+ * Without, it is the old talk in pictograms. Over a counter the other side is the keeper (sim/shops.ts), who has no `chat`.
  */
 export interface Chat { with: string; t: number; turn: number; speaker: boolean; ex?: string; i?: number; lead?: boolean; pose?: FolkPose | null }
 /** An assigned activity that outranks the routine (contracts, recruitment, later). `until`: world.day it lapses. */
@@ -252,7 +252,7 @@ export function makeFolk(w: World, row: CensusRow, taken?: Set<string>): Actor {
   a.life = freshLife(w, row.id);
   return a;
 }
-const freshLife = (w: World, id: string): Life => ({
+export const freshLife = (w: World, id: string): Life => ({
   plan: "", act: "indoors", state: "idle", goal: null, spot: null, path: [], wait: 0, visit: 0, pose: "stand", head: null,
   glance: 0, cool: H(w, id, 7) * 6, chatCool: 4 + H(w, id, 8) * 8, chat: null, attend: 0, carry: false, phase: 0,
   seen: NEVER, talks: 0, dawdled: false, duty: null,
@@ -279,7 +279,8 @@ export const censusFlag = (place: string) => `census.${place}`;
  * with the player near settles them where the hour says.
  */
 export function populateFolk(w: World, area: string) {
-  const rows = CENSUS.filter((r) => r.area === area);
+  // (the shopkeepers are made with their shops: sim/shops.ts)
+  const rows = CENSUS.filter((r) => r.area === area && !r.keeps);
   if (!rows.length) return;
   let taken: Set<string> | null = null;
   for (const key of new Set(rows.map(censusKey))) {
@@ -303,15 +304,17 @@ export function enlist(w: World, ids: readonly string[]) {
 // ---------------------------------------------------------------- the plan: what the hour says
 /** The watch keeps its hours to the minute: no habit or trait moves or stretches them. */
 const onTheWatch = (p: Person) => p.routine in WATCH.start;
+/** ...and so does whoever has a shop to open. */
+const punctual = (p: Person) => onTheWatch(p) || !!ROUTINES[p.routine].exact;
 /** The hours this person's day runs early or late today: traits, their own habit, and a little daily jitter. */
 export function shiftOf(w: World, a: Actor, day: number): number {
-  if (onTheWatch(a.person!)) return 0;
+  if (punctual(a.person!)) return 0;
   return traitsOf(a.person!).reduce((s, t) => s + (t.shift ?? 0), 0) + (H(w, a.id, 11) - 0.5) * 0.9 + (H(w, a.id, 2000 + day) - 0.5) * 0.5;
 }
 
 /** The routine's blocks with this person's extensions applied (a thirsty labourer stays longer at the tavern). */
 export function blocksOf(a: Actor): RoutineBlock[] {
-  const base = ROUTINES[a.person!.routine].blocks, tr = onTheWatch(a.person!) ? [] : traitsOf(a.person!);
+  const base = ROUTINES[a.person!.routine].blocks, tr = punctual(a.person!) ? [] : traitsOf(a.person!);
   const b = base.map((x) => x.from).concat([24]);
   base.forEach((blk, i) => {
     const e = tr.reduce((s, t) => s + (t.extend?.[blk.act] ?? 0), 0);
@@ -444,6 +447,7 @@ const lodging = (a: Actor) => (archetypeOf(a).construct ? undefined : homeRoom(a
 export function desiredRoom(w: World, a: Actor, plan = planAt(w, a)): string {
   if (plan.key === "duty") { const d = a.life!.duty!; return roomAt(getArea(w, d.area), d.x, d.y); }
   if (plan.trip) return FOLK_INTERIORS[plan.trip.shop].room;
+  if (plan.act === "keep" && a.keeper) return roomOfKeeper(a);
   const inside = INTERIOR_OF[plan.act];
   if (inside) return FOLK_INTERIORS[inside].room;
   if (plan.act === "sleep" || plan.act === "indoors") return lodging(a) ?? baseRoom(a);
@@ -569,6 +573,7 @@ function placeFor(w: World, a: Actor, area: Area, plan: Plan, room: string): Goa
   if (plan.key === "duty") { const d = L.duty!; return { x: d.x, y: d.y, facing: d.facing ?? "down", spot: null }; }
   switch (plan.act) {
     case "shop": return shopGoal(w, a, area, plan);
+    case "keep": { const s = spotById(area, "keeper", room); return s ? { x: s.x, y: s.y, facing: s.facing, spot: s.id } : null; }
     case "sleep": case "indoors": {
       if (room === homeRoom(a)) return asGoal(homePlace(w, a, area));
       const home = homeSpot(w, a);
@@ -1040,12 +1045,12 @@ function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
     if (tier === "far") { w.lod!.counts.far++; return; }
     if (adrift(w, a)) settle(w, a);
     L.seen = w.time;
-    if (a.area === here) {
+    if (a.area === here && isFolk(a)) {
       if (!w.lod) tickPerson(w, a, dt);
       else {
         // in view every tick; near on the near beat, in pieces no coarser than maxStep
         const due = lodDue(w, a, tier, dt, true);
-        if (due > 0) stepIn(w, due, (s) => { if (a.area === here) tickPerson(w, a, s); });
+        if (due > 0) stepIn(w, due, (s) => { if (a.area === here && isFolk(a)) tickPerson(w, a, s); });
       }
     }
   // gone down some stair after the golem, and left there: back in their own place once it has come away
@@ -1059,9 +1064,10 @@ function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
 export function folkCatchUp(w: World, area: { id: string }) {
   const pl = player(w);
   for (const a of actorsIn(w, area.id)) {
-    if (!isFolk(a) || a.area !== area.id || a.task || (a.job && a.job.status !== "done")) continue;
+    if (!(isFolk(a) || isKeeper(a)) || a.area !== area.id || a.task || (a.job && a.job.status !== "done")) continue;
     if (w.lod && pl && lodTier(w, a, pl) === "far") continue; // asleep: nobody is near their part of it
-    if (adrift(w, a)) { settle(w, a); a.life!.seen = w.time; }
+    if (!adrift(w, a)) continue;
+    if (isKeeper(a)) keeperCatchUp(w, a); else { settle(w, a); a.life!.seen = w.time; }
   }
 }
 
@@ -1134,6 +1140,7 @@ export function settle(w: World, a: Actor) {
     }
   }
   a.x = g.x; a.y = g.y; a.facing = g.facing;
+  if (plan.act === "keep") { takeCounter(w, a); return; }
   if (upstairs(a, plan)) { L.state = "indoors"; L.pose = "stand"; return; }
   L.goal = { x: g.x, y: g.y, facing: g.facing }; L.state = "do";
   const s = stopFor(w, a, plan);
@@ -1151,7 +1158,7 @@ function speedOf(a: Actor): number {
   if (a.reaction) return arch.speed * dial(a.person!, "speed") * haste(a.reaction) * (a.riding ? RIDDEN : 1);
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
   if (a.journey) return Math.max(ROAD_PACE, arch.speed * dial(a.person!, "speed")); // (whoever goes on a journey can walk)
-  return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
+  return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" || a.life!.act === "keep" ? 1.15 : 1);
 }
 
 /** Nobody on a journey is slower on their feet than this (px/s), whoever they are: the others would have to wait for them. */
@@ -1236,7 +1243,7 @@ function tickPerson(w: World, a: Actor, dt: number) {
     }
     case "walk": {
       const r = walk(w, a, area, dt);
-      if (r === "arrived") arrive(w, a, plan);
+      if (r === "arrived") { arrive(w, a, plan); if (!isFolk(a)) return; } // (behind the counter: sim/shops.ts has them)
       else if (r === "stuck") { L.visit++; L.leg = (L.leg ?? 0) + 1; L.state = "do"; L.pose = "stand"; L.wait = 1.5; L.goal = null; L.spot = null; }
       break;
     }
@@ -1299,6 +1306,7 @@ function tickPerson(w: World, a: Actor, dt: number) {
 function arrive(w: World, a: Actor, plan: Plan) {
   const L = a.life!, g = L.goal!;
   a.facing = g.facing;
+  if (plan.act === "keep") { takeCounter(w, a); return; }
   if (upstairs(a, plan)) { L.state = "indoors"; L.pose = "stand"; L.carry = false; return; }
   if (plan.act === "post" && plan.post) {
     if (L.spot?.startsWith("relief:")) L.relieving = plan.post;
@@ -1367,7 +1375,7 @@ export function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "m
   // a pause mid-walk now and then: stop, look about, carry on (idlers more, the brisk never)
   if (!L.dawdled && L.state === "walk" && L.path.length > 3 && L.act !== "post") {
     L.dawdled = true;
-    if (roll(w, a) < 0.12 * dial(a.person!, "dawdle") && L.act !== "lamps") { L.state = "do"; L.pose = "stand"; L.wait = 1.5 + roll(w, a) * 2.5; L.goal = g; resumeAfter(L); return "moving"; }
+    if (roll(w, a) < 0.12 * dial(a.person!, "dawdle") && L.act !== "lamps" && L.act !== "keep") { L.state = "do"; L.pose = "stand"; L.wait = 1.5 + roll(w, a) * 2.5; L.goal = g; resumeAfter(L); return "moving"; }
   }
   // ease in and out
   const remaining = L.path.reduce((s, p, i) => s + Math.hypot(p.x - (i ? L.path[i - 1].x : a.x), p.y - (i ? L.path[i - 1].y : a.y)), 0);
@@ -1549,7 +1557,7 @@ function seekChat(w: World, a: Actor, plan: Plan) {
 function tickChat(w: World, a: Actor, dt: number) {
   const L = a.life!, c = L.chat!, b = actorById(w, c.with);
   // the other side is a townsperson in the same talk, or (over a counter) the keeper serving them
-  if (!b || b.area !== a.area || (b.keeper ? b.keeper.with !== a.id : !b.life?.chat)) { endChat(w, a); return; }
+  if (!b || b.area !== a.area || (isKeeper(b) ? b.keeper!.with !== a.id : !b.life?.chat)) { endChat(w, a); return; }
   c.t -= dt; c.turn -= dt;
   faceToward(a, b.x, b.y);
   if (c.ex) {
@@ -1647,7 +1655,7 @@ function fromPool(w: World, sp: Actor, pool: string[]): string {
 
 /** A line of an exchange as said: the speaker's own line or answer for an @token, names and the hour's greeting filled in. */
 export function sayLine(w: World, sp: Actor, to: Actor, raw: string, a: Actor, b: Actor): string {
-  const given = (x: Actor) => (x.person?.name ?? x.keeper?.name ?? "FRIEND").split(" ")[0];
+  const given = (x: Actor) => (x.person?.name ?? "FRIEND").split(" ")[0];
   const traits = sp.person?.traits ?? [];
   let s = raw;
   if (raw === "@say") s = fromPool(w, sp, sp.person ? peerLines(sp.person.archetype, traits, sp.life?.act) : []);
@@ -1665,7 +1673,7 @@ function nextLine(w: World, a: Actor, b: Actor) {
   c.i = (c.i ?? 0) + 1; c.turn = sayTime(text) + TURN_GAP; c.speaker = sp === a; c.pose = sp === a ? pose : null;
   const bc = b.life?.chat;
   if (bc) { bc.speaker = sp === b; bc.pose = sp === b ? pose : null; bc.turn = c.turn; }
-  if (sp.life) {
+  if (isFolk(sp)) {
     // the pictogram of what it is about: what the host shows when the talk is far off or the street is already full of words
     const topics = archetypeOf(sp).topics, mood = traitsOf(sp.person!).find((t) => t.quirk === "whistle" || t.quirk === "sigh");
     const icon: ChatIcon = pose === "pay" ? "coin" : roll(w, sp) < 0.2 ? (mood?.quirk === "sigh" ? "ask" : "laugh") : topics[Math.floor(roll(w, sp) * topics.length)];

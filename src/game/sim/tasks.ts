@@ -7,6 +7,7 @@ import { wildReach, strikeAnimal } from "./wildlife";
 import { strikeNpcs } from "./strike";
 import { folkTalk } from "./folk";
 import { keeperTalk } from "./shops";
+import { browseWares } from "./trade";
 import { TS, T, TILE_INTERACT } from "../content/tiles";
 import { ITEMS } from "../content/items";
 import { propDef, propReach } from "../content/props";
@@ -380,6 +381,9 @@ export function applyEffect(w: World, a: Actor, e: Effect, target?: Target, area
       return think(w, a, e.line, { target });
     case "folkTalk":
       folkTalk(w, a, target?.actorId);
+      break;
+    case "browseWares":
+      browseWares(w, a, target?.actorId);
       break;
     case "keeperTalk":
       keeperTalk(w, a, target?.actorId);

@@ -46,8 +46,9 @@ function witnessNear(w: World, a: Actor, H: Hunt): Actor | null {
   let best: Actor | null = null, cost = Infinity;
   for (const b of actorsIn(w, a.area)) {
     if (b === a || b.area !== a.area || H.asked.includes(b.id)) continue;
+    // (a shopkeeper nobody has looked in on is at the counter by now, or gone from it)
+    if (b.keeper) REACTORS.get(b.kind)?.rouse?.(w, b);
     const r = REACTORS.get(b.kind), d = dist(a, b);
-    if (r?.rooted) r.rouse?.(w, b);
     if (!r || d > ASK.range || natureOf(b)?.authority || !r.present(w, b) || !r.alert(w, b) || !(r.live?.(w, b) ?? true)) continue;
     // (nobody running for their life stops to talk, and one on the way to tell the watch is coming anyway)
     const step = b.reaction?.steps[0];

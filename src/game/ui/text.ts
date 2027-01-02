@@ -285,7 +285,7 @@ function hiRect(ctx: Ctx, x: number, y: number, w: number, h: number, color: str
 }
 
 /**
- * Something opaque was drawn on the base canvas at this rect (a panel, a page, a toast): wipe the hi layer there, so
+ * Something opaque was drawn on the base canvas at this rect (a panel, a page, a notice): wipe the hi layer there, so
  * text from the screen beneath does not show through it.
  */
 export function occlude(ctx: Ctx, x: number, y: number, w: number, h: number) {

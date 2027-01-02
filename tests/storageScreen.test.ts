@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { StorageUi, gridLayout } from "../src/game/screens/storage";
 import { moveStorageSlot, STORE_TEXT } from "../src/game/sim/commands";
 import { ITEMS, ITEM_NAMES, maxStack, type ItemId } from "../src/game/content/items";
-import { getArea, player, type Slot, type World } from "../src/game/world/world";
+import { getArea, player, type SimEvent, type Slot, type World } from "../src/game/world/world";
 import { serialize, deserialize } from "../src/game/world/save";
 import { capacity } from "../src/game/sim/inventory";
 import { countItem } from "../src/game/sim/inventoryOps";
@@ -37,6 +37,9 @@ test("opens on the pack with the cursor on the first slot; the pack is the tier'
   assert.deepEqual([gridLayout(8, "pack").cols, gridLayout(16, "pack").cols, gridLayout(48, "pack").cols, gridLayout(32, "chest").cols], [4, 4, 8, 8]);
 });
 
+/** The last thing the golem came by: what, and how many. */
+const gained = (sh: { seen: SimEvent[] }) => { const e = sh.seen.filter((x) => x.t === "itemGained").pop(); return e?.t === "itemGained" ? [e.item, e.n] : null; };
+
 test("E moves the whole stack into the chest and back; Q moves one", () => {
   const { w, pl, sh, ui } = open();
   const planks = slotOf(w, "planks");
@@ -48,10 +51,11 @@ test("E moves the whole stack into the chest and back; Q moves one", () => {
   ui.cursors.pack = 3; sh.press("d");
   assert.equal(ui.pane, "chest"); assert.equal(ui.cursor, 0);
   sh.press("q");
-  assert.equal(countItem(pl, "planks"), 1); assert.equal(chestCount(w, "planks"), 7); assert.equal(last(sh.notes), "TOOK 1 PLANKS");
+  assert.equal(countItem(pl, "planks"), 1); assert.equal(chestCount(w, "planks"), 7); assert.deepEqual(gained(sh), ["planks", 1]);
   sh.press("e");
   assert.equal(countItem(pl, "planks"), 8); assert.equal(chestCount(w, "planks"), 0);
-  assert.equal(last(sh.notes), "TOOK 7 PLANKS");
+  assert.deepEqual(gained(sh), ["planks", 7]);
+  assert.equal(last(sh.notes), "STORED 8 PLANKS", "what is taken is shown at the top right, not said");
   // Q on the pack side stores one
   ui.pane = "pack"; ui.cursors.pack = slotOf(w, "planks");
   sh.press("q");
@@ -86,7 +90,7 @@ test("a partly fitting stack moves as much as fits and says so; a full chest ref
   f2.pl.inventory[7] = { item: "stone", n: 17 };
   setChest(f2.w, [{ item: "stone", n: 9 }, ...Array(31).fill(null)]);
   f2.sh.press("e");
-  assert.equal(last(f2.sh.notes), "TOOK 3 OF 9 STONE. YOUR PACK IS FULL"); assert.equal(chestCount(f2.w, "stone"), 6); assert.equal(countItem(f2.pl, "stone"), 20);
+  assert.deepEqual(gained(f2.sh), ["stone", 3]); assert.equal(last(f2.sh.notes), STORE_TEXT.packFull); assert.equal(chestCount(f2.w, "stone"), 6); assert.equal(countItem(f2.pl, "stone"), 20);
 });
 
 test("an empty slot says so; the tutorial's key items store like any other", () => {

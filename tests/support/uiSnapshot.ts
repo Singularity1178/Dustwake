@@ -148,7 +148,7 @@ export function renderDialogueScreens(w: World, npc: string, script: string, sho
   const host: any = {
     ctx: ui.getContext(), fctx: ui.getContext(), fromFixedY: (y: number) => y, world: w, get pl() { return player(w); }, get area() { return currentArea(w); },
     t: 0, screens: new ScreenStack(), typed: [], sfx: new Proxy({}, { get: () => () => {} }),
-    hit: () => false, say: () => {}, renderNote: () => {}, renderToast: () => {}, animate: () => {}, drainEvents: () => { w.events = []; },
+    hit: () => false, say: () => {}, renderNote: () => {}, animate: () => {}, drainEvents: () => { w.events = []; },
   };
   host.screens.set({ id: "play", opaque: true, t: 0, update() {}, render() {} });
   for (const seg of DIALOGUE[script].segments) {

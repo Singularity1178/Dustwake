@@ -40,7 +40,8 @@ export function speaker(w: World, id: string): Actor | undefined {
 }
 /** The scripts somebody may be spoken to by now: what has come up (sim/talkTerms.ts: SCRIPTS), then their own. */
 function scriptsOf(w: World, a: Actor): string[] {
-  const own = a.kind === "npc" ? npcDef(a.npc)?.dialogue : a.person ? ARCHETYPES[a.person.archetype]?.dialogue : a.keeper ? SHOPS[a.keeper.shop as Establishment]?.keeper.dialogue : undefined;
+  // (a shopkeeper is one only behind the counter: sim/shops.ts)
+  const own = a.kind === "npc" ? npcDef(a.npc)?.dialogue : a.kind === "keeper" && a.keeper ? SHOPS[a.keeper.shop as Establishment]?.keeper.dialogue : a.person ? ARCHETYPES[a.person.archetype]?.dialogue : undefined;
   return [...SCRIPTS.map((f) => f(w, a)), own].filter((s): s is string => !!s && !!DIALOGUE[s]);
 }
 

@@ -178,11 +178,17 @@ export const STORE_TEXT = {
   packFull: "YOUR PACK IS FULL",
 } as const;
 
+/** What was taken across is shown as anything the golem comes by is (ui/gains.ts); only what kept the rest back is put in words. */
+function tookByHand(w: World, a: Actor, item: ItemId, n: number, but: string) {
+  emit(w, { t: "itemGained", actor: a.id, item, n, stored: true, byHand: true });
+  if (but) actorMessage(w, a, but);
+}
+
 /**
  * The storage screen's one move: up to `n` of what pack slot `slot` holds into
  * the storage prop (`store`), or out of its slot into the pack (`take`). Applied
  * at once, like dropping, through sim/storage.ts: as much as fits moves, the
- * rest stays where it was, and a refusal changes nothing. Says what happened as a player message and returns it.
+ * rest stays where it was, and a refusal changes nothing. Says what happened as a player message (what was taken is an `itemGained`) and returns it.
  */
 export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store" | "take", slot: number, n: number): StoreOutcome {
   const out = (result: StoreResult, moved: number, text: string): StoreOutcome => { actorMessage(w, a, text); return { result, moved, text }; };
@@ -198,8 +204,10 @@ export function moveStorageSlot(w: World, a: Actor, propId: string, dir: "store"
   const moved = transferSlot(w, from, to, slot, want), verb = dir === "store" ? "STORED" : "TOOK";
   const full = dir === "store" ? STORE_TEXT.chestFull : STORE_TEXT.packFull;
   if (!moved) return out("full", 0, full);
-  if (moved < want) return out("partial", moved, `${verb} ${moved} OF ${want} ${ITEM_NAMES[item]}. ${full}`);
-  return out("ok", moved, `${verb} ${moved} ${ITEM_NAMES[item]}`);
+  const text = `${verb} ${moved}${moved < want ? ` OF ${want}` : ""} ${ITEM_NAMES[item]}${moved < want ? `. ${full}` : ""}`, result = moved < want ? "partial" : "ok";
+  if (dir === "store") return out(result, moved, text);
+  tookByHand(w, a, item, moved, moved < want ? full : "");
+  return { result, moved, text };
 }
 
 /**
@@ -357,9 +365,10 @@ export function transferWithActor(w: World, a: Actor, targetId: string, dir: "gi
   const item = s.item, want = Math.max(1, Math.min(Math.floor(n), s.n));
   const moved = transferSlot(w, from, to, slot, want), full = dir === "give" ? TRANSFER_TEXT.theirFull : TRANSFER_TEXT.packFull;
   if (!moved) return out(false, 0, full);
-  const verb = dir === "give" ? "GAVE" : "TOOK";
-  if (moved < want) return out(true, moved, `${verb} ${moved} OF ${want} ${ITEM_NAMES[item]}. ${full}`);
-  return out(true, moved, `${verb} ${moved} ${ITEM_NAMES[item]}`);
+  const text = `${dir === "give" ? "GAVE" : "TOOK"} ${moved}${moved < want ? ` OF ${want}` : ""} ${ITEM_NAMES[item]}${moved < want ? `. ${full}` : ""}`;
+  if (dir === "give") return out(true, moved, text);
+  tookByHand(w, a, item, moved, moved < want ? full : "");
+  return { ok: true, moved, text };
 }
 
 /** What to say when one body can't fit or strip another. */

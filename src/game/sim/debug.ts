@@ -9,8 +9,6 @@ import { RUNE_NODES } from "../content/runes";
 import { AREA_NAMES } from "../content/geography";
 import { HOMES, type Home } from "../content/homes";
 import { ARCHETYPES } from "../content/folk";
-import { SHOPS } from "../content/shops";
-import type { Establishment } from "../content/town";
 import { VILLAGES } from "../content/villages";
 import { PLOTS } from "../content/kingdom";
 import { OVERWORLD_ID, ZONE } from "../content/places";
@@ -26,7 +24,6 @@ import { countItem, giveItem, addItems, removeItems, heldItems, dropSpot, spawnL
 import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
 import { folkPresent } from "./folk";
-import { keeperPresent } from "./shops";
 import { placeName as townName } from "./journeys";
 import { nearestParty, travelDoing } from "./travel";
 import { roadNet } from "../world/roads";
@@ -296,14 +293,14 @@ function fixedOf(id: string, base?: AreaData): DebugPlace[] {
 
 /** Somebody to go to: named, with their trade, in the settlement they belong to. */
 function personPlace(w: World, a: Actor, base: AreaData): DebugPlace {
-  const zone = a.person?.zone, keeper = a.keeper && SHOPS[a.keeper.shop as Establishment]?.keeper.title;
-  const label = a.person?.name ?? a.keeper?.name ?? npcDef(a.npc)?.name ?? actorDef(a).name;
+  const zone = a.person?.zone;
+  const label = a.person?.name ?? npcDef(a.npc)?.name ?? actorDef(a).name;
   return {
     area: a.area, x: a.x, y: a.y + 14, sub: "PEOPLE",
     group: zone ? zoneFolder(zone) : placeFolder(a.area, base, a.x, a.y),
     label: a.kind === "hauler" ? `${label} ${a.id.split(".").pop()}` : label,
-    kind: a.person ? ARCHETYPES[a.person.archetype]?.title : keeper,
-    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${a.journey ? `\n${travelDoing(w, a).toUpperCase()}.` : folkPresent(a) && keeperPresent(a) ? "" : "\nUPSTAIRS JUST NOW."}`,
+    kind: a.person && ARCHETYPES[a.person.archetype]?.title,
+    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${a.journey ? `\n${travelDoing(w, a).toUpperCase()}.` : folkPresent(a) ? "" : "\nUPSTAIRS JUST NOW."}`,
   };
 }
 

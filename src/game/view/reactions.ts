@@ -1,12 +1,11 @@
 // The event-reaction layer, split out of game.ts (Phase 0.6): the World's events
-// drained each tick and turned into sound, particles, notes, toasts, screen shakes
+// drained each tick and turned into sound, particles, notes, what was gained, screen shakes
 // and screens. Audience rules (view/audience.ts) decide what is the player's, what
 // is nearby, and what stays silent; every event also passes the notification feed
 // (Game.noteEvent). Presentation only: it never changes the World except through
 // the sim's own entry points.
 import { wildSite } from "../content/wildSites";
 import { isTribal } from "../sim/tribes";
-import { moneyText } from "../content/money";
 import { questDef } from "../content/quests";
 import { ITEMS, ITEM_NAMES } from "../content/items";
 import { coreCheck } from "../sim/power";
@@ -18,7 +17,6 @@ import { houseById } from "../world/houses";
 import { isHome } from "../content/homes";
 import { homeLabel } from "../sim/homes";
 import { wallsOf } from "../sim/breaking";
-import { itemIcon } from "../art/items";
 import { SLAM_RADIUS } from "../content/tasks";
 import { SLAM_FALL } from "../golemSlam";
 import { SURGE_DUR } from "./coreSocket";
@@ -122,8 +120,9 @@ export class EventReactions {
     const pl = this.g.pl;
     switch (e.t) {
       case "itemGained": {
-        const n = e.n ?? 1;
-        this.g.toast = { icon: itemIcon(e.item), name: ITEM_NAMES[e.item] + (n > 1 ? ` x${n}` : ""), t: 0 };
+        // (always shown at the top right: ui/gains.ts. `byHand`: moved across on a screen, which makes its own sound)
+        this.g.gains.item(e.item, e.n ?? 1);
+        if (e.byHand) break;
         this.g.sfx.pickup();
         if (e.stored) for (let i = 0; i < 10; i++) this.g.spawn({ x: pl.x, y: pl.y - 4, z: 14, vx: (Math.random() - 0.5) * 30, vy: (Math.random() - 0.5) * 20, vz: 20 + Math.random() * 20, life: 0.6, kind: "glint", col: "#fff0c0", emit: true, g: 40 });
         const def = ITEMS[e.item], id = e.item;
@@ -294,6 +293,12 @@ export class EventReactions {
       case "openCorpse":
         if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.lootUi.open(e.corpse);
         break;
+      case "openShop":
+        // (the keeper's window makes way for what they have laid out)
+        if (e.actor !== this.g.world.playerId) break;
+        this.g.dialogueUi.close();
+        if (this.g.screens.is("play")) this.g.shopUi.open(e.keeper);
+        break;
       case "openBoard":
         if (e.actor === this.g.world.playerId && this.g.screens.is("play")) this.g.boardUi.open();
         break;
@@ -313,7 +318,8 @@ export class EventReactions {
         // money come by, or handed over: a chink of coin, and how much
         if (e.actor !== this.g.world.playerId) break;
         this.g.sfx.coins();
-        this.g.say(`${e.n < 0 ? "PAID" : "GOT"} ${moneyText(Math.abs(e.n))}`);
+        // (over a shop's counter both purses are there to be seen: screens/shop.ts)
+        if (!this.g.screens.has("shop")) this.g.gains.coins(e.n);
         break;
       case "manageActor":
         // E on a worker: its management screen (state, core, orders). The golem's thought about a body with no
@@ -651,6 +657,7 @@ export class EventReactions {
         this.g.say("YOUR TIME IS SERVED. THE CELL IS OPEN");
         break;
       case "dialogue":
+        this.g.bubbles.delete(e.npc); // (what they were saying to somebody else)
         if (this.g.screens.is("play")) this.g.dialogueUi.open(e.npc, e.script, e.segment);
         break;
       case "npcState": {

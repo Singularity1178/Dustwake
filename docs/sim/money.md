@@ -22,11 +22,11 @@ A labourer earns 5 silver a day and works six days in seven, so **a gold is abou
 | a cottage | 40 gold |
 | a mansion | several hundred gold |
 
-Only the wages are code (`WAGES`); the rest is the yardstick for prices to come. Shops do not sell anything yet.
+This is the yardstick for every price. What shops ask for things is `WORTH` ([buying and selling](trade.md)), and the wages are `WAGES`. Food, drink, beds, boots, breastplates and houses are not for sale yet.
 
 ## Where it is
 
-- **On people**: a purse each, by trade (`PURSES`), found on [their body](corpses.md). Travellers have one too, and a merchant on the road the fullest of all, though never more than a gold and a half. Shopkeepers have the day's takings.
+- **On people**: a purse each, by trade (`PURSES`), found on [their body](corpses.md). Travellers have one too, and a merchant on the road the fullest of all, though never more than a gold and a half. Shopkeepers have one of their own, and behind the counter the shop's [till](trade.md#the-till) as well.
 - **On the golem**: shown at the top left of INVENTORY, beside the helm.
 - **On a body**: shown in the same place. Click it, or press **G**, to take it.
 - **Fines**: 15 silver for a small offence, 60 for hurting somebody ([justice.md](justice.md)).

@@ -10,29 +10,32 @@
 //   - who shops, and when in their day: a SHOP_HABITS row per archetype.
 //   - what is said over a counter: an EXCHANGES row with the deal's context (content/talk.ts).
 //
-// Seams for later work (recruitment, real shops): the keeper of a shop is one actor with a `keeper` record
-// (sim/shops.ts) whose talk is RULES.keeper (content/interactions.ts), or a script of their own (`dialogue`: the guild's
-// clerk). What hangs on the guild's board is content/guild.ts; where people stand to read it, and how, is BOARD below,
-// and anyone can be sent to it with a `duty` whose act is "board".
+// What a shop sells, what it buys and at what prices is content/wares.ts. Its keeper is one of the townsfolk with a
+// `keeper` record (sim/shops.ts), whose talk across the counter is the script `dialogue` (content/dialogue.ts). What
+// hangs on the guild's board is content/guild.ts; where people stand to read it, and how, is BOARD below, and anyone can
+// be sent to it with a `duty` whose act is "board".
 import type { Establishment } from "./town";
 import type { Activity, ChatIcon } from "./folk";
 
 /** Poses a visit step may strike (all of them FolkPose, sim/folk.ts). */
 export type VisitPose = "stand" | "browse" | "point" | "read" | "note" | "nod" | "shake" | "warm" | "sit" | "lean" | "drink";
 
-/** Opening hours on the town clock. `close` may run past midnight (26 is 02:00). `lunch`: shut, the keeper upstairs. */
+/**
+ * Opening hours on the town clock. `close` may run past midnight (26 is 02:00). `lunch`: shut, the keeper out for a bite.
+ * The keeper's day is made round them (content/folk.ts: keeperDay), and they are in by then, or a little before.
+ */
 export interface ShopHours { open: number; close: number; lunch?: [number, number] }
 
 export interface KeeperDef {
   /** Shown in the scan readout, and beside their name in the dialogue window: "EDDA MARSH - SMITH". */
   title: string;
   /**
-   * What the golem coming up to the counter (E) gets out of them, in the dialogue window. It cannot speak and they know
-   * it: they are puzzled by it, not serving it (content/talk.ts: PUZZLED says how). A real shop would hang here.
+   * What the golem coming up to the counter (E) gets out of them first, in the dialogue window. It cannot speak and they
+   * know it: they are puzzled by it (content/talk.ts: PUZZLED says how), until it points at the shelves.
    */
   greet: string[];
-  /** ...or a script, for one with business of their own with it (content/dialogue.ts: DIALOGUE). `greet` is then empty. */
-  dialogue?: string;
+  /** What is said at the counter (content/dialogue.ts: DIALOGUE): `shopkeeper`, or a script of their own (then `greet` is empty). */
+  dialogue: string;
   /** What comes out when a golem walks into the shop by itself (once, in a bubble). */
   welcome: string[];
   /** Said to a customer coming through the door. */
@@ -59,9 +62,9 @@ export interface ShopDef {
 
 export const SHOPS: Record<Establishment, ShopDef> = {
   smithy: {
-    id: "smithy", hours: { open: 7, close: 18, lunch: [12, 13] }, wares: "hammer",
+    id: "smithy", hours: { open: 7, close: 18, lunch: [12, 13.5] }, wares: "hammer",
     keeper: {
-      title: "SMITH",
+      title: "SMITH", dialogue: "shopkeeper",
       greet: ["HM? WHAT IS IT?", "I DIDN'T SEND FOR A GOLEM.", "IF SOMEBODY SENT IT TO BE MENDED, THEY FORGOT THE NOTE.", "KEEP IT BACK FROM THE FORGE. IT'LL CRACK."],
       welcome: ["WHO LET A GOLEM IN?", "MIND THE BEAM. ...OR DON'T."],
       hello: ["WHAT'LL IT BE?", "MIND THE SPARKS.", "BE WITH YOU."],
@@ -73,7 +76,7 @@ export const SHOPS: Record<Establishment, ShopDef> = {
   armory: {
     id: "armory", hours: { open: 9, close: 18, lunch: [12.5, 13.5] }, wares: "sword",
     keeper: {
-      title: "ARMOURER",
+      title: "ARMOURER", dialogue: "shopkeeper",
       greet: ["YES? ...OH.", "IS IT WITH SOMEBODY? ...NO?", "NOTHING IN HERE WOULD FIT IT.", "IF IT LEANS ON THAT STAND, SOMEBODY IS PAYING."],
       welcome: ["WHOSE IS THAT?", "OH NO. THE STANDS."],
       hello: ["SOMETHING WITH AN EDGE?", "WELCOME BACK.", "LOOK WITH YOUR EYES."],
@@ -85,7 +88,7 @@ export const SHOPS: Record<Establishment, ShopDef> = {
   jeweler: {
     id: "jeweler", hours: { open: 10, close: 17, lunch: [13, 14] }, wares: "coin",
     keeper: {
-      title: "JEWELLER",
+      title: "JEWELLER", dialogue: "shopkeeper",
       greet: ["..?", "IS THAT A RUBY IN ITS CHEST?", "SOMEBODY HAS LOST A GOLEM. IN MY SHOP.", "NOT NEAR THE GLASS. PLEASE. NOT NEAR THE GLASS."],
       welcome: ["OH. OH MY.", "THE GLASS. SOMEBODY MIND THE GLASS."],
       hello: ["DO COME IN.", "SOMETHING THAT SPARKLES?", "MIND THE GLASS."],
@@ -97,7 +100,7 @@ export const SHOPS: Record<Establishment, ShopDef> = {
   tailor: {
     id: "tailor", hours: { open: 8.5, close: 18, lunch: [12, 13] }, wares: "heart",
     keeper: {
-      title: "TAILOR",
+      title: "TAILOR", dialogue: "shopkeeper",
       greet: ["WHAT IS IT?", "WHAT SHOULDERS. ...WHAT IS IT DOING IN HERE?", "A CLOAK FOR THAT WOULD TAKE A SAIL.", "IT'S SHEDDING GRIT ON THE BOLTS."],
       welcome: ["GOODNESS. MY CLEAN FLOOR.", "NOT NEAR THE SILK."],
       hello: ["COME FOR A FITTING?", "NEW CLOTH IN FROM THE COAST.", "BE RIGHT WITH YOU."],
@@ -109,7 +112,7 @@ export const SHOPS: Record<Establishment, ShopDef> = {
   tavern: {
     id: "tavern", hours: { open: 10, close: 26 }, wares: "mug",
     keeper: {
-      title: "INNKEEPER",
+      title: "INNKEEPER", dialogue: "shopkeeper",
       greet: ["WHAT?", "NO ALE, NO STEW, NO BED. SO WHAT DOES IT WANT?", "IF IT'S FOR THE CELLAR, NOBODY TOLD ME.", "NOT ON THE STOOLS. SOMEBODY KEEP IT OFF THE STOOLS."],
       welcome: ["MIND THE DOOR FRAME. ...TOO LATE.", "WELL. THERE'S A SIGHT."],
       hello: ["THE USUAL?", "FIND A STOOL.", "STEW'S ON."],

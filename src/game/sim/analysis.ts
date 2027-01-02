@@ -1,6 +1,5 @@
 import { folkPresent } from "./folk";
 import { animalGone } from "./wildlife";
-import { keeperPresent } from "./shops";
 import { RECIPES, isBlueprint, type Recipe } from "../content/build";
 import { RELIC_TAGS, SCAN_DURATION, TRAITS, analysisFlag, opensMenu, type Regard, type VisionMark, type VisionTrait } from "../content/vision";
 import { HARVEST } from "../content/harvest";
@@ -175,7 +174,7 @@ export function visionTargets(w: World, area: Area, sight?: {
   }
   for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, traits: [isRelic(l.item) ? "relic" : "use"], source: "loose" });
   // (a wagon or a tent is a thing, and nothing can be done with one: it is not marked, and answers to the pointer all the same)
-  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && !a.rig && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a))
+  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && !a.rig && relevant(a) && folkPresent(a) && !animalGone(a))
     out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height + liftOf(w, a), traits: capable(a, "worker") && canManage(w, a) ? ["menu"] : [], regard: regardOf(w, a), creature: isCreature(a) || undefined, source: "actor" });
   for (const c of w.corpses) if (c.area === area.id && relevant(c)) out.push({ id: c.id, kind: `corpse:${c.plan}`, x: c.x, y: c.y, height: 8, traits: ["menu"], source: "corpse" });
   for (const t of tileTargets(area)) if (relevant(t)) out.push(t);

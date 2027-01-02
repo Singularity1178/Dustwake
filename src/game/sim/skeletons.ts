@@ -42,7 +42,6 @@ import { registerListener } from "./reactors";
 import { boxFree, nearestFree } from "./collision";
 import { damageGolem, damageNpc, golemDead, slainFlag } from "./combat";
 import { folkPresent } from "./folk";
-import { keeperPresent } from "./shops";
 import { animalAlive, hurtAnimal } from "./wildlife";
 import { clearLine, clearReach, inSight } from "./senses";
 import { breach, type Breaker } from "./breach";
@@ -192,7 +191,7 @@ function foeOf(w: World, a: Actor, b: Actor): boolean {
   if (b === a || b.skeleton || b.slime || b.beast || b.rig || b.area !== a.area) return false;
   if (b.id === w.playerId) return !golemDead(b);
   if (b.animal) return animalAlive(b);
-  return folkPresent(b) && keeperPresent(b);
+  return folkPresent(b);
 }
 
 const nearest = (a: Point, list: Actor[]): Actor | undefined =>

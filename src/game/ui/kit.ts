@@ -53,8 +53,6 @@ export interface UiHost {
   drainEvents(): void;
   /** Draw the tutorial's tip for the pack, if there is one, in the space of width `w` with its top left at (x, y). */
   renderPackTip?(x: number, y: number, w: number): void;
-  /** The item-received toast, drawn at a given height (overlays that cover the HUD place it themselves). */
-  renderToast(y: number): void;
   /** Open an item's reading screen (the schematic), as using it from the pack does. */
   read(id: ItemId): void;
   /** Flash the golem's eye (presentation only), e.g. on a moment of insight. */

@@ -8,7 +8,7 @@
 - **Recruitment.** Orders, following and pathfinding exist; recruitment and its story conditions are later handlers and content.
 - **Stats and dialogue for generic NPCs.** Archetypes, traits and generated looks exist (townsfolk, v18); a townsperson has one line at a time for the golem in the dialogue window, not a dialogue script (guard golems have one), and has no stats. (The window takes answers to pick from, for whoever has something to ask.)
 - **More kinds of guild job.** Jobs are gathering wood and stone. Slaying, exploring and guarding somebody are each a goal kind to add ([the guild](sim/guild.md#adding-a-kind-of-job)). Abandoning a quest, ranks and deadlines are undecided.
-- **Somewhere to spend money.** There are coins, purses and fines ([money](sim/money.md)), and the guild pays for jobs, but no shop sells anything.
+- **Goods for the shops.** The counters are open ([buying and selling](sim/trade.md)), but the armoury and the tavern have only dirt to sell, and the tailor and the guild little else. What each ought to have, with prices, is [worked out](sim/trade.md#goods-to-make).
 - **Consequences of a body.** Nobody minds one lying in the street, or its being robbed, and nobody buries it ([the dead](sim/corpses.md#not-in-it)).
 - **A voice for the golem.** Setting the flag `golem.voice` opens every answer it cannot give people today ([dialogue](sim/dialogue.md#answers-that-cannot-be-given)).
 
