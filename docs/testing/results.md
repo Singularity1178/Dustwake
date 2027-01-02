@@ -20,21 +20,19 @@
 | | |
 |---|---|
 | Date | 2027-01-02 |
-| Code | The commit "Golem vision is an analysis of what the golem sees: marks, a card, and what it knows of people" (it updated this page) |
+| Code | The merge of `retexture/mana-icon` (the golem's energy is marked with a drop of mana) into golem vision, on `main` |
 | What ran | Everything, slow tests too: 134 files, 1461 tests |
-| **Result** | **1460 passed, 1 failed, 0 skipped; the one that failed has been put right and passes** (below) |
-| Type check | Clean (`tsc --noEmit`) |
-| Machine | Windows 11, 12 threads, 16 GB (5 GB of it free), Node 26.13.0 |
+| **Result** | **1460 passed, 1 failed, 0 skipped**; the one that failed is the known one below, and passes by itself |
+| Type check | Clean (`tsc --noEmit`); `npm run build` clean |
+| Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, each in a process of its own and the slowest started first, then `chunkView` and `soak` by themselves: 623 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
+It ran six files at a time, then `chunkView` and `soak` by themselves: about 1200 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
 
-The one failure was `works`: "what stands in the works has a name fit to be shown under the pointer...". It held the fallen shelf up as a thing that goes by its id, and the shelf now has a name (`content/propNames.ts`). The test was corrected and its file run again by itself: 10 passed. Nothing in `src/` changed after the full run.
-
-**Looked at**: `node scripts/visionPreview.mjs` (golem vision in the halls, the town, a goblin camp and the wood), and the game itself in a browser: Z before and after the eye is mended, the card on the workbench, zooming with the wheel, no errors in the console. The two lighting engines were last compared in a browser on 2026-12-31, and nothing of theirs has changed since.
+**Looked at**: nothing in a browser for this merge. Golem vision was looked at before it (`node scripts/visionPreview.mjs` and the game: Z before and after the eye is mended, the card on the workbench, zooming with the wheel, no errors in the console). The mana drop has only been looked at enlarged, not in the game. The two lighting engines were last compared in a browser on 2026-12-31.
 
 ## Known failures
 
-This one comes and goes. It passed in the last full run, where its file ran with nothing beside it, and failed in the one before:
+This one comes and goes. It failed in the last full run, where its file ran with nothing beside it, and passed in the one before:
 
 | Test | What happens | Why |
 |---|---|---|

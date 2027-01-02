@@ -9,7 +9,7 @@
 import type { Screen } from "../ui/screens";
 import { type UiHost, UI, frame, panel, selEdge, nav, hintButtons, closeButton } from "../ui/kit";
 import { HotSpots } from "../ui/spots";
-import { ENERGY_UI, drawBolt, rateText } from "../ui/energyIcon";
+import { ENERGY_UI, drawMana, rateText } from "../ui/energyIcon";
 import { label, shade } from "../ui/text";
 import { ENERGY } from "../content/energy";
 import { propDef } from "../content/props";
@@ -74,7 +74,7 @@ export class ChargerUi {
 
   private meter(x: number, name: string, mana: number, max: number, rate: string) {
     const ctx = this.g.ctx, w = COL - 4, fill = Math.round(w * Math.min(1, mana / max));
-    drawBolt(ctx, x, PY + 22, mana > 0 ? ENERGY_UI.fill : ENERGY_UI.dim);
+    drawMana(ctx, x, PY + 22, mana > 0 ? ENERGY_UI.fill : ENERGY_UI.dim);
     label(ctx, name, x + 9, PY + 23, UI.title, "left", { case: "title", bold: true });
     frame(ctx, x, PY + 32, COL, 11, ENERGY_UI.back, ENERGY_UI.edge, "#34303c");
     if (fill) {

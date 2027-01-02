@@ -1,4 +1,4 @@
-// The golem's energy as the interface draws it: one colour set and one small mark (a bolt), shared by the HUD bar
+// The golem's energy as the interface draws it: one colour set and one small mark (a drop of mana), shared by the HUD bar
 // (view/healthBar.ts), the pack's CORE tab (screens/pack.ts) and a recipe's cost (screens/crafting.ts).
 
 export const ENERGY_UI = {
@@ -7,12 +7,19 @@ export const ENERGY_UI = {
   ghost: "#d8f8f4", text: "#9ae8ec", dim: "#4a8a94",
 } as const;
 
-const BOLT = ["...##", "..##.", ".##..", "#####", "..##.", ".##..", "##..."];
+// a drop of mana: `#` the body, `+` the glint, `-` the shaded side
+const DROP = ["..#..", "..#..", ".###.", ".+##-", "#+##-", "###--", ".---."];
 
-/** The bolt, 5x7 px, top left at (x, y). */
-export function drawBolt(ctx: CanvasRenderingContext2D, x: number, y: number, col: string = ENERGY_UI.fill) {
-  ctx.fillStyle = col;
-  BOLT.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === "#") ctx.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1); });
+/** The mana drop, 5x7 px, top left at (x, y). Lit (the energy colour) it is shaded; any other colour draws it flat. */
+export function drawMana(ctx: CanvasRenderingContext2D, x: number, y: number, col: string = ENERGY_UI.fill) {
+  const lit = col === ENERGY_UI.fill;
+  DROP.forEach((row, j) => {
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === ".") continue;
+      ctx.fillStyle = lit && row[i] === "+" ? ENERGY_UI.hi : lit && row[i] === "-" ? ENERGY_UI.lo : col;
+      ctx.fillRect(Math.round(x) + i, Math.round(y) + j, 1, 1);
+    }
+  });
 }
 
 /** A rate, unsigned, per second: 0.02 reads "0.02/s", 0.52 reads "0.52/s". */

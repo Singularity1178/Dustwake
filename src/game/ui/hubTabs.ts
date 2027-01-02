@@ -3,7 +3,7 @@
 // Presentation only.
 import { frame, UI } from "./kit";
 import { label, labelW } from "./text";
-import { drawBolt, ENERGY_UI } from "./energyIcon";
+import { drawMana, ENERGY_UI } from "./energyIcon";
 import type { HotSpots } from "./spots";
 
 /** A menu that opens. SKILLS is on the bar too but has no menu behind it yet. */
@@ -12,11 +12,11 @@ export type HubTab = "gear" | "core" | "quests";
 const BAG = ["..###..", ".#...#.", "#######", "#######", "###.###", "#######", ".#####."];
 const SCROLL = ["######.", "#....#.", "#.##.#.", "#....#.", "#.##.#.", "#....#.", "######."];
 const STAR = ["...#...", "...#...", "##.#.##", ".#####.", "..###..", ".##.##.", ".#...#."];
-const BOLT = null; // the energy bolt is its own mark (ui/energyIcon.ts)
+const MANA = null; // the mana drop is its own mark (ui/energyIcon.ts)
 
 export const HUB_TABS: readonly { id: HubTab | "skills"; name: string; icon: string[] | null; accent: string }[] = [
   { id: "gear", name: "INVENTORY", icon: BAG, accent: "#c9a040" },
-  { id: "core", name: "CORE", icon: BOLT, accent: ENERGY_UI.fill },
+  { id: "core", name: "CORE", icon: MANA, accent: ENERGY_UI.fill },
   { id: "quests", name: "QUESTS", icon: SCROLL, accent: "#c87848" },
   { id: "skills", name: "SKILLS", icon: STAR, accent: "#9070c0" },
 ];
@@ -46,7 +46,7 @@ export function drawTabBar(ctx: CanvasRenderingContext2D, spots: HotSpots, x: nu
     }
     const mark = on ? t.accent : shut ? "#37323e" : "#6a6372";
     if (t.icon) drawMap(ctx, t.icon, tx + 5, y + 3, mark);
-    else drawBolt(ctx, tx + 6, y + 3, mark);
+    else drawMana(ctx, tx + 6, y + 3, mark);
     label(ctx, t.name, tx + 14, y + 4, on ? UI.title : shut ? "#4a4552" : UI.mid, "left", { case: "title", bold: true });
     spots.add(`tab:${t.id}`, { x: tx, y, w: tw, h: 12 }, { click: t.id === "skills" ? inert : () => pick(t.id as HubTab), glow: !shut });
     tx += tw + 2;
@@ -60,7 +60,7 @@ export function drawVitals(ctx: CanvasRenderingContext2D, right: number, y: numb
     const manaText = String(Math.floor(mana)); // same rounding as manaShown (sim/energy.ts)
     label(ctx, manaText, x, y + 1, ENERGY_UI.text, "right");
     x -= Math.ceil(labelW(manaText)) + 7;
-    drawBolt(ctx, x, y, ENERGY_UI.fill);
+    drawMana(ctx, x, y, ENERGY_UI.fill);
     x -= 5;
   }
   // whole numbers only, rounded up like the HUD's health bar (view/healthBar.ts): a living golem never reads 0
