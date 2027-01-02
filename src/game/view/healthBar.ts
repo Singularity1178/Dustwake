@@ -7,7 +7,7 @@ import { GOLEM_MAX_HP } from "../content/combat";
 import { ENERGY } from "../content/energy";
 import { golemHp } from "../sim/combat";
 import { burnOf, hasEnergy, manaOf, manaShown } from "../sim/energy";
-import { ENERGY_UI, drawBolt } from "../ui/energyIcon";
+import { ENERGY_UI, drawMana } from "../ui/energyIcon";
 import { label, occlude } from "../ui/text";
 import { VITALS, type VitalsFx } from "./vitalsFx";
 import type { Actor } from "../world/world";
@@ -157,13 +157,13 @@ function drawLoose(state: HealthBarState, box: Box) {
   for (const s of state.sparks) box(s.col, Math.round(s.x), Math.round(s.y), 1, 1);
 }
 
-/** The energy strip, in the plate's lower row: a bolt, the strip (the pale chunk after a spend), the number. */
+/** The energy strip, in the plate's lower row: a drop of mana, the strip (the pale chunk after a spend), the number. */
 function drawEnergyStrip(ctx: CanvasRenderingContext2D, state: HealthBarState, pl: Actor, t: number, x: number, y: number) {
   const e = manaOf(pl), absorbing = !!burnOf(pl);
   const box = (c: string, bx: number, by: number, w: number, h: number) => { ctx.fillStyle = c; ctx.fillRect(x + bx, y + by, w, h); };
   const frac = energyWidth;
   const gaining = (state.vitals?.gaining ?? 0) > 0, draining = (state.vitals?.draining ?? 0) > 0;
-  drawBolt(ctx, x + 5, y + E_Y - 3, e > 0 ? ENERGY_UI.fill : "#3a3540");
+  drawMana(ctx, x + 5, y + E_Y - 3, e > 0 ? ENERGY_UI.fill : "#3a3540");
   box(ENERGY_UI.back, BAR_X, E_Y, E_W, E_H);
   box(ENERGY_UI.ghost, BAR_X, E_Y, frac(state.eGhost), E_H);
   const full = frac(e);

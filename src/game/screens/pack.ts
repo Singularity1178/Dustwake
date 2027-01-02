@@ -44,7 +44,7 @@ import { relicCount } from "../sim/discovery";
 import { lampsHeld, lockedText, runeMarks, slotUsable, targetSlot, wornIn } from "../sim/gear";
 import { dropFromSlot, wearFromSlot, takeOffGear, feedFromSlot, takeFeed } from "../sim/commands";
 import { burnOf, energyDrain, energyNet, energyRate, feedOf, hasEnergy, manaOf, manaShown } from "../sim/energy";
-import { ENERGY_UI, drawBolt, rateAbs, rateText } from "../ui/energyIcon";
+import { ENERGY_UI, drawMana, rateAbs, rateText } from "../ui/energyIcon";
 import { hasFlag } from "../world/world";
 import { golemHp } from "../sim/combat";
 import { GOLEM_MAX_HP } from "../content/combat";
@@ -417,7 +417,7 @@ export class PackUi {
     const g = this.g, ctx = g.ctx, pl = g.pl;
     const mx = DX + METER.x, my = DY + METER.y, mana = manaOf(pl), shown = manaShown(pl);
     frame(ctx, mx, my, METER.w, METER.h, "#0e0c10", "#26222c", "#34303c");
-    drawBolt(ctx, mx + 5, my + 4, mana > 0 ? ENERGY_UI.fill : "#3a3540");
+    drawMana(ctx, mx + 5, my + 4, mana > 0 ? ENERGY_UI.fill : "#3a3540");
     label(ctx, "Energy", mx + 14, my + 4, UI.title, "left", { bold: true });
     // the rate it is changing at, gained less lost: "+0.22/s", or "-0.30/s" while the core is mending faster than it gains
     const net = energyNet(pl);
@@ -456,7 +456,7 @@ export class PackUi {
       if (f.n > 1) labelS(ctx, String(f.n), r.x + r.w - 2, r.y + r.h - 7, "#f0e8d0", "right", "#000");
     } else {
       frame(ctx, r.x, r.y, r.w, r.h, sel ? "#221d26" : "#100e12", sel ? selEdge(g.t) : "#2a2630", sel ? "#e8d8a8" : "#3a3540");
-      drawBolt(ctx, r.x + 7, r.y + 6, sel ? "#6a6372" : "#3a3540");
+      drawMana(ctx, r.x + 7, r.y + 6, sel ? "#6a6372" : "#3a3540");
     }
     if (sel) this.ticks(r);
     label(ctx, "Golem Core", hx, h.y + h.h + 4, hsel ? UI.title : UI.mid, "center", { case: "title" });

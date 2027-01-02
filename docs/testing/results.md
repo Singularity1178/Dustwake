@@ -50,4 +50,4 @@ TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out
 
 ## Since then
 
-Nothing yet.
+- 2027-01-02, the energy mark changed from a bolt to a drop of mana (`ui/energyIcon.ts`: `drawMana`). All 133 files, one at a time, slow tests skipped: 1425 passed, 2 failed, 20 skipped. Both failures are in `chunkView` ("the world changing under the view" and "memory is the view's, not the area's"), `Array buffer allocation failed` on a 1-core, 3 GB Linux machine; run by themselves they fail the same way there without this change. Type check and `npm run build` clean. The icon was looked at enlarged, not in the game.
