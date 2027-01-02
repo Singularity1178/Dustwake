@@ -135,7 +135,14 @@ const halls = (g: Game, w: World) => {
   const c = g.renderer.lastView; g.pointerMove((((x + 4) * TS + 8 - c.x) * 320) / g.vw, ((y * TS + 8 - c.y) * 180) / g.vh); step(g, 3);
 };
 const SOUTH: [string, number][] = [["chest", 5], ["chair", 6], ["torch_post", 7], ["brazier", 9]];
+/** Litter on the floor, and the same again with a wall built over it. */
+const littered = (_: Game, w: World) => {
+  const a = getArea(w, "wallturned");
+  ["h_page", "h_books", "mosspatch", "weeds", "debris", "tuft", "bones"].forEach((kind, i) => { for (const y of [6, 10]) a.addDecal({ kind, x: (5 + i * 2) * TS + 5, y: y * TS + 8, v: 0, w: 14 }); });
+  for (let i = 0; i < 7; i++) a.addProp(RECIPES.wall_rough.prop, (5 + i * 2) * TS + 8, 10 * TS + 14, { recipe: "wall_rough", v: RECIPES.wall_rough.v, refund: RECIPES.wall_rough.cost });
+};
 const SCENES: Scene[] = [
+  ["littered", "wallturned", 11, 8, 12, littered, 1.5],
   ["shapes", "wallshapes", 10, 4.4, 12], ["shapes_behind", "wallshapes", 7, 1.2, 12, row("wallshapes", 1, [["chest", 9], ["chair", 16], ["torch_post", 23]])],
   ["room", "wallshapes", 9, 14, 12, row("wallshapes", 15, SOUTH)], ["room_south", "wallshapes", 8, 15.2, 12, row("wallshapes", 15, SOUTH)], ["room_outside", "wallshapes", 8, 9.1, 12, row("wallshapes", 15, SOUTH)],
   ["turned_a", "wallturned", 13, 11, 12, turnedYard, 1.5], ["turned_b", "wallturned", 34, 8, 12, turnedYard], ["turned_night", "wallturned", 34, 8, 1, turnedYard],

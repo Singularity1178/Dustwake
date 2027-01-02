@@ -69,6 +69,26 @@ test("a wall keeps its height, its face and its place when the ones beside it go
   assert.deepEqual(face(run, 2, 2), face(deep, 2, 2), "with rock behind it");
 });
 
+test("a wall built in play covers what lay on the ground there, which is back when it goes; what hangs on an old wall stays", () => {
+  const rows = [".....", ".....", ".....", "#####", "....."], W = 5 * TS;
+  // (moss over the whole of tile (2, 2) and out past it, and some on the old wall's face)
+  const moss = [{ kind: "mosspatch", x: 40, y: 40, v: 0, w: 40 }], hung = [{ kind: "mosspatch", x: 40, y: 56, v: 0, w: 12 }];
+  const look = (decals: typeof moss, act: (a: Area) => void = () => {}) => {
+    const a = new Area({ ...map(rows), decals, props: [], loose: [], lights: [], rooms: [], exits: [], drips: [], portals: [] } as unknown as AreaData), { c, ctx } = makeCanvas(W, W);
+    act(a); bakeRegion(ctx, a, 0, 0, 4, 4);
+    return (c as unknown as RasterCanvas).pixels();
+  };
+  const tile = (px: Uint8ClampedArray, tx: number, ty: number) => Array.from({ length: TS }, (_, y) => [...px.subarray(((ty * TS + y) * W + tx * TS) * 4, ((ty * TS + y) * W + (tx + 1) * TS) * 4)]);
+  const build = (a: Area) => a.addProp("stonewall", 2 * TS + 8, 2 * TS + 14, { v: HW.ROUGH, refund: [{ item: "stone", n: 1 }] });
+  assert.notDeepEqual(tile(look(moss), 2, 2), tile(look([]), 2, 2), "moss on the open floor shows");
+  assert.deepEqual(tile(look(moss, build), 2, 2), tile(look([], build), 2, 2), "and none of it on a wall built there");
+  assert.notDeepEqual(tile(look(moss, build), 1, 2), tile(look([], build), 1, 2), "but it still does beside the wall");
+  assert.deepEqual(look(moss, (a) => a.removeProp(build(a).id)), look(moss), "the wall gone, it is as it was");
+  const mark = (a: Area) => a.addProp("stonewall", 2 * TS + 8, 3 * TS + 14, { v: HW.ROUGH });
+  assert.notDeepEqual(tile(look(hung), 2, 3), tile(look([]), 2, 3), "on an old wall it shows");
+  assert.deepEqual(tile(look(hung, mark), 2, 3), tile(look(hung), 2, 3), "marked to come down or not");
+});
+
 test("its top covers the ground behind and nothing past it, the same whatever is baked with it", () => {
   const rows = [".....", ".....", ".###.", "....."], none = bare(rows), whole = pixels(map(rows));
   const same = (a: Uint8ClampedArray, x: number, y: number) => [0, 1, 2].every((k) => a[(y * 5 * TS + x) * 4 + k] === none[(y * 5 * TS + x) * 4 + k]);

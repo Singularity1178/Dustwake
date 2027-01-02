@@ -31,7 +31,10 @@ import { hallFacePix, hallTopPix } from "./halls/walls";
 
 // ---------------- Background baking ----------------
 /** What background baking reads from an area. */
-export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt" | "houses">>;
+export type BakeSource = Pick<AreaData, "w" | "h" | "grid" | "style" | "decals"> & Partial<Pick<AreaData, "tvar" | "trails" | "artAt" | "houses">> & {
+  /** Was the wall on this tile put up in play, on what was open ground (world/area.ts)? What lies on that ground is under it. */
+  raised?(tx: number, ty: number): boolean;
+};
 type C3 = [number, number, number];
 const isWall = (m: BakeSource, x: number, y: number) =>
   x < 0 || y < 0 || x >= m.w || y >= m.h ? true : isWallMassT(m.grid[y * m.w + x]);
@@ -462,6 +465,12 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
   if (ax || ay) ctx.translate(ax * TS, ay * TS);
   const lay = (dc: BakeSource["decals"][number]) => drawDecal(p, ax || ay ? { ...dc, x: dc.x - ax * TS, y: dc.y - ay * TS } : dc);
   const near = decalsNear(m.decals, X0, Y0, X1, Y1), houses = near.length ? housesIn(m, x0, y0, x1, y1) : [];
+  /** Put tiles back as they were before anything was laid on them. */
+  const putBack = (tx: number, ty: number, tw: number, th: number) => {
+    const qw = tw * TS, qh = th * TS, back = ctx.createImageData(qw, qh);
+    for (let y = 0; y < qh; y++) { const from = (((ty - y0) * TS + y) * w + (tx - x0) * TS) * 4; back.data.set(d.subarray(from, from + qw * 4), y * qw * 4); }
+    ctx.putImageData(back, tx * TS - ox, ty * TS - oy);
+  };
   if (!houses.length) for (const i of near) lay(m.decals[i]);
   else {
     // what lies in the street stops at a house's wall, and what lies in a house at its threshold: the street's go
@@ -469,12 +478,13 @@ export function bakeRegion(ctx: CanvasRenderingContext2D, m: BakeSource, x0: num
     const own = (dc: { x: number; y: number }) => houses.some((q) => dc.x >= q.x * TS && dc.y >= q.y * TS && dc.x < (q.x + q.w) * TS && dc.y < (q.y + q.h) * TS);
     for (const i of near) if (!own(m.decals[i])) lay(m.decals[i]);
     for (const q of houses) {
-      const qx = Math.max(q.x, x0), qy = Math.max(q.y, y0), qw = (Math.min(q.x + q.w - 1, x1) - qx + 1) * TS, qh = (Math.min(q.y + q.h - 1, y1) - qy + 1) * TS, back = ctx.createImageData(qw, qh);
-      for (let y = 0; y < qh; y++) { const from = (((qy - y0) * TS + y) * w + (qx - x0) * TS) * 4; back.data.set(d.subarray(from, from + qw * 4), y * qw * 4); }
-      ctx.putImageData(back, qx * TS - ox, qy * TS - oy);
+      const qx = Math.max(q.x, x0), qy = Math.max(q.y, y0);
+      putBack(qx, qy, Math.min(q.x + q.w - 1, x1) - qx + 1, Math.min(q.y + q.h - 1, y1) - qy + 1);
     }
     for (const i of near) if (own(m.decals[i])) lay(m.decals[i]);
   }
+  // a wall built in play stands on whatever lay there. (Not so the builder's own walls: banners, webs and ivy hang on those)
+  if (near.length && m.raised) for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (m.raised(tx, ty)) putBack(tx, ty, 1, 1);
   ctx.restore();
   if (bakeStyle.wallShade !== "off") bakeHouseShade(ctx, m, x0 * TS, y0 * TS, w, h, ox, oy, !!shade.houses);
   // the walls' tops, over the ground behind them and whatever lies on it

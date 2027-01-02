@@ -469,6 +469,8 @@ export class Area {
   private walls = new Map<number, { p: PropInst; style: number; tvar: number; old: boolean }>();
   /** The built wall on a tile, if that is what stands there. */
   wallAt(tx: number, ty: number): PropInst | undefined { return this.walls.get(ty * this.w + tx)?.p; }
+  /** Is that wall one put up in play, and not one that stood there from the first and was marked to come down? */
+  raised(tx: number, ty: number): boolean { const t = this.walls.get(ty * this.w + tx); return !!t && !t.old; }
   /**
    * Is this the prop of a wall that stood there before the golem did, and was given one to be taken apart by (sim/commands.ts:
    * orderRemoveWall)? What was built knows what went into it (`refund`); such a wall never does, so a save tells them apart.

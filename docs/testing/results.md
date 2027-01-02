@@ -19,22 +19,20 @@
 
 | | |
 |---|---|
-| Date | 2026-12-31 |
-| Code | The commit "What cannot be seen of a house is a drifting haze, which clears smoothly and goes on from a peek" (it updated this page), but for one line of help text in `screens/debug.ts`: see below |
-| What ran | Everything, slow tests too: 133 files, 1446 tests |
-| **Result** | **1445 passed, 1 failed, 0 skipped**. The one is `chunkView`'s known failure for want of memory; it passed when run by itself afterwards |
+| Date | 2027-01-02 |
+| Code | The commit "A wall built in play covers the litter on the ground it stands on" (it updated this page) |
+| What ran | Everything, slow tests too: 133 files, 1447 tests |
+| **Result** | **1447 passed, 0 failed, 0 skipped** |
 | Type check | Clean (`tsc --noEmit`) |
-| Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
+| Machine | Windows 11, 12 threads, 16 GB (5 GB of it free), Node 26.13.0 |
 
-It ran seven files at a time, then `chunkView` and `soak` by themselves: 951 s in all, with no limit on a file, and with a browser running the game beside it. The time budgets (`soak`, `shops`) were kept.
+It ran six files at a time, each in a process of its own and the slowest started first, then `chunkView` and `soak` by themselves: 620 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
 
-**After it**, the wording of the ROOFS entry in the debug menu was changed, and `debugMenu` and `buildings` ran again with it: 41 of 41.
-
-**In a real browser**: the two lighting engines side by side on the same code, by `dustwake.gpuCheck` in the page (`?debug`), on High and on Epic, in `square_noon`, `square_night`, `tavern_night` and `jeweller_dusk`. At least 99.999% of pixels within 2 levels and all within 8. The other four scenes and the other presets were not compared.
+**Looked at**: `node scripts/wallPreview.mjs littered` (litter on the floor, and walls built over the same). Not looked at in a browser; the two lighting engines were last compared in one on 2026-12-31, and nothing of theirs has changed since.
 
 ## Known failures
 
-This one comes and goes. It failed in the last full run, and passed by itself:
+This one comes and goes. It passed in the last full run, where its file ran with nothing beside it, and failed in the one before:
 
 | Test | What happens | Why |
 |---|---|---|
