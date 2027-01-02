@@ -19,7 +19,7 @@
 
 | | |
 |---|---|
-| Date | 2027-01-03 |
+| Date | 2027-01-02 |
 | Code | Travellers stopping in a town no longer come out of nothing in view, on `feature/shop-menus`, from `bd4e877` |
 | What ran | Everything, slow tests too: 140 files, 1537 tests |
 | **Result** | **1537 passed, 0 failed, 0 skipped** |
