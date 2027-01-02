@@ -8,6 +8,7 @@ import { T, TS, FS, isSolidT } from "../src/game/content/tiles";
 import { COUNTRY_H, COUNTRY_ORIGIN, COUNTRY_PAD, COUNTRY_W, OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W, SITE_AT, STRIP_AT, STRIP_H, STRIP_ORIGIN, STRIP_W, ZONE } from "../src/game/content/places";
 import { WEST_ROAD } from "../src/game/content/geography";
 import { HOME_LAND, PLOTS } from "../src/game/content/kingdom";
+import { halts } from "../src/game/wayside";
 import { kingdomLand } from "../src/game/kingdom";
 import { VILLAGES, villageRoad } from "../src/game/content/villages";
 import { HOMES, isHome } from "../src/game/content/homes";
@@ -43,6 +44,8 @@ import { isFolk, planAt, STALE } from "../src/game/sim/folk";
 import { migrateStill, preOverworld, withoutVillages } from "./support/preOverworld";
 import { discover, zoneDiscovered } from "../src/game/world/discovery";
 
+/** At one of the halts by the roads (wayside.ts): what grows there is cleared. */
+const byHalt = (x: number, y: number) => halts().some((h) => h.pitches.some((p) => Math.abs(x - p.x) < 190 && Math.abs(y - p.y) < 150));
 const isPlot = (zone: string) => PLOTS.some((p) => p.id === zone);
 const DT = 0.05, WORKER = "npc.worker.artificery";
 const over = (w: World) => getArea(w, OVERWORLD_ID);
@@ -113,11 +116,14 @@ test("the town, the villages and the west road are set down whole on the finishe
     same++;
   }
   assert.ok(same > 50000);
+  let grubbed = 0;
   for (const p of land.props) if (!inside(p.x, p.y) && !camp(Math.floor(p.x / TS), Math.floor((p.y - 1) / TS))) {
     const q = byId.get(p.id), b = propDef(p.kind).box, w = b ? b[0] / 2 : 0, h = b ? b[1] : 0;
     if (inside(p.x - w, p.y) || inside(p.x + w, p.y) || inside(p.x, p.y - h)) continue; // (its foot was in the way)
+    if (!q && /^(north|south|west|east)land\/|^wolds\//.test(p.id) && byHalt(p.x, p.y)) { grubbed++; continue; } // (growth, where people stop for the night)
     assert.ok(q && q.x === p.x && q.y === p.y, `${p.id} stands where it stood`);
   }
+  assert.ok(grubbed < 260, `${grubbed} bushes and tufts cleared for the halts`);
 });
 
 test("the old road and the ruins are one country: no band of thicket between them, and nothing else is changed", () => {
@@ -440,7 +446,7 @@ test("sent across the overworld with nobody watching, a worker gets there; when 
 
 // ------------------------------------------------------------------ saves
 test("save v21: a save from before the overworld loads with Westwake folded into the surface, everything where that ground now lies", () => {
-  assert.equal(SAVE_VERSION, 62);
+  assert.equal(SAVE_VERSION, 63);
   const w = createWorld(21), a = over(w), pl = player(w), town = zoneById(a, "westwake")!, ruins = zoneById(a, "ruins")!;
   enterArea(w, pl, OVERWORLD_ID, town.anchor.x, town.anchor.y);
   // (it came up at the ruins and walked the road, as anyone standing in Westwake has: what a save from before v22 is taken to know)
@@ -481,7 +487,7 @@ test("save v21: a save from before the overworld loads with Westwake folded into
   assert.equal(wk2.job?.status, "done", JSON.stringify(wk2.job));
   assert.ok(countItem(wk2, "wood") >= 3);
   // an older save runs the whole chain
-  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 62);
+  assert.equal((migrate({ ...old, version: 19 }) as { version: number }).version, 63);
 });
 
 // ------------------------------------------------------------------ the country round the strip (v36)
@@ -499,7 +505,10 @@ test("the overworld is the strip set into country: the strip as it was, shifted,
   assert.equal(new Set(o.props.map((p) => p.id)).size, o.props.length, "prop ids are unique");
   const own = new Set<string>(STRIP_SITES.map((s) => s.zone));
   assert.equal(o.spots!.filter((spot) => spot.zone && own.has(spot.zone)).length, strip.spots!.length);
-  assert.deepEqual(o.decals.slice(0, strip.decals.length).map((d) => [d.kind, d.x - ox * TS, d.y - oy * TS]), strip.decals.map((d) => [d.kind, d.x, d.y]));
+  // (but for the tufts and the leaves where people stop for the night: wayside.ts)
+  const kept = strip.decals.filter((d) => !byHalt(d.x + ox * TS, d.y + oy * TS)), marks = o.decals.filter((d) => !byHalt(d.x, d.y));
+  assert.ok(kept.length > strip.decals.length * 0.95, `${strip.decals.length - kept.length} of ${strip.decals.length} lie at a halt`);
+  assert.deepEqual(marks.slice(0, kept.length).map((d) => [d.kind, d.x - ox * TS, d.y - oy * TS]), kept.map((d) => [d.kind, d.x, d.y]));
   assert.deepEqual(o.trails![0].pts.map((p) => [p.x - ox * TS, p.y - oy * TS, p.r]), strip.trails![0].pts.map((p) => [p.x, p.y, p.r]), "the hunters' path");
   // the strip's ground is its own, but where its closing thicket was opened (north, south and east rims only), and west
   // of the Throne Road, where the town is set down on it
@@ -664,7 +673,7 @@ test("save v36: what was saved by position on the surface moves with the ground,
   assert.deepEqual(mb.areas[OVERWORLD_ID].tiles, [[(9 + oy) * OVERWORLD_W + 11 + ox, grid[9 * STRIP_W + 11]]]);
   const back = getArea(deserialize(mb), OVERWORLD_ID);
   assert.equal(back.grid[(9 + oy) * OVERWORLD_W + 11 + ox], grid[9 * STRIP_W + 11]);
-  assert.equal(SAVE_VERSION, 62);
+  assert.equal(SAVE_VERSION, 63);
 });
 
 test("save v37: far ground is set round the country; what was saved by position moves with it, and the round trip is exact", () => {

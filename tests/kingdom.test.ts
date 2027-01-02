@@ -20,6 +20,8 @@ import { rleEncode } from "../src/game/world/rle";
 import { boxFree } from "../src/game/sim/collision";
 import { navStats, planPath, reachable } from "../src/game/sim/navigation";
 import { gatherSources } from "../src/game/sim/orders";
+import { HARVEST } from "../src/game/content/harvest";
+import { WAYSIDE } from "../src/game/wayside";
 import { discover } from "../src/game/world/discovery";
 import { waterPix } from "../src/game/art/water";
 
@@ -155,7 +157,9 @@ test("the world is closed: other realms are thicket, the roads stop just past th
   const w = createWorld(3), a = over(w), pl = player(w);
   for (const z of zonesOf(a)) discover(w, OVERWORLD_ID, z.id);
   assert.ok(gatherSources(w, pl, "wood").every((s) => s.area !== OVERWORLD_ID || (s.zone && !PLOTS.some((p) => p.id === s.zone))));
-  assert.ok(a.props.every((p) => inside(homeRect, Math.floor(p.x / TS), Math.floor((p.y - 1) / TS))), "every prop stands in the home land");
+  // and all there is out there is the wayside's, for whoever is on the roads (wayside.ts; tests/roads.test.ts)
+  const out = a.props.filter((p) => !inside(homeRect, Math.floor(p.x / TS), Math.floor((p.y - 1) / TS)));
+  assert.ok(out.length > 500 && out.every((p) => p.id.startsWith(WAYSIDE) && !(p.kind in HARVEST)), "nothing out there but halts and wayhouses, and nothing of them to be gathered");
 });
 
 test("the ground is the same every time it is asked for, and the compositor copies it", () => {
@@ -200,7 +204,7 @@ test("open water is drawn as it would be if every pixel asked how far the shore 
 
 // ------------------------------------------------------------------ saves
 test("save v46: the wider land moves nothing; what is saved by tile index is re-indexed, and the round trip is exact", () => {
-  assert.equal(SAVE_VERSION, 62);
+  assert.equal(SAVE_VERSION, 63);
   const w = createWorld(9), a = over(w), pl = player(w);
   enterArea(w, pl, OVERWORLD_ID, a.start.x + 40, a.start.y + 24);
   a.addProp("torch_post", pl.x + 30, pl.y + 10, { lit: true });

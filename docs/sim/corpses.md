@@ -17,6 +17,7 @@ Slimes, skeletons, deer, sheep and wolves leave none (`noBody` in `content/comba
 | Who | Has on |
 |---|---|
 | Town watch | helm, tabard, breeches, spear in the right hand, lantern in the left |
+| Soldiers on the road | helm, surcoat, breeches, spear in the right hand |
 | Everybody else | felt hat (if they wore one), homespun tunic, homespun trousers |
 | Guard golems, labour golems | nothing |
 | Worker golems | whatever they were given |

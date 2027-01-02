@@ -17,6 +17,7 @@ import type { Corpse } from "../sim/corpses";
 import { knownAbout, knownDead } from "../sim/knowledge";
 import { manaReading } from "../sim/mana";
 import { isCreature, regardOf } from "../sim/regard";
+import { carrying } from "../sim/travel";
 import { HP_PER_BLOW, structureAt } from "../sim/structure";
 import { sentence, titled } from "../ui/text";
 import type { Area, LooseInst, PropInst } from "../world/area";
@@ -73,11 +74,12 @@ export function propCard(w: World, area: Area, p: PropInst): Card {
 }
 
 export function actorCard(w: World, a: Actor): Card {
-  const self = a.id === w.playerId, known = knownAbout(w, a), name = known.find((f) => f.fact === "name");
+  const self = a.id === w.playerId, known = knownAbout(w, a), name = known.find((f) => f.fact === "name"), load = carrying(w, a);
   return {
     id: a.id, title: self ? "You (the maintainer)" : name ? titled(name.text) : UNKNOWN_NAME,
-    mark: self ? undefined : markOf({ traits: [], regard: regardOf(w, a), creature: isCreature(a) }),
-    rows: known.filter((f) => f !== name).map((f) => ({ label: sentence(f.label), value: sentence(f.text), of: f.of })),
+    // (a wagon is a thing, and has no mind about the golem)
+    mark: self || a.rig ? undefined : markOf({ traits: [], regard: regardOf(w, a), creature: isCreature(a) }),
+    rows: [...known.filter((f) => f !== name).map((f) => ({ label: sentence(f.label), value: sentence(f.text), of: f.of })), ...(load ? [{ label: "Carries", value: sentence(load) }] : [])],
   };
 }
 

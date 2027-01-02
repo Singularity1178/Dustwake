@@ -187,9 +187,9 @@ function go(w: World, a: Actor, goal: Point, dt: number, short = 3): boolean {
 /** Seconds that are plenty to shamble from where it is to `to`: after them it gives the walk up. */
 const timeTo = (a: Actor, to: Point) => dist(a, to) / SKELETON.speed + 3;
 
-/** Is `b` something a skeleton goes for? Anything alive and about that is not undead, and not a slime. */
+/** Is `b` something a skeleton goes for? Anything alive and about that is not undead, not a slime, and not somebody's horse or wagon. */
 function foeOf(w: World, a: Actor, b: Actor): boolean {
-  if (b === a || b.skeleton || b.slime || b.area !== a.area) return false;
+  if (b === a || b.skeleton || b.slime || b.beast || b.rig || b.area !== a.area) return false;
   if (b.id === w.playerId) return !golemDead(b);
   if (b.animal) return animalAlive(b);
   return folkPresent(b) && keeperPresent(b);

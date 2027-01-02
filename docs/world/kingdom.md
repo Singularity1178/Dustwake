@@ -68,7 +68,7 @@ Left out: Highmead, Orrin, Pellow, Gannet Head, Fleecewell, Cold Ashby and Sheaf
 
 `composeArea` takes that ground as its bottom layer (`ComposeDef.ground`) and sets the sites down on it, so nothing already built is touched. `markPlots` then adds the plots' zones, after every zone there was, and their lettering (the `plotletter` decal, `art/decals.ts`).
 
-**There are no props out there**, no trees or bushes, on purpose. Anything that can be gathered on ground no zone covers becomes work the golem can be sent to (`sim/orders.ts`), and a few hundred thousand of them would have to be kept, indexed and compared at every save. Woods are thicket tiles. Real planting should come with a zone of its own.
+**Nothing out there can be gathered**, no trees or bushes, on purpose. All that stands there is for the people on the roads: halts, wayhouses and gatehouses (`wayside.ts`, [travellers](../sim/travel.md)). Anything that can be gathered on ground no zone covers becomes work the golem can be sent to (`sim/orders.ts`), and a few hundred thousand of them would have to be kept, indexed and compared at every save. Woods are thicket tiles. Real planting should come with a zone of its own.
 
 **The sea is drawn with the rivers' water**, weed and all. It needs art of its own (`art/water.ts`).
 
@@ -78,7 +78,8 @@ Look at it: `node scripts/kingdomPreview.mjs [tiles per pixel] [out.png] [x,y,w,
 
 1. Write its site as usual ([adding a place](overworld.md#adding-a-place)), the size of its plot or smaller.
 2. Put it at `plotRect(...)` in `SITE_AT`, and give it a row in `COUNTRY_SITES`.
-3. Take its row out of `PLOTS`. The outline, the lettering and the placeholder zone go with it. Keep the id for the site's zone, so a save that has discovered it still has.
+3. Take its row out of `PLOTS`. The outline, the lettering, the placeholder zone and the wayhouse go with it. Keep the id for the site's zone, so a save that has discovered it still has.
 4. The road or river that crossed the plot is ground under the site: the site covers it, so lay it again inside, or add a seam.
+5. Give travellers somewhere to arrive: [what a new town needs](../sim/travel.md#when-a-town-gets-built). The journeys to it stay as they are.
 
 If a plot turns out the wrong size, change its row: everything about it follows.

@@ -127,8 +127,8 @@ export const BODY_BY_DEFINITION: Record<string, BodyId> = {
   skeleton: "skeleton",
   goblin: "goblin",
 };
-/** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. */
-export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", guard_golem: "guardGolem", goblin_boss: "goblinBoss" };
+/** Townsfolk whose trade (content/folk.ts: ARCHETYPES) gives them another body than a citizen's. A soldier of the Throne is as hard to put down as one of the watch. */
+export const BODY_BY_ARCHETYPE: Record<string, BodyId> = { watch: "watch", soldier: "watch", guard_golem: "guardGolem", goblin_boss: "goblinBoss" };
 
 export const GUARD_FIGHT = {
   /** px between feet at which a guard stops and thrusts. */

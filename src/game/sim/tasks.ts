@@ -415,8 +415,8 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   const struck = radius + PUNCH.body;
   const near = sturdyReach(area, p, radius), sturdy = near && !walledOff(area, a, near) ? near : undefined;
   // people in reach are hurt (sim/strike.ts), before anyone takes in what happened
-  const { hit: people, killed, raiders, property } = strikeNpcs(w, a, area, p, struck);
-  const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock && { x: flock.x, y: flock.y };
+  const { hit: people, killed, raiders, property, livestock: led, owned } = strikeNpcs(w, a, area, p, struck);
+  const flock = animals.find((b) => b.animal!.species === "sheep"), livestock = flock ? { x: flock.x, y: flock.y } : led;
   // (a fist that meets somebody goes no further: a fight in a room is not the end of the furniture)
   const met = slimes.length > 0 || skeletons.length > 0 || animals.length > 0 || people + raiders > 0;
   const things = met && !slamming(a) ? [] : open(buildablesHit(area, a, p, radius, slamming(a))).slice(0, slamming(a) ? Infinity : 1);
@@ -442,7 +442,7 @@ export function strike(w: World, a: Actor, area: Area, p: { x: number; y: number
   for (const t of things) { const r = hurtBuildable(w, area, t, golemBlow(a).damage, a); if (r && r !== "held") wrecked = true; }
   const harvested = harvestables.filter((hp) => !!harvestProp(w, a, area, hp));
   // whoever can see it takes it in (sim/reactions.ts)
-  if (a.id === w.playerId && (landed || slamming(a) || wall)) witness(w, area, { strike: p, struck, harvested, wall, property: property ?? (theirs && { x: theirs.x, y: theirs.y }), livestock, killed, broke: wrecked || !!rubble || hits.length > 0 || !!broken?.opened });
+  if (a.id === w.playerId && (landed || slamming(a) || wall)) witness(w, area, { strike: p, struck, harvested, wall, property: property ?? (theirs && { x: theirs.x, y: theirs.y }), livestock, owned, killed, broke: wrecked || !!rubble || hits.length > 0 || !!broken?.opened });
 }
 
 /**

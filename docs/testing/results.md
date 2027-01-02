@@ -20,19 +20,19 @@
 | | |
 |---|---|
 | Date | 2027-01-02 |
-| Code | The merge of `retexture/mana-icon` (the golem's energy is marked with a drop of mana) into golem vision, on `main` |
-| What ran | Everything, slow tests too: 134 files, 1461 tests |
-| **Result** | **1460 passed, 1 failed, 0 skipped**; the one that failed is the known one below, and passes by itself |
+| Code | Travellers on the roads (v63), on `feature/travelers`, from `main` at `8f57394` |
+| What ran | Everything, slow tests too: 137 files, 1497 tests |
+| **Result** | **1497 passed, 0 failed, 0 skipped** |
 | Type check | Clean (`tsc --noEmit`); `npm run build` clean |
 | Machine | Windows 11, 12 threads, 16 GB, Node 26.13.0 |
 
-It ran six files at a time, then `chunkView` and `soak` by themselves: about 1200 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept.
+It ran six files at a time, then `chunkView` and `soak` by themselves: 970 s in all, with no limit on a file. The time budgets (`soak`, `shops`) were kept. The content lint found nothing.
 
-**Looked at**: nothing in a browser for this merge. Golem vision was looked at before it (`node scripts/visionPreview.mjs` and the game: Z before and after the eye is mended, the card on the workbench, zooming with the wheel, no errors in the console). The mana drop has only been looked at enlarged, not in the game. The two lighting engines were last compared in a browser on 2026-12-31.
+**Looked at**: the travellers in the game (`?debug`, the debug menu's TELEPORT): riders, pack animals and a caravan on the road by day and by night, a wagon pulling up for the golem and going round it, talking to a carter, a camp at supper and asleep, a wayhouse, golem vision over a party, no errors in the console. After that, three things were changed that were tested and replayed but not looked at again: which side a groom stands, people on foot keeping clear of other people's horses, and five spoken lines. All 108 trips were replayed without a picture, one journey of each with its long stops sampled. The two lighting engines were last compared in a browser on 2026-12-31.
 
 ## Known failures
 
-This one comes and goes. It failed in the last full run, where its file ran with nothing beside it, and passed in the one before:
+This one comes and goes. It passed in the last full run, where its file ran with nothing beside it, and failed in the one before, run the same way:
 
 | Test | What happens | Why |
 |---|---|---|
@@ -45,7 +45,7 @@ TEST_SLOW=1 node --test --test-name-pattern="the world changing under" .test-out
 ## Worth knowing
 
 - More than about eight files at a time runs a 16 GB machine short of memory, and tests then fail with the same `RangeError`. Run such a test by itself before believing it.
-- The slowest tests are a day in every shop (344 s with five other files running, 142 s with three), the watch's (215 s and 144 s by themselves), the two old saves of the entrance (116 s and 83 s) and a whole day in Westwake (104 s). Those that live through days in town take longer than they did before v62, when nobody in a room was stepped until the golem had been in it.
+- The slowest tests are a day in every shop (248 to 344 s with five other files running, 142 s with three), the watch's (197 s and 164 s with five others), the two old saves of the entrance (116 s and 83 s) and a whole day in Westwake (104 s). Those that live through days in town take longer than they did before v62, when nobody in a room was stepped until the golem had been in it.
 - Give `watch` more than ten minutes if other files run beside it.
 
 ## Since then

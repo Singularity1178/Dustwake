@@ -155,6 +155,21 @@ export function bodyMask(w: number, h: number): ShadowMask {
   return m;
 }
 
+const raised = new WeakMap<ShadowMask, Map<number, ShadowMask>>();
+/** The same silhouette `up` px over the ground (somebody in a saddle): it throws its shadow from up there, and has no foot on the ground. */
+export function raisedMask(m: ShadowMask, up: number): ShadowMask {
+  if (up <= 0) return m;
+  let of = raised.get(m);
+  if (!of) raised.set(m, (of = new Map()));
+  let r = of.get(up);
+  if (!r) {
+    const h = m.h + up, a = new Uint8Array(m.w * h), rx0 = new Int16Array(h).fill(32767), rx1 = new Int16Array(h).fill(-1);
+    a.set(m.a); rx0.set(m.rx0); rx1.set(m.rx1);
+    of.set(up, (r = { ...m, h, a, rx0, rx1, ay: m.ay + up, top: m.top + m.lift + up, lift: 0 }));
+  }
+  return r;
+}
+
 /** One thing that throws shadows this frame (world px; `x`, `y` is where it meets the ground). */
 export interface Caster {
   m: ShadowMask; x: number; y: number;
@@ -1090,7 +1105,7 @@ function convexHull(P: Float64Array, n: number): number {
 
 // ---------------------------------------------------------------- exact silhouettes of painted actors
 
-const ACT_W = 64, ACT_H = 64, ACT_OX = 32, ACT_OY = 52;
+const ACT_W = 84, ACT_H = 68, ACT_OX = 42, ACT_OY = 52;
 const NOOP_CTX = { fillStyle: "", fillRect() {} } as unknown as CanvasRenderingContext2D;
 
 /**

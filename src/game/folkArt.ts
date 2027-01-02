@@ -44,6 +44,16 @@ export function colours(garb: Outfit, l: FolkLook): Garbs {
     case "elder": return { body: pick(["#76647a", "#66684e", "#8a745e", "#52687c"], l.cloth), body2: "#44362c", legs: "#4a4036", shoe: "#33241a", trim: pick(["#b8a882", "#ac8472", "#9898ac"], l.trim) };
     case "hunter": return { body: "#7c5432", body2: "#543822", legs: pick(["#544a36", "#484434"], l.trim), shoe: "#3a281a", trim: "#46321e", cloak: pick(["#426a38", "#56682e", "#346050", "#6a5630"], l.cloth) };
     case "forager": return { body: pick(["#9a8850", "#788044", "#8c6652", "#66806a"], l.cloth), body2: "#56422a", legs: "#544a36", shoe: "#3a281a", trim: "#e0c06a" };
+    // ---- people of the road (content/roadfolk.ts)
+    case "carter": return { body: pick(["#a88a5c", "#7c8468", "#9c6c4c", "#6c7688"], l.cloth), body2: "#4a3220", legs: pick(["#5a4a36", "#4a4842", "#62503a"], l.trim), shoe: "#382718", trim: pick(["#b04a3a", "#3e6c8c", "#d0a448", "#5f8050"], l.acc) };
+    case "traveller": return { body: pick(["#8e7450", "#6f7a5c", "#8a5f4c", "#66707e"], l.cloth), body2: "#553a24", legs: pick(["#54463a", "#484a4e", "#5e5040"], l.trim), shoe: "#3c2a1c", trim: pick(["#d8c8a0", "#c8b48c", "#bcc4b0"], l.hat), cloak: pick(["#56684c", "#74583e", "#4a5c70", "#7c4a42"], l.acc) };
+    case "merchant": return { body: pick(["#6c3152", "#2c5f60", "#5a3c70", "#87512a"], l.cloth), body2: pick(["#a8413c", "#3d5f8c", "#c08a30"], l.trim), legs: "#3f3630", shoe: "#2c1e16", trim: pick(["#dccaa6", "#b39a78", "#e6dfd0"], l.acc) };
+    case "soldier": return { body: "#8a1c24", body2: "#d8ac48", legs: "#3e3c44", shoe: "#2a1e18", trim: "#d8ac48", sleeve: "#848c96" };
+    case "courier": return { body: "#a62c30", body2: "#e0b24c", legs: "#cdbf9c", shoe: "#33231a", trim: "#f0c860", cloak: "#6e1a24" };
+    case "scholar": return { body: pick(["#3e4264", "#4c4652", "#2f4d4c", "#58423a"], l.cloth), body2: "#a8926a", legs: "#37343a", shoe: "#2c2018", trim: "#d4c8a6" };
+    case "furs": return { body: pick(["#6c5b47", "#56606c", "#76523f", "#5d5f43"], l.cloth), body2: "#3f2d1f", legs: pick(["#4e4234", "#45484c"], l.trim), shoe: "#4a3626", trim: pick(["#9a8060", "#c0b094", "#7d6a5a"], l.acc) };
+    case "doublet": return { body: pick(["#c65c2c", "#2b8a7c", "#b53c58", "#c99a24"], l.cloth), body2: pick(["#7a2f22", "#1f4f5e", "#3c3470"], l.trim), legs: pick(["#3b4a78", "#6c2c4a", "#345a40"], l.acc), shoe: "#3a281a", trim: "#f2e6c0", sleeve: pick(["#ecdcae", "#e2b454", "#d8cfe0", "#8fb0b8"], l.acc) };
+    case "plaid": return { body: pick(["#8c7c5c", "#70705e", "#85694c"], l.cloth), body2: "#46331f", legs: "#5a4b3a", shoe: "#3b2a1c", trim: pick(["#913f38", "#3f6450", "#4c5080", "#8a682c"], l.trim) };
     case "smith": return { body: "#8c4a34", body2: "#3c2a22", legs: "#46403c", shoe: "#2e2018", trim: "#c89048", apron: "#5c4030" };
     case "armourer": return { body: "#4c566c", body2: "#8a2e30", legs: "#3c3840", shoe: "#2e2018", trim: "#d8b050", sleeve: "#7a2c30" };
     case "jeweller": return { body: "#62408a", body2: "#3e2a58", legs: "#3a3046", shoe: "#2e2028", trim: "#ecc456", sleeve: "#54367a" };
@@ -83,7 +93,7 @@ export interface FolkWorn { head: boolean; torso: boolean; legs: boolean; spear:
 const LINEN = "#d6ccb4";
 
 /** Motions drawn in four frames (there and back through a middle), so the swing reads. */
-export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm", "eat", "mend", "stir", "knead"]);
+export const SMOOTH: ReadonlySet<FolkPose> = new Set<FolkPose>(["hammer", "chop", "hoe", "dig", "sweep", "wave", "chat", "feed", "draw", "warm", "eat", "mend", "stir", "knead", "play"]);
 export const WALK_FRAMES = 8;
 
 /** A foot's place in a walk, `k` 0..1 round the cycle: [how far ahead, how high]. */
@@ -124,7 +134,7 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   const hips = -legH - 2 + lower + bob; // the torso's bottom row
   const tb = hips, tt = tb - torsoH + 1 + breath; // torso top row
   const stoop = old ? 1 : 0;
-  const skirt = !noTorso && ((garb === "resident" && l.fem === 1) || garb === "elder" || garb === "jeweller");
+  const skirt = !noTorso && ((garb === "resident" && l.fem === 1) || garb === "elder" || garb === "jeweller" || garb === "merchant" || garb === "scholar");
   const bare = noTorso ? !young : garb === "labourer" || garb === "smith" || garb === "innkeeper";
   const sleeve = C.sleeve && !noTorso ? ramp(C.sleeve) : body;
 
@@ -162,16 +172,16 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       gd.limb(x, tt - 1, x - (side ? 0 : 1), tt + 6, 1.1, 1.1, ramp("#6a4226"));
       for (const [dx, dy, c] of [[0, -3, "#e4dccc"], [1, -4, "#d2503c"], [2, -3, "#e4dccc"], [1, -2, "#8a6a44"], [0, -2, "#d2503c"]] as const) gd.px(x + dx, tt + dy, c);
     }
-    if (garb === "adventurer") { // a pack with a rolled blanket strapped over it
+    if (garb === "adventurer" || garb === "traveller" || garb === "furs" || garb === "plaid") { // a pack with a rolled blanket strapped over it
       const a = side ? 2 : -4, b = side ? 6 : 4;
       gd.loft(tt + 1, [[a, b], [a, b], [a, b], [a, b], [a + 1, b - 1]], ramp("#7a5432"));
-      gd.limb(a, tt, b, tt, 1.2, 1.2, ramp(C.trim === "#d6ac44" ? "#8a4438" : "#5a7a66"));
+      gd.limb(a, tt, b, tt, 1.2, 1.2, ramp(garb === "adventurer" ? (C.trim === "#d6ac44" ? "#8a4438" : "#5a7a66") : garb === "traveller" ? "#a89468" : C.trim));
       gd.px((a + b) >> 1, tt + 3, C.trim);
     }
   };
   const cloak = () => {
     if (!cloakR) return;
-    const len = garb === "hunter" ? torsoH + 1 : torsoH + legH - 1;
+    const len = garb === "hunter" || garb === "courier" || sitting ? torsoH + 1 : torsoH + legH - 1;
     const sway = walking ? [0, 0, 1, 1, 0, 0, -1, -1][p.frame & 7] : 0;
     const rows: [number, number][] = [];
     for (let j = 0; j < len; j++) {
@@ -186,13 +196,17 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   if (!back && !noTorso) cloak();
 
   // ------------------------------------------------------------ legs and boots
-  const tall = !noLegs && (garb === "adventurer" || garb === "hunter" || garb === "watch" || garb === "smith");
+  const tall = !noLegs && (garb === "adventurer" || garb === "hunter" || garb === "watch" || garb === "smith" || garb === "traveller" || garb === "soldier" || garb === "courier" || garb === "furs");
   /** A boot: its sole on row `y`, toe towards the facing. */
   const boot = (x0: number, w: number, y: number, far: boolean) => {
     gd.block(x0, y - 1, w, 2, shoe, { bias: far ? -1 : 0 });
     if (tall) gd.block(x0 + (side ? 1 : 0), y - 3, side ? 2 : w, 2, shoe, { bias: far ? -1 : 1 });
   };
-  if (sitting || crouching) {
+  if (pose === "ride") {
+    // astride: the thigh down along the saddle, the foot in its stirrup below the line the others stand on
+    if (side) { gd.limb(0, tb + 1, -3.5, tb + 4, 1.4, 1.1, legs); gd.limb(-3.5, tb + 4, -3, tb + 7, 1, 0.8, legs); boot(-5, 4, tb + 8, false); }
+    else for (const m of [-1, 1]) { gd.limb(m * 3, tb + 1, m * 5.5, tb + 3, 1.4, 1.1, legs, { bias: m > 0 ? -1 : 0 }); gd.limb(m * 5.5, tb + 3, m * 6, tb + 6, 1, 0.9, legs, { bias: m > 0 ? -1 : 0 }); boot(m < 0 ? -7 : 5, 3, tb + 8, false); }
+  } else if (sitting || crouching) {
     if (side) {
       gd.limb(1, tb + 1, -4, tb + 1, 1.2, 1, legs, { bias: -1 });
       gd.limb(0, tb + 2, -5, tb + 2, 1.2, 1, legs);
@@ -276,9 +290,9 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     vee(skin);
     if (!side) for (const x of [-2, 2]) gd.tint(x, belt, -1);
   } else switch (garb) {
-    case "watch": {
+    case "watch": case "soldier": {
       if (!side) {
-        // the tabard: the town's blue over mail, gold down its edges and a gold badge
+        // the tabard: the town's blue, or the Throne's crimson, over mail, gold down its edges and a gold badge
         const mail = ramp("#848c96");
         for (let y = top; y <= belt; y++) { for (const x of [-tw, tw]) gd.mark(x, y, mail); if (y < belt) for (const x of [-tw + 1, tw - 1]) gd.mark(x, y, trim, -1); }
         if (front) for (const [x, y, c] of [[0, 1, "#ffe890"], [-1, 2, "#d2a844"], [0, 2, "#ffe890"], [1, 2, "#d2a844"], [0, 3, "#a87c2c"]] as const) gd.px(x, top + y, c);
@@ -293,6 +307,68 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       if (front) gd.px(0, top + 2, "#aa702b");
       beltRow(C.body2); break;
     case "fen": case "beekeeper": case "soot": vee(trim); wearApron(apron!, true, garb === "fen" ? 3 : 2); break;
+    case "carter": // a smock, loose over the hips, and a neckerchief
+      gd.loft(tb + 1, [side ? [-3, 2] : [-tw, tw]], body, T);
+      beltRow(C.body2, "#c8a860");
+      if (side) { for (let x = -3; x <= 1; x++) gd.mark(x, top, trim); gd.mark(-3, top + 1, trim, -1); }
+      else { for (let x = -2; x <= 2; x++) gd.mark(x, top, trim); if (front) { for (let x = -1; x <= 1; x++) gd.mark(x, top + 1, trim); gd.mark(0, top + 2, trim, -1); } }
+      break;
+    case "traveller": {
+      beltRow(C.body2, "#c8b070");
+      if (!front) break;
+      vee(trim);
+      if (!side) for (let j = 0; j < torsoH - 2; j++) gd.mark(tw - 1 - j, top + j, body2);
+      const x = side ? 1 : -tw - 1; // the satchel
+      gd.block(x, belt, 3, 3, ramp("#7a5632")); gd.px(x + 1, belt + 1, "#c8a860");
+      break;
+    }
+    case "merchant": { // a long coat, fur at the collar and down the front, and a purse
+      if (front && !side) for (let y = top + 1; y <= (sitting || crouching ? belt : -4); y++) { gd.mark(0, y, trim, y & 1 ? 0 : -1); gd.mark(1, y, trim, -1); }
+      gd.loft(top, side ? [[-3, 2], [-3, 3]] : [[-tw, tw], [-tw, tw]], trim, { group: 22 });
+      for (let x = -tw; x <= tw; x += 2) gd.tint(x, top + 1, -1);
+      beltRow(C.body2, "#f0d070");
+      if (front) { const x = side ? 0 : -tw + 1; gd.block(x, belt + 1, 2, 2, ramp("#c89a3c")); gd.px(x, belt, "#7a5418"); }
+      break;
+    }
+    case "courier": { // a short coat, gold down its front, and the bag with the Throne's seal
+      if (front) { if (side) for (let y = top + 1; y < belt; y += 2) gd.px(-3, y, C.trim); else for (let y = top + 1; y < belt; y += 2) { gd.px(-1, y, C.trim); gd.px(1, y, C.trim); } }
+      beltRow("#2e1e16", C.trim);
+      if (!side) for (let j = 0; j < torsoH - 2; j++) gd.mark(front ? -tw + 1 + j : tw - 1 - j, top + j, ramp("#5a3a22"));
+      const x = side ? 1 : front ? tw - 1 : -tw - 2;
+      gd.block(x, belt - 1, 4, 4, ramp("#8a5a32")); gd.px(x + 1, belt + 1, "#f0c860"); gd.px(x + 2, belt + 1, "#c04234");
+      break;
+    }
+    case "scholar": { // a gown, a cord round it, and a book on a strap
+      vee(trim); beltRow(C.body2);
+      if (!front) break;
+      if (!side) { gd.px(-1, belt + 1, C.body2); gd.px(-1, belt + 2, C.body2); }
+      const x = side ? 0 : tw - 1;
+      gd.block(x, belt + 1, 3, 3, ramp("#8a3238")); gd.px(x + 2, belt + 2, "#efe8d6");
+      break;
+    }
+    case "furs": { // a pelt over the shoulders and a fur hem
+      beltRow(C.body2, "#b8b0a0");
+      const hem: [number, number] = side ? [-3, 2] : [-tw, tw];
+      gd.loft(tb + 1, [hem], trim, T);
+      gd.loft(top, side ? [[-3, 3], [-4, 4], [-4, 4], [-3, 3]] : [[-tw, tw], [-tw - 1, tw + 1], [-tw - 1, tw + 1], [-tw, tw]], trim, { group: 22 });
+      for (let j = 0; j < 4; j++) for (let x = -tw - 1 + (j & 1); x <= tw + 1; x += 2) gd.tint(x, top + j, j === 3 ? -2 : -1);
+      for (let x = hem[0]; x <= hem[1]; x += 2) gd.tint(x, tb + 1, -1);
+      if (front) { gd.px(side ? -3 : 0, top + 2, "#d8c070"); if (!side) gd.px(0, top + 3, "#a88a3c"); }
+      break;
+    }
+    case "doublet": // slashed in another colour, and a ruff
+      for (let y = top + 1; y < belt; y++) for (const x of side ? [-1, 1] : [-2, 0, 2]) gd.mark(x, y, body2, x > 0 ? -1 : 0);
+      for (let x = side ? -3 : -tw + 1; x <= (side ? 2 : tw - 1); x++) gd.mark(x, top, trim, x & 1 ? 0 : -1);
+      beltRow(C.body2, C.trim);
+      if (!sitting && !crouching) gd.loft(tb + 1, [side ? [-3, 2] : [-tw, tw]], body, T);
+      break;
+    case "plaid": { // a length of checked wool: round the waist, and over the one shoulder
+      const check = (x: number, y: number) => gd.mark(x, y, trim, ((x + 40) % 3 === 0 ? -1 : 0) + ((y + 40) % 3 === 0 ? -1 : 0));
+      if (!sitting && !crouching) { gd.loft(tb + 1, side ? [[-3, 2], [-3, 3], [-3, 3]] : [[-tw, tw], [-tw, tw], [-tw - 1, tw + 1]], trim, T); for (let y = tb + 1; y <= tb + 3; y++) for (let x = side ? -3 : -tw - 1; x <= (side ? 3 : tw + 1); x++) check(x, y); }
+      beltRow(C.body2, "#c0b8a8");
+      for (let j = 0; j < torsoH - 1; j++) for (let d = 0; d < 3; d++) { const x = side ? -3 + d + (j >> 1) : front ? -tw + j + d : tw - j - d; if (Math.abs(x) <= tw + 1) check(x, top + j); }
+      break;
+    }
     case "labourer": vee(skin); wearApron(apron!, true, 2); break;
     case "apprentice":
       vee(trim); wearApron(apron!, true, 1);
@@ -413,6 +489,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "browse": off = far(-4, 3); main = near(-4, 4); break;
       case "warm": off = far(-6, mix(2, 1)); main = near(-6, mix(1, 2)); break;
       case "raise": off = far(0, dn); main = near(-3, -8); break;
+      case "play": off = far(-7, 1); main = near(mix(-2, -3), mix(3, 5)); break;
+      case "rein": case "ride": off = far(-5, 3); main = near(-5, 3 - f); break;
       case "lean": off = far(-3, 3); main = near(-3, 4); break;
       case "pay": off = far(0, dn); main = near(f ? -8 : -6, 1); break;
       case "point": off = far(0, dn); main = near(-7, f ? -3 : -1); break;
@@ -446,6 +524,8 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
       case "browse": off = L_(3, 4); main = R_(-3, 4); break;
       case "warm": off = L_(3, mix(2, 3)); main = R_(-3, mix(3, 2)); break;
       case "raise": off = L_(0, dn); main = R_(1, -8); break;
+      case "play": off = L_(-2, 1); main = R_(mix(-3, -2), mix(3, 5)); break;
+      case "rein": case "ride": off = L_(3, 4 - f); main = R_(-3, 4 - f); break;
       case "lean": off = L_(0, dn); main = R_(0, 3); break;
       case "pay": off = L_(0, dn); main = R_(f ? 4 : 2, 2); break;
       case "point": off = L_(0, dn); main = R_(f ? 5 : 3, -4); break;
@@ -520,6 +600,18 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
         break;
       }
       case "mug": gd.block(m.x - (side ? 2 : 1), m.y - 2, 3, 3, ramp("#96744a")); gd.rect(m.x - (side ? 2 : 1), m.y - 3, 3, 1, "#f6f0dc"); break;
+      // a lute across the lap, its neck towards the off hand
+      case "lute": {
+        const wood = ramp("#b87a3c"), cx = side ? -2 : 1, cy = tb - 1;
+        gd.limb(cx, cy, o.x + (side ? 0 : 1), o.y - 1, 0.7, 0.6, ramp("#5c3a22"), { group: 41 });
+        gd.ball(cx, cy, side ? 2.6 : 3.2, 2.4, wood, { group: 42 }); gd.px(cx, cy, "#3a2414"); gd.px(cx - 1, cy, "#3a2414");
+        gd.px(o.x + (side ? -1 : 0), o.y - 2, "#3a2414");
+        break;
+      }
+      case "staff": { const x = m.x + (side ? -1 : 1); gd.line(x, -1, x, -24, WOOD_D); gd.px(x, -25, WOOD); gd.px(x, -12, WOOD); break; }
+      case "goad": gd.line(m.x, m.y + 2, m.x + (side ? -5 : 3), m.y - 12, WOOD, true); break;
+      // both reins, away over the beast's neck
+      case "reins": if (side) gd.line(m.x - 1, m.y, m.x - 6, m.y + 1, "#4a3020"); else if (!back) for (const h of [m, o]) gd.px(h.x, h.y + 1, "#4a3020"); break;
       case "cane": gd.line(m.x + (side ? -1 : 1), m.y, m.x + (side ? -2 : 1), -1, WOOD, true); gd.px(m.x + (side ? 0 : 2), m.y - 1, WOOD_D); break;
       case "basket": { const x = m.x - 2; gd.loft(m.y + 1, [[x, x + 4], [x, x + 4], [x + 1, x + 3]], ramp("#ab8450")); gd.px(x + 1, m.y, "#8a623a"); gd.px(x + 3, m.y, "#8a623a"); gd.px(x + 1, m.y + 1, "#c8404a"); gd.px(x + 3, m.y + 1, "#d8a040"); break; }
       case "bow": {
@@ -547,13 +639,14 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
   };
 
   // what each garb carries, by pose
-  const held: string[] = [];
+  const held: string[] = [], armed = (garb === "watch" || garb === "soldier") && !p.offDuty && pose !== "play";
   if (W) { if (W.spear) held.push("spear"); }
-  else if (garb === "watch" && !p.offDuty) held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
+  else if (armed) held.push(pose === "strike" ? "thrust" : p.pole ? "pole" : "spear");
   if (W ? W.lantern : p.lantern) held.push("lantern");
   if (garb === "elder" && !W && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("cane");
   if (garb === "resident" && !W && l.acc === 0 && (pose === "walk" || pose === "browse" || pose === "stand")) held.push("basket");
   if (garb === "hunter" && pose === "aim") held.push("bow");
+  if ((garb === "traveller" || garb === "furs") && !W && !p.carry && (pose === "stand" || pose === "walk" || pose === "lean")) held.push("staff");
   if (p.carry) held.push("sack");
   switch (pose) {
     case "hammer": held.push("hammer"); break;
@@ -570,12 +663,14 @@ export function paintFolk(gd: FolkGrid, garb: Outfit, l: FolkLook, age: "young" 
     case "hang": held.push("cloth"); break;
     case "feed": held.push("grain"); break;
     case "draw": held.push("rope"); break;
+    case "play": held.push("lute"); break;
+    case "rein": case "ride": held.push("reins"); break;
     case "pay": held.push("coin"); break;
     case "note": held.push("slate"); if (garb === "clerk") held.push("quill"); break;
     case "warm": if (garb === "innkeeper") held.push("rag"); break;
   }
   // the watch's spear rests in the off hand while the main hand works or waves
-  const swap = garb === "watch" && !W && !p.offDuty && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
+  const swap = armed && !W && !p.pole && pose !== "lean" && pose !== "stand" && pose !== "walk" && pose !== "strike";
   if (swap) { const t = main; main = off; off = t; }
   for (const h of held) tool(h);
   if (swap) { const t = main; main = off; off = t; }
@@ -739,6 +834,31 @@ function headwear(gd: Sculpt, kind: HatKind, hf: Facing, y: number, C: Garbs, M:
       const c = ramp("#4a2e68");
       HL(y - 1, side ? [[-2, 2], [-3, 3], [-4, 3]] : [[-2, 2], [-3, 3], [-4, 4]], c, G);
       HP(0, y - 2, "#ecc456");
+      break;
+    }
+    case "chaperon": { // a padded roll round the head, its cloth standing up out of it and hanging down one side
+      const c = ramp(C.body2);
+      HL(y - 3, side ? [[0, 3], [-2, 4], [-3, 4]] : [[1, 4], [-2, 5], [-4, 4]], c, G);
+      HL(y, [[-5, 5], [-5, 5]], c, { group: 61 });
+      for (const x of [-4, -1, 2]) { gd.tint(M(x), y, -1); gd.tint(M(x) + 1, y + 1, -1); }
+      if (side) HL(y + 2, [[3, 5], [4, 5], [4, 5], [4, 5]], c, { group: 62, bias: -1 });
+      else HL(y + 2, [[5, 6], [5, 6], [5, 6], [5, 5]], c, { group: 62, bias: -1 });
+      break;
+    }
+    case "furcap": {
+      const c = ramp(C.trim), crown = ramp(C.body);
+      HL(y - 3, side ? [[-2, 2], [-3, 3]] : [[-2, 2], [-3, 3]], crown, G);
+      HL(y - 1, side ? [[-5, 4], [-5, 5], [-5, 5]] : [[-5, 5], [-5, 5], [-5, 5]], c, { group: 61 });
+      for (let r = -1; r < 2; r++) for (let x = -4 + (r & 1); x <= 4; x += 2) gd.tint(M(x), y + r, -1);
+      if (back) HL(y + 2, [[-4, 4]], c, { group: 61 });
+      break;
+    }
+    case "feather": {
+      const c = ramp(C.body2);
+      HL(y - 1, side ? [[-3, 2], [-5, 4], [-5, 5]] : [[-3, 3], [-5, 5], [-5, 5]], c, G);
+      if (!back) for (const x of side ? [-6] : [-4, 4]) gd.tint(M(x), y + 1, -1);
+      const s = side ? 1 : 3;
+      for (const [x, r, k] of [[s, -1, 0], [s + 1, -2, 1], [s + 1, -3, 1], [s + 2, -4, 1], [s + 3, -4, 0], [s + 3, -5, 1], [s + 4, -5, 0]] as const) HP(x, y + r, k ? "#fff4d8" : "#d8c49a");
       break;
     }
     case "none": break;

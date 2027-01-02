@@ -21,6 +21,10 @@ import { HARVEST } from "../content/harvest";
 import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, CENSUS, ROUTINES, TRAITS } from "../content/folk";
 import { LEARNED_TEXT } from "../content/flags";
 import { ACTORS } from "../content/actors";
+import { CARGO, PARTIES, STAYS, TRIPS } from "../content/travel";
+import { ROAD_GOLEM_LINES } from "../content/roadfolk";
+import { SEATS } from "../content/mounts";
+import { roadNet } from "../world/roads";
 import { AREAS } from "../world/areas";
 import { AREA_KINDS } from "../world/areaSpec";
 import { settingDefs, ACTIONS } from "../ui/settings";
@@ -61,7 +65,8 @@ const rows = (t: unknown): [string, unknown][] => (Array.isArray(t) ? t.map((r, 
 const FONT1_TABLES: Record<string, unknown> = { ITEMS, PROPS, RECIPES, CRAFT_RECIPES, STATIONS, THOUGHTS, DIALOGUE, EXCHANGES, SHOPS, VISITS, LEARNED_TEXT, ACTORS, ARCHETYPES, TRAITS };
 /** Tables that are plain lines (no keys) in the bitmap font. */
 const LINE_TABLES: Record<string, unknown> = { PEER_LINES, GRIPES, NEWS, REACTIONS, MUTTERS, ACTIVITY_LINES, ACTIVITY_GOLEM, FACT_LINES: Object.values(FACTS).flatMap((f) => [f.told, ...Object.values(f.tell).flat(), ...Object.values(f.hear).flat()]), AWARE: Object.values(AWARE).flat(), HAILS: [...HAILS],
-  ACCOUNTS: Object.values(ACCOUNTS).flatMap((a) => [a.name, a.where, a.beyond]), JUSTICE_LINES: Object.values(JUSTICE_LINES).flatMap((l) => Object.values(l).flat()), JAILER_TALK: [...JAILER_TALK], CAPTIONS: Object.values(CAPTIONS).flat(), CHARGES: Object.values(CHARGES), PUZZLED: [...PUZZLED.first, ...PUZZLED.any, ...PUZZLED.again] };
+  ACCOUNTS: Object.values(ACCOUNTS).flatMap((a) => [a.name, a.where, a.beyond]), JUSTICE_LINES: Object.values(JUSTICE_LINES).flatMap((l) => Object.values(l).flat()), JAILER_TALK: [...JAILER_TALK], CAPTIONS: Object.values(CAPTIONS).flat(), CHARGES: Object.values(CHARGES), PUZZLED: [...PUZZLED.first, ...PUZZLED.any, ...PUZZLED.again],
+  TRIPS: TRIPS.flatMap((t) => t.path.flatMap((s) => [...(s.why ?? [])])), ROAD_GOLEM_LINES: Object.values(ROAD_GOLEM_LINES).flat() };
 
 type Rule = { id: string; run: () => LintIssue[] };
 
@@ -132,9 +137,35 @@ export const RULES: Rule[] = [
     },
   },
   {
+    // every journey is somebody's, from a place on the roads to another, and can be told of (docs/sim/travel.md)
+    id: "travel", run: () => {
+      const out: LintIssue[] = [], net = roadNet(), bad = (table: string, row: string, problem: string) => out.push({ rule: "travel", table, row, problem });
+      for (const t of TRIPS) {
+        if (t.path.length < 2) bad("TRIPS", t.id, "goes nowhere");
+        for (const s of t.path) {
+          if (!net.nodes.has(s.at)) bad("TRIPS", t.id, `stops at "${s.at}", which is not on the roads (world/roads.ts)`);
+          else if (!net.ends.has(s.at) && !STAYS[s.at] && !s.at.startsWith("abroad.")) bad("TRIPS", t.id, `stops at "${s.at}", where nobody would know what to do (STAYS)`);
+        }
+        for (const who of t.who ?? []) if (!(who in ARCHETYPES)) bad("TRIPS", t.id, `unknown archetype "${who}"`);
+        const people = PARTIES[t.party].members.filter((m) => m.is === "person").length;
+        if (t.who && t.who.length !== people) bad("TRIPS", t.id, `names ${t.who.length} people for a party of ${people}`);
+        if (t.purpose && !fitsFont2(t.purpose)) bad("TRIPS", t.id, `"${t.purpose}" does not fit the v2 font`);
+      }
+      for (const [id, p] of Object.entries(PARTIES)) for (const m of p.members) {
+        if (m.is === "person") {
+          if (!(m.who in ARCHETYPES)) bad("PARTIES", id, `unknown archetype "${m.who}"`);
+          const on = m.on === undefined ? undefined : p.members[m.on], what = on && "kind" in on ? on.kind : undefined;
+          if (m.on !== undefined && !(what && SEATS[what])) bad("PARTIES", id, `somebody rides "${what}", which has no seat (content/mounts.ts)`);
+        } else if (m.is !== "golem" && !(m.kind in ACTORS)) bad("PARTIES", id, `no actor "${m.kind}"`);
+      }
+      for (const [id, c] of Object.entries(CARGO)) if (!fitsFont2(c.name)) bad("CARGO", id, `"${c.name}" does not fit the v2 font`);
+      return out;
+    },
+  },
+  {
     id: "ids", run: () => {
       const out: LintIssue[] = [];
-      for (const [table, t] of Object.entries({ CENSUS, THOUGHTS, CRAFT_RECIPES })) {
+      for (const [table, t] of Object.entries({ CENSUS, THOUGHTS, CRAFT_RECIPES, TRIPS })) {
         if (!Array.isArray(t)) continue;
         const seen = new Set<string>();
         for (const r of t as { id?: string }[]) { if (!r.id) continue; if (seen.has(r.id)) out.push({ rule: "ids", table, row: r.id, problem: "duplicate id" }); seen.add(r.id); }

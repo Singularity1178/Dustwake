@@ -13,6 +13,8 @@
 
 `npm run test:all` runs a 300-actor, 60-second soak (`tests/soak.test.ts`; it is a slow test, so `npm test` skips it). Longer runs: `node scripts/soak.mjs --residents 300 --days 1 --walk` (prints the report, exits non-zero on any violation).
 
+The roads are in use during a soak as in the game ([travel.md](../sim/travel.md)). Parties that come near are counted with everybody else.
+
 ## When a time budget fails
 
 **A time budget that fails is not by itself a bug, and needs no report.** The figure depends on the machine and on what else it is doing, so the same code passes in one run and fails in the next. Two tests have one:
@@ -50,6 +52,7 @@ Any other violation the soak reports (stuck, items, place, roundTrip) does not d
 - `font1`: display text (names, descriptions, lines, notes: any string under a display key, talk templates' `{slots}` and `@table` references stripped) fits the bitmap font it is drawn in;
 - `font2`: settings and action labels fit the v2 font;
 - `items`, `props`, `stations`: every reference resolves;
+- `travel`: every trip runs between places that are on the roads, its party has as many people as it names, whoever rides has a seat to ride on, and what they say fits;
 - `census`: archetypes, routines and areas exist;
 - `ids`: no duplicate ids; `areas`: no authored area in the generated `gen.` namespace.
 

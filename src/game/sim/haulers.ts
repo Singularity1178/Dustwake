@@ -39,6 +39,8 @@ export interface Hauler {
   seen: number;
   /** Struck: seconds left standing there with its eye on whatever did it. */
   daze?: number;
+  /** Not one of Westwake's: walking with a handler to whoever has hired it (sim/travel.ts moves it). */
+  led?: boolean;
 }
 
 export const HAULER_KIND = "hauler";
@@ -47,10 +49,10 @@ export const HAULER_DEF = "labour_golem";
 const RISE_S = 1.2;
 const NEVER = -1e9;
 
-export const isHauler = (a: Actor) => a.kind === HAULER_KIND && !!a.hauler;
+export const isHauler = (a: Actor) => a.kind === HAULER_KIND && !!a.hauler && !a.journey;
 export const haulerRow = (a: Actor): HaulerRow => HAULERS.find((r) => r.id === a.id)!;
 /** The load it is carrying, or going for. */
-export const haulerLeg = (a: Actor): HaulLeg => { const r = haulerRow(a).round; return r[(a.hauler!.leg ?? 0) % r.length]; };
+export const haulerLeg = (a: Actor): HaulLeg => { const r = (haulerRow(a) ?? HAULERS[0]).round; return r[(a.hauler!.leg ?? 0) % r.length]; };
 const LOADS: Record<HaulLeg["load"], string> = { stone: "stone", timber: "timber", crate: "a crate", barrel: "a cask", sack: "a sack" };
 /** What it is doing, in words (view/hudHi.ts). */
 export function haulerDoing(w: World, a: Actor): string {

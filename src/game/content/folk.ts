@@ -21,9 +21,10 @@
 
 import { GOBLIN_ARCHETYPES, GOBLIN_CENSUS, GOBLIN_NAMES, GOBLIN_ROUTINES, GOBLIN_TRAITS } from "./goblins";
 import { OVERWORLD_ID, ZONE } from "./places";
+import { FOREIGN_NAMES, ROAD_ARCHETYPES, ROAD_ROUTINES, type ForeignId } from "./roadfolk";
 import type { Spot } from "../map";
 
-export type FolkHabitat = "town" | "forest" | "village" | "camp";
+export type FolkHabitat = "town" | "forest" | "village" | "camp" | "road";
 
 /**
  * What sort of person: the empire's own, or one of another people who live by the same tables. It gives them their body
@@ -51,7 +52,8 @@ export type Activity =
   | "forage"     // stoop and gather
   | "camp"       // by the fire
   | "shop"       // a trip to a shop: in by its door, a visit (content/shops.ts: VISITS), out again
-  | "board";     // reading the guild's board (a duty's activity: the seam for contracts)
+  | "board"      // reading the guild's board (a duty's activity: the seam for contracts)
+  | "travel";    // on a journey (sim/travel.ts has them, and no routine)
 
 /** Where a block happens: the first spots matching, chosen per person and per day by hash. */
 export interface PlaceQuery {
@@ -73,7 +75,9 @@ export interface RoutineBlock {
 export interface RoutineDef { id: string; blocks: RoutineBlock[] }
 
 /** Drawn outfit family (folkArt.ts: GARB). */
-export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot" | "goblin";
+export type Garb = "watch" | "labourer" | "apprentice" | "adventurer" | "resident" | "elder" | "hunter" | "forager" | "fleece" | "beekeeper" | "fen" | "soot" | "goblin"
+  // people of the road (content/roadfolk.ts): the last three are how they dress in other countries
+  | "carter" | "traveller" | "merchant" | "soldier" | "courier" | "scholar" | "furs" | "doublet" | "plaid";
 
 export interface ArchetypeDef {
   id: string;
@@ -82,6 +86,8 @@ export interface ArchetypeDef {
   habitat: FolkHabitat;
   /** Absent: human. */
   people?: PeopleId;
+  /** From another country: what they are called there (content/roadfolk.ts: FOREIGN_NAMES). */
+  names?: ForeignId;
   garb: Garb;
   /** How they take what the golem does: a REACTION_PROFILES row (content/reactions.ts). */
   reactions: string;
@@ -273,6 +279,7 @@ export const ROUTINES: Record<string, RoutineDef> = {
     { from: 23, to: 24, act: "sleep", at: Q(["bed"]) },
   ] },
   ...GOBLIN_ROUTINES,
+  ...ROAD_ROUTINES,
 };
 
 function trade(id: string, title: string, garb: Garb, speed: number, lines: string[], golem: string[]): ArchetypeDef {
@@ -369,6 +376,8 @@ export const ARCHETYPES: Record<string, ArchetypeDef> = {
   },
   // ---- the goblins of the wild camps
   ...GOBLIN_ARCHETYPES,
+  // ---- people of the road
+  ...ROAD_ARCHETYPES,
 };
 
 /** Each people's body (content/actors.ts). */
@@ -390,6 +399,12 @@ export const NAMES = {
     "ASHBY", "BARROW", "COOPER", "DALE", "FLETCHER", "GREAVES", "HOLLOW", "KEMP", "MARSH", "PIKE", "REEVE", "SALT", "THATCHER", "WELLS", "WICK", "BRACKEN", "STONE", "FARROW", "HALE", "MOSS",
   ],
 } as const;
+
+/** What somebody of this trade may be called: given names (the first half of them men's, the second women's) and family names. */
+export function namesFor(arch: ArchetypeDef): { given: readonly string[]; family: readonly string[] } {
+  if (arch.names) return FOREIGN_NAMES[arch.names];
+  return { given: arch.people === "goblin" ? NAMES.goblin : arch.habitat === "village" ? NAMES.rural : NAMES.given, family: NAMES.family };
+}
 
 /** Who lives where: one row per person. `home` is a door spot id (or a camp bed spot for the forest). */
 /**
@@ -528,7 +543,7 @@ export const FOLK_INTERIORS: Record<string, { room: string; door: string }> = {
 export const INTERIOR_OF: Partial<Record<Activity, string>> = { tavern: "tavern" };
 
 /** Each area's people: the habitat they belong to. */
-export const HABITAT_AREAS: Record<FolkHabitat, string[]> = { town: [OVERWORLD_ID], forest: [OVERWORLD_ID], village: [OVERWORLD_ID], camp: [OVERWORLD_ID] };
+export const HABITAT_AREAS: Record<FolkHabitat, string[]> = { town: [OVERWORLD_ID], forest: [OVERWORLD_ID], village: [OVERWORLD_ID], camp: [OVERWORLD_ID], road: [OVERWORLD_ID] };
 
 /**
  * Places one person holds at a time: a stool or a bench, a work place (an anvil, a haul pile), a chore, a bedroll, a
@@ -551,6 +566,7 @@ export const ACTIVITY_LINES: Partial<Record<Activity, string[]>> = {
   sit: ["AH, THE SUN ON THESE OLD BONES."],
   hunt: ["SHH."],
   camp: ["SIT. WARM YOURSELF."],
+  travel: ["KEEP LEFT, AND MIND THE RUTS."],
 };
 
 /** What they make of the golem coming up to them in the middle of it (added to ArchetypeDef.golem and TraitDef.golem). */
@@ -567,4 +583,5 @@ export const ACTIVITY_GOLEM: Partial<Record<Activity, string[]>> = {
   camp: ["DO GOLEMS FEEL THE COLD?"],
   shop: ["IS IT... SHOPPING?"],
   board: ["IT CAN'T READ THAT. CAN IT?"],
+  travel: ["IS IT GOING OUR WAY, OR ARE WE GOING ITS?"],
 };

@@ -61,20 +61,20 @@ export function animalPose(a: Actor, t: number): AnimalPose {
 
 // ---------------------------------------------------------------- gait
 /** Where a foot is at `k` (0..1) of its own cycle: x from under its joint, and how high it is lifted. */
-function foot(k: number, stride: number, lift: number, duty: number): [number, number] {
+export function foot(k: number, stride: number, lift: number, duty: number): [number, number] {
   k = ((k % 1) + 1) % 1;
   if (k < duty) return [stride / 2 - (stride * k) / duty, 0];
   const s = (k - duty) / (1 - duty);
   return [-stride / 2 + stride * (s * s * (3 - 2 * s)), Math.sin(s * Math.PI) * lift];
 }
 /** Legs in the order: far hind, far front, near hind, near front. */
-interface Gait { off: [number, number, number, number]; stride: number; lift: number; duty: number }
+export interface Gait { off: [number, number, number, number]; stride: number; lift: number; duty: number }
 const WALK: Gait = { off: [0.5, 0.75, 0, 0.25], stride: 7, lift: 2.6, duty: 0.62 };
 const CREEP: Gait = { off: [0.5, 0.75, 0, 0.25], stride: 6, lift: 2, duty: 0.66 };
 /** A bound: the hind pair drive together, then the fore pair reach and take the weight. */
 const BOUND: Gait = { off: [0.1, 0.55, 0, 0.48], stride: 11, lift: 4.5, duty: 0.36 };
 
-function feet(gait: Gait | null, frame: number): [number, number][] {
+export function feet(gait: Gait | null, frame: number): [number, number][] {
   if (!gait) return [[0, 0], [0, 0], [0, 0], [0, 0]];
   return gait.off.map((o) => foot(frame / 8 + o, gait.stride, gait.lift, gait.duty));
 }
@@ -83,7 +83,7 @@ function feet(gait: Gait | null, frame: number): [number, number][] {
  * One leg: joint at the body, the middle joint (a hind hock stands out behind, a fore knee folds forward as the
  * foot lifts), and the hoof or paw.
  */
-function leg(s: Sculpt, hind: boolean, hipX: number, hipY: number, dx: number, up: number, o: { mat: Ramp; far: boolean; thigh: number; shin: number; hoof: string; paw: boolean; group: number }) {
+export function leg(s: Sculpt, hind: boolean, hipX: number, hipY: number, dx: number, up: number, o: { mat: Ramp; far: boolean; thigh: number; shin: number; hoof: string; paw: boolean; group: number }) {
   const fx = hipX + dx, fy = -1 - up;
   const my = hipY + (fy - hipY) * (hind ? 0.55 : 0.52);
   const mx = hind ? hipX + dx * 0.3 - 2 - up * 0.2 : hipX + dx * 0.55 + up * 0.7;

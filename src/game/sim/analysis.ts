@@ -17,6 +17,7 @@ import { meets } from "./requirements";
 import { lineOfSight } from "./navigation";
 import { canManage } from "./power";
 import { isCreature, regardOf } from "./regard";
+import { liftOf } from "./riding";
 
 /** The plans a prop of this kind teaches: the recipes that build it, and those that learn from it (`Recipe.learnFrom`). */
 const plansByKind = new Map<string, readonly [string, Recipe][]>();
@@ -173,8 +174,9 @@ export function visionTargets(w: World, area: Area, sight?: {
     if (traits.length) out.push({ id: p.id, kind: `prop:${p.kind}`, x: p.x, y: p.y, height: p.itemZ ?? 14, traits, analysis: traits.includes("plan") ? analysisState(w, p) : undefined, source: "prop" });
   }
   for (const l of area.loose) if (!l.taken && relevant(l)) out.push({ id: l.id, kind: `item:${l.item}`, x: l.x, y: l.y, height: 8, traits: [isRelic(l.item) ? "relic" : "use"], source: "loose" });
-  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a))
-    out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height, traits: capable(a, "worker") && canManage(w, a) ? ["menu"] : [], regard: regardOf(w, a), creature: isCreature(a) || undefined, source: "actor" });
+  // (a wagon or a tent is a thing, and nothing can be done with one: it is not marked, and answers to the pointer all the same)
+  for (const a of w.actors) if (a.area === area.id && a.id !== w.playerId && !a.rig && relevant(a) && folkPresent(a) && keeperPresent(a) && !animalGone(a))
+    out.push({ id: a.id, kind: `actor:${a.npc ?? a.definition}`, x: a.x, y: a.y, height: actorDef(a).body.height + liftOf(w, a), traits: capable(a, "worker") && canManage(w, a) ? ["menu"] : [], regard: regardOf(w, a), creature: isCreature(a) || undefined, source: "actor" });
   for (const c of w.corpses) if (c.area === area.id && relevant(c)) out.push({ id: c.id, kind: `corpse:${c.plan}`, x: c.x, y: c.y, height: 8, traits: ["menu"], source: "corpse" });
   for (const t of tileTargets(area)) if (relevant(t)) out.push(t);
   return out;

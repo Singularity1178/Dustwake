@@ -22,6 +22,7 @@ import { populateSkeletons } from "../sim/skeletons";
 import { populateWildlife } from "../sim/wildlife";
 import { populateKeepers } from "../sim/shops";
 import { rejoinShafts } from "../sim/shafts";
+import { sweepTravelers } from "../sim/travel";
 import { UNDER2_ID, underHalls } from "../content/levels";
 import { SeededRng } from "../core/rng";
 import { T, TS, isDoorT, isOpeningT, isSolidT, swungDoor } from "../content/tiles";
@@ -35,8 +36,9 @@ import type { ItemId } from "../content/items";
 import { Area, type RitualState } from "./area";
 import { AREAS } from "./areas";
 import { buildStrip } from "../overworld";
+import { WAYSIDE } from "../wayside";
 import { buildDungeon } from "../map";
-import { OVERWORLD_H, OVERWORLD_W } from "../content/places";
+import { OVERWORLD_H, OVERWORLD_ID, OVERWORLD_W } from "../content/places";
 import { makeNpc, type Actor, type MonologueState, type Scheduled, type Slot, type World } from "./world";
 import { GUARDIAN_FLAGS } from "../content/dialogue";
 import { buildFromSpec, attachLinks, type AreaSpec } from "./areaSpec";
@@ -273,8 +275,13 @@ import { resettle } from "./resettle";
  *      they were and as they became; what the player had built or left there is then found a place on that ground once it
  *      is laid (world/resettle.ts), and the people start their hour again. Damage to the old scenery there is forgotten. An
  *      area's `tileDmg` holds the blows on a house's walls too, and a door is saved shut, whoever was in it.
+ * v63: travellers (sim/travel.ts). `travel` is the parties on the roads near the golem; their people, beasts and wagons are
+ *      actors like any others, with `journey`, `riding`, `offstage`, `beast` or `rig`. MIGRATIONS[62] starts with nobody
+ *      out. There are halts by the roads and wayhouses at the places that are not built yet (wayside.ts), where there was
+ *      bare ground: on loading, whatever the player has built there stays, and whoever stood there stands beside it
+ *      (toWayside). The Silver Road's bridge at Ambrel reaches the far bank, in a save that held the whole grid too.
  */
-export const SAVE_VERSION = 62;
+export const SAVE_VERSION = 63;
 
 type PropState = { open?: boolean; taken?: boolean; lit?: boolean; item?: ItemId | null; dmg?: number; inventory?: Slot[]; name?: string; decon?: boolean; mana?: number };
 
@@ -306,7 +313,7 @@ export interface AreaSave {
 }
 
 export interface SaveData {
-  version: 62;
+  version: 63;
   seed: number;
   rng: number;
   time: number;
@@ -343,6 +350,8 @@ export interface SaveData {
   /** v50: the golem's quests, and the guild's board. */
   quests: World["quests"];
   guild: World["guild"];
+  /** v63: the parties that are out on the roads near the golem. */
+  travel: World["travel"];
 }
 
 type Migration = (s: any) => any;
@@ -668,6 +677,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   60: (s) => toOneFloor(s),
   // The rooms are in their buildings.
   61: (s) => toRoomsInside(s, () => AREAS.surface().grid),
+  // There are people on the roads. (What now stands beside them needs the area: `deserialize`.)
+  62: (s) => ({ ...s, version: 63, travel: null }),
   46: (s) => ({ ...s, version: 47, arrest: { stop: null, halt: null }, custody: s.custody ? { ...s.custody, mended: 0, next: null, shift: s.day } : null }),
 };
 
@@ -1442,7 +1453,7 @@ export function serialize(w: World): SaveData {
     flags: [...w.flags], playerId: w.playerId, actors: w.actors, corpses: w.corpses, scheduled: w.scheduled, monologue: w.monologue, areas,
     specs: [...(w.specs?.values() ?? [])], discovered: discoveredToJson(w.discovered), explored: exploredToJson(w.explored), zoning: zoningToJson(w.zoning),
     work: workListsToJson(w.work), schedules: schedulesToJson(w.schedules), renown: w.renown, word: w.word, custody: w.custody, arrest: w.arrest,
-    quests: w.quests, guild: w.guild,
+    quests: w.quests, guild: w.guild, travel: w.travel,
   } as SaveData);
 }
 
@@ -1457,7 +1468,7 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
     specs: new Map((s.specs ?? []).map((sp) => [sp.id, clone(sp)])), lod: null, discovered: discoveredFromJson(s.discovered), explored: exploredFromJson(s.explored), zoning: zoningFromJson(s.zoning),
     work: workListsFromJson(s.work), schedules: schedulesFromJson(s.schedules),
     renown: clone(s.renown ?? {}), word: clone(s.word), custody: s.custody ? clone(s.custody) : null, arrest: clone(s.arrest ?? { stop: null, halt: null }),
-    quests: clone(s.quests), guild: clone(s.guild),
+    quests: clone(s.quests), guild: clone(s.guild), travel: clone(s.travel ?? null),
   };
   for (const [id, d] of Object.entries(s.areas)) w.areas.set(id, restoreArea(id, d, w.specs.get(id), s.time));
   // the ways down to runtime areas, in every parent that is loaded (world/areaSpec.ts)
@@ -1475,6 +1486,8 @@ export function deserialize(raw: unknown, migrations = MIGRATIONS, version = SAV
   for (const id of w.areas.keys()) populateWildlife(w, id);
   if (((raw as { version?: number }).version ?? version) < 51) toRebuiltSites(w, V51_CAMPS);
   if (((raw as { version?: number }).version ?? version) < 61) { rejoinShafts(w); outOfTheFall(w); }
+  if (((raw as { version?: number }).version ?? version) < 63) toWayside(w);
+  sweepTravelers(w);
   if ((s as { resettle?: Resettle }).resettle) resettle(w, (s as { resettle?: Resettle }).resettle!, putUp);
   // (before v47 a load was a fresh start: nobody came back mid-fight or mid-reaction, and no warning was remembered)
   if (((raw as { version?: number }).version ?? version) >= 47) regroup(w.actors);
@@ -1671,29 +1684,42 @@ function outOfTheFall(w: World) {
 function toRebuiltSites(w: World, sites: readonly string[]) {
   for (const [id, area] of w.areas) {
     const zones = area.base.zones?.filter((z) => sites.includes(z.id)) ?? [];
-    if (!zones.length) continue;
-    const here = (o: { x: number; y: number }) => zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS);
-    // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes
-    for (const b of area.props.filter((p) => p.dyn && !isGrowthKind(p.kind) && here(p))) {
-      const hung = !!propDef(b.kind).wallMounted;
-      const inWay = area.props.filter((q) => !q.dyn && (hung
-        ? propDef(q.kind).wallMounted && Math.abs(q.x - b.x) < 12 && Math.abs(q.y - b.y) < 8
-        : q.box && b.box && q.box[2] > b.box[0] && q.box[0] < b.box[2] && q.box[3] > b.box[1] && q.box[1] < b.box[3]));
-      for (const q of inWay) area.removeProp(q.id);
-    }
-    for (const a of w.actors) {
-      if (a.area !== id || !here(a) || standable(area, a.x, a.y)) continue;
-      const spot = standableNear(area, a.x, a.y);
-      if (!spot) continue;
-      a.x = spot.x; a.y = spot.y; a.vx = 0; a.vy = 0;
-      // (the way it was walking started from where it was: plan again)
-      if (a.job) a.job.nav = null;
-      if (a.life) a.life.path = [];
-    }
-    for (const l of area.loose) {
-      if (!l.dyn || !here(l) || standable(area, l.x, l.y)) continue;
-      const spot = standableNear(area, l.x, l.y);
-      if (spot) { l.x = spot.x; l.y = spot.y; }
-    }
+    if (zones.length) makeRoom(w, id, area, (o) => zones.some((z) => o.x >= z.x * TS && o.y >= z.y * TS && o.x < (z.x + z.w) * TS && o.y < (z.y + z.h) * TS));
+  }
+}
+/** v63, the same: at the halts and the wayhouses. */
+function toWayside(w: World) {
+  const area = w.areas.get(OVERWORLD_ID);
+  if (!area) return;
+  // A road that used to stop in the middle of the river at Ambrel goes all the way over it now (kingdom.ts). A save that
+  // held the whole grid has the water still; nothing in play makes water, so where the ground has none there is the bridge.
+  for (const i of changed(area)) if (area.grid[i] === T.WATER) area.setTile(i % area.w, Math.floor(i / area.w), area.base.grid[i]);
+  const near = new Set<number>(), cell = (x: number, y: number) => Math.floor(x / 64) * 100003 + Math.floor(y / 64);
+  for (const p of area.props) if (!p.dyn && p.id.startsWith(WAYSIDE)) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.add(cell(p.x + dx * 64, p.y + dy * 64));
+  makeRoom(w, OVERWORLD_ID, area, (o) => near.has(cell(o.x, o.y)));
+}
+/** Ground that has things on it now which it had not when the save was made (`here`): what the player built stays, and whoever and whatever stood there is beside it. */
+function makeRoom(w: World, id: string, area: Area, here: (o: { x: number; y: number }) => boolean) {
+  // what the player built stays: an authored thing now standing in it, or hung where it hangs, goes
+  for (const b of area.props.filter((p) => p.dyn && !isGrowthKind(p.kind) && here(p))) {
+    const hung = !!propDef(b.kind).wallMounted;
+    const inWay = area.props.filter((q) => !q.dyn && (hung
+      ? propDef(q.kind).wallMounted && Math.abs(q.x - b.x) < 12 && Math.abs(q.y - b.y) < 8
+      : q.box && b.box && q.box[2] > b.box[0] && q.box[0] < b.box[2] && q.box[3] > b.box[1] && q.box[1] < b.box[3]));
+    for (const q of inWay) area.removeProp(q.id);
+  }
+  for (const a of w.actors) {
+    if (a.area !== id || !here(a) || standable(area, a.x, a.y)) continue;
+    const spot = standableNear(area, a.x, a.y);
+    if (!spot) continue;
+    a.x = spot.x; a.y = spot.y; a.vx = 0; a.vy = 0;
+    // (the way it was walking started from where it was: plan again)
+    if (a.job) a.job.nav = null;
+    if (a.life) a.life.path = [];
+  }
+  for (const l of area.loose) {
+    if (!l.dyn || !here(l) || standable(area, l.x, l.y)) continue;
+    const spot = standableNear(area, l.x, l.y);
+    if (spot) { l.x = spot.x; l.y = spot.y; }
   }
 }

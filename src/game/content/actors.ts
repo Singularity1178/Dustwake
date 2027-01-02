@@ -110,6 +110,15 @@ export const ACTORS: Record<string, ActorDef> = {
     name: "LABOUR GOLEM", body: { box: [8, 4], height: 20, reach: 18 }, art: { key: "hauler" },
     speed: 16, harvestPower: 0.5, inventory: { slots: 0 }, gearSlots: [], capabilities: ["move"],
   },
+  // Somebody's beasts, on the road with a party (sim/travel.ts). Soft like the townsfolk; beastArt.ts draws them, and a ewe
+  // as the sheep at Dale are. Whoever rides one is an actor of their own (content/mounts.ts).
+  ...Object.fromEntries(([["horse", "HORSE", 21], ["mule", "MULE", 20], ["ox", "OX", 19], ["cow", "COW", 18], ["ewe", "EWE", 13]] as const).map(([id, name, height]) => [id, {
+    name, body: { box: [10, 5], height, reach: 14 }, art: { key: "beast" }, speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  } satisfies ActorDef])),
+  // What goes on wheels behind them, and the tents they put up (rigArt.ts).
+  ...Object.fromEntries(([["wagon", "WAGON", 30], ["cart", "CART", 22], ["carriage", "CARRIAGE", 30], ["handcart", "HANDCART", 16], ["tent", "TENT", 24]] as const).map(([id, name, height]) => [id, {
+    name, body: { box: [14, 6], height, reach: 16 }, art: { key: "rig" }, speed: 0, harvestPower: 0, inventory: { slots: 0 }, gearSlots: [], capabilities: [],
+  } satisfies ActorDef])),
   // Fixture-only (tests): no builder, NPCS row or migration produces one, and its "human" art is a stand-in.
   npc_worker: {
     name: "WORKER", body: { box: [8, 6], height: 22, reach: 18 }, art: { key: "human" },

@@ -72,6 +72,8 @@ Phase 0 (groundwork for a management sim) is in: the fixed tick and game speeds,
 - [Goblins: a people of their own, hostile for now (v51)](sim/goblins.md)
 - [Skeletons (v41)](sim/skeletons.md)
 - [Deer and wolves (v38)](sim/wildlife.md)
+- [Travellers: who is on the roads and why, camps, wayhouses, what a new town needs (v63)](sim/travel.md)
+- [Riding and driving: a rider is never part of the animal (v63)](sim/riding.md)
 - [Schedules (v30)](sim/schedules.md)
 - [Shops, keepers, talk and the board (v19)](sim/shops.md)
 - [Storage and shared crafting](sim/storage.md)

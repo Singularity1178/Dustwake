@@ -41,12 +41,16 @@ export const PLAN_BY_DEFINITION: Record<string, PlanId> = { golem: "golem", guar
 /** What somebody of each trade (content/folk.ts: ARCHETYPES) has on. `default`: everybody else, the keepers too. A hat only comes off somebody drawn in one. */
 export const WARDROBE: Record<string, Partial<Record<GearSlot, ItemId>>> = {
   watch: { head: "watch_helm", torso: "watch_tabard", legs: "watch_breeches", armR: "watch_spear", armL: "lantern" },
+  soldier: { head: "soldier_helm", torso: "soldier_surcoat", legs: "soldier_breeches", armR: "soldier_spear" },
   goblin_raider: { torso: "goblin_rags", armR: "goblin_club" },
   goblin_slinger: { torso: "goblin_rags", armR: "goblin_sling" },
   goblin_gatherer: { torso: "goblin_rags" },
   goblin_boss: { head: "dented_pot", torso: "goblin_rags", armR: "goblin_club" },
   default: { head: "felt_hat", torso: "homespun_tunic", legs: "homespun_trousers" },
 };
+
+/** Is that a spear? It is drawn beside the body, and reaches past its head. */
+export const isSpear = (item: ItemId | null | undefined): boolean => item === "watch_spear" || item === "soldier_spear";
 
 /** Slots a body's belongings are laid out in, at least. */
 export const BODY_POCKETS = 8;

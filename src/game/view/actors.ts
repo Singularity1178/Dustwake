@@ -15,7 +15,7 @@ import { powered } from "../sim/actorStats";
 import { lampsHeld, runeMarks } from "../sim/gear";
 import type { Actor, World } from "../world/world";
 import { folkSprite, POSE_RATE, SMOOTH, WALK_FRAMES, type FolkArtPose } from "../folkArt";
-import { archetypeOf, folkPresent, naturalHead, isRunning } from "../sim/folk";
+import { archetypeOf, folkPresent, naturalHead, isRunning, type FolkPose } from "../sim/folk";
 import { atHome } from "../sim/homes";
 import { peopleOf } from "../content/folk";
 import { hash01, hourOf } from "../content/daycycle";
@@ -28,7 +28,11 @@ import { drawSlime, slimePose } from "../slimeArt";
 import { drawSkeleton, skeletonPose } from "../skeletonArt";
 import { goblinPose, goblinSprite } from "../goblinArt";
 import { drawAnimal, animalPose } from "../wildlifeArt";
-import { bodyMask, paintedMask, spriteMask, type ShadowMask } from "./shadows";
+import { beastPose, drawBeast, ewePose, strideOf } from "../beastArt";
+import { drawRig, rigPose } from "../rigArt";
+import { mountOf, seatOf } from "../sim/riding";
+import { carriesLight } from "../sim/travel";
+import { bodyMask, paintedMask, raisedMask, spriteMask, type ShadowMask } from "./shadows";
 import { gfx } from "./gfx";
 import { GUARD_FIGHT } from "../content/combat";
 import { drawGuardGolem, guardGolemPose } from "../golemGuardArt";
@@ -47,9 +51,25 @@ export const actorActive = (a: Actor) => powered(a) && (!!a.task || a.job?.statu
 /** What a worker body's animator is told each frame, the look of the core in its socket included. */
 export const workerInput = (a: Actor): WorkerInput => ({ powered: powered(a), active: actorActive(a), moving: a.moving, hasCore: !!a.powerCore, gem: coreLook(a.powerCore) });
 
+/** The picture of a working beast, whichever painter has its kind. */
+const paintBeast = (p: Pen, x: number, y: number, a: Actor, t: number) => (a.beast!.kind === "ewe" ? drawAnimal(p, x, y, ewePose(a, t)) : drawBeast(p, x, y, beastPose(a, t)));
+
+/**
+ * How far off the ground whoever is riding is drawn (px): the height of the seat they are in, and what the stride of the
+ * beast under it adds just now. They are no part of its picture, and it is none of theirs (docs/sim/riding.md).
+ */
+export function riderLift(w: World, a: Actor, t: number): number {
+  const m = mountOf(w, a), s = m && seatOf(m);
+  if (!m || !s) return 0;
+  return s.up + (a.facing === "up" ? s.far ?? 0 : 0) + (m.beast && m.beast.kind !== "ewe" ? strideOf(beastPose(m, t)) : 0);
+}
+
 export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, camX: number, camY: number, t: number, look: Look) {
-  const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round(a.y - camY);
-  if (d.art.key === "folk") { drawFolk(sc, ec, w, a, x, y, t); return; }
+  if (a.offstage) return;
+  // (whoever rides is drawn from the ground their mount stands on: the two never slip a pixel against each other)
+  const m = mountOf(w, a), up = m ? riderLift(w, a, t) : 0;
+  const d = actorDef(a), x = Math.round(a.x - camX), y = Math.round((m ?? a).y - camY) - up;
+  if (d.art.key === "folk") { drawFolk(sc, ec, w, a, x, y, t, !!m); return; }
   if (d.art.key === "keeper") { drawKeeper(sc, ec, a, x, y, t); return; }
   if (a.animal) {
     if (a.animal.state === "gone") return;
@@ -57,6 +77,19 @@ export function drawActor(sc: CanvasRenderingContext2D, ec: CanvasRenderingConte
     if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 9, y - 1, 18, 2); sc.fillRect(x - 6, y - 2, 12, 4); }
     drawAnimal(new Pen(sc, false), x, y, pose);
     drawAnimal(new Pen(ec, true), x, y, pose);
+    return;
+  }
+  if (a.beast) {
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 12, y - 1, 24, 2); sc.fillRect(x - 9, y - 2, 18, 4); }
+    paintBeast(new Pen(sc, false), x, y, a, t);
+    paintBeast(new Pen(ec, true), x, y, a, t);
+    return;
+  }
+  if (a.rig) {
+    if (gfx.painted) { sc.fillStyle = "rgba(0,0,0,0.38)"; sc.fillRect(x - 19, y - 2, 38, 3); sc.fillRect(x - 15, y - 4, 30, 5); }
+    const pose = rigPose(a);
+    drawRig(new Pen(sc, false), x, y, pose);
+    drawRig(new Pen(ec, true), x, y, pose);
     return;
   }
   if (a.slime) {
@@ -136,9 +169,11 @@ function drawFixtureHuman(p: Pen, x: number, y: number, a: Actor) {
 
 const isGoblin = (a: Actor) => peopleOf(a.person?.archetype) === "goblin";
 
-/** The watch carries a lit lantern on its rounds after dark. */
+/** The watch carries a lit lantern on its rounds after dark, and so does whoever goes in front of a party on the road. */
 export function folkLantern(w: World, a: Actor): boolean {
-  if (!a.person || !a.life || archetypeOf(a).garb !== "watch") return false;
+  if (!a.person || !a.life) return false;
+  if (a.journey) return carriesLight(w, a);
+  if (archetypeOf(a).garb !== "watch") return false;
   const h = hourOf(w.day), dark = h < 5.6 || h > 19.8;
   return dark && (a.life.act === "patrol" || a.life.act === "post" || a.life.act === "lamps") && a.area === a.person.origin;
 }
@@ -150,6 +185,9 @@ function strikeFrame(L: NonNullable<Actor["life"]>): number {
   if (L.fight?.advance) return t < windup - 0.08 ? 0 : t < windup - 0.03 ? 2 : t < windup + 0.12 ? 1 : 2;
   return t < windup - 0.06 ? 0 : t < windup + 0.18 ? 1 : 2;
 }
+
+/** What a soldier does with the spear in hand. */
+const UNDER_ARMS: ReadonlySet<FolkPose> = new Set<FolkPose>(["stand", "walk", "ride", "rein", "strike", "chat", "shake", "nod", "point"]);
 
 const guardPose = (a: Actor, t: number) => guardGolemPose({
   facing: a.facing, phase: a.life!.phase, moving: a.moving, t, swing: a.life!.fight?.swing ?? -1, punching: !!a.life!.fight?.advance,
@@ -172,6 +210,8 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
     runFrame: sprint ? Math.floor(L.phase * 1.3) % WALK_FRAMES : undefined,
     lantern: folkLantern(w, a), pole: L.act === "lamps" && !L.fight, blink: L.pose !== "lie" && (t + off) % 3.9 < 0.13,
     ...(archetypeOf(a).garb === "watch" && atHome(w, a) && !L.fight ? { offDuty: true } : {}),
+    // (soldiers on the road lay their spears by when they sit down to eat or see to the horses)
+    ...(a.journey && archetypeOf(a).garb === "soldier" && !L.fight && !sprint && !UNDER_ARMS.has(L.pose) ? { offDuty: true } : {}),
   };
 }
 
@@ -179,15 +219,20 @@ export function folkArtPose(w: World, a: Actor, t: number): FolkArtPose {
  * The silhouette an actor throws its shadows with (view/shadows.ts), or null where it is not drawn (a townsperson
  * indoors, a shopkeeper out of hours). Painted bodies are not sprites: a rounded column the size of the body stands in.
  */
-export function actorShadowMask(a: Actor): ShadowMask | null {
-  const d = actorDef(a);
+export function actorShadowMask(w: World, a: Actor): ShadowMask | null {
+  const d = actorDef(a), m = mountOf(w, a);
+  if (a.offstage) return null;
+  // (of somebody in a saddle the mount has the legs)
+  if (m && seatOf(m)) return raisedMask(bodyMask(10, 16), seatOf(m)!.up);
+  if (a.beast) return a.beast.kind === "ewe" ? bodyMask(16, 13) : bodyMask(a.facing === "up" || a.facing === "down" ? 12 : 24, d.body.height);
+  if (a.rig) return bodyMask(a.rig.what === "handcart" ? 20 : a.facing === "up" || a.facing === "down" ? 26 : 36, a.rig.what === "tent" && a.rig.full < 2 ? 6 : d.body.height);
   if (d.art.key === "folk") return a.person && a.life && folkPresent(a) && a.life.pose !== "lie" ? (archetypeOf(a).construct ? bodyMask(16, 27) : isGoblin(a) ? bodyMask(10, a.person.archetype === "goblin_boss" ? 21 : 17) : bodyMask(10, 23)) : null;
   if (d.art.key === "keeper") return a.keeper && keeperPresent(a) ? bodyMask(11, 23) : null;
   if (a.animal) return a.animal.state === "gone" || a.animal.state === "dead" ? null : bodyMask(16, a.animal.species === "deer" ? 18 : 13);
   if (a.slime) return bodyMask(14, 11);
   if (a.skeleton) return bodyMask(10, 23); // (a townsperson's build)
-  const w = Math.max(8, Math.round(d.body.box[0]) + 2);
-  return bodyMask(w, Math.max(16, Math.min(30, Math.round(w * 1.5))));
+  const wide = Math.max(8, Math.round(d.body.box[0]) + 2);
+  return bodyMask(wide, Math.max(16, Math.min(30, Math.round(wide * 1.5))));
 }
 
 /**
@@ -196,7 +241,15 @@ export function actorShadowMask(a: Actor): ShadowMask | null {
  * paintedMask, cached by pose). The poses are worked out as drawActor works them out.
  */
 export function actorSilhouette(w: World, a: Actor, t: number, look: Look): ShadowMask | null {
+  if (a.offstage) return null;
+  const up = a.riding ? riderLift(w, a, t) : 0, m = standing(w, a, t, look);
+  return m && up ? raisedMask(m, up) : m;
+}
+/** The same as if they stood on the ground themselves. */
+function standing(w: World, a: Actor, t: number, look: Look): ShadowMask | null {
   const d = actorDef(a);
+  if (a.beast) return paintedMask((p, x, y) => paintBeast(p, x, y, a, t));
+  if (a.rig) { const pose = rigPose(a); return paintedMask((p, x, y) => drawRig(p, x, y, pose)); }
   if (d.art.key === "folk") {
     if (!a.person || !a.life || !folkPresent(a) || a.life.pose === "lie") return null;
     if (isGoblin(a)) return spriteMask(goblinSprite(a.person.archetype, a.person.look, goblinPose(a, t)));
@@ -233,7 +286,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
   }
   const bodyArt = BODY_ART[d.art.key];
   if (bodyArt) {
-    if (!look.worker) return actorShadowMask(a);
+    if (!look.worker) return actorShadowMask(w, a);
     const task = a.task;
     const pose = animPose(look.worker, {
       facing: a.facing, phase: a.phase, moving: a.moving, t, hasCore: !!a.powerCore,
@@ -251,7 +304,7 @@ export function actorSilhouette(w: World, a: Actor, t: number, look: Look): Shad
     };
     return paintedMask((p, x, y) => drawGolem(p, x, y, pose));
   }
-  return actorShadowMask(a);
+  return actorShadowMask(w, a);
 }
 
 /** A shopkeeper (keeperArt.ts): a soft shadow, then the shop's painter into both passes. Out of hours, nothing. */
@@ -263,18 +316,18 @@ function drawKeeper(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, 
   paint(new Pen(ec, true), x, y, pose);
 }
 
-/** A townsperson (folkArt.ts): a soft shadow, then the cached sprite into both passes. Indoors, nothing. */
-function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, t: number) {
+/** A townsperson (folkArt.ts): a soft shadow (not under somebody `up` on something), then the cached sprite into both passes. Indoors, nothing. */
+function drawFolk(sc: CanvasRenderingContext2D, ec: CanvasRenderingContext2D, w: World, a: Actor, x: number, y: number, t: number, up: boolean) {
   if (!a.person || !a.life || !folkPresent(a)) return;
   if (isGoblin(a)) {
     const g = goblinPose(a, t), s = goblinSprite(a.person.archetype, a.person.look, g);
-    if (gfx.painted && g.act !== "lie") { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 5, y - 1, 10, 2); sc.fillRect(x - 3, y - 2, 6, 4); }
+    if (gfx.painted && !up && g.act !== "lie") { sc.fillStyle = "rgba(0,0,0,0.32)"; sc.fillRect(x - 5, y - 1, 10, 2); sc.fillRect(x - 3, y - 2, 6, 4); }
     sc.drawImage(s.a, x - s.ax, y - s.ay);
     ec.drawImage(s.e, x - s.ax, y - s.ay);
     return;
   }
   const pose = folkArtPose(w, a, t), arch = archetypeOf(a);
-  if (gfx.painted && pose.pose !== "lie") {
+  if (gfx.painted && !up && pose.pose !== "lie") {
     sc.fillStyle = "rgba(0,0,0,0.32)";
     sc.fillRect(x - 5, y - 1, 11, 2); sc.fillRect(x - 3, y - 2, 7, 4);
   }

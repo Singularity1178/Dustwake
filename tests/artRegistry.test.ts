@@ -20,6 +20,7 @@ import { GOBLIN_PROP_ART } from "../src/game/art/propsGoblin";
 import { HOME_ART } from "../src/game/art/homeFittings";
 import { SANCTUM_PROP_ART } from "../src/game/art/propsSanctum";
 import { QUARRY_PROP_ART } from "../src/game/art/propsQuarry";
+import { WAY_PROP_ART } from "../src/game/art/propsWay";
 import { ITEM_ART, itemIcon } from "../src/game/art/items";
 import { rubbleSprite, pillarSprite, doorSprite, barsSprite, bakeRegion } from "../src/game/art/tiles";
 import { buildSurface } from "../src/game/surface";
@@ -89,12 +90,13 @@ test("every PROP_ART sprite is pixel-identical", () => {
   // The surface's and the dungeon's sprites, in registry order. The market town's kinds were added after them
   // (art/propsTown.ts, checked in tests/town.test.ts) and are left out here, so this golden never has to move. So were
   // (`stonewall` is no picture of its own but a tile of the ground's bake: tests/wallRise.test.ts.)
-  // the works' (art/propsSanctum.ts, checked in tests/manaWorks.test.ts) and the quarry's (art/propsQuarry.ts, tests/quarry.test.ts).
-  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART || k in SANCTUM_PROP_ART || k in QUARRY_PROP_ART || k === "stonewall") continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
+  // the works' (art/propsSanctum.ts, checked in tests/manaWorks.test.ts) and the quarry's (art/propsQuarry.ts, tests/quarry.test.ts), and the wayside's (art/propsWay.ts, tests/roads.test.ts).
+  for (const k of Object.keys(PROP_ART)) { if (k in TOWN_PROP_ART || k in FOLK_PROP_ART || k in VILLAGE_ART || k in HOME_ART || k in GOBLIN_PROP_ART || k in SANCTUM_PROP_ART || k in QUARRY_PROP_ART || k in WAY_PROP_ART || k === "stonewall") continue; for (let v = 0; v < 4; v++) for (const alt of [false, true]) propSprite(k, v, alt); }
   assert.equal(traceHash(), GOLDEN.props);
 });
 
 test("village goods, waymarks and fittings have registered sprites", () => {
+  for (const kind of Object.keys(WAY_PROP_ART)) for (const variant of [0, 1]) assert.ok(propSprite(kind, variant, false), kind);
   for (const kind of Object.keys(VILLAGE_ART)) for (const variant of [0, 1, 2]) assert.ok(propSprite(kind, variant, false), kind);
 });
 

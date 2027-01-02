@@ -13,8 +13,10 @@ import { drawText2, textWidth2, clipText2, LINE_H2 } from "../ui/font2";
 import { GAME_SPEEDS, speedLabel } from "../core/clock";
 import { actorName } from "../ui/notify";
 import { keyLabel } from "../ui/settings";
-import { folkLabel } from "../sim/folk";
+import { folkLabel, folkPresent } from "../sim/folk";
 import { haulerDoing } from "../sim/haulers";
+import { liftOf } from "../sim/riding";
+import { travelDoing } from "../sim/travel";
 import { keeperLabel } from "../sim/shops";
 import { ITEM_NAMES, type ItemId } from "../content/items";
 import { type Actor } from "../world/world";
@@ -164,13 +166,21 @@ export class HiHud {
     return g.cam.toLayer(wx, wy, g.vw, g.vh, L.lw, L.lh);
   }
 
+  /** What of a body can be pointed at: half its width, and from how far over its feet to how far under them (px). */
+  private extent(a: Actor): { half: number; top: number; foot: number } {
+    const tall = actorDef(a).body.height, up = liftOf(this.g.world, a);
+    if (a.rig) return { half: a.rig.what === "handcart" ? 10 : 18, top: tall + 2, foot: 3 };
+    return { half: a.beast && a.beast.kind !== "ewe" ? 11 : 7, top: up + (a.slime ? 12 : a.animal || a.beast ? tall + 2 : 26), foot: 3 - up };
+  }
+
   /** What is under world point (wx, wy): the frontmost actor, prop or loose item. */
   pick(wx: number, wy: number, felled = false): Pick | null {
     const g = this.g, area = g.area;
     let best: Pick | null = null, by = -Infinity;
     for (const a of g.world.actors) {
-      if (a.area !== area.id || (a.kind === "folk" && a.life?.state === "indoors") || animalGone(a)) continue;
-      if (wx >= a.x - 7 && wx <= a.x + 7 && wy >= a.y - (a.slime ? 12 : a.animal ? actorDef(a).body.height + 2 : 26) && wy <= a.y + 3 && a.y > by) { best = { kind: "actor", a }; by = a.y; }
+      if (a.area !== area.id || a.y <= by || Math.abs(wx - a.x) > 20 || !folkPresent(a) || animalGone(a)) continue;
+      const e = this.extent(a);
+      if (wx >= a.x - e.half && wx <= a.x + e.half && wy >= a.y - e.top && wy <= a.y + e.foot) { best = { kind: "actor", a }; by = a.y; }
     }
     // (a prop's box reaches at most a few tiles from its point: only those standing near the click are asked)
     for (const p of area.propsIn(wx - 128, wy - 32, wx + 128, wy + 256)) {
@@ -205,6 +215,7 @@ export class HiHud {
     if (p.kind === "prop" && isBlueprint(p.p)) return titledNeed(p.p);
     if (p.kind === "prop") return [condemned(p.p) ? "to be taken apart" : "", p.p.open ? "open" : "", p.p.lit && !isBroken(p.p) ? "lit" : "", p.p.inventory?.some(Boolean) ? "holds items" : ""].filter(Boolean).join(", ");
     const a = p.a;
+    if (a.journey && !a.reaction) return travelDoing(this.g.world, a);
     if (a.life) return `${a.life.act}, ${a.life.state}`;
     if (a.slime) return a.slime.state === "hop" ? "hopping" : "resting";
     if (a.skeleton) return SKELETON_DOING[a.skeleton.state];
@@ -239,7 +250,7 @@ export class HiHud {
       const d = this.drag;
       if (d.moved) {
         const x0 = Math.min(d.x0, d.x1), x1 = Math.max(d.x0, d.x1), y0 = Math.min(d.y0, d.y1), y1 = Math.max(d.y0, d.y1);
-        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && !g.fogged(a.x, a.y - 3) && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !animalGone(a) && !(a.kind === "folk" && a.life?.state === "indoors")).map((a) => a.id);
+        this.selection = g.world.actors.filter((a) => a.area === g.area.id && a.id !== g.world.playerId && !g.fogged(a.x, a.y - 3) && a.x >= x0 && a.x <= x1 && a.y >= y0 && a.y <= y1 + 4 && !animalGone(a) && folkPresent(a)).map((a) => a.id);
         this.zones.select(null);
       } else if (hit && this.isTarget(hit)) g.mouseUse = true;
       else {
@@ -344,7 +355,7 @@ export class HiHud {
     for (const id of this.selection) {
       const a = g.world.actors.find((x) => x.id === id);
       if (!a || a.area !== g.area.id) continue;
-      const p0 = this.layerOf(a.x - 8, a.y - (a.slime ? 13 : a.animal ? actorDef(a).body.height + 3 : 27)), p1 = this.layerOf(a.x + 8, a.y + 3);
+      const e = this.extent(a), p0 = this.layerOf(a.x - e.half - 1, a.y - e.top - 1), p1 = this.layerOf(a.x + e.half + 1, a.y + e.foot);
       const r = { x: Math.round(p0.x), y: Math.round(p0.y), w: Math.round(p1.x - p0.x), h: Math.round(p1.y - p0.y) }, k = 4;
       for (const [cx, cy, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w, r.y, -1, 1], [r.x, r.y + r.h, 1, -1], [r.x + r.w, r.y + r.h, -1, -1]]) {
         gui.fill({ x: sx > 0 ? cx : cx - k, y: cy, w: k, h: 1 }, col);
@@ -391,9 +402,10 @@ export class HiHud {
       title = this.label({ kind: "actor", a });
       lines.push(`Kind: ${a.kind} (${a.definition})`, `Where: ${a.area} at ${Math.round(a.x)}, ${Math.round(a.y)}`);
       if (a.life) lines.push(`Doing: ${a.life.act} (${a.life.state})`, `Place held: ${a.life.spot ?? "none"}`);
+      if (a.journey) lines.push(sentence(travelDoing(g.world, a).toUpperCase()));
       if (a.task) lines.push(`Task: ${a.task.kind} ${Math.round((a.task.t / Math.max(0.001, a.task.dur)) * 100)}%`);
       if (a.job) lines.push(`Order: ${a.job.status}${a.job.reason ? ` (${a.job.reason})` : ""}`);
-      if (a.powerCore !== undefined && a.kind !== "folk" && a.kind !== "hauler" && !a.animal) lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
+      if (a.powerCore !== undefined && a.kind !== "folk" && a.kind !== "hauler" && !a.animal && !a.beast && !a.rig) lines.push(`Core: ${a.powerCore ? titled(ITEM_NAMES[a.powerCore]) : "none"}`);
       const held = a.inventory.filter(Boolean).map((s) => `${titled(ITEM_NAMES[s!.item])} x${s!.n}`);
       lines.push(held.length ? `Carries: ${held.join(", ")}` : "Carries nothing");
     } else {

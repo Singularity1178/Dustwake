@@ -18,6 +18,7 @@
 // (tests/shops.test.ts checks every line, with the longest names put in).
 import { ACTIVITY_GOLEM, ACTIVITY_LINES, ARCHETYPES, TRAITS, type Activity, type PeopleId } from "./folk";
 import { GOBLIN_EXCHANGES, GOBLIN_MUTTERS } from "./goblins";
+import { ROAD_EXCHANGES, ROAD_MUTTERS, ROAD_PEER_LINES } from "./roadfolk";
 import type { VisitPose } from "./shops";
 
 /** The longest line of ambient talk (a bubble wraps at 22: two rows). */
@@ -27,7 +28,7 @@ export const LINE_MAX = 44;
 export const PEER_MAX = 50;
 
 /** Where a conversation happens. Deals (over a counter, with the keeper) are `deal.<name>` (content/shops.ts: VisitStep.deal). */
-export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | "word" | "wordAsk" | "home" | `deal.${string}`;
+export type TalkContext = "meet" | "pass" | "watch" | "well" | "ale" | "camp" | "shop" | "board" | "uproar" | "word" | "wordAsk" | "home" | "road" | "rest" | "fire" | "hail" | `deal.${string}`;
 
 /** Who may take a side: any of these archetypes, any of these traits, none of those. */
 export interface Who { arch?: string[]; trait?: string[]; not?: string[] }
@@ -37,7 +38,7 @@ export interface Who { arch?: string[]; trait?: string[]; not?: string[] }
  * Tokens: {a} {b} the two given names, {you} the name of whoever is spoken to, {hail} the greeting of the hour;
  * a whole line of "@say" is one of the speaker's own lines, "@re" their way of answering, "@gripe" a grumble, "@news" gossip.
  */
-export type TalkLine = [who: "a" | "b", text: string, pose?: VisitPose | "pay" | "chat"];
+export type TalkLine = [who: "a" | "b", text: string, pose?: VisitPose | "pay" | "chat" | "wave"];
 
 export interface ExchangeDef {
   id: string;
@@ -179,6 +180,7 @@ export const EXCHANGES: ExchangeDef[] = [
   X("dues", ["deal.desk"], [["a", "ABOUT MY DUES..."], ["b", "THREE MONTHS BEHIND, {a}."], ["a", "IS IT THREE? MY.", "nod"]], { a: { arch: ["adventurer"] }, weight: 3 }),
   X("notice", ["deal.desk"], [["a", "CAN I PIN UP A NOTICE?"], ["b", "MEMBERS ONLY. ASK AGAIN SOON."]], { a: { arch: ["resident", "elder", "apprentice"] }, weight: 3 }),
   ...GOBLIN_EXCHANGES,
+  ...ROAD_EXCHANGES,
 ];
 
 export const EXCHANGE_BY_ID: Record<string, ExchangeDef> = Object.fromEntries(EXCHANGES.map((e) => [e.id, e]));
@@ -197,6 +199,7 @@ export const PEER_LINES: Record<string, string[]> = {
   thirsty: ["IS IT TOO EARLY FOR A PINT?"],
   sociable: ["WE SHOULD ALL HAVE SUPPER."],
   wary: ["I DON'T LIKE THE LOOK OF THOSE CLOUDS."],
+  ...ROAD_PEER_LINES,
 };
 
 /** Grumbles (the grumpy), and gossip (anyone at the well). */
@@ -241,6 +244,7 @@ export const MUTTERS: Record<string, string[]> = {
   home_stir: ["MMF...", "...FIVE MORE MINUTES...", "...NOT THE BEES...", "HM? ...ZZ."],
   board: ["RATS. AGAIN.", "HM. FOUR SILVER.", "NOT FOR ME.", "WHO PINNED THIS?", "STILL NO TAKERS."],
   ...GOBLIN_MUTTERS,
+  ...ROAD_MUTTERS,
 };
 
 /** The greeting of the hour. */

@@ -8,7 +8,7 @@ import type { FolkLook } from "../sim/folk";
 /** What a person can be dressed as: a townsperson's garb, or a shopkeeper's (keeperArt.ts). */
 export type Outfit = Garb | "smith" | "armourer" | "jeweller" | "tailor" | "innkeeper" | "clerk";
 
-export type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "none";
+export type HatKind = "helm" | "hood" | "cap" | "straw" | "kerchief" | "band" | "shawl" | "flatcap" | "skullcap" | "chaperon" | "furcap" | "feather" | "none";
 export function hatKind(garb: Outfit, l: FolkLook): HatKind {
   switch (garb) {
     case "watch": return "helm";
@@ -22,6 +22,15 @@ export function hatKind(garb: Outfit, l: FolkLook): HatKind {
     case "adventurer": return l.hat === 0 ? "hood" : l.hat === 1 ? "band" : "none";
     case "resident": return l.fem ? (l.hat === 0 ? "kerchief" : "none") : (l.hat === 0 ? "flatcap" : "none");
     case "elder": return l.fem ? (l.hat < 2 ? "shawl" : "none") : (l.hat === 0 ? "flatcap" : "none");
+    case "carter": return l.hat === 2 ? "straw" : "flatcap";
+    case "traveller": return l.hat === 2 ? "none" : "hood";
+    case "merchant": return l.fem && l.hat === 1 ? "shawl" : "chaperon";
+    case "soldier": return "helm";
+    case "courier": return "cap";
+    case "scholar": return "skullcap";
+    case "furs": return "furcap";
+    case "doublet": return "feather";
+    case "plaid": return l.hat === 0 ? "none" : "band";
     case "smith": return "band";
     case "jeweller": return "skullcap";
     case "innkeeper": return l.fem ? "kerchief" : "none";

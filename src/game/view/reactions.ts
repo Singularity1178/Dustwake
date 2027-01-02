@@ -196,6 +196,16 @@ export class EventReactions {
       case "npcHit": {
         // No health is ever shown: a blow is heard, the body flashes (view/hitFx.ts) and raises dust. A death drops the
         // body where it stood (view/fallen.ts), with a heavier thud and a little more dust along its length.
+        const theirs = actorById(this.g.world, e.npc);
+        // (somebody's horse or wagon: a slap and a tuft of hair, or a knock on wood with a few splinters off it. Neither comes to harm)
+        if (theirs?.beast || theirs?.rig) {
+          const wood = !!theirs.rig && theirs.rig.what !== "tent";
+          this.g.sfx.thud();
+          if (theirs.beast) this.struck(e.npc, e, e.actor); else if (wood) this.g.sfx.noise(0.06, 0.1, "bandpass", 1300, 3);
+          for (let i = 0; i < 5; i++)
+            this.g.spawn({ x: e.x + (Math.random() - 0.5) * 16, y: e.y + 1, z: 5 + Math.random() * 10, vx: (Math.random() - 0.5) * 44, vy: (Math.random() - 0.5) * 18, vz: 8 + Math.random() * 20, life: 0.5 + Math.random() * 0.3, kind: wood ? "debris" : "dust", col: wood ? (Math.random() < 0.5 ? "#7a5634" : "#9a6c3e") : Math.random() < 0.5 ? "#8a7458" : "#b09c80", g: wood ? 120 : 70 });
+          break;
+        }
         if (e.immune) { this.g.sfx.clink(); break; }
         this.g.sfx.thud();
         this.struck(e.npc, e, e.actor);

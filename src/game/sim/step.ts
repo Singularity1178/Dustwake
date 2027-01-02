@@ -34,6 +34,7 @@ import { stepDay } from "./daytime";
 import { tickFolk, folkCatchUp } from "./folk";
 import { tickGoblins } from "./goblins";
 import { tickHaulers, haulerCatchUp } from "./haulers";
+import { tickTravel } from "./travel";
 import { tickSlimes } from "./slimes";
 import { skeletonsFollow, tickSkeletons } from "./skeletons";
 import { tickWildlife } from "./wildlife";
@@ -216,6 +217,8 @@ export function stepWorld(w: World, dt: number) {
   tickFolk(w, dt);
   // the goblins that know the golem is there: after it, or getting away from it (sim/goblins.ts)
   tickGoblins(w, dt);
+  // whoever is on the road near the golem goes on along it, or sits at their fire (sim/travel.ts)
+  tickTravel(w, dt);
   // shopkeepers keep their counters and their hours (sim/shops.ts): those near the golem
   tickKeepers(w, dt);
   // in somebody's house: who hears it, and who it wakes (sim/homes.ts)

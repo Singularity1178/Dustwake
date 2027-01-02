@@ -7,6 +7,7 @@
 - **Wolves**: keep by their leader, rest, sniff, howl at night. Hungry, they follow a herd's scent, stalk, run it down (the others swinging wide), feed, then leave the deer alone for a while. A failed chase means a short rest.
 - **Golem and people**: wolves never attack them; they move off. A struck wolf runs, and its pack breaks off.
 - **Slimes**: unchanged ([slimes.md](slimes.md)): neutral, and nothing hunts them. A deer steps away from one that is very close; a wolf sometimes noses at one and leaves it.
+- **Travellers** ([travel.md](travel.md)): deer bolt from the people of a party as from anybody, and take no notice of their horses. Wolves leave horses and camps alone.
 - **Collision**: soft, like the slimes. They block nothing.
 - **Combat**: deer 20 to 24 health, wolves 32 ([health.md](health.md)). A wolf's bite does 8, a stone punch 8, the slam 24. The watch takes no offence at hunting.
 - **Death**: the carcass lies a while, then the actor stays as `gone` (never drawn). Another takes its place at home after `WILD.returnS`, only out of the player's sight. No drops.

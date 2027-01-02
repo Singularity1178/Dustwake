@@ -16,6 +16,7 @@ import { DAY_SECONDS } from "../content/daycycle";
 import { makeFolk, isFolk, censusKey } from "./folk";
 import { spotIn, zoneById } from "../world/zones";
 import { enableLod, lodTier } from "./lod";
+import { enableTravel } from "./travel";
 import { serialize, deserialize } from "../world/save";
 import { simTick, IDLE, type TickInput } from "./replay";
 import { TICK } from "../core/clock";
@@ -146,6 +147,7 @@ export function runSoak(o: SoakOptions = {}): SoakReport {
   const now = o.now ?? (() => globalThis.performance?.now?.() ?? Date.now());
   const w = createWorld(seed);
   if (o.lod !== false) enableLod(w);
+  enableTravel(w);
   w.day = Math.floor(w.day) + 1 + (o.hour ?? 12) / 24;
   // the place soaked: a zone of the overworld (Westwake) or an area; the walker starts where one arrives in it
   const pl = player(w), home = CENSUS.find((r) => censusKey(r) === place)?.area ?? place, at = getArea(w, home), s0 = zoneById(at, place)?.anchor ?? at.start;

@@ -20,6 +20,7 @@ export type ItemId =
   | "iron_ore" | "iron_ingot" | "dirt" | "slime_gel" | "mana_crystal"
   // what people wear and carry (content/corpses.ts: WARDROBE), taken off their bodies
   | "watch_helm" | "watch_tabard" | "watch_breeches" | "watch_spear" | "lantern"
+  | "soldier_helm" | "soldier_surcoat" | "soldier_breeches" | "soldier_spear"
   | "felt_hat" | "homespun_tunic" | "homespun_trousers"
   | "goblin_rags" | "goblin_club" | "goblin_sling" | "dented_pot"
   // tool heads and hafted tools, every grade and inset (generated below from content/tools.ts)
@@ -181,6 +182,11 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   watch_tabard: { name: "WATCH TABARD", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["THE TOWN'S BLUE AND GOLD, SEWN", "OVER A SHIRT OF MAIL."] },
   watch_breeches: { name: "WATCH BREECHES", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["HARD-WEARING BREECHES AND A PAIR", "OF TALL BOOTS."] },
   watch_spear: { name: "WATCH SPEAR", tags: ["weapon"], wear: { kind: "arm", cut: "human" }, desc: ["AN ASH SPEAR, STEEL AT THE TIP.", "TOO SLIGHT FOR A GOLEM'S FIST."] },
+  // The Throne's foot, on its roads (content/roadfolk.ts).
+  soldier_helm: { name: "SOLDIER'S HELM", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["STEEL, STAMPED WITH THE THRONE'S", "MARK. THE DENTS CAME LATER."] },
+  soldier_surcoat: { name: "THRONE SURCOAT", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["THE THRONE'S CRIMSON AND GOLD,", "SEWN OVER A SHIRT OF MAIL."] },
+  soldier_breeches: { name: "SOLDIER'S BREECHES", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["MADE FOR MARCHING IN, AND MARCHED", "IN. THE BOOTS COME WITH THEM."] },
+  soldier_spear: { name: "SOLDIER'S SPEAR", tags: ["weapon"], wear: { kind: "arm", cut: "human" }, desc: ["AN ASH SPEAR WITH A NUMBER BURNT", "INTO THE SHAFT. TOO SLIGHT FOR A", "GOLEM'S FIST."] },
   felt_hat: { name: "FELT HAT", tags: ["clothing"], wear: { kind: "head", cut: "human" }, desc: ["A PLAIN HAT, WORN SOFT AT THE", "BRIM."] },
   homespun_tunic: { name: "HOMESPUN TUNIC", tags: ["clothing"], wear: { kind: "torso", cut: "human" }, desc: ["EVERYDAY CLOTH, WOVEN AND SEWN", "AT HOME."] },
   homespun_trousers: { name: "HOMESPUN TROUSERS", tags: ["clothing"], wear: { kind: "legs", cut: "human" }, desc: ["PLAIN TROUSERS, PATCHED AT THE", "KNEE, AND THE SHOES WITH THEM."] },

@@ -4,8 +4,8 @@
 // What it knows of somebody is a flag of theirs for each fact (`<actor id>.known.<fact>`), so it is saved with the rest,
 // and holds for them alone: another labourer is another stranger. It outlives them (a body is named if they were).
 //
-// Creatures are what they look like, and so is a labour golem, which nobody ever named: what they are is known from the
-// start. Nothing else about them is.
+// Creatures are what they look like, and so are a labour golem, which nobody ever named, and a wagon: what they are is known
+// from the start. Nothing else about them is.
 import { ENERGY } from "../content/energy";
 import { PLAN_BY_DEFINITION } from "../content/corpses";
 import { FACTS, LEARNED_BY, RACES, type Fact } from "../content/knowledge";
@@ -32,7 +32,7 @@ export function spokenTo(w: World, by: Actor, a: Actor) {
 }
 
 /** Nobody has a name for it but what it is. */
-const isPlain = (a: Actor) => isCreature(a) || !!a.hauler;
+const isPlain = (a: Actor) => isCreature(a) || !!a.hauler || !!a.rig;
 
 /** Does the golem know `f` about `a`? */
 export function knows(w: World, a: Actor, f: Fact): boolean {

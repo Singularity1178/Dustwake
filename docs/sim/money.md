@@ -26,7 +26,7 @@ Only the wages are code (`WAGES`); the rest is the yardstick for prices to come.
 
 ## Where it is
 
-- **On people**: a purse each, by trade (`PURSES`), found on [their body](corpses.md). Shopkeepers have the day's takings.
+- **On people**: a purse each, by trade (`PURSES`), found on [their body](corpses.md). Travellers have one too, and a merchant on the road the fullest of all, though never more than a gold and a half. Shopkeepers have the day's takings.
 - **On the golem**: shown at the top left of INVENTORY, beside the helm.
 - **On a body**: shown in the same place. Click it, or press **G**, to take it.
 - **Fines**: 15 silver for a small offence, 60 for hurting somebody ([justice.md](justice.md)).

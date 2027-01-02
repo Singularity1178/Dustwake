@@ -86,7 +86,7 @@ const CANOPY_PROPS = new Set([
   "leanto", "scaffold", "crane", "loom", "tree", "towntree", "willow", "netrack", "tenter", "smokehouse", "sawbuck", "waxpress", "woolscale",
 ]);
 /** Rich contact shadows: lights held up on their own post or bowl; lit, their base shades the floor right under it. */
-const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire", "goblin_fire"]);
+const SELF_LIT = new Set(["brazier", "rune_lamp", "torch_post", "candlestand", "runestand", "marketcross", "campfire", "haltfire", "goblin_fire"]);
 /** Rich contact shadows: low soft growth, a light pool only. */
 const SOFT_FOLIAGE = new Set(["fern", "tallgrass", "sapling", "sprout", "undergrowth", "bulrush"]);
 /** Rich contact shadows: contact shadow by receiver (floor, sprite, face, top). The pools are wide, so a sprite's own
@@ -443,7 +443,9 @@ export class WorldRenderer {
       const there = fadeOfBody(this.g.bodies.solidity(a));
       if (there <= 0) continue;
       // (Graphics > Exact actor shadows: the outline of its pose this frame; else a rounded column the size of its body)
-      cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(a), Math.round(a.x), Math.round(a.y), 4, { id: a.id, castK: there, ao: there, bw: 10 });
+      cast(fx && gfx.actorShadows ? actorSilhouette(this.g.world, a, this.g.envT, this.g.npcLook(a)) : actorShadowMask(this.g.world, a), Math.round(a.x), Math.round(a.y), 4,
+        // (somebody in a saddle touches no ground: the shade under them is their mount's)
+        { id: a.id, castK: there, ao: a.riding ? 0 : there, bw: a.rig ? 28 : a.beast ? 20 : 10 });
     }
     // stones from goblins' slings (sim/goblins.ts), over their own small shadows
     for (const a of actorsWho(this.g.world, isTribal)) {

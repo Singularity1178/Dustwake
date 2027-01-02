@@ -9,6 +9,7 @@ import { DUNGEON_PROP_ART } from "./propsDungeon";
 import { TOWN_PROP_ART } from "./propsTown";
 import { FOLK_PROP_ART } from "./propsFolk";
 import { GOBLIN_PROP_ART } from "./propsGoblin";
+import { WAY_PROP_ART } from "./propsWay";
 import { VILLAGE_ART } from "./propsVillage";
 import { HOME_ART } from "./homeFittings";
 import { propDef } from "../content/props";
@@ -32,7 +33,7 @@ export function propSprite(kind: string, v: number, alt: boolean, dir?: Side): S
 export const PROP_ART: Record<string, PropArt> = {
   // (a wall is cut from the ground's own bake, by its style: art/wallSprite.ts)
   stonewall: (v) => wallSprite(v),
-  ...SURFACE_PROP_ART, ...DUNGEON_PROP_ART, ...TOWN_PROP_ART, ...FOLK_PROP_ART, ...GOBLIN_PROP_ART, ...VILLAGE_ART, ...HOME_ART };
+  ...SURFACE_PROP_ART, ...DUNGEON_PROP_ART, ...TOWN_PROP_ART, ...FOLK_PROP_ART, ...GOBLIN_PROP_ART, ...WAY_PROP_ART, ...VILLAGE_ART, ...HOME_ART };
 
 function makeProp(kind: string, v: number, alt: boolean): Sprite | null {
   const seed = kind.length * 101 + v * 13 + (alt ? 7 : 0);

@@ -178,6 +178,8 @@ export interface GolemDeed {
   property?: Point;
   /** Where one of a flock was struck. */
   livestock?: Point;
+  /** Somebody is there with it whose it is (a traveller's horse, a wagon), so it counts on the open road too. */
+  owned?: boolean;
   /** The house's wall (or door, or window) the blow went into. */
   wall?: Point;
   /** How many the slam killed: they are no longer there to count as struck, but it was an attack all the same. */
@@ -202,7 +204,7 @@ export function witness(w: World, area: Area, deed: GolemDeed) {
   const crowd = people.some((a) => from(a) <= REACT.crowd && roomOf(w, a) === room);
   const zoneOf = (p: Point | undefined) => (p ? zoneAt(area, p.x, p.y)?.id ?? "" : "");
   const owned = !!deed.harvested?.some((p) => OWNED_ZONES.includes(zoneOf(p)));
-  const theirs = SETTLED_ZONES.includes(zoneOf(deed.property)), flock = SETTLED_ZONES.includes(zoneOf(deed.livestock)), wrecks = SETTLED_ZONES.includes(zoneOf(deed.wall));
+  const theirs = (!!deed.property && !!deed.owned) || SETTLED_ZONES.includes(zoneOf(deed.property)), flock = (!!deed.livestock && !!deed.owned) || SETTLED_ZONES.includes(zoneOf(deed.livestock)), wrecks = SETTLED_ZONES.includes(zoneOf(deed.wall));
   const source = deed.wall ?? at ?? deed.harvested?.[0] ?? deed.property;
   const hurt = hit.size > 0 || !!deed.killed;
   const sounds: Sound[] = [];

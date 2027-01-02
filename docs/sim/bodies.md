@@ -19,9 +19,13 @@ People, beasts and golems take up room. The golem cannot walk through them, and 
 
 ## At a run
 
-Weight is a class (`HEFT`): slight (slimes, skeletons, sheep), person, golem, massive (guard golems, the Guardian).
+Weight is a class (`HEFT`): slight (slimes, skeletons, sheep), person, golem (and horses, mules, oxen), massive (guard golems, the Guardian, wagons, tents).
 
 **A body at a run goes through anybody lighter than itself, and through nobody else.** Running, the golem goes through people, the watch included, at `barge` of its speed, and knocks them aside. Golems it does not go through: it pushes them as it would walking. Nothing in the code says "guard" or "player". Whoever learns to run next, or is built heavier, follows the same rule.
+
+## Travellers
+
+Horses, wagons and tents are `planted`: nobody on foot shifts them. **A wagon does not run the golem over.** Its driver pulls up and calls out, and after a few seconds goes round. On a bridge with no way round they wait, call again, and in the end come on at a crawl ([travel.md](travel.md)).
 
 ## Nobody gets walled in
 

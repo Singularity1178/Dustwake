@@ -86,6 +86,7 @@ import { DAY_SECONDS, skyLight, litLevel, sunLevel, clockText, phaseAt, hearthSm
 import { worldHour, advanceDay, advanceDayTo } from "./sim/daytime";
 import { Camera } from "./view/camera";
 import { CrossingFx } from "./view/crossingFx";
+import { RoadFx } from "./view/roadFx";
 import { RuneBodies } from "./view/runeBodies";
 import type { Body } from "./view/runeTransit";
 import { fireflyPockets } from "./view/fireflies";
@@ -105,6 +106,8 @@ import { HUD_LEFT } from "./view/menuRail";
 import { downloadText, pickTextFile } from "./view/files";
 import { SimClock, TICK, GAME_SPEEDS, stepSpeed, type GameSpeed } from "./core/clock";
 import { enableLod } from "./sim/lod";
+import { enableTravel } from "./sim/travel";
+import { liftOf } from "./sim/riding";
 import type { PlayerInput, PlayerStepResult } from "./sim/step";
 import { Gui, type GuiInput } from "./ui/gui";
 import { KeyRepeat } from "./ui/keyRepeat";
@@ -330,6 +333,8 @@ export class Game {
   /** Bodies going through runes (view/runeBodies.ts), and the staging of the first crossing (view/crossingFx.ts). */
   bodies = new RuneBodies(this);
   crossingFx = new CrossingFx(this);
+  /** People on the road: their hooves, wheels, lanterns and fires (view/roadFx.ts). */
+  roadFx = new RoadFx(this);
   /** Blueprints going up: the pieces in the air, and how much of each thing stands to the eye (view/buildSites.ts). */
   sites = new BuildSites(this);
   /** The fixed-timestep clock (core/clock.ts), the play screen's game speed, and render interpolation (view/interp.ts). */
@@ -444,6 +449,7 @@ export class Game {
     this.rumbleT = 45 + Math.random() * 30;
     this.note = null; this.arriveFade = 0; this.doorFade = 0; this.interlude.reset(); this.hideGolem = false; this.runeAnim = null; this.runeDud = null; this.gaze = null; this.skyT = 3;
     this.crossingFx.reset();
+    this.roadFx.reset();
     this.monologue.reset();
     this.bars = { v: 0, to: 0 };
     this.hudIn = 1;
@@ -1287,6 +1293,7 @@ export class Game {
     this.sites.step(edt);
     // NPCs: eased pose and eye, eye light through the light registry
     this.updateNpcLooks(dt);
+    this.roadFx.step(dt, edt);
     this.roofs.update(area, pl.x, pl.y, dt);
     this.updateHouse(dt);
     // light flicker, and the hour: tended lamps are lit and put out with the day, sky light takes the sky's colour
@@ -1619,6 +1626,7 @@ export class Game {
       if (a.kind === "skeleton") continue; // and a skeleton's (skeletonArt.ts)
       if (a.kind === "wildlife") continue; // an animal's posture is the sim's (wildlifeArt.ts)
       if (a.kind === "hauler") continue; // a labour golem's posture is the sim's (haulerArt.ts)
+      if (a.beast || a.rig) continue; // and a horse's and a wagon's (beastArt.ts, rigArt.ts)
       // Bodies without a dialogue identity (workers): the sequencer decides how they stand, sit and shut down.
       if (!npcDef(a.npc)) { this.updateWorkerLook(a, dt); continue; }
       if (a.kind !== "npc") continue;
@@ -1694,7 +1702,7 @@ export class Game {
       }
       const b = this.bubbles.get(a.id);
       if (!b) continue;
-      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : (a.life && SEATED.has(a.life.pose) ? 27 : a.kind === "keeper" ? 26 : 30) - low);
+      const fade = clamp(Math.min(b.t / 0.12, (b.dur - b.t) / 0.25), 0, 1), top = y - (a.npc ? actorDef(a).body.height + 4 : (a.life && SEATED.has(a.life.pose) ? 27 : a.kind === "keeper" ? 26 : 30) - low) - liftOf(this.world, a);
       ctx.globalAlpha = fade;
       if (b.text) drawSpeech(ctx, b.text, x, top, this.vw, placed);
       else if (b.icon) drawChatIcon(ctx, b.icon, x + 3, top - Math.round((1 - fade) * 3));
@@ -1910,6 +1918,8 @@ export class Game {
   applyLod() {
     if (this.settings.bool("lod")) { if (!this.world.lod) enableLod(this.world); }
     else this.world.lod = null;
+    // (and the roads have people on them: a world of its own, in a test, has none until it is asked to)
+    if (!this.world.travel) enableTravel(this.world);
   }
   /** How much of a white flash to show (accessibility: bright flashes off dims them to a soft fade). */
   get flashK() { return this.settings.bool("flashes") ? 1 : 0.25; }

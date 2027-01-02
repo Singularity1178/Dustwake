@@ -19,7 +19,7 @@ import { HotSpots, type SpotRect } from "../ui/spots";
 import { label, labelS, clipLabel, labelW, shade } from "../ui/text";
 import { PURSE_H, PURSE_W, drawPurse } from "../ui/coins";
 import { ITEMS, effectLines } from "../content/items";
-import { BODY_PLANS, emptyText, type BodySlot } from "../content/corpses";
+import { BODY_PLANS, emptyText, isSpear, type BodySlot } from "../content/corpses";
 import { slotDef } from "../content/gear";
 import { corpseById, lootRefusal, onBody, takeAll, takeCoins, takeFromBody, type Corpse, type LootOutcome } from "../sim/corpses";
 import { coinsOf } from "../sim/money";
@@ -175,7 +175,7 @@ export class LootUi {
     frame(ctx, x, y, NICHE.w, NICHE.h, "#0e0c10", "#26222c", "#34303c");
     ctx.fillStyle = "#17141b"; ctx.fillRect(x + 6, y + 16, NICHE.w - 12, 28); ctx.fillRect(x + 12, y + 13, NICHE.w - 24, 34);
     // (a spear reaches past the head: the view shifts to take it in)
-    const shift = c.gear.armR === "watch_spear" ? 6 * c.head : 0;
+    const shift = isSpear(c.gear.armR) ? 6 * c.head : 0;
     ctx.drawImage(s.a, s.ax - VIEW.w / 2 + shift, s.ay - VIEW.h / 2 - 4, VIEW.w, VIEW.h, x + 2, y + 2, VIEW.w * 2, VIEW.h * 2);
   }
 

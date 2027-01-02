@@ -22,7 +22,7 @@ People are only stepped near the golem ([lod](lod.md)). For everyone else, every
 
 ## Between settlements
 
-`WORD.road.carts` a day go from each settlement to each other one. The carter knows what the last `chats` people he spoke to knew (of crimes, only from level 2), takes as long as the way is, and tells whoever keeps the gate. He is not seen on the road. A settlement joins in by having an `ACCOUNTS` row and people in the `CENSUS`; the Empire's towns have neither yet, so there is nobody in them to tell.
+`WORD.road.carts` a day go from each settlement to each other one. The carter knows what the last `chats` people he spoke to knew (of crimes, only from level 2), takes as long as the way is, and tells whoever keeps the gate. He is not seen on the road: **the travellers there ([travel.md](travel.md)) carry no news yet.** They are strangers in every town they stop in, and a crime against them is theirs to shout about and the watch's only if the watch is there. A settlement joins in by having an `ACCOUNTS` row and people in the `CENSUS`; the Empire's towns have neither yet, so there is nobody in them to tell.
 
 ## The end of it
 

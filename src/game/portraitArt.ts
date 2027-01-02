@@ -223,7 +223,7 @@ function hatOn(s: Sculpt, kind: HatKind, y: number, C: Garbs, garb: Outfit) {
       break;
     }
     case "cap": {
-      const c = ramp(garb === "apprentice" ? "#6e5a44" : "#7c5a38");
+      const c = ramp(garb === "courier" ? C.cloak! : garb === "apprentice" ? "#6e5a44" : "#7c5a38");
       shade(-7);
       s.loft(y - 16, even(6, 9, 11, 11, 12, 12), c, G); s.loft(y - 10, even(11, 11, 10), ramp("#5a4028"), G2);
       s.px(0, y - 17, c[3]); s.px(-1, y - 17, c[4]); s.line(5, y - 15, 8, y - 11, c[1], true); s.line(-3, y - 15, -5, y - 11, c[3], true);
@@ -278,6 +278,35 @@ function hatOn(s: Sculpt, kind: HatKind, y: number, C: Garbs, garb: Outfit) {
       s.px(0, y - 17, "#ecc456"); s.px(-1, y - 17, "#fff0b0"); s.line(-4, y - 14, -5, y - 12, c[4], true);
       break;
     }
+    case "chaperon": { // the cloth standing out of a padded roll, and its tail down the one side
+      const c = ramp(C.body2);
+      shade(-7); shade(-6);
+      s.limb(13, y - 9, 14, y + 12, 2, 2.6, c, { group: 59, bias: -1 });
+      s.loft(y - 21, [[2, 9], [-2, 12], [-6, 13], [-9, 13], [-10, 12], [-11, 12]], c, G);
+      s.loft(y - 15, even(13, 14, 15, 15, 14, 13), c, G2);
+      for (const x of [-12, -7, -2, 3, 8]) { s.line(x, y - 15, x + 3, y - 10, c[1], true); s.line(x + 1, y - 15, x + 4, y - 11, c[3], true); }
+      s.line(-4, y - 19, 4, y - 17, c[1], true); s.line(0, y - 20, 8, y - 19, c[3], true);
+      break;
+    }
+    case "furcap": {
+      const c = ramp(C.trim), crown = ramp(C.body);
+      shade(-7); shade(-6);
+      s.loft(y - 21, even(4, 7, 9, 10, 10, 10), crown, G); s.line(0, y - 21, 0, y - 16, crown[1], true); s.line(-5, y - 20, -7, y - 17, crown[3], true);
+      s.loft(y - 15, even(12, 14, 15, 15, 15, 14, 13), c, G2);
+      for (let r = 0; r < 7; r++) for (let x = -14 + ((r * 2) % 5); x <= 14; x += 4) { s.tint(x, y - 15 + r, -1); s.tint(x + 1, y - 15 + r, r < 3 ? 1 : 0); }
+      for (const m of [-1, 1]) s.loft(y - 8, [[m < 0 ? -14 : 11, m < 0 ? -11 : 14], [m < 0 ? -14 : 11, m < 0 ? -11 : 14], [m < 0 ? -13 : 11, m < 0 ? -11 : 13], [m < 0 ? -13 : 12, m < 0 ? -12 : 13]], c, { ...G2, bias: m < 0 ? 0 : -1 });
+      break;
+    }
+    case "feather": {
+      const c = ramp(C.body2), plume = ramp("#f0e4c4");
+      shade(-7); shade(-6);
+      s.limb(8, y - 13, 14, y - 21, 1.2, 2.2, plume, { group: 59 }); s.limb(14, y - 21, 19, y - 18, 2.2, 0.8, plume, { group: 59 }); s.line(8, y - 13, 14, y - 21, plume[1], true);
+      s.loft(y - 18, even(7, 11, 14, 15, 15, 14), c, G); s.loft(y - 12, even(14, 14, 12), c, G2);
+      for (let x = -13; x <= 13; x += 4) s.tint(x, y - 12, -1);
+      s.line(-8, y - 16, -11, y - 14, c[4], true); s.line(4, y - 17, 7, y - 13, c[1], true);
+      s.ball(8, y - 12, 1.8, 1.8, ramp("#e0b848"), { group: 63 });
+      break;
+    }
     case "none": break;
   }
 }
@@ -304,8 +333,8 @@ function clothes(s: Sculpt, garb: Outfit, C: Garbs, t: number, half: number, ski
   };
   const collar = (m: Ramp, w = 7) => { s.loft(t - 1, [[-w, -2], [-w - 1, -2], [-w, -3]], m, { group: 24 }); s.loft(t - 1, [[2, w], [2, w + 1], [3, w]], m, { group: 24, bias: -1 }); };
   switch (garb) {
-    case "watch": {
-      // mail to the throat, the town's blue over it, gold down its edges and the badge on the breast
+    case "watch": case "soldier": {
+      // mail to the throat, the town's blue (the Throne's crimson) over it, gold down its edges and the badge on the breast
       const mail = ramp("#848c96");
       s.loft(t - 2, even(6, 7, 7, 6), mail, { group: 24 });
       for (let j = -2; j < 2; j++) for (let x = -7; x <= 7; x++) if ((x + j) & 1) s.tint(x, t + j, -1);
@@ -321,6 +350,54 @@ function clothes(s: Sculpt, garb: Outfit, C: Garbs, t: number, half: number, ski
       break;
     case "beekeeper": case "fen": case "soot": vee(trim, 4); bib(apron!, 5); break;
     case "labourer": vee(skin, 4); collar(body, 6); bib(apron!, 6); break;
+    case "carter": // a smock gathered at the yoke, and the neckerchief
+      for (const x of [-7, -4, 4, 7]) for (let j = 8; j < down; j++) s.tint(x, t + j, -1);
+      s.loft(t + 6, even(9), body2, { group: 22 });
+      s.loft(t - 2, even(7, 8, 8, 7), trim, { group: 24 }); s.limb(-1, t + 2, -3, t + 7, 1.6, 1, trim, { group: 25 }); s.limb(1, t + 2, 4, t + 6, 1.6, 1, trim, { group: 25, bias: -1 }); s.ball(0, t + 2, 1.8, 1.6, trim, { group: 26 });
+      break;
+    case "traveller": { // the cloak's shoulders and its clasp, and the satchel's strap
+      const cloak = ramp(C.cloak ?? "#56684c");
+      vee(trim, 4);
+      for (const m of [-1, 1]) s.loft(t, Array.from({ length: down }, (_, j) => { const o = Math.min(half + 2, 9 + j * 2), i = Math.min(half - 5, 4 + j); return (m < 0 ? [-o, -i] : [i, o]) as [number, number]; }), cloak, { group: 26, bias: m < 0 ? 0 : -1 });
+      s.limb(8, t + 4, -7, t + 17, 1.2, 1.2, body2, { group: 28 }); s.ball(-4, t + 2, 1.8, 1.8, ramp("#c8a860"), { group: 29 });
+      break;
+    }
+    case "merchant": { // fur to the shoulders and down the front, and a chain
+      s.loft(t - 2, [[-9, -2], [-12, -3], [-13, -3], [-12, -4], [-10, -4]], trim, { group: 24 }); s.loft(t - 2, [[2, 9], [3, 12], [3, 13], [4, 12], [4, 10]], trim, { group: 24, bias: -1 });
+      for (let j = 3; j < down; j++) for (const m of [-1, 1]) { s.mark(m * 3, t + j, trim, m < 0 ? 0 : -1); s.mark(m * 4, t + j, trim, (j & 1) - 1); }
+      for (let j = -2; j < 3; j++) for (let x = -12 + (j & 1); x <= 12; x += 3) if (Math.abs(x) > 3) s.tint(x, t + j, -1);
+      for (const [x, j] of [[-7, 4], [-6, 6], [-5, 8], [-3, 10], [-1, 11], [1, 11], [3, 10], [5, 8], [6, 6], [7, 4]] as const) { s.px(x, t + j, "#f0d070"); s.px(x, t + j + 1, "#a87c2c"); }
+      s.ball(0, t + 13, 2, 2, ramp("#d8ac48"), { group: 29 });
+      break;
+    }
+    case "courier": { // the Throne's red, frogged with gold, and the bag's strap
+      collar(body, 7);
+      for (let j = 4; j < down; j += 4) { s.line(-5, t + j, 5, t + j, C.trim, true); s.px(0, t + j, "#fff0b8"); s.px(-5, t + j + 1, "#a87c2c"); s.px(5, t + j + 1, "#a87c2c"); }
+      s.limb(-10, t + 2, 9, t + 17, 1.5, 1.5, ramp("#5a3a22"), { group: 28 }); s.ball(3, t + 12, 1.8, 1.8, ramp("#d8ac48"), { group: 29 });
+      break;
+    }
+    case "scholar": // a gown with a broad linen collar, and a quill behind nothing in particular
+      for (const x of [-8, -5, 5, 8]) for (let j = 6; j < down; j++) s.tint(x, t + j, -1);
+      vee(skin, 2); collar(trim, 9); s.loft(t + 2, [[-9, -4], [-8, -5]], trim, { group: 24 }); s.loft(t + 2, [[4, 9], [5, 8]], trim, { group: 24, bias: -1 });
+      s.line(8, t + 12, 11, t + 5, "#f4f0e0", true); s.px(8, t + 13, "#3a3028");
+      break;
+    case "furs": // a whole pelt, pinned at the throat
+      s.loft(t - 3, even(8, 12, 15, 16, 17, 17, 16, 14, 11), trim, { group: 24 });
+      for (let j = 0; j < 9; j++) for (let x = -16 + ((j * 2) % 5); x <= 16; x += 4) { s.tint(x, t - 3 + j, -1); s.tint(x + 1, t - 2 + j, j < 4 ? 1 : 0); }
+      s.limb(-3, t + 4, 3, t + 3, 1, 1, ramp("#c8b070"), { group: 29 }); s.px(-4, t + 4, "#fff0b8");
+      break;
+    case "doublet": { // a ruff, and slashes of the other colour
+      for (const x of [-9, -5, 0, 5, 9]) for (let j = 5; j < down; j++) { s.mark(x, t + j, body2); s.mark(x + 1, t + j, body2, -1); }
+      s.loft(t - 2, even(8, 10, 11, 10), trim, { group: 24 }); for (let x = -10; x <= 10; x += 3) { s.tint(x, t - 1, -1); s.tint(x, t, -1); s.tint(x + 1, t + 1, -1); }
+      studs("#f0c860", 8, 4);
+      break;
+    }
+    case "plaid": { // checked wool over the one shoulder, a bronze pin in it
+      vee(skin, 3); collar(body, 6);
+      for (let j = 0; j < down; j++) for (let d = 0; d < 11; d++) { const x = -half + 5 + j + d; if (x < half - 3 && x > -half + 3 && (j > 2 || x < -3)) s.mark(x, t + j, trim, ((x + 60) % 5 === 0 ? -1 : 0) + (j % 5 === 0 ? -1 : 0)); }
+      s.ball(-7, t + 5, 2.4, 2.4, ramp("#b8863c"), { group: 29 }); s.px(-8, t + 4, "#fff0b8");
+      break;
+    }
     case "apprentice": vee(trim, 3); collar(trim, 5); bib(apron!, 6); break;
     case "smith":
       vee(skin, 3); bib(apron!, 4);

@@ -4,13 +4,13 @@ export const GROUPS = {
   // saves, areas, travel, the town and the wild
   world: [
     "analysisMigration", "areaSpec", "buildings", "coreSocket", "crossing", "discovery", "discoveryFog", "dungeonAudit", "entrance",
-    "drops", "entranceHost", "foundation", "foundationEdges", "ground", "kingdom", "levels", "mining", "overworld", "quarry", "regrowth", "rollout", "routes", "rubble", "runeHost", "runePower",
+    "drops", "entranceHost", "foundation", "foundationEdges", "ground", "kingdom", "levels", "mining", "overworld", "quarry", "regrowth", "roads", "rollout", "routes", "rubble", "runeHost", "runePower",
     "runeTransit", "runes", "savesInside", "saveStore", "shafts", "surface", "terrain", "town", "townHost", "townWall", "wild", "works", "zoning",
   ],
-  // townsfolk, the watch, shops, workers and other actors
+  // townsfolk, the watch, shops, workers, travellers and other actors
   folk: [
     "actorsStorage", "autoWork", "bodies", "breaking", "corpses", "dormantGolem", "folk", "goblinCamps", "goblins", "guardGolem", "guardian", "guild", "haulers", "homes", "jobs", "justice", "monologue", "npcHealth", "renown",
-    "npcOrders", "powerCores", "pursuit", "reactions", "schedules", "shops", "skeletons", "slimes", "watch", "wildlife", "word",
+    "npcOrders", "powerCores", "pursuit", "reactions", "riding", "schedules", "shops", "skeletons", "slimes", "travel", "watch", "wildlife", "word",
   ],
   // what the player does: fighting, building, crafting, gear, energy
   play: [

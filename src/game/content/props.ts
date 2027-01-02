@@ -166,6 +166,29 @@ const FOLK_PROPS: Record<string, PropKindDef> = {
 };
 
 /**
+ * Beside the roads (wayside.ts; art/propsWay.ts): the halts people stop at for the night, and where their journeys end.
+ * A halt's fire is cold until somebody camping there has lit it (sim/travel.ts).
+ */
+const WAY_PROPS: Record<string, PropKindDef> = {
+  haltfire: {
+    art: "campfire", box: [14, 6], alt: "lit",
+    light: { dx: 0, dy: -5, rad: 108, col: [1, 0.6, 0.3], int: 0.95, flick: 0.24, when: "lit" },
+    fire: { big: true, embers: 4, emberDy: 8, dy: 9 },
+    examine: "A RING OF STONES, BLACK WITH YEARS OF OTHER PEOPLE'S SUPPERS. WHOEVER LEAVES LAST LEAVES A LITTLE DRY WOOD FOR WHOEVER COMES NEXT.",
+  },
+  haltstone: { art: "milestone", box: [8, 5], examine: "A HALT STONE. A DAY'S ROAD TO THE NEXT OF THEM FOR A LADEN WAGON. WATER FOR THE BEASTS, AND NO FIRES UNDER THE TREES. BY ORDER OF THE THRONE'S ROADS." },
+  wayhouse: {
+    box: [92, 24], light: { dx: 20, dy: -18, rad: 104, col: FIRE_COL, int: 0.85, flick: 0.16, when: "always" },
+    examine: "A WAYHOUSE. STABLING BELOW AND STRAW ABOVE. UNTIL THE PLACE ITSELF IS BUILT, THIS IS WHERE EVERY JOURNEY TO IT ENDS, HORSES AND ALL.",
+  },
+  roadgate: {
+    box: [94, 24], light: { dx: -21, dy: -18, rad: 110, col: FIRE_COL, int: 0.9, flick: 0.16, when: "always" },
+    examine: "A GATEHOUSE OF THE THRONE'S CUSTOMS. THE ROAD GOES ON BEYOND IT, INTO SOMEBODY ELSE'S COUNTRY. THERE IS A TOLL FOR WAGONS, A FORM FOR GOLEMS, AND NO ENTRY FOR EITHER TODAY.",
+  },
+  waymouth: { flat: true },
+};
+
+/**
  * A goblin camp (goblinCamp.ts; art/propsGoblin.ts). What they live in comes down under a few blows and pays its poles
  * back as wood (content/harvest.ts); the rest is only what it is. `goblin_rattle` makes a noise when the golem walks
  * through it (sim/goblins.ts).
@@ -427,6 +450,7 @@ export const PROPS: Record<string, PropKindDef> = {
   punt: { box: [34, 8], examine: "A FLAT BOTTOM AND A LONG POLE. TWO BOOT PRINTS IN THE MUD INSIDE. NOT RATED FOR STONE." },
   ...TOWN_PROPS,
   ...FOLK_PROPS,
+  ...WAY_PROPS,
   ...GOBLIN_PROPS,
   ...HOME_PROPS,
 };

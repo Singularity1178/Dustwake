@@ -27,6 +27,9 @@ import { actorBoxes, boxFree } from "./collision";
 import { ensureWorn, reconcileGear, wears } from "./gear";
 import { folkPresent } from "./folk";
 import { keeperPresent } from "./shops";
+import { placeName as townName } from "./journeys";
+import { nearestParty, travelDoing } from "./travel";
+import { roadNet } from "../world/roads";
 import { isUnderground } from "../content/levels";
 
 /**
@@ -219,6 +222,8 @@ export const placeName = (p: DebugPlace) => `${p.group}: ${p.label}`;
 const areaName = (id: string) => AREA_NAMES[id] ?? HOMES[id]?.title ?? pretty(id);
 
 // ---- the folders places are listed in
+/** Outside Westwake's East Gate, where the roads cross: where "nearest" is reckoned from while the golem is underground. */
+const ROADS_FROM = { x: 1982 * TS, y: 1160 * TS };
 const COUNTRY = "ROADS AND COUNTRY", EMPIRE = "EMPIRE TOWNS", OTHER = "OTHER PLACES";
 /** Settlements with streets and houses of their own: a folder each. */
 const SETTLED: Record<string, string> = { [ZONE.westwake]: "WESTWAKE", ...Object.fromEntries(VILLAGES.map((v) => [v.id, v.name])) };
@@ -269,6 +274,10 @@ function fixedPlaces(id: string, base: AreaData): DebugPlace[] {
       kind: plot?.kind.toUpperCase(), note: plot ? `${plot.trade}. MARKED OUT, NOT BUILT YET.` : undefined,
     });
   }
+  // (where whoever is on their way to a place that is not built yet goes in: docs/sim/travel.md)
+  if (id === OVERWORLD_ID) for (const e of roadNet().ends.values()) {
+    out.push({ area: id, x: e.x, y: e.y + (e.mouth === "south" ? 30 : -70), group: EMPIRE, label: `${townName(e.place)} ${e.kind === "gate" ? "GATEHOUSE" : "WAYHOUSE"}`, kind: "ROAD'S END" });
+  }
   for (const h of housesOf(base)) out.push(housePlace(id, h));
   for (const r of base.rooms) {
     const x = (r.x + r.w / 2) * TS, y = (r.y + r.h / 2) * TS;
@@ -286,7 +295,7 @@ function fixedOf(id: string, base?: AreaData): DebugPlace[] {
 }
 
 /** Somebody to go to: named, with their trade, in the settlement they belong to. */
-function personPlace(a: Actor, base: AreaData): DebugPlace {
+function personPlace(w: World, a: Actor, base: AreaData): DebugPlace {
   const zone = a.person?.zone, keeper = a.keeper && SHOPS[a.keeper.shop as Establishment]?.keeper.title;
   const label = a.person?.name ?? a.keeper?.name ?? npcDef(a.npc)?.name ?? actorDef(a).name;
   return {
@@ -294,7 +303,7 @@ function personPlace(a: Actor, base: AreaData): DebugPlace {
     group: zone ? zoneFolder(zone) : placeFolder(a.area, base, a.x, a.y),
     label: a.kind === "hauler" ? `${label} ${a.id.split(".").pop()}` : label,
     kind: a.person ? ARCHETYPES[a.person.archetype]?.title : keeper,
-    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${folkPresent(a) && keeperPresent(a) ? "" : "\nUPSTAIRS JUST NOW."}`,
+    note: `ID: ${a.id.toUpperCase().replace(/_/g, "-")}${a.journey ? `\n${travelDoing(w, a).toUpperCase()}.` : folkPresent(a) && keeperPresent(a) ? "" : "\nUPSTAIRS JUST NOW."}`,
   };
 }
 
@@ -314,7 +323,13 @@ export function debugPlaces(w: World): DebugPlace[] {
       const p = n.area === id ? area.prop(n.prop) : undefined;
       if (p) { const x = p.x + n.arrive.dx, y = p.y + n.arrive.dy; out.push({ label: `RUNE: ${n.name}`, group: placeFolder(id, area.base, x, y), area: id, x, y }); }
     }
-    for (const a of w.actors) if (a.area === id && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal) people.push(personPlace(a, area.base));
+    for (const a of w.actors) if (a.area === id && a.id !== w.playerId && !a.slime && !a.skeleton && !a.animal && !a.beast && !a.rig) people.push(personPlace(w, a, area.base));
+  }
+  // the nearest of those who are on the roads, which changes all the time
+  const pl = player(w), from = pl.area === OVERWORLD_ID ? pl : ROADS_FROM;
+  for (const camp of w.travel ? [false, true] : []) {
+    const at = nearestParty(w, from, camp);
+    if (at) out.push({ area: OVERWORLD_ID, x: at.x, y: at.y + 44, group: COUNTRY, label: camp ? "NEAREST HALT WITH PEOPLE AT IT" : "NEAREST PARTY ON THE ROAD", kind: "TRAVELERS", note: `WHO: ${at.key.replace(/\.\d+$/, "").replace(/_/g, " ").toUpperCase()}` });
   }
   // by trade, so one of a kind is quick to find
   people.sort((a, b) => (a.kind ?? "").localeCompare(b.kind ?? "") || a.label.localeCompare(b.label));

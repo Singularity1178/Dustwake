@@ -43,7 +43,7 @@ import { applyDialogueEffect } from "./dialogue";
 import { arrestStep, arrestable, excused, hearResisted } from "./justice";
 import { awareLines, shareFacts, wordBetween } from "./renown";
 import {
-  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, INTERIOR_OF, NAMES, PEOPLES, ROUTES, ROUTINES, TRAITS, WATCH, peopleOf,
+  ARCHETYPES, CENSUS, EXCLUSIVE_IDS, EXCLUSIVE_KINDS, FOLK_INTERIORS, INTERIOR_OF, PEOPLES, ROUTES, ROUTINES, TRAITS, WATCH, namesFor, peopleOf,
   type Activity, type ArchetypeDef, type CensusRow, type ChatIcon, type PlaceQuery, type RoutineBlock, type TraitDef,
 } from "../content/folk";
 import { hash01, hourOf, wrapHour, DAY_SECONDS } from "../content/daycycle";
@@ -70,6 +70,8 @@ import { bodied, pressedBy, touching } from "./bodies";
 import { portalArrival, portalById, portalOpen, portalsOf } from "./portals";
 import { clearLine, clearReach } from "./senses";
 import { breach, endBreach, type Breaker } from "./breach";
+import { tripLines } from "./journeys";
+import { dismount, mountOf } from "./riding";
 import { inAt, wayById } from "./doors";
 import { FIST_PER_PICK } from "../content/houseWalls";
 import { BOARD } from "../content/shops";
@@ -111,6 +113,8 @@ export type FolkPose =
   | "pay" | "point" | "read" | "note" | "nod" | "shake"
   // at home (content/homes.ts): at table with a spoon or a cup, needlework, a book, the pot, the dough
   | "eat" | "sup" | "mend" | "book" | "stir" | "knead"
+  // on the road (sim/travel.ts): a lute on the knee; the reins in both hands, on a wagon's bench and astride a horse
+  | "play" | "rein" | "ride"
   // the watch's spear thrust (and its guard stance between thrusts)
   | "strike";
 /**
@@ -191,8 +195,8 @@ export const STALE = 20;
 const NEVER = -1e9;
 
 export const isFolk = (a: Actor) => a.kind === FOLK_KIND && !!a.person && !!a.life;
-/** Out in the world: not gone up the stairs of the shop or hall they live over. Hidden people are not drawn, scanned or talked to. */
-export const folkPresent = (a: Actor) => !isFolk(a) || a.life!.state !== "indoors";
+/** Out in the world: not gone up the stairs of the shop or hall they live over, nor inside anything else. Hidden people are not drawn, scanned or talked to. */
+export const folkPresent = (a: Actor) => !a.offstage && (!isFolk(a) || a.life!.state !== "indoors");
 export const archetypeOf = (a: Actor): ArchetypeDef => ARCHETYPES[a.person!.archetype];
 /** (Kept by the list of them, which is never changed in place.) */
 const traitRows = new WeakMap<string[], TraitDef[]>();
@@ -220,13 +224,13 @@ export function makePerson(w: World, row: CensusRow, taken: Set<string> = new Se
   }
   // a name nobody else in the census has
   let name = row.name ?? "";
-  const given: readonly string[] = people === "goblin" ? NAMES.goblin : arch.habitat === "village" ? NAMES.rural : NAMES.given;
+  const { given, family } = namesFor(arch);
   for (let k = 0; !row.name && k < 60; k++) {
-    const g = given[Math.floor(h(30 + k) * given.length)], f = NAMES.family[Math.floor(h(31 + k * 3) * NAMES.family.length)];
+    const g = given[Math.floor(h(30 + k) * given.length)], f = family[Math.floor(h(31 + k * 3) * family.length)];
     name = people === "human" ? `${g} ${f}` : g; // (a goblin has the one)
     if (!taken.has(g) || k > 40) { taken.add(g); break; }
   }
-  const fem = given.indexOf(name.split(" ")[0]) >= 20 ? 1 : 0;
+  const fem = given.indexOf(name.split(" ")[0]) >= (arch.names ? given.length / 2 : 20) ? 1 : 0;
   const old = arch.age === "old", young = arch.age === "young";
   const look: FolkLook = {
     skin: Math.floor(h(50) * 6),
@@ -906,6 +910,8 @@ const folkReactor: Reactor = {
   },
   run(w, a, to, dt) {
     const L = a.life!;
+    // (nobody runs with a wagon under them; whoever is on a horse has the horse: sim/travel.ts)
+    if (a.riding && !mountOf(w, a)?.beast) dismount(w, a, to);
     if (!L.goal || L.goal.x !== to.x || L.goal.y !== to.y) { L.goal = { x: to.x, y: to.y, facing: faceTo(to.x - a.x, to.y - a.y) }; L.path = []; L.spot = null; }
     L.state = "walk"; L.dawdled = true; L.head = null; L.carry = false;
     a.moving = false;
@@ -949,8 +955,8 @@ const folkReactor: Reactor = {
     if (adrift(w, a)) { settle(w, a); nearLost(); }
     a.life!.seen = w.time;
   },
-  // a guard of their own town, who is really about (not one left waiting where the golem last saw them)
-  answers: (w, guard, from) => (awake(guard) || blind(guard)) && guard.person!.zone === from.person?.zone && w.time - guard.life!.seen <= STALE,
+  // a guard of their own town (any will do for a traveller), who is really about (not one left waiting where the golem last saw them)
+  answers: (w, guard, from) => (awake(guard) || blind(guard)) && (!from.person?.zone || guard.person!.zone === from.person.zone) && w.time - guard.life!.seen <= STALE,
   openDoor(w, a) {
     const duty = a.life!.duty;
     if (a.reaction || a.life!.fight || !awake(a) || rooted(a.life!)) return false;
@@ -1024,6 +1030,8 @@ function tickOne(w: World, a: Actor, pl: Actor, here: string, dt: number) {
   if (L.raid) { L.seen = w.time; return; }
   // reacting to the golem (sim/reactions.ts): the routine waits, wherever it has taken them
   if (a.reaction) { tickReaction(w, a, dt); L.seen = w.time; return; }
+  // on a journey: sim/travel.ts has the rest of their day
+  if (a.journey) { L.seen = w.time; return; }
   if (a.area === here) {
     // LOD (sim/lod.ts): far from the player (a settlement nobody is near) a person is abstract. They are not stepped
     // and hold nothing that needs advancing: the hour says where they are, and the STALE rule below sets them down
@@ -1140,11 +1148,16 @@ function speedOf(a: Actor): number {
   const arch = archetypeOf(a), night = a.life!.act === "patrol" ? 0.85 : 1;
   const F = a.life!.fight;
   if (F) return F.pace;
-  if (a.reaction) return arch.speed * dial(a.person!, "speed") * haste(a.reaction);
+  if (a.reaction) return arch.speed * dial(a.person!, "speed") * haste(a.reaction) * (a.riding ? RIDDEN : 1);
   const march = a.life!.act === "post" && !a.life!.post ? 1.5 : 1; // going to relieve a gate: no strolling
+  if (a.journey) return Math.max(ROAD_PACE, arch.speed * dial(a.person!, "speed")); // (whoever goes on a journey can walk)
   return arch.speed * dial(a.person!, "speed") * night * march * (a.life!.act === "errand" ? 1.15 : 1);
 }
 
+/** Nobody on a journey is slower on their feet than this (px/s), whoever they are: the others would have to wait for them. */
+const ROAD_PACE = 17;
+/** A horse is this much quicker than whoever is on it. */
+const RIDDEN = 1.9;
 /** How much faster than their walk a reaction takes them. */
 const haste = (R: ReactionState) => (R.steps[0] === "attend" || R.steps[0] === "seeout" || R.steps[0] === "comeout" || R.steps[0] === "brief" ? REACT.stride : R.steps[0] === "shadow" ? 1.25 : R.stimulus === "noise" && !R.urgent ? REACT.inquire : REACT.run);
 
@@ -1321,7 +1334,7 @@ function fidget(w: World, a: Actor, plan: Plan, dt: number) {
 
 // ---------------------------------------------------------------- walking
 /** Follow the goal: plan a path (string-pulled), walk it at the person's pace, steer round the golem and others. */
-function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" | "stuck" {
+export function walk(w: World, a: Actor, area: Area, dt: number): "arrived" | "moving" | "stuck" {
   const L = a.life!, aim = L.goal;
   if (L.on) { leavePlace(w, a); L.goal = aim; } // (up from the chair, out of the bed: beside it, and then on)
   const g = L.goal;
@@ -1473,7 +1486,7 @@ function makeWay(w: World, a: Actor, area: Area, dt: number) {
 
 // ---------------------------------------------------------------- noticing the golem
 const UNEASY = { range: 88, react: "wary" as const };
-function noticeGolem(w: World, a: Actor, area: Area) {
+export function noticeGolem(w: World, a: Actor, area: Area) {
   const L = a.life!, pl = player(w);
   if (isHostile(w, a)) return; // (it does more than glance: sim/goblins.ts)
   if (pl.area !== a.area || L.pose === "lie") return;
@@ -1633,7 +1646,7 @@ function fromPool(w: World, sp: Actor, pool: string[]): string {
 }
 
 /** A line of an exchange as said: the speaker's own line or answer for an @token, names and the hour's greeting filled in. */
-function sayLine(w: World, sp: Actor, to: Actor, raw: string, a: Actor, b: Actor): string {
+export function sayLine(w: World, sp: Actor, to: Actor, raw: string, a: Actor, b: Actor): string {
   const given = (x: Actor) => (x.person?.name ?? x.keeper?.name ?? "FRIEND").split(" ")[0];
   const traits = sp.person?.traits ?? [];
   let s = raw;
@@ -1767,6 +1780,12 @@ export const ATTEND = { civil: 1.6, cold: 0.8, look: 1.3 };
  * The `folkTalk` effect: they stop, turn to the golem and say something about it (the host shows it in the dialogue
  * window). It cannot answer and they know it, so it is never a conversation: content/talk.ts, golemLines.
  */
+/** What somebody on a journey says of it, every other time (sim/journeys.ts). */
+function roadLines(w: World, a: Actor): string[] | null {
+  const L = a.life!, P = a.journey && L.talks % 2 === 0 ? w.travel?.out.find((q) => q.key === a.journey) : undefined, lines = P && tripLines(w.seed, P.key, P.t);
+  return lines?.length ? lines : null;
+}
+
 export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const a = targetId ? actorById(w, targetId) : undefined;
   if (!a || !isFolk(a) || a.area !== by.area || !folkPresent(a)) return;
@@ -1789,7 +1808,7 @@ export function folkTalk(w: World, by: Actor, targetId: string | undefined) {
   const cold = watchful ? own?.shadow ?? COMMON_LINES.shadow : held >= 2 ? own?.refuse ?? COMMON_LINES.refuse : undefined;
   if (cold && !watchful) a.recall = { ...M, level: STIMULI.dread.severity, until: w.time + ATTEND.cold }; // (they say it, and then they go)
   const jailer = excused(w) && L.duty?.label === "jailer";
-  const pool = cold ?? (jailer ? JAILER_TALK : awareLines(w, a)) ?? golemLines(a.person!.archetype, a.person!.traits, L.act, L.talks), order = H(w, a.id, 5000);
+  const pool = cold ?? (jailer ? JAILER_TALK : awareLines(w, a)) ?? roadLines(w, a) ?? golemLines(a.person!.archetype, a.person!.traits, L.act, L.talks), order = H(w, a.id, 5000);
   let line = pool[inTurn(pool.length, order, L.talks)];
   // (what they are doing changes what there is to say: still never the same thing twice running)
   if (line === L.lastSay) line = pool[inTurn(pool.length, order, L.talks + 1)];
@@ -1834,7 +1853,7 @@ export function gazeAt(facing: Facing, dx: number, dy: number): Facing | null {
   return dx * sx + dy * sy >= 0 ? side : turn(facing, -1);
 }
 /** Poses struck sitting down. */
-export const SEATED: ReadonlySet<FolkPose> = new Set<FolkPose>(["sit", "eat", "sup", "mend", "book"]);
+export const SEATED: ReadonlySet<FolkPose> = new Set<FolkPose>(["sit", "eat", "sup", "mend", "book", "play", "rein", "ride"]);
 /** Seated, or warming at the fire: the body keeps to its place and only the head turns. */
 const rooted = (L: Life) => SEATED.has(L.pose) || L.pose === "warm" || L.pose === "lie";
 /** Turn to someone: a standing body faces them; a seated one keeps its seat and turns its head as far as it goes. */

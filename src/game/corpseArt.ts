@@ -10,6 +10,7 @@ import { FolkGrid, paintFolk, type FolkArtPose } from "./folkArt";
 import { LAY_MID, LAY_OFF, Sculpt, drawRuns } from "./art/sculpt";
 import { paintGoblin } from "./goblinArt";
 import { ARCHETYPES } from "./content/folk";
+import { isSpear } from "./content/corpses";
 import { coreLook } from "./content/power";
 import { hash01 } from "./content/daycycle";
 import { keeperDress, type Outfit } from "./content/outfits";
@@ -52,7 +53,7 @@ const pose = (c: Corpse): FolkArtPose => {
   const h = hash01(`${c.id}:fell`, 1);
   return {
     facing: "down", head: h < 0.3 ? "left" : h < 0.6 ? "right" : null, pose: "stand", frame: 0, carry: false, lantern: false, pole: false, blink: true,
-    worn: { head: !!c.gear.head, torso: !!c.gear.torso, legs: !!c.gear.legs, spear: c.gear.armR === "watch_spear", lantern: c.gear.armL === "lantern" },
+    worn: { head: !!c.gear.head, torso: !!c.gear.torso, legs: !!c.gear.legs, spear: isSpear(c.gear.armR), lantern: c.gear.armL === "lantern" },
   };
 };
 

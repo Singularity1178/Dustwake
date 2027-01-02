@@ -127,8 +127,9 @@ export interface VisionArt {
   self?: () => { pose: GolemPose; x: number; y: number } | null;
 }
 
-let actorScratch: { sc: ReturnType<typeof makeCanvas>; ec: ReturnType<typeof makeCanvas> } | null = null;
-const ACTOR_BOX = { w: 56, h: 64, fx: 28, fy: 58 };
+interface ActorBox { w: number; h: number; fx: number; fy: number; scratch?: { sc: ReturnType<typeof makeCanvas>; ec: ReturnType<typeof makeCanvas> } }
+/** What is traced of a body: the canvas it is drawn on, and where on that its feet are. A horse, and whoever is up on one, needs a bigger one. */
+const ACTOR_BOX: ActorBox = { w: 56, h: 64, fx: 28, fy: 58 }, TALL_BOX: ActorBox = { w: 68, h: 84, fx: 34, fy: 76 };
 
 function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): StampSet | null {
   if (t.source === "prop") {
@@ -173,11 +174,10 @@ function stampsFor(t: VisionTarget, w: World, area: Area, art: VisionArt): Stamp
   // (no hologram of a body part way through a rune: there is no whole outline to trace)
   if (!a || a.task?.kind === "materialise" || a.task?.effect?.op === "travel") return null;
   // Procedural and animated: trace this frame's drawing.
-  actorScratch ??= { sc: makeCanvas(ACTOR_BOX.w, ACTOR_BOX.h), ec: makeCanvas(ACTOR_BOX.w, ACTOR_BOX.h) };
-  const { sc, ec } = actorScratch;
-  sc.ctx.clearRect(0, 0, ACTOR_BOX.w, ACTOR_BOX.h);
-  drawActor(sc.ctx, ec.ctx, w, a, Math.round(a.x) - ACTOR_BOX.fx, Math.round(a.y) - ACTOR_BOX.fy, art.t, art.npcLook(a));
-  return { list: [{ src: sc.c, x: Math.round(a.x) - ACTOR_BOX.fx, y: Math.round(a.y) - ACTOR_BOX.fy }], dynamic: true };
+  const box = a.beast || a.riding ? TALL_BOX : ACTOR_BOX, { sc, ec } = (box.scratch ??= { sc: makeCanvas(box.w, box.h), ec: makeCanvas(box.w, box.h) });
+  sc.ctx.clearRect(0, 0, box.w, box.h);
+  drawActor(sc.ctx, ec.ctx, w, a, Math.round(a.x) - box.fx, Math.round(a.y) - box.fy, art.t, art.npcLook(a));
+  return { list: [{ src: sc.c, x: Math.round(a.x) - box.fx, y: Math.round(a.y) - box.fy }], dynamic: true };
 }
 
 // ---------------------------------------------------------------- holograms

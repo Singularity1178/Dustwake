@@ -190,6 +190,10 @@ Three working villages supply Westwake. Read the signs with `E`. The same emblem
 
 Past the villages the three roads run on into the rest of the Aligarch Empire: its coast, rivers, woods and hills, and the roads to the capital. Its towns are only marked out. Each is an outline on the ground with its name and rough size written inside. Elmsford is about three minutes' walk west of Westwake, and **Solmere**, the capital, about eleven to the south-west. To jump to one: `Ctrl+0`, TELEPORT, its name. The map, the scale and how to build a place: [docs/world/kingdom.md](docs/world/kingdom.md).
 
+## On the roads
+
+The Empire's roads are in use, everywhere on the map. Carters haul wool, grain, salt and iron, farmers walk to market, families visit, pilgrims, soldiers, post riders and foreign merchants go by, each from somewhere to somewhere and for a reason they will tell each other (and grumble at a golem). Short ways are walked; long ones are ridden or driven, with a stop at noon and a camp at night: a fire, tents, horses tied and fed. In Westwake they unload, water their horses, see the stalls and sleep at the inn. Where a town is not built yet, a wayhouse on its plot takes them in. To find some: `Ctrl+0`, TELEPORT, the nearest party, camp or wayhouse. How it works: [docs/sim/travel.md](docs/sim/travel.md) and [docs/sim/riding.md](docs/sim/riding.md).
+
 ## Westwake (the market town)
 
 The Treasury Guardian remembers "a village west of here". Follow the old road from the hunters' camp to the Throne Road, and it comes to the east gate of **Westwake**: the same village, a long time later, grown into a provincial market town of the Aligarch Empire. To jump straight there while testing: `Ctrl+0`, TELEPORT, any `WESTWAKE` row.

@@ -7,8 +7,8 @@ import type { Actor, World } from "../world/world";
 import { canManage } from "./power";
 import { isHostile } from "./tribes";
 
-/** An animal, a slime, a skeleton: what it is for good, and nobody (docs/sim/npcs-and-creatures.md). */
-export const isCreature = (a: Actor): boolean => !!(a.slime || a.skeleton || a.animal);
+/** An animal, somebody's horse or cow among them, a slime, a skeleton: what it is for good, and nobody (docs/sim/npcs-and-creatures.md). */
+export const isCreature = (a: Actor): boolean => !!(a.slime || a.skeleton || a.animal || a.beast);
 
 /** The golem's own people: its workers once they are awake, and the guardian, awake or not. */
 export function isAlly(w: World, a: Actor): boolean {

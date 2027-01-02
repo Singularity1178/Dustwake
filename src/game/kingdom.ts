@@ -68,6 +68,16 @@ function stroke(line: readonly Pt[], reach: (t: number) => number, visit: (i: nu
     }
   }
 }
+/** The point of `line` nearest `p`. */
+function nearestOn(line: readonly Pt[], p: Pt): Pt {
+  let best = line[0], d = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], b = line[i], dx = b.x - a.x, dy = b.y - a.y, u = clamp01(((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1));
+    const q = { x: a.x + dx * u, y: a.y + dy * u }, e = Math.hypot(q.x - p.x, q.y - p.y);
+    if (e < d) { d = e; best = q; }
+  }
+  return best;
+}
 /** Rows of a closed shape: `visit(y, x0, x1)` for each run of tiles whose middles lie inside it (x1 not included). */
 function fillShape(line: readonly Pt[], visit: (y: number, x0: number, x1: number) => void) {
   const cuts: number[][] = Array.from({ length: H }, () => []);
@@ -253,6 +263,16 @@ function* layLand(): Generator<number, KingdomLand> {
     const from = HOME_ENDS[r.id], line = r.line.map(toTile);
     return { id: r.id, name: r.name, cls: r.cls, line: rounded(from ? [from, ...line] : line) };
   });
+  // (a corner is rounded off as it is laid, so a road that ends at another's corner stopped short of it, at Ambrel in the
+  // middle of the river: it is carried on to where the other one really goes)
+  for (const r of roads) for (const last of [false, true]) {
+    const own = HIGHWAYS.find((h) => h.id === r.id)!.line, [kx, ky] = own[last ? own.length - 1 : 0], tip = r.line[last ? r.line.length - 1 : 0];
+    for (const o of roads) {
+      if (o === r || !HIGHWAYS.find((h) => h.id === o.id)!.line.some(([x, y]) => x === kx && y === ky)) continue;
+      const on = nearestOn(o.line, tip), gap = Math.hypot(on.x - tip.x, on.y - tip.y);
+      if (gap > 1) { if (last) r.line.push(on); else r.line.unshift(on); break; }
+    }
+  }
   /** 1 on a road, 2 on a bridge. */
   const way = new Uint8Array(n);
   for (const r of roads) stroke(r.line, () => HALF[r.cls] + 4, (i, dist, _t, x, y) => {

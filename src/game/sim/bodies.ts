@@ -30,9 +30,9 @@ import { animalAlive } from "./wildlife";
 
 export const buildOf = (a: Actor): Build => BUILDS[BUILD_BY_ARCHETYPE[a.person?.archetype ?? ""] ?? BUILD_BY_DEFINITION[a.definition] ?? "person"];
 
-/** Is there a body there to walk into: about, alive, and on their feet or in a chair (not in bed, nor behind a door)? */
+/** Is there a body there to walk into: about, alive, and on their feet or in a chair (not in bed, nor behind a door, nor up on a horse that is there itself)? */
 export const bodied = (a: Actor): boolean =>
-  folkPresent(a) && keeperPresent(a) && (!a.animal || animalAlive(a)) && a.life?.pose !== "lie";
+  folkPresent(a) && !a.riding && keeperPresent(a) && (!a.animal || animalAlive(a)) && a.life?.pose !== "lie";
 
 /** In a fight on their feet: one of the watch (sim/folk.ts) or a goblin (sim/goblins.ts). */
 const brawling = (a: Actor): boolean => !!a.life?.fight || !!a.life?.raid;
@@ -62,11 +62,11 @@ export const yieldingWorker = (a: Actor): boolean => capable(a, "worker") && pow
 
 /**
  * Can the golem push `a` along? Not out of a seat or a bed, from behind a counter, off a stand it has sunk onto, or
- * away from work it is in the middle of: those keep their place, and are squeezed past.
+ * away from work it is in the middle of: those keep their place, and are squeezed past. Nor somebody's horse or wagon.
  */
 function pushable(a: Actor): boolean {
   const L = a.life;
-  return !a.keeper && !a.task && !(L && (L.on || SEATED.has(L.pose))) && a.hauler?.state !== "parked" && a.animal?.state !== "rest";
+  return !a.keeper && !a.task && !a.beast && !a.rig && !(L && (L.on || SEATED.has(L.pose))) && a.hauler?.state !== "parked" && a.animal?.state !== "rest";
 }
 /** How fast `a` is pushed (px/s). */
 const leanRate = (w: World, a: Actor) => (hostile(w, a) ? R.leanHostile[buildOf(a).heft] : R.lean);
@@ -218,7 +218,7 @@ export function tickBodies(w: World, dt: number) {
   const pl = player(w);
   if (!pl) return;
   const M = memoryOf(w), list = actorsIn(w, pl.area).filter((a) => a.area === pl.area && (!w.lod || lodTier(w, a, pl) === "active") && bodied(a) && (a !== pl || !golemDead(a)));
-  const cells = new Map<number, number[]>(), S = 24, key = (x: number, y: number) => Math.floor(x / S) * 100003 + Math.floor(y / S);
+  const cells = new Map<number, number[]>(), S = Math.max(24, WIDE), key = (x: number, y: number) => Math.floor(x / S) * 100003 + Math.floor(y / S);
   list.forEach((a, i) => { const k = key(a.x, a.y), c = cells.get(k); if (c) c.push(i); else cells.set(k, [i]); });
   for (let i = 0; i < list.length; i++) {
     const a = list[i];

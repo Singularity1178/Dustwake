@@ -37,6 +37,7 @@ To add a trait: a row in `TRAITS` and `VISION_MARKS`, a line in `propTraits`, a 
 
 ## The card
 Shown for what is under the pointer, if that is in sight. `view/visionCard.ts` builds it, from nothing but the world:
+- **A beast or a wagon on the road** ([travel.md](travel.md)): what it is, and "Carries" with its load. A horse is marked as any creature is; a wagon is a thing, and has no mark.
 - **A thing**: its name; "Not analyzed" or "Analyzed" if there is a plan to read; health if it can be damaged; "Broken" if it is; and "Creates", "Uses" or "Stores mana", whichever it does (`manaRole`, [the mana works](mana.md)).
 - **A wall** (`structureAt`): its name and its health. A built wall has hit points of its own. Any other wall, and rock, is so many blows of work to get through, and a blow of the bare fist counts as 8 (`HP_PER_BLOW`), so that the two can be compared. One that nothing breaks says so. Trees and rocks are counted the same way.
 - **Somebody**: what is known, in the order of `FACTS`.

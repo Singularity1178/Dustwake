@@ -59,7 +59,8 @@ export function resettle(w: World, found: Resettle, putUp: PutUp) {
   };
   const here = (p: Point) => remade(...tileOf(p));
   for (const a of w.actors) {
-    if (a.area !== area.id || !here(a) || isFolk(a) || a.keeper || a.hauler) continue;
+    // (whoever is on a journey is where the road has them: sim/travel.ts)
+    if (a.area !== area.id || !here(a) || isFolk(a) || a.keeper || a.hauler || a.journey) continue;
     const p = near(a);
     Object.assign(a, { x: p.x, y: p.y, vx: 0, vy: 0, moving: false });
   }

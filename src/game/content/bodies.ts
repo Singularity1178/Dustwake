@@ -33,6 +33,10 @@ export const BUILDS = {
   goblinBoss: { rx: 5, ry: 3, heft: HEFT.person },
   sheep: { rx: 5, ry: 3, heft: HEFT.slight },
   beast: { rx: 5, ry: 3, heft: HEFT.person },
+  /** Somebody's horse or ox: as good as a wall to anybody on foot, a maintainer among them. */
+  horse: { rx: 10, ry: 4, heft: HEFT.golem, planted: true },
+  wagon: { rx: 16, ry: 6, heft: HEFT.massive, planted: true },
+  tent: { rx: 13, ry: 6, heft: HEFT.massive, planted: true },
   maintainer: { rx: 5, ry: 2.5, heft: HEFT.golem },
   worker: { rx: 4, ry: 2, heft: HEFT.golem, planted: true },
   hauler: { rx: 5, ry: 3, heft: HEFT.golem, planted: true },
@@ -45,6 +49,7 @@ export type BuildId = keyof typeof BUILDS;
 export const BUILD_BY_DEFINITION: Record<string, BuildId> = {
   golem: "maintainer", guardian: "guardian", worker_golem: "worker", npc_worker: "worker", labour_golem: "hauler",
   slime: "slime", rock_slime: "slime", skeleton: "skeleton", goblin: "goblin", sheep: "sheep", deer: "beast", wolf: "beast",
+  horse: "horse", mule: "horse", ox: "horse", cow: "horse", ewe: "sheep", wagon: "wagon", cart: "wagon", carriage: "wagon", handcart: "horse", tent: "tent",
 };
 export const BUILD_BY_ARCHETYPE: Record<string, BuildId> = { guard_golem: "guardGolem", goblin_boss: "goblinBoss" };
 
